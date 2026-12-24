@@ -5,13 +5,15 @@
 //! through its lens; and behind that there is no film any more. One rides on its beam, and throws a shadow on
 //! the screen at the far end: as large as the screen at first, and as large as oneself where one meets it.
 //!
-//! `projector/strips.rs`: all the film; `projector/wheels.rs` and
-//! `projector/machine.rs`: the wheels and the projector;
+//! `projector/strips.rs`: all the film; `projector/platter.rs`: the plates that it lies on;
+//! `projector/wheels.rs`, `projector/machine.rs` and `projector/house.rs`: the wheels, the projector, and what is in it;
 //! `projector/beam.rs`: the beam and the screen; `projector/backdrop.rs`: what is far behind all of it.
 
 mod backdrop;
 mod beam;
+mod house;
 mod machine;
+mod platter;
 mod strips;
 mod wheels;
 
@@ -22,7 +24,7 @@ use super::super::cord::Aboard;
 use super::super::meshkit::{smooth, tint};
 use super::super::rail::{Pace, Rail};
 use super::super::slides::course::Course;
-use super::film::{Stock, add_lining, show_lining};
+use super::film::{Film, Stock, add_lining, show_lining};
 use super::kit::{Metals, RIDER, along};
 use super::strike::Strikes;
 use crate::assets::{TexKind, register};
@@ -32,10 +34,9 @@ use crate::zones::guests::Act;
 use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
 use beam::Beam;
 use machine::{GLASSES, HOLE, Machine, OVER};
-use strips::{Loop, Strips};
+use platter::Platters;
+use strips::{Loop, RUNS, Strips};
 
-/// The picture that the projector throws: Terminus.
-const SCREEN: f32 = 22.0;
 /// The lengths that the way is made of from where the tube ends: over the first wheel, round, past the
 /// strips, round, over the second, from there round to where one looks along the beam, up to the gate, through
 /// the projector, and on its beam. How long each is and how far it falls.
@@ -50,7 +51,7 @@ const PAST: (f32, f32) = (8.0, 0.5);
 const ASIDE: f32 = 55.0;
 const AGAIN: [(f32, f32); 3] = [(6.0, 0.3), (7.0, -1.8), (9.0, 3.2)];
 const UP_TO: (f32, f32) = (18.0, 0.4);
-const HOUSE: (f32, f32) = (13.6, 0.1);
+const HOUSE: (f32, f32) = (30.0, 0.22);
 const LIGHT: (f32, f32) = (42.0, 1.6);
 const REST: f32 = 4.0;
 
@@ -141,11 +142,15 @@ pub const PACE: &[Pace] = &[
         speed: 5.6,
     },
     Pace {
-        at: at(GATE + 2.0),
-        speed: 4.6,
+        at: at(GATE + 3.0),
+        speed: 3.6,
     },
     Pace {
-        at: at(GATE + 18.0),
+        at: at(GATE + HOUSE.0 - 3.0),
+        speed: 3.6,
+    },
+    Pace {
+        at: at(GATE + HOUSE.0 + 6.0),
         speed: 4.4,
     },
     Pace {
@@ -170,11 +175,13 @@ pub const MARKS: &[(f32, &str)] = &[
     (at(MOUTH + SWING + 8.0), "it-looms"),
     (at(GATE - 9.0), "into-the-gate"),
     (at(GATE - 1.0), "in-the-gate"),
-    (at(GATE + 4.6), "through-the-lens"),
-    (at(GATE + 11.0), "the-last-glass"),
-    (at(GATE + 15.5), "on-the-beam"),
-    (at(GATE + 25.0), "ones-own-shadow"),
-    (at(GATE + 38.0), "smaller"),
+    (at(GATE + 4.6), "in-the-lamp-house"),
+    (at(GATE + 10.0), "the-claw"),
+    (at(GATE + GLASSES[0] - 1.0), "through-the-lens"),
+    (at(GATE + GLASSES[2] - 1.4), "the-last-glass"),
+    (at(GATE + HOUSE.0 + 1.9), "on-the-beam"),
+    (at(GATE + HOUSE.0 + 11.4), "ones-own-shadow"),
+    (at(GATE + HOUSE.0 + 24.4), "smaller"),
     (at(FALLS - 9.0), "it-opens"),
     (at(FALLS - 2.5), "as-large-as-oneself"),
 ];
@@ -184,7 +191,8 @@ pub const TOUCHES: &[f32] = &[
     at(MOUTH + SECOND - 6.0),
     at(MOUTH + SECOND),
     at(MOUTH + SECOND + 6.0),
-    at(GATE + 27.0),
+    at(GATE + HOUSE.0 + 9.0),
+    at(GATE + HOUSE.0 + 20.0),
 ];
 
 /// Where everything is along the ride as it is built, in metres, and what hangs beside it.
@@ -199,6 +207,8 @@ pub struct Way {
     /// Wheels that it does not touch: the middle, how they are turned, and where in the turn.
     pub idle: Vec<(Vec3, Quat, f32)>,
     pub loops: Vec<Loop>,
+    /// The turning plates that the film lies on, one inside each of the two long bends.
+    pub platters: [Vec3; 2],
 }
 
 impl Way {
@@ -239,7 +249,7 @@ impl Way {
             wide,
             waves,
         };
-        // Each hangs clear of the way; the third and the last go round it.
+        // Each hangs clear of the way.
         let loops = vec![
             ring(
                 Vec3::new(62.0, -3.0, -20.0),
@@ -256,13 +266,6 @@ impl Way {
                 2.2,
             ),
             ring(
-                Vec3::new(22.0, -3.0, 22.0),
-                Vec3::Z * 7.6,
-                Vec3::Y * 7.6,
-                2.8,
-                1.3,
-            ),
-            ring(
                 Vec3::new(-2.0, 12.0, 44.0),
                 Vec3::new(8.0, 0.0, 12.0),
                 Vec3::Y * 11.0,
@@ -277,7 +280,20 @@ impl Way {
                 1.0,
             ),
         ];
+        // In the middle of each, and under the lowest of it.
+        let inside = |from: f32, long: f32, side: f32| {
+            let s = from + 0.5 * long;
+            let right = rail.tangent(s).cross(Vec3::Y).normalize_or(Vec3::Z);
+            let middle = rail.position(s) + right * side * BENDS;
+            let low = rail.position(from + long).y;
+            Vec3::new(middle.x, low - 2.3, middle.z)
+        };
+        let platters = [
+            inside(mouth + 27.2, bend(TURN), 1.0),
+            inside(mouth + BACK, bend(TURN - ASIDE), -1.0),
+        ];
         Self {
+            platters,
             mouth,
             gate,
             lens: gate + GLASSES[2] + 0.4,
@@ -303,6 +319,9 @@ const THERE: [Outfit; 3] = [
     Outfit::new(Top::Dress(0xe8543a), Bottom::Nothing).gloves(0xfaf6ea),
 ];
 
+/// How fast the film runs for a moment when a hand draws it on, metres a second.
+const SURGES: f32 = 3.0;
+
 /// The pulses of light that a hand sends along the film.
 #[derive(Debug, Default)]
 struct Pulses {
@@ -325,7 +344,7 @@ impl Pulses {
         }
         while self.many < pulls {
             self.many += 1;
-            self.sent[self.many as usize % 3] = Some((s + 2.0, 0.0));
+            self.sent[self.many as usize % 3] = Some((s + 1.0, 0.0));
         }
     }
 
@@ -334,7 +353,7 @@ impl Pulses {
             pulse.map_or([0.0; 4], |(at, age)| {
                 [
                     at,
-                    1.3 * smooth(0.0, 0.2, age) * smooth(7.0, 3.0, age),
+                    1.8 * smooth(0.0, 0.12, age) * smooth(7.0, 3.0, age),
                     0.0,
                     0.0,
                 ]
@@ -357,9 +376,10 @@ pub fn dress(
     aboard: &Shared<Aboard>,
 ) -> BuildResult<Option<Animator>> {
     let way = Way::new(rail);
-    let sheet = (ctx.assets).texture("links/late/vortex.jpg", TexKind::Color)?;
-    let sheet = register(scene, &sheet);
-    scene.background = tint(0x0d0806, 1.0);
+    let film = &Film::load(scene, ctx, Stock::Amber)?;
+    let throws = (ctx.assets).texture("links/late/terminus.jpg", TexKind::Color)?;
+    let throws = register(scene, &throws);
+    scene.background = tint(0x070506, 1.0);
     scene.set_environment(Some(
         EnvironmentConfig::new(EnvironmentMap::sunset_sky(
             256,
@@ -370,18 +390,18 @@ pub fn dress(
         .with_background_intensity(0.0),
     ));
     let metals = Metals::new(scene, ctx)?;
-    let strips = Strips::new(scene, rail, &way, sheet);
-    let machine = Machine::new(scene, rail, &way, sheet, &metals);
+    let strips = Strips::new(scene, rail, &way, film);
+    let machine = Machine::new(scene, rail, &way, film, throws, &metals);
+    let platters = Platters::new(scene, film, &metals, &way.platters);
     let backdrop = backdrop::add(
         scene,
         rail.position(way.mouth) + Vec3::new(46.0, 0.0, 20.0),
-        sheet,
+        film,
     );
-    let beam = Beam::new(scene, rail, &way, sheet);
-    let film = (sheet, Stock::Amber);
+    let beam = Beam::new(scene, rail, &way, film, throws);
     let linings = [
         add_lining(scene, rail, film, way.mouth - 0.05, -1.0, 17.0),
-        add_lining(scene, rail, film, way.screen + 0.05, 1.0, 9.0),
+        add_lining(scene, rail, film, way.screen + 0.05, 1.0, 12.0),
     ];
 
     // One stands on the sill beside the gate, one walks along the edge of the film, one sits on it.
@@ -417,7 +437,10 @@ pub fn dress(
     let rail = rail.clone();
     let front = rail.position(way.gate) + Vec3::Y * 4.4 - on * 6.0;
     let wall = rail.position(way.mouth) + rail.tangent(way.mouth) * 6.0 + Vec3::new(0.0, 5.0, 9.0);
-    let (mut s, mut then) = (0.0, 0.0);
+    let burns = scene.add_point_light(PointLight::new(Vec3::ZERO, 0xfff0dc, 0.0, 1.0));
+    let turn = Quat::from_mat3(&Mat3::from_cols(-right, right.cross(on), on));
+    let arc = rail.position(way.gate) + right.cross(on) * OVER + turn * house::ARC;
+    let (mut s, mut then, mut wound) = (0.0, 0.0, 0.0);
     Ok(Some(Box::new(move |scene: &mut Scene, time: f32| {
         let dt = (time - then).clamp(0.0, 0.1);
         then = time;
@@ -428,7 +451,12 @@ pub fn dress(
         strikes.step(time, |_| at);
         // After three in a row all of the film there is lights up, and stays so.
         let all = (strikes.first_answered()).map_or(0.0, |age| smooth(0.2, 3.0, age));
+        // A hand draws it on: it runs away under one for a moment, and all that it runs over with it.
+        let surge = smooth(1.5, 0.15, pulses.since()) * smooth(0.0, 0.15, pulses.since());
+        wound += dt * (RUNS + (SURGES - RUNS) * surge);
         let now = (s, time);
+        // On the beam there is no film.
+        aboard.borrow_mut().says = (s > way.lens).then_some(("Wave", "to the screen"));
         let mut shown = pulses.shown();
         if strikes.untouched() {
             // Before the first a faint one runs ahead every few seconds.
@@ -440,13 +468,16 @@ pub fn dress(
                 0.0,
             ];
         }
-        strips.show(scene, now, &shown, all);
-        machine.show(scene, now, all);
+        strips.show(scene, (s, wound), &shown, all);
+        machine.show(scene, (s, time, wound), all);
+        platters.show(scene, wound, all);
         // The shadow lifts its arms with one's own; and once at the start, so that one sees whose it is.
         let greets =
             smooth(way.lens + 2.0, way.lens + 6.0, s) * smooth(way.lens + 15.0, way.lens + 11.0, s);
         let hands = smooth(2.6, 1.8, pulses.since()) * smooth(0.0, 0.35, pulses.since());
-        beam.show(scene, now, greets.max(hands), all);
+        // Whoever works the machine sees that, and waves back.
+        let back = smooth(5.0, 3.5, pulses.since()) * smooth(0.5, 1.3, pulses.since());
+        beam.show(scene, now, greets.max(hands), back, all);
         // One sees it once more from outside, on the way past.
         show_lining(
             scene,
@@ -473,7 +504,8 @@ pub fn dress(
 
         for guest in [&mut keeper, &mut walker, &mut dancer] {
             guest.watch(Some(at + Vec3::Y * 0.4));
-            guest.step(dt, time * 1.7);
+            // The one that walks and the one that dances keep up with what is under their shoes.
+            guest.step(dt, 1.7 * wound / RUNS);
         }
         who.draw(scene, |k| {
             let (guest, place) = [(keeper, way.gate), (walker, strolls), (dancer, waits)][k];
@@ -507,6 +539,10 @@ pub fn dress(
                 (front, 150.0)
             };
             *light = PointLight::new(place, 0xffd0a0, much * bare, 30.0);
+        }
+        if let Some(light) = scene.point_lights_mut().get_mut(burns) {
+            let within = smooth(way.gate - 8.0, way.gate, s) * smooth(way.lens, way.lens - 6.0, s);
+            *light = PointLight::new(arc, 0xfff0dc, (110.0 + 40.0 * all) * within, 22.0);
         }
     })))
 }
@@ -579,7 +615,7 @@ mod tests {
         pulses.step(0.1, 1, 50.0);
         pulses.step(0.5, 1, 52.0);
         let [_, pulse, _] = pulses.shown();
-        assert!(pulse[0] > 60.0 && pulse[1] > 1.0, "{pulse:?}");
+        assert!(pulse[0] > 58.0 && pulse[1] > 1.0, "{pulse:?}");
         pulses.step(0.1, 0, 0.0);
         assert!(pulses.shown().iter().all(|p| p[1] == 0.0));
     }

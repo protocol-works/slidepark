@@ -22,7 +22,7 @@ use super::super::cord::Aboard;
 use super::super::meshkit::{hash1, smooth, tint};
 use super::super::rail::{Pace, Rail};
 use super::super::slides::course::Course;
-use super::film::{Stock, add_lining, show_lining};
+use super::film::{Film, Stock, add_lining, show_lining};
 use super::kit::{Metals, RIDER, along};
 use super::strike::{IN_A_ROW, Strikes};
 use crate::assets::{TexKind, register};
@@ -50,8 +50,28 @@ pub const OPEN: (f32, f32) = (BEFORE / WHOLE, (BEFORE + LONG) / WHOLE);
 pub const REACH: (f32, f32) = (OPEN.0, OPEN.1 - 0.06);
 /// How far the middle of the vortex is over the middle of the ride: where the eyes are.
 const OVER: f32 = 0.32;
-/// Seconds the vortex takes to go round once.
-const ROUND: f32 = 90.0;
+
+/// Seconds the vortex takes to go round once with the rider `x` metres along it: slowly, and faster where it is
+/// close about one; hardly at all in the widest place; and then it winds up. It is all that one sees, so that it
+/// never goes round in less than half a minute.
+fn round(x: f32) -> f32 {
+    const KEYS: [(f32, f32); 6] = [
+        (30.0, 90.0),
+        (46.0, 34.0),
+        (60.0, 34.0),
+        (78.0, 150.0),
+        (98.0, 150.0),
+        (118.0, 30.0),
+    ];
+    let mut seconds = KEYS[0].1;
+    for pair in KEYS.windows(2) {
+        let ((a, from), (b, to)) = (pair[0], pair[1]);
+        if x > a {
+            seconds = 1.0 / (1.0 / from + (1.0 / to - 1.0 / from) * smooth(a, b, x));
+        }
+    }
+    seconds
+}
 
 /// The course between the straights at both ends.
 pub fn course(course: Course) -> Course {
@@ -80,32 +100,32 @@ pub const PACE: &[Pace] = &[
         speed: 3.6,
     },
     Pace {
-        at: at(30.0),
+        at: at(32.0),
         speed: 4.0,
     },
     Pace {
-        at: at(48.0),
-        speed: 4.6,
+        at: at(46.0),
+        speed: 5.4,
     },
     Pace {
-        at: at(66.0),
-        speed: 4.6,
+        at: at(64.0),
+        speed: 5.4,
     },
     Pace {
         at: at(80.0),
-        speed: 3.6,
+        speed: 2.9,
     },
     Pace {
-        at: at(100.0),
-        speed: 4.0,
+        at: at(98.0),
+        speed: 2.9,
     },
     Pace {
         at: at(116.0),
-        speed: 4.6,
+        speed: 5.2,
     },
     Pace {
         at: at(LONG),
-        speed: 5.2,
+        speed: 5.4,
     },
     Pace {
         at: 1.0,
@@ -311,16 +331,14 @@ pub fn dress(
     let length = rail.length();
     let from = OPEN.0 * length;
     let axis = Axis::new(rail);
-    let sheet = (ctx.assets).texture("links/late/vortex.jpg", TexKind::Color)?;
-    let sheet = register(scene, &sheet);
+    let film = &Film::load(scene, ctx, Stock::Cool)?;
     let room = (ctx.assets).texture("links/late/room.jpg", TexKind::Color)?;
     let room = register(scene, &room);
     let metals = Metals::new(scene, ctx)?;
-    let slides = Slides::new(scene, axis, sheet);
-    let gates = Gates::new(scene, axis, (sheet, room), metals.gilt);
-    let trough = trough::add(scene, &axis, rail, sheet, (from, from + LONG));
+    let slides = Slides::new(scene, axis, film);
+    let gates = Gates::new(scene, axis, film, room, metals.gilt);
+    let trough = trough::add(scene, &axis, rail, film, (from, from + LONG));
     // Their light in the tubes at both ends.
-    let film = (sheet, Stock::Cool);
     let linings = [
         add_lining(scene, rail, film, from - 0.05, -1.0, 15.0),
         add_lining(scene, rail, film, from + LONG + 0.05, 1.0, 13.0),
@@ -364,14 +382,14 @@ pub fn dress(
     let mut touched = Touched::default();
     let mut wave = None;
     let rail = rail.clone();
-    let (mut s, mut then) = (0.0, 0.0);
+    let (mut s, mut then, mut spin) = (0.0, 0.0, 0.0);
     Ok(Some(Box::new(move |scene: &mut Scene, time: f32| {
         let dt = (time - then).clamp(0.0, 0.1);
         then = time;
         let at = (scene.transform_mut(rider)).map_or(Vec3::ZERO, |t| t.position);
         s = along(&rail, s, at);
         let x = s - from;
-        let spin = TAU * time / ROUND;
+        spin += TAU * dt / round(x);
 
         // What a hand turns over; three in a row, and all of them turn over ahead, one after the other.
         let reached = |pull: u32| slides.reached(x, spin, pull);
@@ -411,7 +429,7 @@ pub fn dress(
         gates.show(scene, x, bright, time, |at| {
             smooth(over.1, over.1 - 7.0, at) * smooth(over.0, over.0 + 3.0, at)
         });
-        trough::show(scene, &trough, spin, bright, over);
+        trough::show(scene, &trough, over);
         // What is behind the last picture is not seen before one is nearly in it.
         show_lining(scene, linings[0], time, smooth(3.0, 0.0, x), bright);
         show_lining(

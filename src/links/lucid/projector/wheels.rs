@@ -2,11 +2,13 @@
 
 use std::f32::consts::{PI, TAU};
 
+use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::super::super::meshkit::Batch;
 use super::strips::{PITCH, WIDE};
 use crate::interact::kit::Parts;
+use crate::zones::deep_sky::looks::sparks::quads;
 
 /// Teeth round a wheel: four to a picture; and how far its rim is from its axle for that.
 pub const TEETH: usize = 38;
@@ -20,9 +22,45 @@ pub const LAMP_WGSL: &str = r#"
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let away = scene.camera_pos.xyz - in.world_pos;
     let round = abs(dot(normalize(in.world_normal), normalize(away)));
-    return vec4<f32>(mix(vec3<f32>(0.95, 0.42, 0.12), vec3<f32>(1.5, 1.08, 0.62), round * round), 1.0);
+    return vec4<f32>(mix(vec3<f32>(1.2, 0.50, 0.14), vec3<f32>(3.4, 2.4, 1.3), round * round), 1.0);
 }
 "#;
+
+/// The light round each of them. A vertex is where a lamp is, and which corner of it.
+pub const HALO_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> VertOut {
+    let at = (model.world * vec4<f32>(v.pos, 1.0)).xyz;
+    let away = at - scene.camera_pos.xyz;
+    let right = normalize(cross(away, vec3<f32>(0.0, 1.0, 0.0)));
+    let over = normalize(cross(right, away));
+    return shown(at + (right * v.uv.x + over * v.uv.y) * 0.30 - normalize(away) * 0.09, over, v.uv);
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let r = length(in.uv);
+    return vec4<f32>(vec3<f32>(1.0, 0.56, 0.24) * exp(-r * r * 6.0) * smoothstep(1.0, 0.6, r) * 0.50, 1.0);
+}
+"#;
+
+/// Where the lamps of a wheel are.
+fn lamps() -> impl Iterator<Item = Vec3> {
+    [-1.0_f32, 1.0].into_iter().flat_map(|side| {
+        (0..TEETH).map(move |k| {
+            let a = TAU * (k as f32 + 0.5) / TEETH as f32;
+            Vec3::new(a.cos(), a.sin(), 0.0) * (RIM + HIGH + 0.05)
+                + Vec3::Z * side * (WIDE * 0.5 + 0.34)
+        })
+    })
+}
+
+/// What [`HALO_WGSL`] draws.
+pub fn halos() -> MeshData {
+    let all: Vec<Vec3> = lamps().collect();
+    quads(all.len(), |k, corner| {
+        Vertex::new(all[k].to_array(), [0.0, 1.0, 0.0], corner)
+    })
+}
 
 /// A wheel about `Z`: two rims with teeth, a drum between them, spokes with holes, and lamps round its flanges.
 pub fn wheel() -> (Batch, Batch, Batch) {
@@ -116,10 +154,6 @@ pub fn wheel() -> (Batch, Batch, Batch) {
         for k in 0..TEETH {
             let a = TAU * (k as f32 + 0.5) / TEETH as f32;
             let out = Vec3::new(a.cos(), a.sin(), 0.0);
-            lamps.append(
-                &lamp,
-                Mat4::from_translation(out * (RIM + HIGH + 0.05) + Vec3::Z * z),
-            );
             steel.cone(
                 out * (RIM + 0.10) + Vec3::Z * z,
                 out * (RIM + HIGH - 0.24) + Vec3::Z * z,
@@ -128,6 +162,9 @@ pub fn wheel() -> (Batch, Batch, Batch) {
                 10,
             );
         }
+    }
+    for at in self::lamps() {
+        lamps.append(&lamp, Mat4::from_translation(at));
     }
     // Rods from rim to rim.
     for k in 0..19 {

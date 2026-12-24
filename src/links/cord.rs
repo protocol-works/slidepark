@@ -15,6 +15,8 @@ pub struct Aboard {
     pub pulls: u32,
     /// How far the ride had come the last time.
     pub pulled_at: Option<f32>,
+    /// What the prompt says there instead of [`Cord::verb`] and [`Cord::object`], if the ride has it otherwise.
+    pub says: Option<(&'static str, &'static str)>,
 }
 
 /// Something to be used on the way.
@@ -57,6 +59,11 @@ impl Cord {
             aboard.pulled_at = Some(progress);
         }
         near
+    }
+
+    /// What the prompt says now.
+    pub fn says(&self) -> (&'static str, &'static str) {
+        (self.aboard.borrow().says).unwrap_or((self.verb, self.object))
     }
 
     /// Whether the scripted player pulls it now.

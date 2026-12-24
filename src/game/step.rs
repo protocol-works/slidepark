@@ -56,7 +56,13 @@ impl Game {
     /// Whether the player steps through the door of the late tram, which only leaves in 1988: the shed it leaves from
     /// is to be seen until it is out of sight.
     pub(super) fn leaves_late(&self) -> bool {
-        matches!(self.mode, Mode::Enter { link: LATE_TRAM, .. })
+        matches!(
+            self.mode,
+            Mode::Enter {
+                link: LATE_TRAM,
+                ..
+            }
+        )
     }
 
     /// Moves the end of the second lap on. `stage` is where the player is.
@@ -358,11 +364,12 @@ impl Game {
                 if let Some(cord) = &loaded.link.cord
                     && cord.ride(rider.progress(rail), input.interact)
                 {
+                    let (verb, object) = cord.says();
                     let hud = self.play.hud_mut();
                     hud.reticle = true;
                     hud.prompt = Some(Prompt {
-                        verb: cord.verb,
-                        object: cord.object,
+                        verb,
+                        object,
                         available: true,
                         reason: "",
                         hold: 0.0,

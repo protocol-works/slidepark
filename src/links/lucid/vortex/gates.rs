@@ -8,7 +8,7 @@ use relic::glam::Mat3;
 use relic::prelude::*;
 
 use super::super::super::meshkit::{Batch, smooth};
-use super::super::film::{PLACED_WGSL, Stock, module};
+use super::super::film::{Film, PLACED_WGSL};
 use super::{Axis, LONG};
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
@@ -40,7 +40,7 @@ pub fn to_go(off: f32) -> f32 {
         .sum()
 }
 
-/// Texture 1 is the room at the end. Uniform 0 = (which strip it is, whether the picture that counts is there,
+/// Texture 3 is the room at the end. Uniform 0 = (which strip it is, whether the picture that counts is there,
 /// how bright, seconds), 1 = (how near whoever slides into it is, how far it has opened in metres, how bright the
 /// room is, how much of the strip is as it was then).
 const STRIP_WGSL: &str = r#"
@@ -57,7 +57,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let which = model.custom[0].x;
     let cut = abs(i) < 0.5 && !last;
     if (cut && edge < 0.0) { discard; }
-    var cell = floor(hash21(vec2<f32>(i * 1.7 + 3.0, which * 5.3 + 1.0)) * 25.99);
+    var cell = any_cell(hash21(vec2<f32>(i * 1.7 + 3.0, which * 5.3 + 1.0)));
     if (i < -0.5 && i > -3.5) { cell = NEXT[i32(which) * 3 + i32(-i) - 1]; }
     var c = BASE;
     let bright = model.custom[0].z;
@@ -76,7 +76,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         if (last && abs(i) < 0.5) {
             // The room, large and sharp, and brighter than anything else.
             let lod = clamp(log2(max(pixel * 2048.0 / 0.80, 1e-4)) - 0.35, 0.0, 9.0);
-            seen = textureSampleLevel(tex1, tex_sampler, clamp(at, vec2<f32>(0.002), vec2<f32>(0.998)), lod).rgb * model.custom[1].z * (1.0 + 0.55 * ring);
+            seen = textureSampleLevel(tex3, tex_sampler, clamp(at, vec2<f32>(0.002), vec2<f32>(0.998)), lod).rgb * model.custom[1].z * (1.0 + 0.55 * ring);
         } else {
             seen = day(picture(cell, at, blur_of(pixel, 2.0 * HALF.x / WIDE)), model.custom[1].w) * select(1.25, 0.45, last);
         }
@@ -126,7 +126,8 @@ impl Gates {
     pub fn new(
         scene: &mut Scene,
         axis: Axis,
-        (sheet, room): (TextureId, TextureId),
+        film: &Film,
+        room: TextureId,
         metal: StandardMaterial,
     ) -> Self {
         let mut strip = Parts::new();
@@ -150,10 +151,10 @@ impl Gates {
             HALF.y,
             OVER + super::OVER - 0.15
         );
-        let look = ShaderMaterial::new(module(Stock::Cool, &[&consts, PLACED_WGSL, STRIP_WGSL]))
+        let look = film
+            .look(&[&consts, PLACED_WGSL, STRIP_WGSL])
             .with_double_sided(true)
-            .with_texture(0, sheet)
-            .with_texture(1, room);
+            .with_texture(3, room);
         let films = std::array::from_fn(|k| {
             let last = f32::from(u8::from(k == GATES.len() - 1));
             let look = look.clone().with_uniform(0, [k as f32, last, 1.0, 0.0]);
@@ -206,7 +207,8 @@ impl Gates {
             let at = Vec2::new(2.0 * u - 1.0, 2.0 * v - 1.0);
             ((at * HALO).extend(0.0), at.to_array())
         });
-        let glow = ShaderMaterial::new(module(Stock::Cool, &[PLACED_WGSL, HALO_WGSL]))
+        let glow = film
+            .look(&[PLACED_WGSL, HALO_WGSL])
             .additive()
             .with_depth_write(false)
             .with_double_sided(true);

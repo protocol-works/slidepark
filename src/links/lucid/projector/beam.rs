@@ -9,7 +9,7 @@ use relic::prelude::*;
 
 use super::super::super::meshkit::{hash1, smooth};
 use super::super::super::rail::Rail;
-use super::super::film::{PLACED_WGSL, Stock, module};
+use super::super::film::{Film, PLACED_WGSL};
 use super::Way;
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::sparks::quads;
@@ -128,15 +128,15 @@ fn fs_main(in: Grain) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// The screen. `uv` = metres from its middle. Uniform 0 = (seconds, how bright, which picture, how far the
+/// The screen. Texture 3 is what falls on it. `uv` = metres from its middle. Uniform 0 = (seconds, how bright, which picture, how far the
 /// hands of the shadow are up), 1 = (how many times as large as life the shadow is, how soft its edge is, how
 /// much of the shadow there is, how large the way out is), 2 = (where the way out is, how far
 /// out of focus the picture is, how much of it is only light), 3 = (where whoever works the machine is, how many times as
-/// large as life).
+/// large as life, how much they wave back).
 const SCREEN_WGSL: &str = r#"
 // A picture `off` its focus, and without the steps of its pixels where one is near.
-fn focused(cell: f32, at: vec2<f32>, lod: f32, off: f32) -> vec3<f32> {
-    let texel = vec2<f32>(1.0 / 400.0, 1.0 / 300.0);
+fn focused(at: vec2<f32>, lod: f32, off: f32) -> vec3<f32> {
+    if (off < 0.002) { return textureSampleLevel(tex3, tex_sampler, clamp(at, vec2<f32>(0.002), vec2<f32>(0.998)), lod).rgb; }
     let wide = max(off * 0.085, 0.0);
     var c = vec3<f32>(0.0);
     var all = 0.0;
@@ -145,18 +145,19 @@ fn focused(cell: f32, at: vec2<f32>, lod: f32, off: f32) -> vec3<f32> {
         let a = f32(k) * 2.39996;
         let to = vec2<f32>(cos(a), sin(a)) * r;
         let weight = 1.0 - 0.6 * r * r;
-        c += weight * picture(cell, at + to * (texel * 1.1 + vec2<f32>(wide * 0.75, wide)), lod + 3.2 * smoothstep(0.0, 0.5, off));
+        let there = clamp(at + to * vec2<f32>(wide * 0.75, wide), vec2<f32>(0.002), vec2<f32>(0.998));
+        c += weight * textureSampleLevel(tex3, tex_sampler, there, max(lod, 5.6 * smoothstep(0.0, 0.5, off))).rgb;
         all += weight;
     }
     return c / all;
 }
 // Whoever works the machine: a cap and a collar, and nothing between them.
-fn keeper(p0: vec2<f32>, t: f32) -> f32 {
+fn keeper(p0: vec2<f32>, t: f32, back: f32) -> f32 {
     let p = vec2<f32>(abs(p0.x), p0.y);
     var d = limb(p, vec2<f32>(0.0, 0.10), vec2<f32>(0.0, -0.60), 0.19, 0.22);
     d = both(d, limb(p, vec2<f32>(0.0, 0.13), vec2<f32>(0.17, 0.11), 0.07, 0.070));
     // One arm on the hip, and one that waves.
-    let hand = vec2<f32>(0.42 + 0.13 * sin(t * 3.4), 0.66);
+    let hand = vec2<f32>(0.42 + mix(0.05, 0.24, back) * sin(t * 3.4), mix(0.54, 0.70, back));
     d = both(d, limb(p0, vec2<f32>(0.20, 0.11), vec2<f32>(0.40, 0.30), 0.062, 0.050));
     d = both(d, limb(p0, vec2<f32>(0.40, 0.30), hand, 0.050, 0.042));
     d = both(d, limb(p0, vec2<f32>(-0.20, 0.10), vec2<f32>(-0.42, -0.14), 0.062, 0.050));
@@ -175,7 +176,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (length(p - out_at) < shade.w) { discard; }
     let pixel = fwidth(in.uv.x);
     let q = p / HALF;
-    let seen = focused(how.z, vec2<f32>(q.x, -q.y) * 0.5 + 0.5, blur_of(pixel, 2.0 * HALF.x), model.custom[2].z);
+    let seen = focused(vec2<f32>(q.x, -q.y) * 0.5 + 0.5, clamp(log2(max(pixel * 2048.0 / (2.0 * HALF.x), 1e-4)), 0.0, 9.0), model.custom[2].z);
     let lamp = 1.12 - 0.32 * dot(q, q);
     // The grain of the film, larger than the threads of the cloth.
     let grain = noise2(p * 46.0 + floor(how.x * 12.0) * 7.3) - 0.5;
@@ -186,7 +187,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c *= 1.0 - 0.93 * shade.z * smoothstep(shade.y, -shade.y, d);
     // Somebody else leans into the light from behind.
     let other = model.custom[3];
-    let e = keeper((p - other.xy) / other.z, how.x) * other.z;
+    let e = keeper((p - other.xy) / other.z, how.x, other.w) * other.z;
     c *= 1.0 - 0.88 * smoothstep(0.10, -0.10, e);
     // White cloth with fine holes in it.
     let weave = 0.95 + 0.05 * sin(in.uv.x * 220.0) * sin(in.uv.y * 220.0) * smoothstep(0.010, 0.003, pixel);
@@ -195,6 +196,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Black cloth round it, and a thin frame of brass.
     let masked = smoothstep(0.985, 0.992, edge);
     let far = distance(in.world_pos, scene.camera_pos.xyz);
+    // A collar of brass round the way out.
+    let ring = length(p - out_at) - shade.w;
+    let turned = 0.5 + 0.5 * dot(normalize(p - out_at + 1e-4), vec2<f32>(0.5, 0.85));
+    let collar = vec3<f32>(0.80, 0.50, 0.20) * (0.22 + 0.95 * pow(turned, 3.0)) * (0.55 + 0.45 * sin(clamp(ring / 0.15, 0.0, 1.0) * 3.14159));
+    c = mix(c, collar, smoothstep(0.15, 0.14, ring) * smoothstep(0.02, 0.3, shade.w));
     c += vec3<f32>(0.05, 0.03, 0.016) * (1.0 - exp(-far * 0.02));
     c = mix(c, vec3<f32>(0.004, 0.0035, 0.0035), masked);
     let over = max(abs(p.x) - HALF.x, abs(p.y) - HALF.y);
@@ -213,7 +219,7 @@ pub struct Beam {
 }
 
 impl Beam {
-    pub fn new(scene: &mut Scene, rail: &Rail, way: &Way, sheet: TextureId) -> Self {
+    pub fn new(scene: &mut Scene, rail: &Rail, way: &Way, film: &Film, throws: TextureId) -> Self {
         let falls = way.screen;
         let source = way.lens - BEHIND;
         let (a, b) = (rail.position(way.lens), rail.position(falls));
@@ -241,11 +247,10 @@ impl Beam {
             falls - way.lens
         );
         let glow = |own: &str, placed: &str| {
-            ShaderMaterial::new(module(Stock::Amber, &[&consts, placed, own]))
+            film.look(&[&consts, placed, own])
                 .additive()
                 .with_depth_write(false)
                 .with_double_sided(true)
-                .with_texture(0, sheet)
         };
         let mut skins = Parts::new();
         for part in [0.55, 1.0] {
@@ -306,13 +311,11 @@ impl Beam {
             let (x, y) = ((2.0 * u - 1.0) * wide, (2.0 * v - 1.0) * high);
             (Vec3::new(x, y, 0.0), [x, y])
         });
-        let look = ShaderMaterial::new(module(
-            Stock::Amber,
-            &[&consts, PLACED_WGSL, SOMEBODY_WGSL, SCREEN_WGSL],
-        ))
-        .with_double_sided(true)
-        .with_texture(0, sheet)
-        .with_uniform(2, [0.0, -OVER, 0.0, 0.0]);
+        let look = film
+            .look(&[&consts, PLACED_WGSL, SOMEBODY_WGSL, SCREEN_WGSL])
+            .with_double_sided(true)
+            .with_texture(3, throws)
+            .with_uniform(2, [0.0, -OVER, 0.0, 0.0]);
         let screen = scene.add(
             unseen(Geometry::custom(cloth.mesh()), look, "beam-screen")
                 .with_position(middle - on * FRONT)
@@ -332,13 +335,14 @@ impl Beam {
         long / (s + 0.3 - self.source).clamp(0.6, long)
     }
 
-    /// The rider is `s` metres along the ride, with their hands so far `up`.
-    pub fn show(&self, scene: &mut Scene, (s, time): (f32, f32), up: f32, lit: f32) {
+    /// The rider is `s` metres along the ride, with their hands so far `up`, and whoever works the machine waves
+    /// `back`.
+    pub fn show(&self, scene: &mut Scene, (s, time): (f32, f32), up: f32, back: f32, lit: f32) {
         let grown = self.grown(s);
         let inside = smooth(self.source, self.source + 3.0, s);
         for node in &self.light {
             if let Some(shader) = scene.shader_mut(*node) {
-                shader.uniforms[0] = [time, 1.0 + 0.3 * lit, super::SCREEN, inside];
+                shader.uniforms[0] = [time, 1.0 + 0.3 * lit, 0.0, inside];
             }
         }
         if let Some(shader) = scene.shader_mut(self.screen) {
@@ -347,13 +351,13 @@ impl Beam {
             let off = smooth(self.falls - 21.0, self.falls - 37.0, s) * (0.22 + 0.78 * inside);
             // It opens just before one is there: until then it is the shadow that one sees.
             let hole = 0.846 * smooth(self.falls - OPENS, self.falls - 7.0, s);
-            shader.uniforms[0] = [time, 1.45 + 0.12 * lit, super::SCREEN, up];
+            shader.uniforms[0] = [time, 1.45 + 0.12 * lit, 0.0, up];
             shader.uniforms[1] = [grown, 0.012 + 0.03 * (grown - 1.0), inside, hole];
             shader.uniforms[2] = [0.0, -OVER, off, 0.5 * off * inside];
             // They come up from below once the picture is sharp, wave, and go again.
             let leans = smooth(self.falls - 27.0, self.falls - 22.0, s)
                 * smooth(self.falls - 7.0, self.falls - 11.0, s);
-            shader.uniforms[3] = [-8.3, -18.0 + 13.0 * leans, 8.1, 0.0];
+            shader.uniforms[3] = [-8.3, -18.0 + 13.0 * leans, 8.1, back];
         }
     }
 }

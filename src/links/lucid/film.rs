@@ -1,25 +1,39 @@
 //! Film as the rides of the Cutting Room show it: pictures that the game made of its own rooms, on black
 //! film with holes along its edges, and light behind it.
 
+mod stock;
+
 use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
+
+pub use stock::{CELLS, Film, Stock};
 
 use super::super::rail::Rail;
 use crate::interact::kit::Parts;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::zones::deep_sky::looks::unseen;
 
-/// Texture 0 is a sheet of pictures, five across and six down, with a margin round each. A place on a picture is
+/// Textures 0 to 2 are sheets of pictures, five across and six down, with a margin round each; the cells of the second
+/// go on where those of the first end. A place on a picture is
 /// `0.0..=1.0` from its upper left corner, a place on film is from its middle and in shares of its width.
 /// `lod` is how blurred it is.
 const FILM_WGSL: &str = r#"
 fn picture(cell: f32, at: vec2<f32>, lod: f32) -> vec3<f32> {
-    let k = i32(cell + 0.5);
+    let all = i32(cell + 0.5);
+    let k = all % CELLS;
     let place = vec2<f32>(f32(k % 5), f32(k / 5));
     // Four by three, in the middle of its part of the sheet.
     let inside = 0.5 + (clamp(at, vec2<f32>(0.004), vec2<f32>(0.996)) - 0.5) * vec2<f32>(400.0 / 409.6, 300.0 / 341.333);
-    return textureSampleLevel(tex0, tex_sampler, (place + inside) / vec2<f32>(5.0, 6.0), lod).rgb;
+    let uv = (place + inside) / vec2<f32>(5.0, 6.0);
+    if (all >= 2 * CELLS) { return textureSampleLevel(tex2, tex_sampler, uv, lod).rgb; }
+    if (all >= CELLS) { return textureSampleLevel(tex1, tex_sampler, uv, lod).rgb; }
+    return textureSampleLevel(tex0, tex_sampler, uv, lod).rgb;
+}
+// Any picture of a room, by a number from 0 to 1.
+fn any_cell(h: f32) -> f32 {
+    let k = min(h, 0.9999) * SHEETS;
+    return floor(k) * f32(CELLS) + floor(fract(k) * 25.99);
 }
 fn rounded(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
     let d = abs(p) - half + r;
@@ -83,73 +97,10 @@ fn vs_main(v: VertIn) -> VertOut {
 }
 "#;
 
-/// What the film itself is like, and the light in its holes.
-#[derive(Clone, Copy, Debug)]
-pub enum Stock {
-    /// Brown, as old film is, before a warm lamp.
-    Amber,
-    /// Nearly black, before a cold one.
-    Cool,
-}
-
-impl Stock {
-    fn wgsl(self) -> &'static str {
-        match self {
-            Self::Amber => {
-                "const HOLE: vec3<f32> = vec3<f32>(0.62, 0.33, 0.125);\nconst BASE: vec3<f32> = vec3<f32>(0.022, 0.012, 0.007);\n"
-            }
-            Self::Cool => {
-                "const HOLE: vec3<f32> = vec3<f32>(0.150, 0.160, 0.215);\nconst BASE: vec3<f32> = vec3<f32>(0.010, 0.010, 0.016);\n"
-            }
-        }
-    }
-}
-
-/// The colour of the light behind each picture of the sheet, all equally bright: `colours` of
-/// `assets/links/late/tools/vortex.py` prints them.
-const COLOURS: [[f32; 3]; 30] = [
-    [0.93, 0.41, 0.08],
-    [0.76, 0.46, 0.15],
-    [0.82, 0.44, 0.19],
-    [0.84, 0.42, 0.28],
-    [0.80, 0.44, 0.18],
-    [0.76, 0.44, 0.30],
-    [0.79, 0.45, 0.16],
-    [0.75, 0.46, 0.21],
-    [0.65, 0.49, 0.18],
-    [0.53, 0.51, 0.34],
-    [0.71, 0.46, 0.29],
-    [0.39, 0.54, 0.48],
-    [0.67, 0.48, 0.19],
-    [0.51, 0.51, 0.33],
-    [0.12, 0.59, 0.69],
-    [0.22, 0.57, 0.68],
-    [0.62, 0.48, 0.37],
-    [1.02, 0.38, 0.17],
-    [0.52, 0.52, 0.26],
-    [0.34, 0.53, 0.68],
-    [0.48, 0.51, 0.41],
-    [0.68, 0.48, 0.20],
-    [0.36, 0.50, 0.95],
-    [0.23, 0.34, 1.30],
-    [0.14, 0.38, 1.30],
-    [0.03, 0.53, 1.30],
-    [0.57, 0.50, 0.27],
-    [0.51, 0.49, 0.56],
-    [1.30, 0.22, 0.04],
-    [0.57, 0.49, 0.42],
-];
-
 /// A module with all that a shader of film needs, and `own` after it.
 pub fn module(stock: Stock, own: &[&str]) -> String {
-    let many = COLOURS.len();
-    let colours: String = (COLOURS.iter())
-        .map(|[r, g, b]| format!("vec3<f32>({r:.2}, {g:.2}, {b:.2}), "))
-        .collect();
-    let colours = format!(
-        "var<private> COLOURS: array<vec3<f32>, {many}> = array<vec3<f32>, {many}>({colours});\n"
-    );
-    [MODULE_WGSL, COMMON_WGSL, stock.wgsl(), &colours, FILM_WGSL]
+    let consts = stock::consts();
+    [MODULE_WGSL, COMMON_WGSL, stock.wgsl(), &consts, FILM_WGSL]
         .into_iter()
         .chain(own.iter().copied())
         .collect()
@@ -167,8 +118,8 @@ const LINING_WGSL: &str = r#"
 fn drawn_out(x: f32, y: f32, strip: f32) -> vec3<f32> {
     let i = floor(y);
     let across = x / (2.0 * CINE.x) + 0.5;
-    let a = floor(hash21(vec2<f32>(i, strip + 3.0)) * 25.99);
-    let b = floor(hash21(vec2<f32>(i + 1.0, strip + 3.0)) * 25.99);
+    let a = any_cell(hash21(vec2<f32>(i, strip + 3.0)));
+    let b = any_cell(hash21(vec2<f32>(i + 1.0, strip + 3.0)));
     var one = vec3<f32>(0.0);
     var next = vec3<f32>(0.0);
     for (var k = 0; k < 4; k++) {
@@ -188,7 +139,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let x = in.uv.x - strip - 0.5;
     let y = in.uv.y / PICTURE + (1.0 - 2.0 * strip) * how.x * 0.05 + strip * 0.37;
     let pixel = max(fwidth(in.uv.x), fwidth(in.uv.y) / PICTURE * CINE_PITCH);
-    let cell = floor(hash21(vec2<f32>(floor(y + 0.5), strip + 3.0)) * 25.99);
+    let cell = any_cell(hash21(vec2<f32>(floor(y + 0.5), strip + 3.0)));
     let far = distance(in.world_pos, scene.camera_pos.xyz);
     let near = smoothstep(3.6, 1.4, far);
     var c = cine(x, y, cell, min(pixel, 0.2), 0.0);
@@ -196,7 +147,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c = mix(c, drawn_out(x, y, strip), near * wide);
     let edge = smoothstep(0.004, -0.004, abs(abs(x) - 0.452) - 0.024);
     c = mix(c, HOLE, mix(smoothstep(0.003, -0.003, cine_hole(x, y)), 0.36 * edge, smoothstep(9.0, 6.0, far)));
-    let much = pow(clamp(1.0 - in.uv.y / how.y, 0.0, 1.0), 1.7);
+    let much = pow(clamp(1.0 - in.uv.y / how.y, 0.0, 1.0), 1.2);
     return vec4<f32>(c * how.z * (0.35 + 0.9 * much) * mix(1.0, 0.5, smoothstep(2.4, 0.9, far)), smoothstep(0.0, 0.35, much) * how.w);
 }
 "#;
@@ -211,7 +162,7 @@ const BORE: f32 = 0.828;
 pub fn add_lining(
     scene: &mut Scene,
     rail: &Rail,
-    (sheet, stock): (TextureId, Stock),
+    film: &Film,
     from: f32,
     way: f32,
     reach: f32,
@@ -229,11 +180,11 @@ pub fn add_lining(
             (at, [u * STRIPS, off])
         });
     }
-    let look = ShaderMaterial::new(module(stock, &[&picture, LINING_WGSL]))
+    let look = film
+        .look(&[&picture, LINING_WGSL])
         .transparent()
         .with_depth_write(false)
         .with_double_sided(true)
-        .with_texture(0, sheet)
         .with_uniform(0, [0.0, reach, 1.0, 1.0]);
     scene.add(unseen(Geometry::custom(parts.mesh()), look, "film-lining"))
 }
