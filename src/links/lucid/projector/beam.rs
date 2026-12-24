@@ -20,6 +20,10 @@ pub const HALF: Vec2 = Vec2::new(8.4, 6.3);
 pub const OVER: f32 = 0.55;
 /// How far behind the last glass all of its light comes from.
 const BEHIND: f32 = 3.4;
+/// How far the cloth hangs in front of the tube behind it, and how far away the rider is when it begins to
+/// open, metres.
+const FRONT: f32 = 0.3;
+pub const OPENS: f32 = 15.0;
 
 /// Somebody who sits and slides, seen from behind.
 const SOMEBODY_WGSL: &str = r#"
@@ -229,7 +233,7 @@ impl Beam {
         for part in [0.30, 0.52, 0.76, 1.0] {
             skins.sheet(64, 24, |u, v| {
                 // Round like the glass where it begins, and as the picture is where it ends.
-                let share = first + (0.995 - first) * v;
+                let share = first + (0.985 - first) * v;
                 let (s, c) = (u * TAU).sin_cos();
                 let round = Vec2::new(c, s);
                 let square = round / round.x.abs().max(round.y.abs());
@@ -293,7 +297,7 @@ impl Beam {
             .with_uniform(2, [0.0, -OVER, 0.0, 0.0]);
         let screen = scene.add(
             unseen(Geometry::custom(cloth.mesh()), look, "beam-screen")
-                .with_position(middle + on * 0.04)
+                .with_position(middle - on * FRONT)
                 .with_rotation(Quat::from_mat3(&Mat3::from_cols(-right, up, on))),
         );
         Self {
@@ -326,7 +330,7 @@ impl Beam {
             // Out of focus until one is under way, so that there is nothing but light and one's own shadow.
             let off = smooth(self.falls - 21.0, self.falls - 37.0, s);
             // It opens just before one is there: until then it is the shadow that one sees.
-            let hole = 0.846 * smooth(self.falls - 15.0, self.falls - 7.0, s);
+            let hole = 0.846 * smooth(self.falls - OPENS, self.falls - 7.0, s);
             shader.uniforms[0] = [time, 1.45 + 0.12 * lit, super::SCREEN, up];
             shader.uniforms[1] = [grown, 0.012 + 0.03 * (grown - 1.0), inside, hole];
             shader.uniforms[2] = [0.0, -OVER, off, 0.5 * off];

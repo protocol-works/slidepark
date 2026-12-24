@@ -61,13 +61,15 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The pictures go through it one after the other, and what one sees on its walls is their light.
     let y = in.uv.y - how.y * 0.55;
     let cell = floor(hash21(vec2<f32>(floor(y), 17.0)) * 25.99);
-    let gap = smoothstep(0.0, 0.14, fract(y)) * smoothstep(1.0, 0.86, fract(y));
-    let seen = picture(cell, vec2<f32>(in.uv.x, fract(y)), 4.0);
-    let rib = 0.5 + 0.5 * cos(in.uv.y * 6.2831853 * 6.0);
+    // Nothing in it may flicker: what is between two pictures is only a little darker, and the ribs run along
+    // the way.
+    let gap = 0.6 + 0.4 * smoothstep(0.0, 0.3, fract(y)) * smoothstep(1.0, 0.7, fract(y));
+    let seen = picture(cell, vec2<f32>(in.uv.x, fract(y)), 5.0);
+    let rib = 0.5 + 0.5 * cos(in.uv.x * 6.2831853 * 14.0);
     let brushed = 0.72 + 0.28 * noise2(vec2<f32>(in.uv.x * 160.0, in.uv.y * 3.0));
     let brass = vec3<f32>(0.95, 0.60, 0.27);
     let edge = smoothstep(0.5, 0.36, abs(in.uv.x - 0.5));
-    let c = (seen * 1.35 * gap + brass * 0.16) * mix(vec3<f32>(1.0), brass, 0.72) * (0.10 + 1.15 * smoothstep(0.25, 1.0, rib)) * brushed * mix(0.45, 1.0, edge);
+    let c = (seen * 1.35 * gap + brass * 0.16) * mix(vec3<f32>(1.0), brass, 0.72) * (0.30 + 0.75 * smoothstep(0.1, 1.0, rib)) * brushed * mix(0.45, 1.0, edge);
     return vec4<f32>(c * how.x, 1.0);
 }
 "#;

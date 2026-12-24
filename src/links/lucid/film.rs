@@ -1,7 +1,7 @@
 //! Film as the rides of the Cutting Room show it: pictures that the game made of its own rooms, on black
 //! film with holes along its edges, and light behind it.
 
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
@@ -81,29 +81,40 @@ pub fn module(own: &[&str]) -> String {
         .collect()
 }
 
-/// `uv` = (pictures round the wall, metres from where the vortex begins or ends). Uniform 0 = (seconds,
-/// how far in it reaches, how bright, which way it runs).
+/// `uv` = (strips round the wall, metres from where the film begins or ends). Uniform 0 = (seconds, how far
+/// in it reaches, how bright, how much of it there is).
+///
+/// Nothing on it may flicker for whoever slides past, a metre away at five metres a second: its pictures are so
+/// long that no more than three go by in a second, and close by neither the bars between them nor the holes
+/// stand out.
 const LINING_WGSL: &str = r#"
 @vertex
 fn vs_main(v: VertIn) -> VertOut { return shown(v.pos, unpacked(v.normal_oct), v.uv); }
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let how = model.custom[0];
-    // Rings of film, each turned against the next.
-    let ring = floor(in.uv.y / 0.62);
-    let way = 1.0 - 2.0 * fract(ring * 0.5) * 2.0;
-    let u = in.uv.x + way * how.x * 0.16 + ring * 0.37;
-    let q = vec2<f32>(fract(u) - 0.5, (fract(in.uv.y / 0.62) - 0.5) * 0.935);
-    let pixel = max(fwidth(in.uv.x), fwidth(in.uv.y) / 0.62);
-    // Eight of them go round, and then it is the first one again.
-    let one = floor(u) - 8.0 * floor(floor(u) / 8.0);
-    let cell = floor(hash21(vec2<f32>(one, ring)) * 25.99);
-    let much = pow(clamp(1.0 - in.uv.y / how.y, 0.0, 1.0), 1.7);
-    var c = frame(q, cell, min(pixel, 0.2), 0.0);
+    // Two strips of film run along it, one at either side, each a little against the other.
+    let strip = floor(in.uv.x);
+    let x = in.uv.x - strip - 0.5;
+    let y = in.uv.y / PICTURE + (1.0 - 2.0 * strip) * how.x * 0.05 + strip * 0.37;
+    let pixel = max(fwidth(in.uv.x), fwidth(in.uv.y) / PICTURE * CINE_PITCH);
+    let cell = floor(hash21(vec2<f32>(floor(y + 0.5), strip + 3.0)) * 25.99);
     let far = distance(in.world_pos, scene.camera_pos.xyz);
-    return vec4<f32>(c * how.z * (0.35 + 0.9 * much), smoothstep(0.0, 0.35, much) * how.w);
+    let near = smoothstep(2.0, 0.95, far);
+    var c = cine(x, y, cell, min(pixel, 0.2), 0.0);
+    let wide = smoothstep(0.004, -0.004, abs(x) - CINE.x);
+    let run = picture(cell, vec2<f32>(x, -(y - floor(y + 0.5)) * CINE_PITCH) / (2.0 * CINE) + 0.5, 3.5);
+    c = mix(c, run, near * wide);
+    let edge = smoothstep(0.004, -0.004, abs(abs(x) - 0.452) - 0.024);
+    c = mix(c, HOLE, mix(smoothstep(0.003, -0.003, cine_hole(x, y)), 0.36 * edge, max(near, smoothstep(0.02, 0.05, pixel))));
+    let much = pow(clamp(1.0 - in.uv.y / how.y, 0.0, 1.0), 1.7);
+    return vec4<f32>(c * how.z * (0.35 + 0.9 * much) * mix(1.0, 0.5, smoothstep(2.4, 0.9, far)), smoothstep(0.0, 0.35, much) * how.w);
 }
 "#;
+
+/// How many strips of film go round the inside of a tube, and how far that is from its middle.
+const STRIPS: f32 = 2.0;
+const BORE: f32 = 0.828;
 
 /// Lines the closed tube round `rail` with film from `from` metres on, `way` forward or back along the ride,
 /// as far as `reach` metres in: pictures on its walls, as in the slide that leaves the Cutting Room, that thin
@@ -116,6 +127,8 @@ pub fn add_lining(
     way: f32,
     reach: f32,
 ) -> NodeId {
+    // How long a picture with its bar is, metres.
+    let picture = format!("const PICTURE = {:.4};\n", 0.6643 * TAU * BORE / STRIPS);
     let mut parts = Parts::new();
     for piece in 0..2 {
         parts.sheet(40, 18, |u, v| {
@@ -123,11 +136,11 @@ pub fn add_lining(
             let s = from + way * off;
             let (_, right, up) = rail.frame(s);
             let a = (u * 2.0 - 1.0) * PI;
-            let at = rail.position(s) + (right * a.sin() - up * a.cos()) * 0.828;
-            (at, [u * 8.0, off])
+            let at = rail.position(s) + (right * a.sin() - up * a.cos()) * BORE;
+            (at, [u * STRIPS, off])
         });
     }
-    let look = ShaderMaterial::new(module(&[LINING_WGSL]))
+    let look = ShaderMaterial::new(module(&[&picture, LINING_WGSL]))
         .transparent()
         .with_depth_write(false)
         .with_double_sided(true)

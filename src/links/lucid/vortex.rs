@@ -334,7 +334,8 @@ pub fn dress(
         let reached = |pull: u32| slides.reached(x, spin, pull);
         touched.step(dt, aboard.borrow().pulls, reached);
         strikes.step(time, reached);
-        let answered = strikes.answered();
+        // Three more later on do not turn them back.
+        let answered = strikes.first_answered();
         let over = answered.map_or((0.0, -20.0), |age| {
             (x - 6.0 - 11.0 * age, x + 4.0 + 13.0 * age)
         });

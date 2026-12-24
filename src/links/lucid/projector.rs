@@ -404,7 +404,7 @@ pub fn dress(
         pulses.step(dt, pulls, s);
         strikes.step(time, |_| at);
         // After three in a row all of the film there is lights up, and stays so.
-        let all = strikes.answered().map_or(0.0, |age| smooth(0.2, 3.0, age));
+        let all = (strikes.first_answered()).map_or(0.0, |age| smooth(0.2, 3.0, age));
         let now = (s, time);
         let mut shown = pulses.shown();
         if strikes.untouched() {
@@ -436,7 +436,8 @@ pub fn dress(
             scene,
             linings[1],
             time,
-            smooth(way.screen - 16.0, way.screen - 13.0, s),
+            // Not before the cloth in front of it opens.
+            smooth(way.screen - beam::OPENS, way.screen - beam::OPENS + 1.5, s),
             1.1,
         );
         // Behind the projector there is less of it: there it is the beam that one looks at.
