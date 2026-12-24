@@ -116,7 +116,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let hour = evening();
     let mut scene = blank_scene(hour.haze);
     let dawn = sea::dawn(way);
-    let sky = Sky::new(&mut scene, ctx, (&hour, dawn))?;
+    let sky = Sky::new(&mut scene, ctx, &hour)?;
     let look = TubeStyle {
         sun_dir: hour.sun_dir,
         seen: true,
@@ -158,7 +158,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         let sun = rose::stands(dawn, pale);
         sky.show(scene, at, sun, pale, time);
         rose.show(scene, at, sun, pale, time);
-        sea.show(scene, pale, time);
+        sea.show(scene, sun.0, pale, time);
         river::pale(scene, river, pale);
         lights.show(scene, s);
     };
@@ -284,7 +284,7 @@ mod tests {
             for (name, [faces, casts, draws]) in all.iter().take(14) {
                 println!("{faces:>9} {casts:>9} {draws:>4} {name}");
             }
-            assert!(whole(0) < 1_300_000, "at {time} s");
+            assert!(whole(0) < 1_450_000, "at {time} s");
         }
         assert!(looks.next().is_none());
     }

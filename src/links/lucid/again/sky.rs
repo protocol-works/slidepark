@@ -16,6 +16,7 @@ use crate::zones::DAWN_WGSL;
 pub fn evening() -> Hour {
     Hour {
         sun_dir: Vec3::new(0.0, 0.22, 0.975).normalize(),
+        haze: 0xb7a397,
         fog: (140.0, 1700.0),
         environment: 0.62,
         ..GOLDEN
@@ -28,15 +29,15 @@ const HORIZON: f32 = -0.05;
 
 /// The painted sky of the rides, but without a disc: the rose is where the sun is. Uniforms: 0 =
 /// towards the rose, and how large it looks (the tangent of its half); 1 = gain, and the azimuth of the
-/// picture's middle; 2 = haze; 3 = light, and seconds; 4 =
-/// towards the sun of the dawn, and how pale it is.
+/// picture's middle; 3 = light, and seconds; 4 = how pale it is.
 const SKY_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let dir = normalize(in.world_pos - scene.camera_pos.xyz);
     let sun = model.custom[0].xyz;
     let u = fract((atan2(dir.z, dir.x) - model.custom[1].w) / 6.2831853 + 0.5);
-    let elevation = asin(clamp(dir.y, -1.0, 1.0));
+    // Under the horizon it is as it is just over it: there the water ends.
+    let elevation = max(asin(clamp(dir.y, -1.0, 1.0)), 0.015);
     let v = clamp(1.0 - (elevation - HORIZON) / (1.5707963 - HORIZON), 0.004, 0.996);
     // The picture does not close on itself: about its seam it is its own mirror image.
     let own = textureSampleLevel(tex0, tex_sampler, vec2<f32>(u, v), 0.0).rgb;
@@ -50,7 +51,6 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Where the picture has its own sun there is only the glow of the air.
     let blot = smoothstep(0.075, 0.02, length(vec2<f32>((u - 0.5) * 6.2831853, elevation - 0.21) * vec2<f32>(0.5, 1.0)));
     color = mix(color, vec3<f32>(1.15, 0.72, 0.36) * model.custom[1].rgb, blot * 0.6);
-    color = mix(color, model.custom[2].rgb, smoothstep(HORIZON, HORIZON - 0.3, elevation) * 0.8);
     // Round the rose: a hem of light, and long soft rays that turn with it.
     let ahead = max(dot(dir, sun), 0.02);
     let side = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), sun));
@@ -60,13 +60,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let outside = max(r - 0.92, 0.0);
     let turn = atan2(p.y, p.x) + model.custom[3].w * 0.0157;
     let rays = 0.72 + 0.28 * sin(turn * 11.0) * sin(turn * 7.0);
-    let front = smoothstep(0.02, 0.4, dot(dir, sun)) * (1.0 - model.custom[4].w);
+    let front = smoothstep(0.02, 0.4, dot(dir, sun)) * (1.0 - model.custom[4].x);
     let hem = exp(-outside * 2.6) * 0.75 + exp(-outside * 0.55) * 0.30 * rays;
     color += (vec3<f32>(1.0, 0.42, 0.36) * exp(-outside * 1.8) * 0.5 + model.custom[3].rgb * hem) * front;
-    // The dawn. Under the horizon it is as it is just over it: there the water ends.
-    let pale = model.custom[4].w;
+    // The dawn, whose sun is where the rose is.
+    let pale = model.custom[4].x;
     let over = normalize(vec3<f32>(dir.x, max(dir.y, 0.006), dir.z));
-    color = mix(color, sky_at_dawn(over, model.custom[4].xyz, model.custom[3].w), smoothstep(0.0, 1.0, pale));
+    color = mix(color, sky_at_dawn(over, sun, model.custom[3].w), smoothstep(0.0, 1.0, pale));
     return vec4<f32>(color, 1.0);
 }
 "#;
@@ -75,7 +75,6 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 pub struct Sky {
     dome: NodeId,
     hour: Hour,
-    dawn: Vec3,
 }
 
 /// The air of the dawn just over the water, linear.
@@ -113,7 +112,7 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
     const WIDE: u32 = 384;
     const HIGH: u32 = 192;
     let hues = HUES.map(|hex| Vec3::from(tint(hex, 1.0)));
-    let ground = Vec3::from(tint(0x7a4a86, 0.7));
+    let ground = Vec3::from(tint(0x5d6f86, 0.7));
     let haze = Vec3::from(tint(hour.haze, 1.0)).lerp(Vec3::from(tint(hour.sun_color, 1.0)), 0.5);
     let mut pixels = Vec::with_capacity((WIDE * HIGH) as usize);
     for y in 0..HIGH {
@@ -126,7 +125,7 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
                 polar.sin() * azimuth.sin(),
             );
             // Water has the colder half of the evening in it.
-            let sky = painted(picture, hour.sky_gain, dir) * Vec3::new(0.94, 0.80, 1.06);
+            let sky = painted(picture, hour.sky_gain, dir) * Vec3::new(0.92, 0.92, 1.02);
             let base = sky.lerp(
                 haze.lerp(ground, smooth(0.1, 0.7, -dir.y)),
                 smooth(0.02, -0.12, dir.y),
@@ -135,21 +134,22 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
             let swirl = fbm(azimuth * 2.2 + 2.0 * dir.y, polar * 3.0, 961)
                 + 0.5 * fbm(azimuth * 5.0, polar * 7.0 + azimuth, 962);
             let oil = [
-                Vec3::new(0.20, 0.72, 0.66),
-                Vec3::new(1.05, 0.44, 0.74),
-                Vec3::new(1.10, 0.72, 0.30),
-                Vec3::new(0.38, 0.28, 0.95),
+                Vec3::new(0.22, 0.70, 0.66),
+                Vec3::new(1.05, 0.52, 0.64),
+                Vec3::new(1.10, 0.76, 0.36),
+                Vec3::new(0.34, 0.42, 0.90),
             ];
             let hue = (swirl * 3.2 + azimuth * 4.0 / TAU).rem_euclid(4.0);
             let (one, two) = (oil[hue as usize % 4], oil[(hue as usize + 1) % 4]);
             let film = one.lerp(two, smooth(0.2, 0.8, hue.fract()));
-            let base = base.lerp(film, 0.45 * smooth(0.10, 0.55, dir.y));
+            let base = base.lerp(film, 0.42 * smooth(0.10, 0.55, dir.y));
             // Radians to the side of the rose and over its middle.
             let aside = (azimuth - PI * 0.5 + PI).rem_euclid(TAU) - PI;
             let over = dir.y.clamp(-1.0, 1.0).asin() - 0.24;
-            let r = (aside / 0.62).hypot(over / if over > 0.0 { 1.05 } else { 0.62 });
+            let r = (aside / 0.52).hypot(over / if over > 0.0 { 0.92 } else { 0.52 });
             let at = (r * (hues.len() - 1) as f32).min(hues.len() as f32 - 1.001);
             let hue = hues[at as usize].lerp(hues[at as usize + 1], at.fract());
+            let hue = hue.lerp(Vec3::new(1.0, 0.70, 0.38), 0.32);
             // As glass is: rows of petals with lead between them.
             let row = 0.86 + 0.14 * (r * 10.0 * TAU).cos();
             let light = hue * (1.5 + 3.4 * (1.0 - r).max(0.0).powi(2)) * row;
@@ -161,18 +161,14 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
 
 impl Sky {
     /// Lights `scene`, and puts the sky round it.
-    pub fn new(
-        scene: &mut Scene,
-        ctx: &mut BuildCtx<'_>,
-        (hour, dawn): (&Hour, Vec3),
-    ) -> BuildResult<Self> {
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<Self> {
         let panorama = add_light(scene, ctx, hour)?;
         let picture = ctx.assets.pixels("links/hill_sky.jpg", TexKind::Color)?;
         scene.set_environment(Some(
             EnvironmentConfig::new(mirrored(&picture, hour)).with_skybox(false),
         ));
         let texture = register(scene, &panorama);
-        let (haze, warm) = (tint(hour.haze, 1.0), tint(hour.sun_color, 1.0));
+        let warm = tint(hour.sun_color, 1.0);
         let [r, g, b] = hour.sky_gain;
         let look =
             ShaderMaterial::from_fragment(format!(
@@ -181,25 +177,20 @@ impl Sky {
             ))
                 .with_uniform(0, [0.0, 0.0, 1.0, 0.2])
                 .with_uniform(1, [r, g, b, PI * 0.5])
-                .with_uniform(2, [haze[0], haze[1], haze[2], 1.0])
                 .with_uniform(3, [warm[0], warm[1], warm[2], 0.0])
-                .with_uniform(4, dawn.extend(0.0).to_array())
+                .with_uniform(4, [0.0; 4])
                 .with_texture(0, texture)
                 .with_depth_write(false)
                 .with_double_sided(true);
         let dome = scene.add(
-            Mesh::from_shader(Geometry::from(SphereGeometry::new(AWAY, 32)), look)
+            Mesh::from_shader(SphereGeometry::new(AWAY, 32), look)
                 .with_name("again-sky")
                 .with_cast_shadow(false)
                 .with_receive_shadow(false)
                 .with_pickable(false)
                 .with_frustum_culled(false),
         );
-        Ok(Self {
-            dome,
-            hour: *hour,
-            dawn,
-        })
+        Ok(Self { dome, hour: *hour })
     }
 
     /// Goes with the rider `at`, and glows round the sun, which is towards `to` and looks so `large`. So far
@@ -218,7 +209,7 @@ impl Sky {
         if let Some(shader) = scene.shader_mut(self.dome) {
             shader.uniforms[0] = to.extend(large).to_array();
             shader.uniforms[3][3] = time;
-            shader.uniforms[4] = self.dawn.extend(pale).to_array();
+            shader.uniforms[4][0] = pale;
         }
         // The air takes the hills, and the sun is lower and weaker.
         let hour = &self.hour;

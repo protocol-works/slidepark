@@ -4,6 +4,7 @@
 use relic::prelude::*;
 
 use super::course::{UNDER, Way};
+use super::river::dips;
 use crate::links::meshkit::Batch;
 use crate::zones::{DAWN_WGSL, SUN};
 
@@ -15,18 +16,34 @@ const BEFORE: f32 = 260.0;
 const LOWER: f32 = 0.05;
 /// Over how many metres the river goes over into it.
 const VEIL: f32 = 46.0;
+/// How far beyond the end of the river it reaches, and in how many rows of its mesh.
+const BEYOND: f32 = 18.0;
+const ROWS: u32 = 24;
 
-/// The still water as it already lies over the last of the river, thicker and thicker. `uv.y` is how much.
+/// The still water as it already lies over the last of the river, thicker and thicker. `uv.y` goes along it.
 /// Uniforms: 0 = towards its sun, seconds; 1 = how pale everything is.
 const VEIL_WGSL: &str = r"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let way = normalize(in.world_pos - scene.camera_pos.xyz);
-    let back = normalize(vec3<f32>(way.x, max(-way.y, 0.004), way.z));
+    // Its waves are those of the sea.
+    let far = distance(in.world_pos, scene.camera_pos.xyz);
+    let on = in.world_pos.xz;
+    let time = model.custom[0].w;
+    let one = sin(dot(on, vec2<f32>(1.48, 1.11)) - time * 0.6 + 2.0 * noise(on * 0.5));
+    let two = sin(dot(on, vec2<f32>(-2.35, 4.22)) - time * 1.1 + 3.0 * noise(on * 0.9 + 4.0));
+    let wave = (one * vec2<f32>(0.8, 0.6) * 0.030 + two * vec2<f32>(-0.5, 0.9) * 0.022) * exp(-far * 0.05);
+    let back = normalize(vec3<f32>(way.x + wave.x, max(-way.y + wave.y, 0.004), way.z + wave.y));
     let sky = sky_at_dawn(back, model.custom[0].xyz, model.custom[0].w);
     let shows = 0.35 + 0.65 * pow(1.0 - clamp(-way.y, 0.0, 1.0), 4.0);
-    let color = mix(vec3<f32>(0.42, 0.48, 0.48), sky, shows);
-    return vec4<f32>(color, smoothstep(0.0, 1.0, in.uv.y) * smoothstep(0.55, 0.95, model.custom[1].x));
+    let color = mix(vec3<f32>(0.19, 0.19, 0.25), sky, shows);
+    // From afar only the very end of the river is hidden, and near by all of the last stretch.
+    let near = smoothstep(0.40, 0.85, model.custom[1].x);
+    let thick = mix(smoothstep(0.42, 0.62, in.uv.y), smoothstep(0.0, 0.62, in.uv.y), near);
+    // Beyond the end of the river there is only the sea under it, and it ends without an edge.
+    let ends = 1.0 - smoothstep(0.72, 1.0, in.uv.y);
+    let side = mix(1.0, smoothstep(0.0, 0.22, min(in.uv.x, 1.0 - in.uv.x)), smoothstep(0.55, 0.75, in.uv.y));
+    return vec4<f32>(color, thick * ends * side);
 }
 ";
 
@@ -71,14 +88,16 @@ impl Sea {
         );
         // Over the last of the river, right across it.
         let mut veil = Batch::new();
+        let level = middle.y;
         let row = |k: u32| {
-            let s = way.stops.sea + 0.3 - VEIL * (1.0 - k as f32 / 16.0);
-            let (at, _, right) = way.water(s);
+            let s = way.stops.sea + BEYOND - (VEIL + BEYOND) * (1.0 - k as f32 / ROWS as f32);
+            let (mut at, _, right) = way.water(s);
+            at.y = (at.y - dips(way, s)).max(level);
             let half = right * (way.half(s) + 0.3);
             let over = Vec3::Y * 0.03;
-            (at - half + over, at + half + over, k as f32 / 16.0)
+            (at - half + over, at + half + over, k as f32 / ROWS as f32)
         };
-        for k in 0..16 {
+        for k in 0..ROWS {
             let ((a, b, u), (d, c, v)) = (row(k), row(k + 1));
             veil.quad(
                 [a, b, c, d],
@@ -102,9 +121,10 @@ impl Sea {
         Self { veil }
     }
 
-    pub fn show(&self, scene: &mut Scene, pale: f32, time: f32) {
+    /// The sun is towards `sun`, and everything so far `pale`.
+    pub fn show(&self, scene: &mut Scene, sun: Vec3, pale: f32, time: f32) {
         if let Some(shader) = scene.shader_mut(self.veil) {
-            shader.uniforms[0][3] = time;
+            shader.uniforms[0] = sun.extend(time).to_array();
             shader.uniforms[1][0] = pale;
         }
     }

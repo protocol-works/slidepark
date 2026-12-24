@@ -228,7 +228,8 @@ pub fn turf(
             _ => Sprout::Seeding,
         };
         // Beside the channel they are no higher than its rim: one looks over them.
-        let tall = 1.0 + 0.8 * hash1(k, 937) + 1.3 * smooth(5.0, 24.0, off);
+        let below = smooth(-175.0, -140.0, z);
+        let tall = 0.7 + 0.3 * below + (0.8 * hash1(k, 937) + 1.3 * smooth(5.0, 24.0, off)) * below;
         sprigs.push(Sprig {
             at: Vec3::new(x, drawn(ground, x, z) - 0.06, z),
             yaw: TAU * hash1(k, 936),
@@ -253,7 +254,7 @@ struct Giant {
 /// The great ones, on both sides in turn and further and further apart: their caps reach out over the
 /// water.
 fn giants(way: &Way, ground: &Ground) -> Vec<Giant> {
-    let (from, to) = (way.stops.bends[0] + 16.0, way.stops.bends[4] + 14.0);
+    let (from, to) = (way.stops.bends[0] + 40.0, way.stops.bends[4] + 14.0);
     let mut all = Vec::new();
     let mut s = from;
     let mut k = 0;
@@ -270,11 +271,14 @@ fn giants(way: &Way, ground: &Ground) -> Vec<Giant> {
             high,
             by: s,
         });
-        s += 14.0 + 30.0 * smooth(from, to, s) + 5.0 * hash1(k, 983);
+        s += 13.0 + 30.0 * smooth(from, to, s) + 5.0 * hash1(k, 983);
         k += 1;
     }
     all
 }
+
+/// The number of the first of the great ones.
+const GREAT: u32 = 7000;
 
 /// The light in the gills of the great ones, which goes out one by one.
 pub struct Lights {
@@ -297,14 +301,15 @@ impl Lights {
 
 /// Mushrooms, from as high as a knee to as high as a house.
 ///
-/// Returns the light of the great ones.
+/// Returns the light of the great ones, which have the numbers from [`GREAT`] on.
 pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) -> Lights {
-    let mut places: [Vec<Mat4>; 4] = Default::default();
+    let mut places: [[Vec<Mat4>; 4]; 2] = Default::default();
     let mut plant = |kind: Kind, at: Vec3, high: f32, k: u32| {
         let lean = Quat::from_rotation_z(0.12 * (hash1(k, 915) - 0.5))
             * Quat::from_rotation_y(TAU * hash1(k, 916));
         let place = Mat4::from_scale_rotation_translation(Vec3::splat(high), lean, at);
-        places[kind as usize].push(place);
+        let great = usize::from((GREAT..GREAT + 100).contains(&k));
+        places[great][kind as usize].push(place);
         place
     };
     let mut gills: [Vec<Mat4>; 3] = Default::default();
@@ -314,9 +319,9 @@ pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) -> Lights {
     let giants = giants(way, ground);
     for (n, giant) in giants.iter().enumerate() {
         let n = n as u32;
-        let place = plant(giant.kind, giant.at, giant.high, 7000 + n);
+        let place = plant(giant.kind, giant.at, giant.high, GREAT + n);
         // The first three stay as they are; each of the others is out by the time one has come to it.
-        let out = if n < 3 { f32::MAX } else { giant.by - 4.0 };
+        let out = if n < 3 { 1.0e5 } else { giant.by - 4.0 };
         lights.push((giant.kind, gills[giant.kind as usize].len(), out));
         gills[giant.kind as usize].push(place);
         // Its young ones stand round it.
@@ -340,7 +345,9 @@ pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) -> Lights {
     let mut groups = 0;
     for n in 0..400_u32 {
         let (x, z) = somewhere(n, 911);
-        if hash1(n, 990) > ground.lives(x, z) {
+        // Nothing stands between the mouth of the tube and the first look down the valley.
+        let sight = z < -95.0 && (x - 0.2 * MIDST).abs() < 34.0;
+        if sight || hash1(n, 990) > ground.lives(x, z) {
             continue;
         }
         let kind = [Kind::Fly, Kind::Ink, Kind::Gold, Kind::Ink][(hash1(n, 919) * 3.99) as usize];
@@ -388,7 +395,9 @@ pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) -> Lights {
             plant(Kind::Bonnet, at, 0.8 + 1.4 * hash1(k, 945), k);
         }
     }
-    grow(scene, places);
+    let [small, great] = places;
+    grow(scene, small, false);
+    grow(scene, great, true);
     let nodes = glow(scene, gills);
     let all = (lights.into_iter())
         .map(|(kind, slot, out)| (nodes[kind as usize], slot, kind.light(), out))
@@ -448,7 +457,7 @@ mod tests {
             over += u32::from(covered);
         }
         println!("{} great ones, {over} of them over the river", giants.len());
-        assert!(giants.len() > 6 && over > 4, "{over} of {}", giants.len());
+        assert!(giants.len() > 6 && over > 3, "{over} of {}", giants.len());
         // Fewer and fewer.
         let apart: Vec<f32> = giants.windows(2).map(|g| g[1].by - g[0].by).collect();
         assert!(apart[apart.len() - 1] > 1.7 * apart[0], "{apart:?}");

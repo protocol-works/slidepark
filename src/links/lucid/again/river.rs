@@ -6,6 +6,7 @@ use relic::prelude::*;
 
 use super::course::{UNDER, Way};
 use super::rim;
+use crate::links::meshkit::smooth;
 use crate::zone::{BuildCtx, BuildResult};
 
 /// Metres between two sections of the water, and of what it runs in.
@@ -28,13 +29,18 @@ fn surface(flow: f32) -> WaterSurface {
             1,
             WaveLayer::new(Vec2::new(0.7, 1.0), 1.0, 0.5).with_strength(0.50),
         )
-        .with_colors_hex(0xc4ecdf, 0x2a4f86)
+        .with_colors_hex(0xbfe6df, 0x1d5570)
         .with_clarity(1.3)
-        .with_reflectivity(0.40)
+        .with_reflectivity(0.35)
         .with_roughness(0.10)
         .with_distortion(0.6)
         .with_shore_softness(0.05)
-        .with_shoreline_foam(0.55)
+        .with_shoreline_foam(0.42)
+}
+
+/// How far the water at `s` is under where it would be.
+pub fn dips(way: &Way, s: f32) -> f32 {
+    0.3 * smooth(way.stops.sea - 16.0, way.stops.sea, s)
 }
 
 /// The course of the water from the mouth of the tube to the sea.
@@ -45,7 +51,8 @@ fn course(way: &Way) -> WaterCourse {
         let s = from + (to - from) * k as f32 / count as f32;
         let (middle, _, right) = way.water(s);
         WaterSection {
-            middle,
+            // At its end it goes down into the sea, and has no edge there.
+            middle: middle - Vec3::Y * dips(way, s),
             right: right * (way.half(s) + TUCKED),
             along: s,
         }

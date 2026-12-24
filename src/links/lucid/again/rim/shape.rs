@@ -131,7 +131,7 @@ fn star() -> [Vec2; 8] {
 pub fn gilt(detail: Detail) -> MeshData {
     let mut mesh = empty();
     let sides = match detail {
-        Detail::Whole => 7,
+        Detail::Whole => 5,
         Detail::Less => 4,
         Detail::Line => 3,
     };
@@ -193,9 +193,9 @@ pub fn gilt(detail: Detail) -> MeshData {
             continue;
         }
         for way in petals() {
-            let round = oval(way * 0.262, way, (0.118, 0.066), 9);
+            let round = oval(way * 0.262, way, (0.118, 0.066), 8);
             let round: Vec<Vec3> = round.into_iter().map(|p| by(z, p, 0.010)).collect();
-            wire(&mut mesh, &round, 0.0095, 4, true);
+            wire(&mut mesh, &round, 0.0095, 3, true);
         }
     }
     for z in STARS {
@@ -206,16 +206,16 @@ pub fn gilt(detail: Detail) -> MeshData {
         // Scrolls in the corners, each a spiral that runs out into the next rose.
         for (z, turn) in [(0.36, 1.0), (1.64, -1.0), (2.36, 1.0), (3.64, -1.0)] {
             for up in [-1.0_f32, 1.0] {
-                let round: Vec<Vec3> = (0..=15)
+                let round: Vec<Vec3> = (0..=12)
                     .map(|k| {
-                        let t = k as f32 / 15.0;
+                        let t = k as f32 / 12.0;
                         let a = turn * up * (t * 1.35 * TAU - 0.5 * PI);
                         let r = 0.125 * (1.0 - 0.82 * t);
                         let p = Vec2::new(a.cos() * r, up * (0.345 - 0.05) + a.sin() * r);
                         by(z, p, 0.012)
                     })
                     .collect();
-                wire(&mut mesh, &round, 0.0105, 4, false);
+                wire(&mut mesh, &round, 0.0105, 3, false);
             }
         }
     }

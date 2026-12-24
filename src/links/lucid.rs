@@ -8,7 +8,7 @@
 //! - `lucid/down.rs`: the star tube, down through the cloud into the sea; `lucid/through.rs`: the way
 //!   back, through the whale; `lucid/kit.rs`: iron, gilt and lit glass for both; `lucid/strike.rs`: what
 //!   rings under the rider's hand;
-//! - `lucid/again.rs`: the last slide, down the hillside of the first lap once more and up into the sun.
+//! - `lucid/again.rs`: the last slide, down a river through mushrooms to the sea.
 //!
 //! - `lucid/vortex.rs`: the film vortex, to the Cutting Room; `lucid/projector.rs`: the way
 //!   back, on the film itself; `lucid/film.rs`: film with light behind it.

@@ -330,18 +330,28 @@ fn shape(kind: Kind, round: u16, parts: std::ops::Range<usize>) -> MeshData {
     mesh
 }
 
-/// All of them, each at its place and as large as that says, in the order of [`Kind::ALL`].
-pub fn grow(scene: &mut Scene, places: [Vec<Mat4>; 4]) {
+/// All of them, each at its place and as large as that says, in the order of [`Kind::ALL`]. Those that are
+/// `great` are rounder, and less of the evening comes through them: they have a light of their own.
+pub fn grow(scene: &mut Scene, places: [Vec<Mat4>; 4], great: bool) {
+    let (round, through) = if great {
+        ([56, 32, 14], 0.30)
+    } else {
+        ([20, 14, 8], 0.62)
+    };
     for (kind, places) in Kind::ALL.into_iter().zip(places) {
+        if places.is_empty() {
+            continue;
+        }
+        let [near, mid, far] = round.map(|round| Geometry::custom(mushroom(kind, round)));
         let picture = register(scene, &skin(kind));
         let stuff = StandardMaterial::new([1.0; 3], 0.0, 0.62)
             .with_albedo_map(picture)
             .with_double_sided(true)
-            .with_translucency(0.62, kind.glows());
+            .with_translucency(through, kind.glows());
         scene.add_instanced_mesh(
-            InstancedMesh::from_matrices(Geometry::custom(mushroom(kind, 40)), stuff, places)
-                .with_screen_height_lod(0.45, Geometry::custom(mushroom(kind, 20)))
-                .with_screen_height_lod(0.12, Geometry::custom(mushroom(kind, 10)))
+            InstancedMesh::from_matrices(near, stuff, places)
+                .with_screen_height_lod(0.50, mid)
+                .with_screen_height_lod(0.14, far)
                 .with_name("again-caps")
                 .with_pickable(false),
         );
@@ -355,7 +365,7 @@ pub fn glow(scene: &mut Scene, places: [Vec<Mat4>; 3]) -> [NodeId; 3] {
     places.map(|places| {
         let kind = kinds.next().unwrap_or(Kind::Fly);
         let picture = register(scene, &skin(kind));
-        let mut mesh = shape(kind, 40, 1..2);
+        let mut mesh = shape(kind, 56, 1..2);
         for v in &mut mesh.vertices {
             let at = Vec3::from(v.pos) + Vec3::from(v.normal) * 0.0015;
             v.pos = at.to_array();

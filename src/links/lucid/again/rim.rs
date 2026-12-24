@@ -36,8 +36,8 @@ fn edge(way: &Way, s: f32, side: f32) -> Vec3 {
     at + right * (side * way.half(s)) - Vec3::Y * sinks(way, s)
 }
 
-/// Every piece of it: where it is.
-fn pieces(way: &Way) -> Vec<Mat4> {
+/// Every piece of it: its place, and how far along the way that is.
+fn pieces(way: &Way) -> Vec<(Mat4, f32)> {
     let stops = &way.stops;
     let (from, to) = (stops.mouth - 0.2, stops.sea);
     let many = ((to - from) / LONG).round() as u32;
@@ -55,12 +55,13 @@ fn pieces(way: &Way) -> Vec<Mat4> {
             let up = along.cross(right * side).normalize_or(Vec3::Y);
             let out = up.cross(along).normalize_or(right * side);
             let size = grows(way, s);
-            all.push(Mat4::from_cols(
+            let piece = Mat4::from_cols(
                 (out * size).extend(0.0),
                 (up * size).extend(0.0),
                 along.extend(0.0),
                 p.extend(1.0),
-            ));
+            );
+            all.push((piece, s));
         }
     }
     all
@@ -68,49 +69,65 @@ fn pieces(way: &Way) -> Vec<Mat4> {
 
 /// Builds it all along the river.
 pub fn raise(scene: &mut Scene, way: &Way) {
-    let all = pieces(way);
+    let pieces = pieces(way);
+    let all: Vec<Mat4> = pieces.iter().map(|piece| piece.0).collect();
     let skins = skins::Skins::new(scene);
-    let mut lay =
-        |shapes: [MeshData; 3], look: StandardMaterial, places: Vec<Mat4>, casts: bool| {
-            if places.is_empty() {
-                return;
-            }
-            let [near, mid, far] = shapes.map(Geometry::custom);
-            scene.add_instanced_mesh(
-                InstancedMesh::from_matrices(near, look, places)
-                    .with_screen_height_lod(0.17, mid)
-                    .with_screen_height_lod(0.055, far)
-                    .with_name("again-rim")
-                    .with_cast_shadow(casts)
-                    .with_pickable(false),
-            );
-        };
+    let lay = |scene: &mut Scene,
+               shapes: [MeshData; 3],
+               look: StandardMaterial,
+               places: Vec<Mat4>,
+               casts: bool| {
+        let [near, mid, far] = shapes.map(Geometry::custom);
+        scene.add_instanced_mesh(
+            InstancedMesh::from_matrices(near, look, places)
+                .with_screen_height_lod(0.17, mid)
+                .with_screen_height_lod(0.055, far)
+                .with_name("again-rim")
+                .with_cast_shadow(casts)
+                .with_pickable(false),
+        )
+    };
     let gilt = plain(0xe2ab4e, 0.27, 1.0);
-    lay(shape::DETAILS.map(shape::gilt), gilt, all.clone(), false);
     lay(
+        scene,
+        shape::DETAILS.map(shape::gilt),
+        gilt,
+        all.clone(),
+        false,
+    );
+    lay(
+        scene,
         shape::DETAILS.map(shape::plate),
         skins.enamel,
         all.clone(),
         true,
     );
     lay(
+        scene,
         shape::DETAILS.map(shape::roll),
         skins.scales,
         all.clone(),
         false,
     );
-    // Two kinds of it in turn, so that no paint comes round too soon.
+    // Two kinds of it in turn, so that no paint comes round too soon. Towards the end they go out.
+    let lit = |s: f32| 1.0 - 0.85 * smooth(way.stops.bends[2], way.stops.bends[4], s);
     for kind in 0..2 {
-        let places = (all.iter().enumerate())
+        let (places, lights): (Vec<Mat4>, Vec<[f32; 3]>) = (pieces.iter().enumerate())
             .filter(|(n, _)| (n / 2) % 2 == kind)
-            .map(|(_, piece)| *piece)
-            .collect();
-        lay(
+            .map(|(_, (piece, s))| (*piece, [lit(*s); 3]))
+            .unzip();
+        let stones = lay(
+            scene,
             shape::DETAILS.map(|detail| shape::stones(detail, kind)),
             skins.glass.with_emissive(LIT),
             places,
             false,
         );
+        if let Some(mesh) = scene.instanced_mesh_mut(stones) {
+            for (n, light) in lights.into_iter().enumerate() {
+                mesh.set_color_at(n, light);
+            }
+        }
     }
 }
 
@@ -126,10 +143,10 @@ mod tests {
         let all = pieces(way);
         println!("{} pieces of the rim", all.len());
         let end = Vec3::new(0.0, 0.0, LONG);
-        for (n, piece) in all.iter().enumerate() {
+        for (n, (piece, _)) in all.iter().enumerate() {
             assert!(piece.determinant() > 0.0, "{n}");
             assert!(piece.transform_vector3(Vec3::Y).normalize().y > 0.8, "{n}");
-            if let Some(next) = all.get(n + 2) {
+            if let Some((next, _)) = all.get(n + 2) {
                 let left = n % 2 == 0;
                 let (a, b) = if left {
                     (

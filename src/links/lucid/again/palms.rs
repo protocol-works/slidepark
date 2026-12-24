@@ -122,15 +122,16 @@ pub fn plant(scene: &mut Scene, ctx: &mut BuildCtx<'_>, places: Vec<Mat4>) -> Bu
         .with_albedo_map(picture)
         .with_double_sided(true)
         .with_translucency(0.6, 0xc4dc6a);
-    let mut stand = |(near, far): (MeshData, MeshData), look, places| {
+    let mut stand = |(near, far): (MeshData, MeshData), look, places, casts| {
         scene.add_instanced_mesh(
             InstancedMesh::from_matrices(Geometry::custom(near), look, places)
                 .with_screen_height_lod(0.22, Geometry::custom(far))
                 .with_name("again-palms")
+                .with_cast_shadow(casts)
                 .with_pickable(false),
         );
     };
-    stand((trunk(12, 40), trunk(6, 8)), bark, places.clone());
-    stand((crown(17, 26, 3), crown(17, 13, 1)), leaf, places);
+    stand((trunk(12, 40), trunk(6, 8)), bark, places.clone(), true);
+    stand((crown(17, 26, 3), crown(17, 13, 1)), leaf, places, false);
     Ok(())
 }

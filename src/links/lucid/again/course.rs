@@ -111,24 +111,26 @@ pub fn along(keys: &[(f32, f32)], at: f32) -> f32 {
 }
 
 /// How far a change of the gradient reaches to either side, metres in plan.
-const EASES: f32 = 28.0;
+const EASES: f32 = 22.0;
 /// The fall of the tube at the start: every ride out of Terminus begins with the same straight.
 const FALL: f32 = 0.1;
 
 /// How high it starts: so high that the whole river lies below, down to the sea.
-const HIGH: f32 = 66.0;
+const HIGH: f32 = 74.0;
 /// How high the way is over the sea, and that over nothing.
 pub const LEVEL: f32 = 3.0;
 
 /// How high the way is, by metres in plan.
-fn heights(stops: &Stops) -> [(f32, f32); 7] {
-    let level = 36.0;
+fn heights(stops: &Stops) -> [(f32, f32); 8] {
+    // Steep at first and then less and less, or the river would hide itself.
+    let level = 30.0;
     [
         (-100.0, HIGH + 100.0 * FALL),
         (level, HIGH - level * FALL),
-        (level + 56.0, 47.0),
-        (stops.bends[2], 25.0),
-        (stops.bends[3], 14.0),
+        (level + 54.0, 48.5),
+        (stops.bends[1], 37.0),
+        (stops.bends[2], 22.0),
+        (stops.bends[3], 12.5),
         (stops.bends[4], 6.5),
         (stops.sea - EASES - 6.0, LEVEL),
     ]
@@ -282,8 +284,8 @@ pub fn looks() -> &'static [(f32, f32, f32)] {
             (0.0, 0.0, 0.0),
             // One look says it all.
             (s.mouth - 4.0, 0.0, 0.0),
-            (s.mouth + 14.0, -0.04, -0.12),
-            (first + 10.0, 0.04, -0.10),
+            (s.mouth + 14.0, -0.03, -0.24),
+            (first + 12.0, 0.03, -0.20),
             // Wherever the river goes, one looks a little to where the sun is, and up under the caps.
             (first + 46.0, 0.38, 0.02),
             (left + 4.0, -0.02, 0.12),
