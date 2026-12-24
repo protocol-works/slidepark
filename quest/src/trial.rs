@@ -298,7 +298,10 @@ fn reduce(scene: &mut Scene, less: Less, name: &str) {
     let nodes: Vec<NodeId> = alone.chain(many).filter(called).collect();
     let speck = || {
         let at = |x: f32| Vertex::new([x, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0; 2]);
-        Geometry::custom(MeshData::new(vec![at(0.0), at(1e-5), at(2e-5)], vec![0, 1, 2]))
+        Geometry::custom(MeshData::new(
+            vec![at(0.0), at(1e-5), at(2e-5)],
+            vec![0, 1, 2],
+        ))
     };
     for node in nodes {
         match less {
@@ -471,8 +474,12 @@ mod tests {
         assert!(parse("").is_ok_and(|p| p.is_empty()));
         assert!(parse("shadows, lamps").is_ok_and(|p| p == [Part::Shadows, Part::Lamps]));
         assert!(parse("all").is_ok_and(|p| p.len() == Part::ALL.len()));
-        assert!(parse("mesh:sunbeam").is_ok_and(|p| p == [Part::Named(Less::All, "sunbeam".into())]));
-        assert!(parse("cloth:new-*").is_ok_and(|p| p == [Part::Named(Less::Cloth, "new-*".into())]));
+        assert!(
+            parse("mesh:sunbeam").is_ok_and(|p| p == [Part::Named(Less::All, "sunbeam".into())])
+        );
+        assert!(
+            parse("cloth:new-*").is_ok_and(|p| p == [Part::Named(Less::Cloth, "new-*".into())])
+        );
         assert!(parse("shadow").is_err());
     }
 }

@@ -12,6 +12,7 @@
 //! player is in, or is about to enter, is not built yet.
 
 mod boot;
+mod seams;
 mod worker;
 
 use std::collections::{HashMap, HashSet};
@@ -24,7 +25,7 @@ use crate::assets::Assets;
 use crate::bake::FilmLight;
 use crate::game::{Game, Mode, Stage};
 use crate::links::LINKS;
-use crate::links::seam::{self, End, Gates, Lining};
+use crate::links::seam::{self, Gates, Lining};
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
 use crate::world::{LinkAlone, LoadOptions, LoadedLink, LoadedZone, Part, World, join_link};
@@ -33,6 +34,7 @@ use crate::zones::ZONES;
 
 use boot::windows_for_mode;
 pub use boot::{StreamingBoot, desired_window};
+use seams::reset_evicted_link_seams;
 use worker::{Built, ReadyLink, Request, Worker};
 
 /// Distance from a slide exit mouth within which an outgoing link and its destination zone are
@@ -562,39 +564,6 @@ fn is_required_now(game: &Game, part: Part) -> bool {
         }
         Mode::Walk { .. } => false,
     }
-}
-
-/// Restores the resting `Walk` visibility/position of any tube screens, bend water, or tram door
-/// leaf in resident endpoint zones before `old` is evicted.
-fn reset_evicted_link_seams(index: usize, old: &LoadedLink, zones: &mut [Option<LoadedZone>]) {
-    let reset_end = |end: &End, zone_idx: usize, zones: &mut [Option<LoadedZone>]| {
-        let Some(loaded) = zones.get_mut(zone_idx).and_then(Option::as_mut) else {
-            return;
-        };
-        let scene = &mut loaded.zone.scene;
-        match end {
-            End::Tube(tube) => {
-                for mouth in &tube.mouths {
-                    for &(node, _) in &mouth.screens {
-                        if !loaded.zone.gameplay.shows(node) && !scene.graph().world_visible(node) {
-                            scene.set_visible(node, true);
-                        }
-                    }
-                    for &node in &mouth.water {
-                        if scene.graph().world_visible(node) {
-                            scene.set_visible(node, false);
-                        }
-                    }
-                }
-            }
-            End::Door(door) => {
-                door.zone_leaf.set(scene, 0.0);
-            }
-            End::Open => {}
-        }
-    };
-    reset_end(&old.ends.out, LINKS[index].from, zones);
-    reset_end(&old.ends.into, LINKS[index].to, zones);
 }
 
 #[cfg(test)]
