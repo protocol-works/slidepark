@@ -10,6 +10,9 @@ const FLOOR: f32 = 0.55 + RAILS;
 const HALF: f32 = 1.12;
 const BULKHEAD: f32 = 3.9;
 const END: f32 = 5.33;
+/// How high its walls go, and the top of its roof.
+const CEILING: f32 = 2.62 + RAILS;
+const TOP: f32 = CEILING + 0.52;
 
 pub fn solids(set: &mut Set<'_>) {
     let mut wall = |low: Vec3, high: Vec3| {
@@ -25,7 +28,7 @@ pub fn solids(set: &mut Set<'_>) {
         v(super::plan::KERB - 0.02, -0.4, -END - 0.1),
         v(-HALF, -0.004, END + 0.2),
     );
-    let roof = 2.62 + RAILS;
+    let roof = CEILING;
     for side in [-1.0_f32, 1.0] {
         let x = (side * HALF, side * (HALF + 0.08));
         wall(
@@ -66,6 +69,14 @@ pub fn solids(set: &mut Set<'_>) {
     }
     wall(
         v(-HALF - 0.1, roof, -END - 0.1),
-        v(HALF + 0.1, roof + 0.52, END + 0.1),
+        v(HALF + 0.1, TOP, END + 0.1),
     );
+}
+
+/// What lies on the roof, by its middle: thin enough for whatever floats over it to be left alone.
+pub fn roof() -> (Vec3, Vec3) {
+    (
+        Vec3::new(-HALF - 0.2, TOP - 0.1, -END - 0.2),
+        Vec3::new(HALF + 0.2, TOP + 0.45, END + 0.2),
+    )
 }

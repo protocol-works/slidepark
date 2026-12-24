@@ -94,6 +94,18 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
     lamps
 }
 
+/// How much of its light the film throws on the setts before it is its turn.
+const FILM: f32 = 0.35;
+/// How bright the light is that is left on in the slide behind the basket, for as long as that is the way out.
+const BORE: f32 = 16.0;
+
+/// That light: the bars of the basket stand before it.
+pub fn bore() -> PointLight {
+    let mouth = plan::exits()[0].mouth;
+    let at = mouth + plan::THROUGH[0] * 1.5 + Vec3::Y * 0.35;
+    PointLight::new(at, 0xa8f0ff, 0.0, 4.5)
+}
+
 /// What the setts overhead are lit by besides, so that one sees what is up there.
 pub fn glows() -> Vec<(PointLight, u8)> {
     [
@@ -147,6 +159,10 @@ pub struct Show {
     pub lamps: Vec<Lamp>,
     /// The light of the landing's lantern, and how bright it is.
     pub lantern: (usize, f32),
+    /// What the film throws on the setts.
+    pub film: usize,
+    /// The light in the bore behind the basket.
+    pub bore: usize,
     pub gleams: Vec<Lamp>,
     pub thrown: Thrown,
     pub board: Board,
@@ -191,10 +207,12 @@ impl Show {
                 place.position = Vec3::NEG_Y * below(k, visit, now.here);
             }
         }
-        for (light, bright, from) in &self.lamps {
-            if let Some(light) = scene.point_lights_mut().get_mut(*light) {
+        for (which, bright, from) in &self.lamps {
+            if let Some(light) = scene.point_lights_mut().get_mut(*which) {
                 // What stands in the clock comes on when that is there.
                 let there = match now.lit.cmp(from) {
+                    // Nothing is on behind a shut lid.
+                    _ if now.lit == 0 && *which == self.film => FILM,
                     std::cmp::Ordering::Less => 0.0,
                     std::cmp::Ordering::Equal if *from > 2 => ease((now.here - up(3) + 2.5) / 2.5),
                     _ => 1.0,
@@ -205,6 +223,9 @@ impl Show {
         let (lantern, bright) = self.lantern;
         if let Some(light) = scene.point_lights_mut().get_mut(lantern) {
             light.intensity = bright * burns;
+        }
+        if let Some(light) = scene.point_lights_mut().get_mut(self.bore) {
+            light.intensity = if now.lit == 0 { BORE } else { 0.0 };
         }
         for (light, bright, from) in &self.gleams {
             let k = match now.lit.cmp(from) {
@@ -227,7 +248,9 @@ impl Show {
         self.quay.show(scene, burns, now.eye);
         (self.tram)(scene, time);
         self.bunting.show(scene, now);
-        self.niches.show(scene, now.runs(), time);
+        // The film is dark until it is its turn.
+        let rests = if now.lit == 0 { 0.4 } else { 1.2 };
+        self.niches.show(scene, now.runs().ok_or(rests), time);
         self.other.show(scene, now.lit, hangs);
         self.sky.cloud(scene, sea <= 0.0);
         self.clouds.there(scene, sea <= 0.0);
@@ -259,7 +282,7 @@ impl Show {
         self.shut.show(scene, now);
         self.clock.show(scene, now);
         if let Some(plant) = twins.stands {
-            scene.set_visible(plant, now.lit == 2 && now.hatch == Leaf::Shut);
+            scene.set_visible(plant, now.lit == 2 && now.hatch == Leaf::Shut && now.potted);
             if let Some(place) = scene.transform_mut(plant) {
                 place.position = below;
             }

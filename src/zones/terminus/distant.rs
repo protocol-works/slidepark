@@ -97,7 +97,7 @@ impl Distant {
             }
         }
         if there {
-            self.niches.show(scene, None, time);
+            self.niches.show(scene, Err(1.2), time);
             self.clouds
                 .show(scene, self.home * west, night, self.banks * burns, time);
         }

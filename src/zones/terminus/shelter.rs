@@ -13,6 +13,8 @@ use crate::interact::kit::Parts;
 pub const EAVES: f32 = 3.05;
 const RIDGE: f32 = 4.35;
 const OVER: f32 = 0.95;
+/// How high what is solid of the roof goes.
+const TOP: f32 = 4.3;
 /// How high the panels under the glass are.
 const DADO: f32 = 0.92;
 /// Where the glass goes over into bows.
@@ -261,10 +263,17 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
         }
     }
     set.solid(
-        SHELTER + Vec3::Y * 3.7,
+        SHELTER + Vec3::Y * (TOP - 0.6),
         Vec3::new(x * 2.0, 1.2, z * 2.0),
         0.0,
     );
+}
+
+/// What lies on that roof, by its middle.
+pub fn over() -> (Vec3, Vec3) {
+    let half = Vec3::new(SHELTER_HALF.x + OVER, 0.0, SHELTER_HALF.y + OVER) + Vec3::splat(0.1);
+    let top = SHELTER + Vec3::Y * TOP;
+    (top - half.with_y(0.1), top + half.with_y(0.45))
 }
 
 /// The clock on its bracket. It has twelve strokes on either face and no hands.

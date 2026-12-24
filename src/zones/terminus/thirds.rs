@@ -7,7 +7,7 @@ use relic::prelude::*;
 
 use super::people::OFFERS;
 use super::plan;
-use super::state::{BALL, CORD, FLAPS, SHOOK, Terminus, ease};
+use super::state::{BALL, CORD, SHOOK, Terminus, ease};
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts};
 use crate::interact::spec::Pose3;
@@ -17,6 +17,8 @@ pub const SOUNDS: usize = 3;
 /// Seconds between a sound and the answer, and what a third takes to open after that.
 const HEARS: f32 = 0.7;
 const TURNS: f32 = 2.6;
+/// Seconds from one answer to the next, however fast the sounds come.
+const APART: f32 = 1.5;
 /// Seconds before anybody shows the way to the first of them.
 const SHOWS: f32 = 26.0;
 
@@ -31,6 +33,35 @@ impl Thirds {
     /// How many it has heard.
     pub fn count(&self) -> usize {
         self.heard.iter().flatten().count()
+    }
+
+    /// Whether it has heard the bell, the board and the hand.
+    pub fn knows(&self) -> [bool; SOUNDS] {
+        self.heard.map(|heard| heard.is_some())
+    }
+
+    /// How many thirds of it have begun to open.
+    pub fn answered(&self) -> usize {
+        (self.heard.iter().flatten())
+            .filter(|(since, _)| *since >= HEARS)
+            .count()
+    }
+
+    /// Lets `dt` seconds go by for a clock that stands: it answers one sound after the other, in the order it
+    /// heard them in. Returns whether it has just begun to answer one.
+    fn moves(&mut self, dt: f32) -> bool {
+        let mut since = [f32::INFINITY; SOUNDS + 1];
+        for (t, third) in self.heard.iter().flatten() {
+            since[third + 1] = *t;
+        }
+        let mut answers = false;
+        for (t, third) in self.heard.iter_mut().flatten() {
+            if since[*third] >= APART {
+                answers |= *t < HEARS && *t + dt >= HEARS;
+                *t += dt;
+            }
+        }
+        answers
     }
 
     /// How long ago it heard the last of them.
@@ -133,7 +164,8 @@ impl Terminus {
         acts.drives.push((BALL, Drive::Free(Vec3::ZERO)));
     }
 
-    pub fn last(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+    /// `struck` says whether something has just hit the flap board.
+    pub fn last(&mut self, dt: f32, facts: &Facts<'_>, struck: bool, acts: &mut Acts) {
         let heart = plan::CLOCK + Vec3::Y * super::clock::HEART;
         match &mut self.capped {
             Some(since) => *since += dt,
@@ -147,25 +179,14 @@ impl Terminus {
                 }
             }
         }
-        let mut strikes = false;
-        for heard in self.clock.heard.iter_mut().flatten() {
-            let was = heard.0;
-            heard.0 += dt;
-            strikes |= was < HEARS && heard.0 >= HEARS;
-        }
-        // It hears before it stands, and only strikes once it does.
-        let stands = self.here > super::show::up(3);
-        if strikes && stands {
+        // It hears before it stands, and only answers once it does.
+        if self.here > super::show::up(3) && self.clock.moves(dt) {
             acts.cue("terminus-stroke", heart, 0.9);
             acts.cue("terminus-iris", heart, 0.9);
         }
-        for (k, heard) in [
-            facts.used == Some(CORD),
-            facts.struck.is_some_and(|mark| FLAPS.contains(&mark)),
-            facts.is_done(SHOOK),
-        ]
-        .into_iter()
-        .enumerate()
+        for (k, heard) in [facts.used == Some(CORD), struck, facts.is_done(SHOOK)]
+            .into_iter()
+            .enumerate()
         {
             if heard && self.clock.hears(k) && k == 2 {
                 self.clapped = 0.0;
@@ -196,5 +217,19 @@ mod tests {
             }
             assert!(clock.done() && clock.next().is_none());
         }
+    }
+
+    /// Three sounds at once are answered one after the other.
+    #[test]
+    fn it_answers_one_after_the_other() {
+        let mut clock = Thirds::default();
+        assert!((0..SOUNDS).all(|k| clock.hears(k)));
+        assert_eq!((clock.count(), clock.answered()), (3, 0));
+        let strokes: Vec<usize> = (0..600).filter(|_| clock.moves(1.0 / 60.0)).collect();
+        assert_eq!(strokes.len(), SOUNDS);
+        for pair in strokes.windows(2) {
+            assert!(pair[1] - pair[0] > 60, "{strokes:?}");
+        }
+        assert!(clock.done());
     }
 }

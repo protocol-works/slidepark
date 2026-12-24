@@ -22,6 +22,8 @@ pub struct Skins {
     /// The green paint of the station's iron, and iron without any.
     pub iron: StandardMaterial,
     pub black: StandardMaterial,
+    /// Iron that was dipped in zinc: pale enough to be seen by night.
+    pub zinc: StandardMaterial,
     pub brass: StandardMaterial,
     pub slats: StandardMaterial,
     /// What a flower pot is made of, and what is in it.
@@ -92,6 +94,9 @@ impl Skins {
             kerb: from(ctx, scene, "links", "stone_wall", 3.0)?,
             iron: (paint.with_color_hex(0x35584a).with_roughness(0.5)).with_normal_scale(0.45),
             black: (paint.with_color_hex(0x2c3a36).with_roughness(0.62)).with_normal_scale(0.4),
+            zinc: (paint.with_color_hex(0xd2dcd8).with_roughness(0.42))
+                .with_metallic(0.25)
+                .with_normal_scale(0.4),
             brass: from(ctx, scene, "links", "tram_brass", 1.0)?.with_metallic(1.0),
             clay: from(ctx, scene, "greenhouse", "terracotta", 0.5)?,
             soil: from(ctx, scene, "greenhouse", "soil", 0.6)?,

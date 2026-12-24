@@ -133,7 +133,7 @@ pub fn slab(long: f32) -> Parts {
 
 impl Rig {
     pub fn new(set: &mut Set<'_>) -> Self {
-        let (black, brass) = (set.skins.black, set.skins.brass);
+        let (black, zinc, brass) = (set.skins.black, set.skins.zinc, set.skins.brass);
         let hemp = StandardMaterial::from_hex(0x9c8560)
             .with_roughness(0.95)
             .with_rim(0.0);
@@ -262,9 +262,9 @@ impl Rig {
             .with_frustum_culled(false),
         );
 
-        let node = basket().spawn(set.scene, black, "terminus-basket", still(Vec3::ZERO));
+        let node = basket().spawn(set.scene, zinc, "terminus-basket", still(Vec3::ZERO));
         let basket = set.join(node, 0);
-        let chain = set.put(links(), black, "terminus-chain", 0);
+        let chain = set.put(links(), zinc, "terminus-chain", 0);
         let stair = std::array::from_fn(|k| {
             let (_, size) = plan::stair(k);
             let stone = set.skins.stone;
@@ -312,8 +312,20 @@ impl Rig {
         );
         self.hang(scene, now, tip);
         self.glitter(scene, now);
-        scene.set_visible(self.line, now.buoy.is_some());
-        if let Some(ring) = now.buoy {
+        scene.set_visible(self.line, now.buoy.or(now.carried).is_some());
+        if let Some(ring) = now.carried {
+            // The end of it hangs from the ring in one's hands, and in the sea it stands up from it: one sees
+            // which way the ring would like to go.
+            let wind = sway(now.time) * 0.22;
+            let way = if now.pulls() { Vec3::Y } else { Vec3::NEG_Y };
+            place(
+                scene,
+                self.line,
+                ring + way * 0.05,
+                Quat::from_rotation_arc(Vec3::Y, (way + wind).normalize_or(way)),
+                Vec3::new(1.0, 0.62, 1.0),
+            );
+        } else if let Some(ring) = now.buoy {
             // From the cleat on the post, tight as a string.
             let (from, to) = (
                 plan::BUOY + Vec3::new(0.05, 0.92, 0.0),

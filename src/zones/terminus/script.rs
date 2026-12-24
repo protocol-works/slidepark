@@ -94,36 +94,44 @@ pub fn again(visit: &Visit) -> Vec<Step> {
     }
 }
 
+/// Before the stair, `x` along it.
+fn on(x: f32) -> Vec3 {
+    Vec3::new(x, 0.0, plan::stair(0).0.z)
+}
+
+/// Stops time while the stair is whole: out of its reach until it lies still, and then in time with it.
+pub(super) fn stops(shot: Option<Step>) -> Vec<Step> {
+    let gap = plan::stair(LENT[0]).0;
+    let mut steps = vec![
+        Step::WalkTo(Vec3::new(-9.0, 0.0, 6.8)),
+        Step::WalkTo(on(-10.0)),
+        Step::LookAt(gap),
+        Step::Wait(stair::PERIOD + 0.6),
+        Step::WalkTo(on(-13.0)),
+        Step::LookAt(gap),
+    ];
+    steps.extend(shot);
+    steps.extend([Step::Wait(1.35), Step::Goggles, Step::Wait(1.2)]);
+    steps
+}
+
+/// Hangs what is in one's hands into gap `n` of the stair.
+pub(super) fn hangs(n: usize) -> [Step; 5] {
+    let k = LENT[n];
+    [
+        Step::WalkTo(on(-16.5)),
+        Step::WalkTo(plan::stair(k - 1).0),
+        Step::LookAt(plan::stair(k).0),
+        Step::Drop,
+        Step::Wait(1.0),
+    ]
+}
+
 /// The second: time is stopped while the steps are up, and the two lent ones are hung between them. One is
 /// fetched while it stands still, and the other before.
 fn second() -> Vec<Step> {
-    let on = |x: f32| Vec3::new(x, 0.0, plan::stair(0).0.z);
     let gap = LENT.map(|k| plan::stair(k).0);
-    let below = LENT.map(|k| plan::stair(k - 1).0);
     let [doorstep, footstool] = SLABS;
-    // Out of its reach until it lies still, and then in time with it.
-    let stops = |shot: Option<Step>| {
-        let mut steps = vec![
-            Step::WalkTo(Vec3::new(-9.0, 0.0, 6.8)),
-            Step::WalkTo(on(-12.0)),
-            Step::LookAt(gap[0]),
-            Step::Wait(stair::PERIOD + 0.6),
-            Step::WalkTo(on(-16.5)),
-            Step::LookAt(gap[0]),
-        ];
-        steps.extend(shot);
-        steps.extend([Step::Wait(1.35), Step::Goggles, Step::Wait(1.2)]);
-        steps
-    };
-    let hangs = |n: usize| {
-        [
-            Step::WalkTo(on(-16.5)),
-            Step::WalkTo(below[n]),
-            Step::LookAt(gap[n]),
-            Step::Drop,
-            Step::Wait(1.0),
-        ]
-    };
     let mut steps = vec![
         Step::Wait(8.4),
         Step::Shot("arrival"),

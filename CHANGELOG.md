@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or at the empty bracket in the wrong year is told that it is the wrong one. Whoever has a thing in hand is shown by
   those next to them whose it is, and its owner holds out their hands for it; the lead of the Walkman can be heard. Today
   a lamp dips over what is still to be found.
+- Terminus says what one can do next to whoever is stuck: the line at the edge of the picture goes by the state the place
+  is in and names what one is after, and the hint key has three answers to each of them, the last of which is the whole
+  way. What looks as if it could be used and cannot says why: the hook with nothing on it, with a dry ring and with the
+  wrong thing, the basket, the film over the middle slide, the holder without a plant.
 - The sound of the fourth lap. Terminus, the Deep Sky, the Other Yous and the sea of the last door have air of their own,
   and so has the water one swims in. The late tram and the seven slides sound like what they go through: the cloud, a whale
   asleep with her heart, a street of film, robes on their way home, a river that falls silent. The two songs of the queue
@@ -485,6 +489,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the depot of the last lap the board in the gate says that nobody rides incomplete, and the poster in what year the
   film was made. The conductor pats the place for his cap more than he looks at his watch, and stands beside the bracket
   he points at. Playing with the ball, the radio or the booth no longer puts off the help for somebody who is stuck.
+- Nobody has to guess on the first night in Terminus what is open. The middle slide has the lid of a film can on it, with
+  film drawn across, until its night comes, and so has the slide one comes out of its own lid. The basket over the whale's slide is of
+  zinc and stands before a light, it stirs in the swell, and the guest under it has gloves on and points at it and at the ring in turn.
+  The ring is back on its post whenever the sea comes, its line shows which way it pulls, and it hangs itself up where it is let go of
+  near the hook. The broken stair lies still that night.
+- The stair of the second night leaps for whoever arrives, waits longer for whoever has missed it twice, and takes a step that is
+  let go of in one of its gaps, however that was fetched. The flap board also hears a hand.
 - Things that fade and still write depth are drawn in order and shaded only where they are seen (Relic branch
   `feat/draw-order`): the dearest moment of the last door's fade went from 25 ms to 18 ms on a busy machine.
 - The last door's fade is no longer drawn a second time for the mirror once there is little left of it, its tubes and
@@ -673,6 +684,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In Terminus one could no longer finish the third visit after letting go of the plant without the diamond, nor the second or
+  the last one if a step or the ball came to lie on a roof. All of that goes back to where it was.
+- The last way out of Terminus took whoever walked at the clock while that was shut, and the stair of the second night could be
+  ridden up. The clock no longer answers sounds before it stands, nor two of them at once.
+- Whoever played the visits to Terminus one after the other found the two hands that are held up there clapped already: the
+  third visit began with a clap nobody had made, and a third of the clock was open for nothing on the last.
+- Whoever swam into the whale's slide low under the lifted basket got stuck in its mouth instead of sliding.
 - The goggles hold the picture up far less when they go over to another year: what a room has in its other years is
   kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
   version was started for the first time. `--pace` now times the frames after every such change one by one, and

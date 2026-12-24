@@ -82,7 +82,7 @@ fn stands(terminus: &Terminus, switched: bool, acts: &mut Acts) {
         acts.keep("late-hush", terminus.eye, HUSH * k, 1.0);
         acts.keep("late-tone", terminus.eye, gain * k, rate);
         acts.keep("late-tone-2", terminus.eye, gain * k, rate * beside);
-        if switched && terminus.stair.missed().is_none() {
+        if switched && terminus.missed().is_none() {
             acts.note("late-chord", plan::stair(4).0, 0.35, 1.0);
         }
     } else if switched {
