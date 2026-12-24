@@ -118,7 +118,7 @@ impl Hoops {
                     let out = Quat::from_rotation_arc(Vec3::Y, way * face);
                     glass.sheet(10, 6, |u, v| {
                         let (b, c) = (-u * TAU, v * PI);
-                        let r = 0.062 * c.sin().powf(0.85);
+                        let r = 0.062 * c.sin().max(0.0).powf(0.85);
                         let q = out * Vec3::new(b.cos() * r, 0.080 * c.cos(), b.sin() * r);
                         (foot + q, [turn, v])
                     });

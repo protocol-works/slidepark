@@ -191,6 +191,8 @@ pub struct HudState {
     pub viewer: Viewer,
     /// What switching them leads to: `None` is the park as it is.
     pub turns_to: Option<View>,
+    /// What the room calls that, where the usual words do not do.
+    pub leads_to: Option<&'static str>,
     /// There is something to look at that nothing on the screen may stand in front of: no way on,
     /// no strip of stops.
     pub quiet: bool,

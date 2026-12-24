@@ -72,21 +72,24 @@ pub fn leader(device: Device, turns_to: Option<View>) -> El {
     if device == Device::Touch {
         return head;
     }
-    head.child(switch(device, turns_to))
+    head.child(switch(device, (turns_to, None)))
 }
 
+/// What the key leads to: a view, and what the room calls it if the usual words do not do.
+pub type Leads = (Option<View>, Option<&'static str>);
+
 /// The key, and what it leads to.
-fn switch(device: Device, turns_to: Option<View>) -> El {
+fn switch(device: Device, (turns_to, words): Leads) -> El {
     row()
         .items_center()
         .gap(9.0)
         .child(cap(key(device), device))
-        .child(caption(match turns_to {
+        .child(caption(words.unwrap_or(match turns_to {
             None => "TODAY",
             Some(View::Then) => "THEN",
             Some(View::Film) => "1936",
             Some(View::Beside) => "BESIDE",
-        }))
+        })))
 }
 
 /// What switches them on.
@@ -117,9 +120,10 @@ pub fn call(device: Device) -> El {
 }
 
 /// The reminder of how to switch them: on, or with the diamond, which writes nothing, off again.
-pub fn reminder(device: Device, turns_to: Option<View>) -> El {
-    switch(device, turns_to)
-        .key(if turns_to.is_some() {
+pub fn reminder(device: Device, leads: Leads) -> El {
+    switch(device, leads)
+        // Where the words stay the same nothing fades.
+        .key(if leads.0.is_some() || leads.1.is_some() {
             "viewer-now"
         } else {
             "viewer-beside"
@@ -132,7 +136,7 @@ pub fn reminder(device: Device, turns_to: Option<View>) -> El {
 /// `turns_to`.
 pub fn corner(
     viewer: Viewer,
-    turns_to: Option<View>,
+    leads: Leads,
     device: Device,
     chapter: Chapter,
 ) -> Option<El> {
@@ -141,9 +145,9 @@ pub fn corner(
         // A touchscreen has a button for it.
         Viewer::Now | Viewer::Beside if device == Device::Touch => None,
         // Nothing to be seen but the place itself.
-        Viewer::Now if turns_to.is_none() => None,
-        Viewer::Now | Viewer::Beside => Some(reminder(device, turns_to)),
+        Viewer::Now if leads.0.is_none() && leads.1.is_none() => None,
+        Viewer::Now | Viewer::Beside => Some(reminder(device, leads)),
         Viewer::Then => Some(lettering(chapter)),
-        Viewer::Film => Some(leader(device, turns_to)),
+        Viewer::Film => Some(leader(device, leads.0)),
     }
 }

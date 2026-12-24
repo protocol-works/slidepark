@@ -114,6 +114,8 @@ pub struct Controls {
     sprint: bool,
     /// E is down.
     interact_key: bool,
+    /// V is down.
+    goggles_key: bool,
     /// The left mouse button is down.
     interact_button: bool,
     /// The game controller's held state.
@@ -143,7 +145,10 @@ impl Controls {
                 self.pending.interact |= pressed;
             }
             GameKey::Flashlight => self.pending.flashlight |= pressed,
-            GameKey::Goggles => self.pending.goggles |= pressed,
+            GameKey::Goggles => {
+                self.goggles_key = down;
+                self.pending.goggles |= pressed;
+            }
             GameKey::Drop => self.pending.drop |= pressed,
             GameKey::Start => self.pending.start |= pressed,
             GameKey::Restart => self.pending.restart |= pressed,
@@ -232,6 +237,7 @@ impl Controls {
                 || self.interact_button
                 || pad.interact
                 || touch.interact,
+            goggles_held: self.goggles_key,
             ..self.pending
         };
         self.pending = Input::default();

@@ -395,7 +395,7 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
         && !model.bare
         && let Some(corner) = viewer::corner(
             model.viewer,
-            model.turns_to,
+            (model.turns_to, model.leads_to),
             model.overlays.device,
             model.story.0,
         )

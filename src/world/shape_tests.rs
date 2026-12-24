@@ -49,7 +49,8 @@ fn check(zones: Range<usize>, links: Range<usize>) {
             only_zone,
             ..LoadOptions::default()
         });
-        for loaded in world.zones.iter().flatten() {
+        // A room that looks into another one brings that one along: only the wanted one counts here.
+        for loaded in world.zones[zone].iter() {
             found.push((ZONES[zone].name, broken(&loaded.zone.scene)));
         }
     }

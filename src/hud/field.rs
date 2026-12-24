@@ -68,7 +68,7 @@ const CARDS: [(&str, &str, &str); ZONES.len()] = [
     ("BY WATER", "THE DEEP SKY", "Look up before you dive"),
     ("REEL NOUGHT", "THE CUTTING ROOM", "Nothing is thrown away"),
     (
-        "ROOM FOR SIX",
+        "ROOM FOR THREE",
         "THE OTHER YOUS",
         "Kindly keep to your own floor",
     ),
