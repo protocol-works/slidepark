@@ -96,3 +96,29 @@ fn ease(k: f32) -> f32 {
     let k = k.clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Once up, once down, and nothing when everything is set back.
+    #[test]
+    fn the_shutter_is_heard_when_it_sets_off_and_when_it_arrives() {
+        let mut yous = Yous::default();
+        let mut acts = Acts::default();
+        let up = (1..=60).map(|k| k as f32 / 60.0);
+        let down = (0..60).rev().map(|k| k as f32 / 60.0);
+        for to in up.chain(down).chain([0.0]) {
+            let was = std::mem::replace(&mut yous.bath.up, to);
+            yous.shutter(was, &mut acts);
+        }
+        let names: Vec<_> = acts.cues.drain(..).map(|cue| cue.name).collect();
+        assert_eq!(
+            names,
+            ["yous-shutter", "late-wood", "late-chain", "late-wood"]
+        );
+        yous.bath.up = 0.0;
+        yous.shutter(1.0, &mut acts);
+        assert!(acts.cues.is_empty());
+    }
+}
