@@ -64,6 +64,11 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             Vec3::new(left - 0.01, over, -2.0),
             Vec3::new(right + 0.01, over + 0.08, 0.25),
         ),
+        // Between the two that the sun would look in between.
+        (
+            Vec3::new(left - 0.03, over, -2.42),
+            Vec3::new(left + 0.02, TALL, 0.25),
+        ),
     ] {
         slab(&mut wall, a, b);
     }
@@ -84,7 +89,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             (at, sky_uv(at))
         });
     }
-    let painted = glows(works.scene, sky, 0.78).with_roughness(1.0);
+    let painted = glows(works.scene, sky, 1.65).with_roughness(1.0);
     let goes_on = works.trinket(goes_on, painted, "cutting-sky-on-the-wall");
     works.unshaded(goes_on);
 

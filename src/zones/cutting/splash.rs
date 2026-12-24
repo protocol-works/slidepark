@@ -16,7 +16,7 @@ use crate::zones::cinema::{hash, shash};
 
 const LEVEL: Quat = Quat::IDENTITY;
 /// How much water one looks through in a lump, from afar.
-const DEPTH: f32 = 0.34;
+const DEPTH: f32 = 0.15;
 /// How far the middle of a lump is over where feet stand on it.
 const DOMED: f32 = 0.034;
 
@@ -39,7 +39,7 @@ fn water(thick: f32) -> StandardMaterial {
     let mut look = StandardMaterial::refractive_glass(0xf2fbfa, 1.33, 0.03)
         .with_thickness(thick)
         .with_clearcoat(1.0, 0.03)
-        .with_rim(0.32);
+        .with_rim(0.10);
     // Pale: before the orange wall any more of the colour of the pool would make mud of it.
     look.attenuation_color = [0.80, 0.95, 0.94];
     look.attenuation_distance = 0.55;
@@ -51,11 +51,17 @@ pub fn build(works: &mut Works<'_>) -> Splash {
     let made: [(MeshData, Parts); CLOTS] = std::array::from_fn(lump);
     let bright = StandardMaterial::from_hex(0xf6ffff)
         .with_roughness(0.08)
-        .with_emissive(0.55)
-        .with_opacity(0.55);
+        .with_emissive(0.15)
+        .with_opacity(0.2);
+    // The wind has been over it as over the pool.
+    let ripples = crate::assets::register(works.scene, &ripples());
+    let lumps = water(DEPTH)
+        .with_normal_map(ripples)
+        .with_normal_scale(0.35)
+        .with_uv_scale(1.0 / RIPPLES, 1.0 / RIPPLES);
     let made = made.map(|(skin, lip)| {
         let clot = works.scene.add(
-            Mesh::new(Geometry::custom(skin), water(DEPTH))
+            Mesh::new(Geometry::custom(skin), lumps)
                 .with_name("cutting-clot")
                 .with_position(ENTRY),
         );
@@ -114,9 +120,49 @@ pub fn build(works: &mut Works<'_>) -> Splash {
     }
 }
 
-/// A lump of water as it hangs in the air: nearly flat on top, with lobes all round, some of which are
-/// about to leave it, and full underneath, down to the strand it came up on. And the edge up to which
-/// one can stand on it.
+/// A drop with its middle at `at`, `tall` times as high as it is wide.
+pub fn bead(parts: &mut Parts, at: Vec3, size: f32, tall: f32) {
+    parts.sheet(8, 5, |u, v| {
+        let (s, c) = (u * TAU).sin_cos();
+        let (out, up) = (PI * v).sin_cos();
+        (at + Vec3::new(s * out, -up * tall, c * out) * size, [u, v])
+    });
+}
+
+/// How large a piece of rippled water is that repeats, in metres.
+const RIPPLES: f32 = 0.6;
+
+/// The ripples on such a piece, as a normal map.
+fn ripples() -> Texture2D {
+    const SIZE: u32 = 128;
+    /// How many crests across and back, how high, and where they are.
+    const CRESTS: [(f32, f32, f32, f32); 6] = [
+        (2.0, 1.0, 1.0, 0.3),
+        (-1.0, 3.0, 0.7, 1.9),
+        (3.0, 2.0, 0.55, 4.0),
+        (-4.0, 1.0, 0.4, 2.6),
+        (2.0, -5.0, 0.3, 5.1),
+        (6.0, 3.0, 0.2, 0.9),
+    ];
+    let mut texels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for k in 0..SIZE * SIZE {
+        let at = Vec2::new((k % SIZE) as f32, (k / SIZE) as f32) / SIZE as f32 * TAU;
+        let slope: Vec2 = (CRESTS.iter())
+            .map(|&(x, y, high, from)| {
+                let way = Vec2::new(x, y);
+                way * (high * 0.28 * (way.dot(at) + from).cos())
+            })
+            .sum();
+        let normal = Vec3::new(-slope.x, -slope.y, 1.0).normalize_or(Vec3::Z);
+        let part = |v: f32| ((v * 0.5 + 0.5) * 255.0).round() as u8;
+        texels.extend([part(normal.x), part(normal.y), part(normal.z), 255]);
+    }
+    Texture2D::from_linear_rgba8(SIZE, SIZE, texels)
+}
+
+/// A lump of water as it hangs in the air: nearly flat on top, with a few lobes of all sizes, a tongue
+/// that is drawn out to one side, drops that have just left it, and full underneath, down to the strand
+/// it came up on. And the edge up to which one can stand on it.
 fn lump(index: usize) -> (MeshData, Parts) {
     let wide = if index < RIM { WIDE.0 } else { WIDE.1 };
     let id = index as u32 + 40;
@@ -136,12 +182,12 @@ fn lump(index: usize) -> (MeshData, Parts) {
         Vec3::new(0.0, -0.36, 0.0),
         0.060,
     );
-    let lobes = 6 + id % 3;
+    let lobes = 3 + id % 3;
     for k in 0..lobes {
-        let a = own + TAU * (k as f32 + 0.32 * shash(id * 9 + k, 2)) / lobes as f32;
+        let a = own + TAU * (k as f32 + 0.7 * shash(id * 9 + k, 2)) / lobes as f32;
         let out = Vec3::new(a.cos(), 0.0, a.sin());
-        let size = 0.115 + 0.055 * hash(id * 9 + k, 3);
-        let at = out * (wide * (0.99 + 0.06 * shash(id * 9 + k, 4)) - size * 0.72);
+        let size = 0.07 + 0.15 * hash(id * 9 + k, 3).powi(2);
+        let at = out * (wide * (1.02 + 0.10 * shash(id * 9 + k, 4)) - size * 0.55);
         water.egg(at - Vec3::Y * 0.055, Vec3::new(size, 0.062, size));
     }
     let from = Vec3::new(0.0, -0.045, 0.0);
@@ -154,6 +200,16 @@ fn lump(index: usize) -> (MeshData, Parts) {
         let r = water.reach(from, out) + 0.001 + thick * (v * TAU).cos();
         (out * r + from + Vec3::Y * (thick * (v * TAU).sin()), [u, v])
     });
+    // The tongue: it thins out and sinks, and ends in a drop.
+    let out = Vec3::new((own + 2.2).cos(), 0.0, (own + 2.2).sin());
+    let far = wide + 0.32 + 0.14 * hash(id, 9);
+    let side = Vec3::new(-out.z, 0.0, out.x) * 0.10 * shash(id, 10);
+    let bend = out * (wide + 0.12) + side * 0.4 - Vec3::Y * 0.075;
+    let end = out * far + side - Vec3::Y * 0.14;
+    water
+        .neck(out * (wide - 0.14) - Vec3::Y * 0.06, 0.075, bend, 0.042)
+        .neck(bend, 0.042, end, 0.020)
+        .egg(end, Vec3::new(0.046, 0.040, 0.046));
     // What is about to leave it hangs on by a neck, lower than its edge.
     for k in 0..4 + id % 3 {
         let a = own + 1.1 + 2.4 * k as f32 + 0.5 * shash(id * 9 + k, 5);
@@ -167,11 +223,23 @@ fn lump(index: usize) -> (MeshData, Parts) {
             .egg(at, Vec3::splat(size));
     }
     let skin = water.skin(
-        Vec3::new(-0.78, -0.40, -0.78),
-        Vec3::new(0.78, 0.06, 0.78),
+        Vec3::new(-1.12, -0.40, -1.12),
+        Vec3::new(1.12, 0.06, 1.12),
         0.026,
     );
-    (skin, lip)
+    let mut all = Parts::new();
+    all.add(&skin, Mat4::IDENTITY);
+    // Drops all round it that have come off.
+    for k in 0..12 {
+        let own = id * 31 + k;
+        let a = TAU * hash(own, 11);
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        let size = 0.009 + 0.028 * hash(own, 12).powi(2);
+        let far = wide + 0.10 + size + 0.26 * hash(own, 13);
+        let at = out * far + Vec3::Y * (-0.16 + 0.24 * hash(own, 14));
+        bead(&mut all, at, size, 1.15);
+    }
+    (all.mesh(), lip)
 }
 
 /// A strand of water from the origin to one metre over it, all in one piece: broad where it leaves the

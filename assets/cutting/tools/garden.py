@@ -110,7 +110,7 @@ def ground() -> None:
     # The mower goes to and fro, a lane and a quarter of a metre at a time.
     lane = (x * 0.86 + z * 0.5) / 1.25
     stripe = np.tanh(np.sin(lane * math.pi) * 3.0)
-    base *= (1.0 + 0.085 * stripe)[..., None]
+    base *= (1.0 + 0.17 * stripe)[..., None]
     patchy = 0.6 * noise((h, w), 70, 1) + 0.4 * noise((h, w), 22, 2)
     dry = np.clip((patchy - 0.52) * 3.2, 0, 1)[..., None]
     base = base * (1 - 0.55 * dry) + np.array([0.46, 0.40, 0.16], "float32") * 0.55 * dry

@@ -11,8 +11,11 @@ use super::plan::{TOP, WAY_OUT, ease};
 use super::take::PULL;
 use crate::interact::spec::Pose3;
 
-/// The moments worth stopping at: the water runs, and the key is in the air.
-pub const MOMENTS: [f32; 2] = [5.0, 15.95];
+/// The moments worth stopping at: the water runs, the key is in the lock, it has just left the hand, and
+/// it is in the air where one can reach it.
+pub const MOMENTS: [f32; 4] = [WATER, 10.75, THROWN + 0.2, REACHED];
+pub const WATER: f32 = 5.0;
+pub const REACHED: f32 = 15.95;
 /// When the water comes, and when it is turned off again.
 const RUNS: (f32, f32) = (1.0, 8.8);
 /// When the key is in the lock, and when the chain drops.
@@ -21,7 +24,7 @@ const LOCK: (f32, f32) = (10.3, 11.2);
 const THROWN: f32 = 13.6;
 const HAND: Vec3 = Vec3::new(5.2, TOP + 1.35, -4.75);
 const UP: f32 = 0.3;
-const CATCHES: Vec3 = Vec3::new(5.2, 1.25, -2.25);
+const CATCHES: Vec3 = Vec3::new(5.55, 1.25, -2.25);
 /// The hook on the lifeguard's chair, and when it hangs there.
 pub const HOOK: Vec3 = Vec3::new(4.62, 1.52, -2.62);
 const HANGS: f32 = 17.4;

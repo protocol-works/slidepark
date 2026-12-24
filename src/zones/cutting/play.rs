@@ -13,6 +13,9 @@ use crate::script::Step;
 /// Seconds after a wheel is let go until time has settled.
 const SETTLES: f32 = RUN_ON + 1.1;
 
+/// Round the first wheel to the edge of the pool.
+const ROUND_IT: [Vec3; 2] = [Vec3::new(-3.1, 0.0, 1.7), Vec3::new(-3.1, 0.0, 0.0)];
+
 /// Turns the wheels, looks at what comes of it, takes the key, and climbs out.
 pub fn script() -> Vec<Step> {
     let mut steps = vec![
@@ -31,6 +34,7 @@ pub fn script() -> Vec<Step> {
     let mut turned = take::MOMENTS[0];
     for (to, shot) in [
         (5.3, "splash-1"),
+        (take::CROWN, "crown"),
         (7.75, "splash-2"),
         (take::SPRING, "splash-3"),
         (11.4, "calm"),
@@ -39,77 +43,37 @@ pub fn script() -> Vec<Step> {
         steps.push(Step::Shot(shot));
         turned = to;
     }
-    // Onto the water where it will come up again when time runs back, and up with it. Long enough for
-    // the other two takes to come to their beginning.
+    // Onto the water where it will come up again when time runs back, up with it, and onto the ledge.
     let last = take::CLOTS - 1;
     let rises = take::lump(last, take::lands(last)).with_y(0.0);
-    let beside = [Vec3::new(-1.2, 0.0, 2.4), Vec3::new(-2.1, 0.0, 0.0)];
-    steps.extend(beside.map(Step::WalkTo));
+    let ledge = Vec3::new(0.15, LEDGE, -2.5);
+    steps.extend(ROUND_IT.map(Step::WalkTo));
     steps.extend([
         Step::WalkTo(rises),
-        Step::LookAt(take::ENTRY + Vec3::new(-0.6, 1.0, -0.6)),
-        Step::Shot("ride-1"),
+        Step::LookAt(rises + Vec3::new(-1.1, -0.2, -0.5)),
         Step::Goggles,
-        Step::Wait(1.75),
-        Step::Shot("ride-2"),
-        Step::Wait(1.5),
-        Step::Shot("ride-3"),
-        Step::Wait(4.5),
+        Step::Wait(2.5),
+        Step::Shot("ride"),
+        Step::Wait(1.6),
         Step::Goggles,
+        Step::LookAt(ledge),
+        Step::Shot("ride-top"),
+        Step::Jump,
+        Step::WalkTo(take::ball(take::SPRING).position),
         Step::Wait(0.6),
-        Step::WalkTo(beside[1]),
-        Step::WalkTo(beside[0]),
-        Step::WalkTo(stand(Bay::Pool)),
+        Step::Jump,
+        Step::WalkTo(ledge),
+        // There is nothing yet to go on by from here. Down again, on the water.
+        Step::WalkTo(Vec3::new(-1.6, 0.0, -1.5)),
+        Step::Wait(0.6),
     ]);
+    steps.extend(ROUND_IT.iter().rev().copied().map(Step::WalkTo));
+    steps.push(Step::WalkTo(stand(Bay::Pool)));
+    // The crown is a stair too, but one that ends in the air.
     steps.extend(wind(Bay::Pool, take::SPRING, take::CROWN));
-    steps.push(Step::Shot("crown"));
-    // The key out of the air, and the water back.
-    let key = Vec3::new(5.2, 1.9, -2.4);
-    let [runs, thrown] = tower::MOMENTS;
+    steps.extend(ROUND_IT.map(Step::WalkTo));
     steps.extend([
-        Step::WalkTo(Vec3::new(4.0, 0.0, 5.4)),
-        Step::WalkTo(stand(Bay::Tower)),
-        Step::LookAt(HUBS[2] + Vec3::new(0.0, 1.7, -4.0)),
-        Step::Shot("slide-dry"),
-    ]);
-    steps.extend(wind(Bay::Tower, 0.0, runs));
-    steps.push(Step::Shot("slide"));
-    steps.extend(wind(Bay::Tower, runs, 11.0));
-    steps.push(Step::Shot("chain"));
-    steps.extend(wind(Bay::Tower, 11.0, thrown));
-    steps.extend([
-        Step::LookAt(key + Vec3::Y * 0.3),
-        Step::Shot("key-in-the-air"),
-        Step::WalkTo(Vec3::new(4.7, 0.0, 2.6)),
-        Step::WalkTo(Vec3::new(5.4, 0.0, -1.0)),
-        Step::LookAt(key),
-        Step::Shot("key"),
-        Step::Interact,
-        Step::Wait(0.4),
-        Step::WalkTo(Vec3::new(4.7, 0.0, 2.6)),
-        Step::WalkTo(stand(Bay::Tower)),
-        Step::LookAt(HUBS[2] + Vec3::Y * 0.3),
-    ]);
-    steps.extend(wind(Bay::Tower, thrown, runs));
-    steps.extend([
-        Step::LookAt(HUBS[2] + Vec3::new(0.0, 1.9, -4.0)),
-        Step::Shot("water-again"),
-        Step::WalkTo(stand(Bay::Deck)),
-        Step::LookAt(HUBS[1] + Vec3::new(0.0, 1.8, -3.0)),
-        Step::Shot("deck"),
-    ]);
-    steps.extend(wind(Bay::Deck, 0.0, 8.0));
-    steps.push(Step::Shot("gust-1"));
-    steps.extend(wind(Bay::Deck, 8.0, gust::GUST));
-    steps.extend([
-        Step::LookAt(HUBS[1] + Vec3::new(0.3, 2.3, -4.0)),
-        Step::Shot("gust-2"),
-        Step::LookAt(Vec3::new(0.0, 22.0, 21.0)),
-        Step::Shot("vortex"),
-        // Round the first wheel and over the water, which bears.
-        Step::WalkTo(Vec3::new(-1.2, 0.0, 2.4)),
-        Step::WalkTo(Vec3::new(-2.1, 0.0, 0.0)),
-        Step::WalkTo(Vec3::new(-3.3, 0.0, -0.7)),
+        Step::WalkTo(Vec3::new(-3.9, 0.0, -0.6)),
         Step::LookAt(take::ENTRY + Vec3::Y * 0.9),
         Step::Shot("climb-1"),
     ]);
@@ -117,9 +81,83 @@ pub fn script() -> Vec<Step> {
     let tops: Vec<Vec3> = (0..take::RIM)
         .filter_map(|index| take::clot(index, take::CROWN))
         .collect();
-    let ledge = Vec3::new(0.15, LEDGE, -2.5);
-    steps.extend(leaps(&tops, &CLIMB, ledge));
+    steps.extend(leaps(&tops, &CLIMB, Vec3::new(0.15, LEDGE, -2.48)));
+    // Off it to the front, and back to the diver: with the crown there one does not get to the far side.
     steps.extend([
+        Step::WalkTo(Vec3::new(-0.9, 0.0, -0.8)),
+        Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
+        Step::WalkTo(stand(Bay::Pool)),
+    ]);
+    steps.extend(wind(Bay::Pool, take::CROWN, take::MOMENTS[0]));
+    // Round to the third wheel.
+    steps.extend([
+        Step::WalkTo(Vec3::new(2.4, 0.0, 5.4)),
+        Step::WalkTo(stand(Bay::Tower)),
+        Step::LookAt(HUBS[2] + Vec3::new(0.0, 1.7, -4.0)),
+        Step::Shot("slide"),
+    ]);
+    // The key out of the air, and the water back.
+    let at = |t: f32| tower::key(t).map_or(HUBS[2], |key| key.position);
+    let key = at(tower::REACHED);
+    let [_, _, thrown, _] = tower::MOMENTS;
+    steps.extend(wind(Bay::Tower, tower::WATER, 12.0));
+    steps.push(Step::Shot("chain"));
+    steps.extend(wind(Bay::Tower, 12.0, thrown));
+    steps.extend([Step::LookAt(at(thrown)), Step::Shot("key-leaves")]);
+    steps.extend(wind(Bay::Tower, thrown, tower::REACHED));
+    let aside = Vec3::new(6.6, 0.0, 2.4);
+    steps.extend([
+        Step::LookAt(key + Vec3::Y * 0.3),
+        Step::Shot("key-in-the-air"),
+        Step::WalkTo(aside),
+        Step::WalkTo(Vec3::new(key.x + 0.45, 0.0, -0.9)),
+        Step::LookAt(key),
+        Step::Shot("key"),
+        Step::Interact,
+        Step::Wait(0.4),
+        Step::WalkTo(aside),
+        Step::WalkTo(stand(Bay::Tower)),
+        Step::LookAt(HUBS[2] + Vec3::Y * 0.3),
+    ]);
+    steps.extend(wind(Bay::Tower, tower::REACHED, tower::WATER));
+    steps.extend([
+        Step::LookAt(HUBS[2] + Vec3::new(0.0, 1.9, -4.0)),
+        Step::Shot("water-again"),
+        Step::WalkTo(Vec3::new(3.4, 0.0, 4.6)),
+        Step::WalkTo(stand(Bay::Deck)),
+        Step::LookAt(HUBS[1] + Vec3::new(0.0, 1.8, -3.0)),
+        Step::Shot("deck"),
+    ]);
+    steps.extend(wind(Bay::Deck, gust::MOMENTS[0], 8.0));
+    steps.push(Step::Shot("gust-1"));
+    steps.extend(wind(Bay::Deck, 8.0, gust::GUST));
+    steps.extend([
+        Step::LookAt(HUBS[1] + Vec3::new(0.3, 2.3, -4.0)),
+        Step::Shot("gust-2"),
+        Step::LookAt(Vec3::new(0.0, 22.0, 21.0)),
+        Step::Shot("vortex"),
+    ]);
+    // On until one of the airbeds lies on the pool, and back up with it.
+    steps.extend(wind(Bay::Deck, gust::GUST, gust::DOWN));
+    let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
+    steps.extend([
+        Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
+        Step::WalkTo(Vec3::new(-0.9, 0.0, -0.6)),
+        Step::LookAt(bed),
+        Step::Shot("airbed"),
+        Step::WalkTo(bed),
+        Step::LookAt(Vec3::new(2.0, LEDGE + 0.6, -4.2)),
+        Step::Goggles,
+        Step::Wait(2.2),
+        Step::Shot("flight-1"),
+        Step::Wait(1.6),
+        Step::LookAt(Vec3::new(3.4, LEDGE + 0.8, -5.0)),
+        Step::Shot("flight-2"),
+        Step::Wait(3.6),
+        Step::Shot("flight-3"),
+        Step::Goggles,
+        Step::Wait(0.6),
+        Step::WalkTo(ledge),
         Step::LookAt(take::ENTRY + Vec3::Y * 0.8),
         Step::Shot("ledge"),
         Step::LookAt(gust::flyer(1, gust::GUST).position),
@@ -162,17 +200,16 @@ pub fn script() -> Vec<Step> {
     steps
 }
 
-/// From one of `tops` to the next, and on to `last`; a picture on each.
+/// From one of `tops` to the next, always looking on towards `last`; a picture on each.
 fn leaps(tops: &[Vec3], shots: &[&'static str], last: Vec3) -> Vec<Step> {
     let mut steps = Vec::new();
     for (index, (top, shot)) in tops.iter().zip(shots).enumerate() {
-        if index > 0 || top.y > 2.0 {
+        if index > 0 {
             steps.push(Step::Jump);
         }
         let next = tops.get(index + 1).copied().unwrap_or(last);
         steps.extend([Step::WalkTo(*top), Step::LookAt(next), Step::Shot(shot)]);
     }
-    steps.extend([Step::Jump, Step::WalkTo(last)]);
     steps
 }
 

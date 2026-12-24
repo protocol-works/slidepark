@@ -59,9 +59,10 @@ pub fn plank(parts: &mut Parts, at: Vec3, size: Vec3, id: u32) {
     let row = (id * 5 % 8) as f32;
     let starts = crate::zones::cinema::hash(id, 91);
     let (thick, half) = (size.y, size.z * 0.5);
-    // Along the lower side, up one edge, over the top with its corners taken off, and down the other.
+    // Up one edge, over the top with its corners taken off, down the other, and back along the lower
+    // side; each of its flat sides has a point near both of its ends, so that it is lit as one.
     let round = [
-        (-half, -thick),
+        (-half, 0.004 - thick),
         (-half, -0.007),
         (-half + 0.002, -0.002),
         (-half + 0.007, 0.0),
@@ -70,12 +71,19 @@ pub fn plank(parts: &mut Parts, at: Vec3, size: Vec3, id: u32) {
         (half - 0.007, 0.0),
         (half - 0.002, -0.002),
         (half, -0.007),
-        (half, -thick),
-        (-half, -thick),
+        (half, 0.004 - thick),
+        (half - 0.004, -thick),
+        (half - 0.009, -thick),
+        (0.009 - half, -thick),
+        (0.004 - half, -thick),
+        (-half, 0.004 - thick),
     ];
     let last = round.len() - 1;
     parts.sheet(last as u32, 1, |u, v| {
-        let (z, y) = round[((u * last as f32).round() as usize).min(last)];
+        let on = u * last as f32;
+        let low = (on as usize).min(last - 1);
+        let (from, to) = (Vec2::from(round[low]), Vec2::from(round[low + 1]));
+        let Vec2 { x: z, y } = from.lerp(to, on - low as f32);
         (
             at + Vec3::new((v - 0.5) * size.x, y, z),
             [
@@ -182,6 +190,8 @@ impl Mats {
                     .with_emissive_map(map)
                     .with_emissive(0.12)
                     .with_alpha_cutoff(0.4)
+                    .with_alpha_to_coverage(true)
+                    .with_cutout_mip_coverage(true)
                     .with_double_sided(true)
                     .with_translucency(0.45, 0xc8d860)
                     .with_rim(0.0),

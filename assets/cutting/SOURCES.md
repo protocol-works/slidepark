@@ -7,8 +7,8 @@ Every file in this folder was made for this project; nothing is third-party.
   `tools/film.py`, which also says which picture goes where.
 - `page.jpg`: a page of a newspaper, printed by `tools/page.py` with one of the same pictures and the
   project's own copies of open fonts (`assets/hud`, `assets/shared/fonts`).
-- `sky.jpg`: the sky of the last afternoon: the painted clouds of `assets/links/reel_backdrop.jpg`, with
-  blue in the gaps between them, made by `tools/sky.py`.
+- `sky.jpg`: the sky of the last afternoon: the painted clouds of `assets/links/reel_backdrop.jpg`,
+  warm along the horizon and pale blue over it, made by `tools/sky.py`.
 - `boards.jpg`: the two enamel boards of the kiosk, painted by `tools/boards.py`.
 - `hedge.jpg`, `planks.jpg`, `ground.jpg`, `turf.jpg`, `trees.png`, `sprigs.png`: clipped leaves, bleached boards, the lawn
   from above, its blades, five trees and four sprigs, all put together by `tools/garden.py` out of textures of the

@@ -11,11 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
   a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
-  backwards. What stands still in the picture bears whoever climbs it: the crown of a splash is a stair, and so is what
-  a gust takes along. What is taken out of the picture keeps its moment. The film on the walls lights up turn by turn
+  backwards. What stands still in the picture bears whoever climbs it: the crown of a splash bears whoever climbs
+  it, and what a gust takes along hangs as a stair. What is taken out of the picture keeps its moment. The film on the walls lights up turn by turn
   as one winds. What a take has gone through stays in the air as film-coloured pictures of itself, a train of bathing
   costumes, crowns inside a crown, pages along their own way, and opens like a fan once all three stand still. Whoever
-  stands on the pool where water has fallen in, and looks through the diamond, goes up with it. When the padlock opens the
+  stands on the pool where water has fallen in, and looks through the diamond, goes up with it, high enough for the
+  sun deck; an airbed takes one there too, once round over the pool. When the padlock opens the
   afternoon lets go: all that the wind had winds up into the reel, and the slide turns into a tunnel of film.
   Wheels that run freely and floors that come and go are there for any room.
 - The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way

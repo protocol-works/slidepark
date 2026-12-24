@@ -43,18 +43,20 @@ pub const WIDE: (f32, f32) = (0.52, 0.52);
 pub const BALL: f32 = 0.42;
 
 /// How far round the crown a lump of it stands, in degrees from the side of the ledge towards who
-/// turns the wheel, and how high.
+/// turns the wheel, and how high. One gets up on them, and sees from the last that it is not enough: the
+/// ledge is a whole man's leap too high for that.
 const ROUND: [(f32, f32); RIM] = [
     (155.0, 0.36),
-    (120.0, 0.82),
-    (85.0, 1.28),
-    (50.0, 1.70),
-    (15.0, 2.02),
+    (120.0, 0.78),
+    (85.0, 1.08),
+    (50.0, 1.22),
+    (15.0, 1.28),
 ];
 /// How far from the middle it leaves the water, and how far it is at its highest.
 const OUT: (f32, f32) = (1.25, 2.0);
-/// Where those that spring back are at their highest.
-const BACK: [Vec3; CLOTS - RIM] = [Vec3::new(-3.42, 0.60, -3.0), Vec3::new(-2.42, 1.22, -3.0)];
+/// Where those that spring back are at their highest: out of reach from the water, and high enough for the
+/// ledge. Whoever is up there stood on the water before it rose.
+const BACK: [Vec3; CLOTS - RIM] = [Vec3::new(-3.42, 1.36, -3.0), Vec3::new(-2.42, 2.0, -3.0)];
 
 /// Something thrown up by the water: where it is at its highest, when, and where it left.
 #[derive(Clone, Copy, Debug)]
@@ -155,10 +157,10 @@ pub fn stem(index: usize, t: f32) -> Option<(Vec3, Vec3, f32)> {
 /// How high the water stands up all round at the crown, at `round` degrees: less than what flies.
 fn stands(round: f32) -> f32 {
     const HIGH: [(f32, f32); 12] = [
-        (15.0, 2.02),
-        (50.0, 1.70),
-        (85.0, 1.28),
-        (120.0, 0.82),
+        (15.0, 1.36),
+        (50.0, 1.22),
+        (85.0, 1.08),
+        (120.0, 0.78),
         (155.0, 0.40),
         (185.0, 0.95),
         (217.0, 1.27),
@@ -166,11 +168,11 @@ fn stands(round: f32) -> f32 {
         (281.0, 1.81),
         (313.0, 2.08),
         (345.0, 2.30),
-        (375.0, 2.02),
+        (375.0, 1.36),
     ];
     let round = (round - 15.0).rem_euclid(360.0) + 15.0;
     let high = HIGH.windows(2).find(|pair| round <= pair[1].0);
-    high.map_or(2.02, |pair| {
+    high.map_or(1.36, |pair| {
         let k = (round - pair[0].0) / (pair[1].0 - pair[0].0);
         let k = k * k * (3.0 - 2.0 * k);
         pair[0].1 + (pair[1].1 - pair[0].1) * k
@@ -392,8 +394,11 @@ pub const RINGS: usize = 6;
 pub fn ring(index: usize, t: f32) -> Option<(Vec3, f32, f32)> {
     let (from, at) = match index {
         0..=3 => (5.05 + 0.4 * index as f32, ENTRY),
-        4 => (7.6, ball(7.6).position),
-        _ => (10.0, ball(10.0).position),
+        // Where something has fallen in: whoever remembers where stands well there.
+        _ => {
+            let lump = RIM + (index - 4) % (CLOTS - RIM);
+            (lands(lump), self::lump(lump, lands(lump)))
+        }
     };
     let since = t - from;
     let radius = 0.2 + 0.85 * since;

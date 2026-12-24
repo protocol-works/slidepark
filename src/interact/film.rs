@@ -280,6 +280,9 @@ pub struct FilmSet {
     pub barriers: Vec<Collider>,
     /// Floors that move.
     pub decks: Vec<Deck>,
+    /// How many of these, from the first, are of water: they bear feet, and what is in the hand goes
+    /// through them.
+    pub wet: usize,
     /// Which of the room's waters are painted on the set: only where there is colour are they wet.
     pub painted: Vec<usize>,
     /// Whether the room itself lays down what is let go of without its colour, so that nothing need be

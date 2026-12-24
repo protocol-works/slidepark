@@ -5,7 +5,8 @@ use std::f32::consts::TAU;
 use relic::prelude::*;
 
 use super::mats::{Works, place, plank, slab};
-use super::plan::{Bay, TOP, TOP_AT, WAY_OUT};
+use super::plan::{Bay, TOP, TOP_AT, WAY_OUT, ease};
+use super::splash::bead;
 use super::state::Cutting;
 use super::tower::{self, VALVE};
 use super::{fittings, lawn};
@@ -20,9 +21,8 @@ pub const BORE: f32 = 0.86;
 /// Where the steps up to the platform are cut off, by the edge of the picture.
 pub const STAIRS: Vec3 = Vec3::new(8.25, 3.3, -6.2);
 const CUT: f32 = 8.35;
-/// The gutter at the front of the platform that the water comes down from, and how wide the fall is.
+/// The gutter at the front of the platform that the water comes down from.
 const SPILL: Vec3 = Vec3::new(7.05, TOP + 0.02, -4.52);
-const FALL: f32 = 0.95;
 
 /// The nodes that move.
 #[derive(Clone, Debug)]
@@ -190,49 +190,22 @@ pub fn build(works: &mut Works<'_>) -> Slide {
     fittings::chair(works);
 
     // The water that does not fit into the slide comes down at the front.
-    let look = StandardMaterial::refractive_glass(0xe6f6f5, 1.33, 0.05)
-        .with_thickness(0.12)
+    let look = StandardMaterial::refractive_glass(0xf4fbfa, 1.33, 0.05)
+        .with_thickness(0.06)
         .with_double_sided(true)
         .with_clearcoat(1.0, 0.05)
-        .with_emissive(0.04)
-        .with_rim(0.5);
-    let mut fall = Parts::new();
-    const STRANDS: u32 = 6;
-    for k in 0..STRANDS {
-        let id = k + 300;
-        let from = (k as f32 + 0.5) / STRANDS as f32 - 0.5;
-        // It leaves the gutter as one sheet, and tears into strands that come together again further
-        // down, each with necks of its own and an end where it has turned into drops.
-        let ends = 0.86 + 0.14 * hash(id, 1);
-        fall.sheet(12, 72, |u, v| {
-            let (s, c) = (u * TAU).sin_cos();
-            let drop = v * ends;
-            let tears = (drop / 0.16).min(1.0);
-            let wide = FALL / STRANDS as f32 * (0.62 - 0.30 * tears - 0.12 * drop);
-            let necks = 0.18 * (drop * 23.0 + 6.0 * hash(id, 2)).sin() * tears;
-            let thick = 0.014 + 0.030 * tears * (1.0 - 0.4 * drop);
-            let tip = (1.0 - ((v - 0.96) / 0.04).max(0.0).powi(2)).max(0.0).sqrt();
-            let sways = 0.05 * drop * (drop * 5.0 + 6.3 * hash(id, 3)).sin();
-            let x = from * FALL * (1.0 - 0.38 * drop.powf(0.7)) + sways;
-            let out = 0.62 * drop.sqrt() + 0.07 * drop * shash(id, 4);
-            let round = Vec2::new(-c * wide, s * thick) * (1.0 + necks) * tip;
-            (
-                Vec3::new(x + round.x, -drop * (TOP - 0.02), out + round.y),
-                [u, v],
-            )
-        });
-    }
-    let fall = works.mover(fall, look, "cutting-fall", SPILL);
+        .with_rim(0.1);
+    let fall = works.mover(strands(), look, "cutting-fall", SPILL);
     // It lies in the bottom of the bore, and goes round the bend with it.
     let mut run = Parts::new();
     run.sheet(28, 170, |u, v| {
         let across = 2.0 * u - 1.0;
         let runs = 1.0 - (1.0 - v / 0.03).max(0.0).powi(2);
         // As a skin of water that climbs the wall a little on the outside of the bend.
-        let wide = runs * (0.74 + 0.025 * (v * 23.0).sin() + 0.012 * (v * 61.0).sin());
+        let wide = runs * (0.52 + 0.025 * (v * 23.0).sin() + 0.012 * (v * 61.0).sin());
         let a = across * wide - 0.16 * (v / 0.3).min(1.0);
         let (at, side, up) = bore(0.36 * v);
-        let deep = (1.0 - across.powi(4)).max(0.0);
+        let deep = (1.0 - across * across).max(0.0).powf(1.5);
         let waves = 0.007 * (v * 150.0 + 4.0 * across * across).sin()
             + 0.005 * (v * 83.0 + across * 9.0).sin()
             + 0.006 * (across * 13.0 + (v * 17.0).sin() * 2.0).sin();
@@ -241,20 +214,7 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         (at - MOUTH + side * (r * s) - up * (r * c), [u, v])
     });
     let run = works.mover(run, look, "cutting-run", MOUTH);
-    let mut splash = Parts::new();
-    splash.sheet(48, 10, |u, v| {
-        let (s, c) = (u * TAU).sin_cos();
-        let edge = 1.0 + 0.10 * (3.0 * u * TAU).sin() + 0.06 * (7.0 * u * TAU + 1.0).sin();
-        let r = 0.95 * (1.0 - v) * edge;
-        let wave = 0.02 * ((1.0 - v) * 26.0).sin() * v;
-        (Vec3::new(s * r, 0.012 + 0.02 * v + wave, c * r), [u, v])
-    });
-    let splash = works.mover(
-        splash,
-        look,
-        "cutting-puddle",
-        SPILL.with_y(0.0) + Vec3::Z * 0.62,
-    );
+    let splash = works.mover(rebounds(), look, "cutting-puddle", SPILL.with_y(0.0));
     for node in [fall, run, splash] {
         works.unshaded(node);
     }
@@ -265,6 +225,99 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         run,
         splash,
     }
+}
+
+/// The strands of what falls: where each leaves the gutter, how thick it is, how far it is thrown to the
+/// side, and up to which share of the way down it holds together.
+const STRANDS: [(f32, f32, f32, f32); 4] = [
+    (-0.40, 0.040, -0.10, 0.62),
+    (-0.10, 0.078, -0.20, 0.78),
+    (0.14, 0.050, -0.46, 0.70),
+    (0.40, 0.031, -0.20, 0.54),
+];
+
+/// The middle of strand `index` after a share `drop` of the way down, from the gutter. The second and the
+/// third of them run into one another.
+fn strand(index: usize, drop: f32) -> Vec3 {
+    let (from, _, aside, _) = STRANDS[index.min(STRANDS.len() - 1)];
+    let own = index as f32;
+    let sways = 0.035 * drop * (drop * 7.0 + 2.1 * own).sin();
+    Vec3::new(
+        from + aside * drop.sqrt() + sways,
+        -drop * (TOP + 0.02),
+        (0.55 + 0.05 * own) * drop.sqrt(),
+    )
+}
+
+/// The water that falls: one sheet at the gutter, which tears into strands of all sizes, and these into
+/// beads.
+fn strands() -> Parts {
+    let mut fall = Parts::new();
+    for (index, &(_, thick, _, ends)) in STRANDS.iter().enumerate() {
+        let id = index as u32 + 300;
+        fall.sheet(14, 110, |u, v| {
+            let (s, c) = (u * TAU).sin_cos();
+            let drop = v * ends;
+            // It leaves the gutter flat, next to the others.
+            let torn = (drop / 0.055).min(1.0);
+            let torn = torn * torn * (3.0 - 2.0 * torn);
+            let necks = 0.16 * (drop * 31.0 + 6.0 * hash(id, 2)).sin()
+                + 0.12 * (drop * 57.0 + 6.0 * hash(id, 3)).sin();
+            let loose = ((drop / ends - 0.55) / 0.45).max(0.0);
+            let r =
+                thick * (1.15 - 0.35 * drop / ends) * (1.0 + necks * (0.5 + 1.8 * loose) * torn);
+            let tip = (1.0 - ((v - 0.985) / 0.015).max(0.0).powi(2))
+                .max(0.0)
+                .sqrt();
+            let (wide, deep) = (0.135 + (r - 0.135) * torn, 0.010 + (r - 0.010) * torn);
+            let at = strand(index, drop);
+            (at + Vec3::new(-c * wide, 0.0, s * deep) * tip, [u, v])
+        });
+        // Each bead a little later than the last, as they fall faster and faster.
+        let mut drop = ends + 0.012;
+        let mut k = 0;
+        while drop < 0.99 {
+            let own = id * 40 + k;
+            let size = thick * (0.45 + 0.65 * hash(own, 4));
+            let off = Vec3::new(shash(own, 5), 0.0, shash(own, 6)) * (0.10 * (drop - ends));
+            let tall = 1.2 + 0.7 * hash(own, 7);
+            bead(&mut fall, strand(index, drop) + off, size, tall);
+            // And finer ones beside it.
+            let fine = 0.005 + 0.007 * hash(own, 8);
+            let aside = Vec3::new(shash(own, 9), 0.4 * shash(own, 10), shash(own, 11)) * 0.13;
+            bead(&mut fall, strand(index, drop) + aside, fine, 1.0);
+            drop += 0.014 + 0.030 * hash(own, 12);
+            k += 1;
+        }
+    }
+    fall
+}
+
+/// Where that comes down: a low ring round the foot of each strand, and drops that jump up again.
+fn rebounds() -> Parts {
+    let mut splash = Parts::new();
+    for (index, &(_, thick, _, _)) in STRANDS.iter().enumerate() {
+        let id = index as u32 + 340;
+        let foot = strand(index, 1.0).with_y(0.004);
+        let wide = 0.10 + 3.6 * thick;
+        splash.sheet(40, 6, |u, v| {
+            let (a, off) = (u * TAU, 2.0 * v - 1.0);
+            let edge = 1.0 + 0.10 * (3.0 * a + id as f32).sin() + 0.06 * (7.0 * a).sin();
+            let high = 0.030 * (1.0 - off * off) * (1.0 + 0.6 * (5.0 * a + id as f32).sin());
+            let r = wide * edge * (1.0 + 0.30 * off);
+            (foot + Vec3::new(a.sin() * r, high, a.cos() * r), [u, v])
+        });
+        for k in 0..(5.0 + 140.0 * thick) as u32 {
+            let own = id * 30 + k;
+            let a = TAU * hash(own, 1);
+            let far = wide * (0.5 + 1.5 * hash(own, 2));
+            let high = 0.02 + 0.30 * hash(own, 3).powi(2);
+            let size = 0.005 + 0.013 * hash(own, 4).powi(2);
+            let at = foot + Vec3::new(a.sin() * far, high, a.cos() * far);
+            bead(&mut splash, at, size, 1.3);
+        }
+    }
+    splash
 }
 
 /// How long the slide is, about, to where it goes into the hill.
@@ -384,8 +437,14 @@ impl Slide {
         let turned = Quat::from_rotation_z(-room.wheel(Bay::Tower));
         place(scene, self.valve, Pose3::new(VALVE, turned));
         let water = tower::water(t);
-        for node in [self.fall, self.run, self.splash] {
-            scene.set_visible(node, water > 0.02);
+        // In the bore it is gone as soon as there is film there.
+        let runs_in = water * (1.0 - ease(room.let_go(), 0.0, 1.2));
+        for (node, much) in [
+            (self.fall, water),
+            (self.run, runs_in),
+            (self.splash, water),
+        ] {
+            scene.set_visible(node, much > 0.02);
         }
         // It comes down as a sheet that grows, and runs a little: every moment has a shape of its own.
         let runs = (t * 7.0).sin() * 0.012;
@@ -394,7 +453,7 @@ impl Slide {
             place.position = SPILL + Vec3::X * (0.4 * runs);
         }
         if let Some(place) = scene.transform_mut(self.run) {
-            place.scale = Vec3::new(0.5 + 0.5 * water, 1.0 - 0.004 * (t * 5.0).sin(), 1.0);
+            place.scale = Vec3::new(0.5 + 0.5 * runs_in, 1.0 - 0.004 * (t * 5.0).sin(), 1.0);
         }
         if let Some(place) = scene.transform_mut(self.splash) {
             place.scale = Vec3::new(0.3 + 0.7 * water, 1.0 + 14.0 * runs, 0.3 + 0.7 * water);

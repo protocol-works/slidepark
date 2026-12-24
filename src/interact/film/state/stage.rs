@@ -14,7 +14,7 @@ use crate::zone::Collider;
 
 /// One moving floor.
 pub(super) struct DeckState {
-    bodies: Vec<(RigidBodyId, RigidBodyId, Vec3)>,
+    bodies: Vec<(RigidBodyId, Option<RigidBodyId>, Vec3)>,
     /// The box to stand on, at the start.
     top: (Vec3, Vec3),
     at: Vec3,
@@ -147,8 +147,8 @@ impl FilmState {
             deck.at = to;
             let to = if there { to } else { to - Vec3::Y * AWAY };
             for &(walk, prop, home) in &deck.bodies {
-                for (world, id) in [(&mut *walkers, walk), (&mut *props, prop)] {
-                    if let Some(body) = world.body_mut(id) {
+                for (world, id) in [(&mut *walkers, Some(walk)), (&mut *props, prop)] {
+                    if let Some(body) = id.and_then(|id| world.body_mut(id)) {
                         body.position = home + to;
                     }
                 }
@@ -179,7 +179,7 @@ impl DeckState {
     pub(super) fn new(
         solids: &[Collider],
         walkers: &mut PhysicsWorld,
-        props: &mut PhysicsWorld,
+        mut props: Option<&mut PhysicsWorld>,
     ) -> Self {
         let mut top = (Vec3::ZERO, Vec3::ZERO);
         let bodies = solids
@@ -192,7 +192,9 @@ impl DeckState {
                     top = (bounds.min, bounds.max);
                 }
                 let home = body.position;
-                (walkers.add_body(body.clone()), props.add_body(body), home)
+                let walk = walkers.add_body(body.clone());
+                let prop = props.as_deref_mut().map(|props| props.add_body(body));
+                (walk, prop, home)
             })
             .collect();
         Self {

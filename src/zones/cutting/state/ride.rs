@@ -3,9 +3,9 @@
 
 use relic::prelude::*;
 
-use super::super::gust;
-use super::super::plan::{Bay, LEDGE, LEDGE_AT, TOP_AT, ease};
+use super::super::plan::{Bay, LEDGE, LEDGE_AT, TOP, TOP_AT, ease};
 use super::super::take::{self, ARM, CLOTS, POOL, RIM, SPRING, WIDE};
+use super::super::{gust, tower};
 use super::{Cutting, DIAMOND, FLYERS, Hold, bay_of, perch};
 use crate::player::RADIUS;
 
@@ -36,10 +36,42 @@ impl Cutting {
         Self::over_nothing(feet) == Some(Bay::Pool) && (-0.10..0.06).contains(&feet.y)
     }
 
+    /// The take that runs back for whoever is here with the diamond on, and how far it does so at most.
+    /// Out of the picture it is all of them, and one watches them go; in the picture it is only the one
+    /// that has hold of somebody, and what was made ready in the others stays.
+    fn runs_back(&self, bay: Bay) -> bool {
+        let Some(feet) = self.feet else {
+            return true;
+        };
+        match self.hold {
+            Hold::Rides(_) | Hold::Treads => bay == Bay::Pool,
+            Hold::Flies => bay == Bay::Deck,
+            Hold::Firm | Hold::LetDown(..) => Bay::at(feet).is_none_or(|own| own == bay),
+        }
+    }
+
+    /// The moment before which the take of `bay` does not run back for whoever stands at `feet`, in
+    /// seconds of its wheel: the one that takes them on from there, once it has been.
+    fn stops(&self, bay: Bay, feet: Vec3) -> f32 {
+        let high = |at: f32| feet.y > at - 0.3;
+        let on = match bay {
+            Bay::Pool => matches!(self.hold, Hold::Rides(_)).then_some(SPRING),
+            // What hangs in the wind, for whoever flies there and whoever is on the deck.
+            Bay::Deck => (self.hold == Hold::Flies || high(LEDGE)).then_some(gust::GUST),
+            // The water in the slide.
+            Bay::Tower => high(TOP).then_some(tower::WATER),
+        };
+        let turned = self.reels[bay as usize].turned();
+        on.filter(|at| turned > at - 0.3).unwrap_or(0.0)
+    }
+
     /// How far the take of `bay` runs back in `dt` with the diamond on. It does not while somebody
     /// stands on something of it, or is on their way from one thing to the next, unless they stand on
     /// water that falls back up under them; and that goes on until it is as high as it gets.
     pub(super) fn unwinds(&self, bay: Bay, dt: f32) -> f32 {
+        if !self.runs_back(bay) {
+            return 0.0;
+        }
         // Where nothing happens any more it is quickly gone by.
         let calm = match bay {
             Bay::Pool => CALM,
@@ -48,19 +80,15 @@ impl Cutting {
             Bay::Tower => take::LONG,
         };
         let by = DIAMOND * dt * (1.0 + HURRY * ease(self.t(bay), calm, calm + 1.2));
-        match (self.hold, self.feet.and_then(Self::over_nothing)) {
-            (Hold::Rides(_), _) if bay == Bay::Pool => {
-                -by.min(self.reels[bay as usize].turned() - SPRING).max(0.0)
-            }
-            (Hold::Flies, _) if bay == Bay::Deck => -by
-                .min(self.reels[bay as usize].turned() - gust::GUST)
-                .max(0.0),
-            _ if bay == Bay::Deck && self.feet.is_some_and(|feet| self.waits(feet)) => 0.0,
-            (Hold::Firm, Some(over)) if over == bay && !self.feet.is_some_and(Self::on_water) => {
-                0.0
-            }
-            _ => -by,
+        let Some(feet) = self.feet else {
+            return -by;
+        };
+        let hangs = self.hold == Hold::Firm && Self::over_nothing(feet) == Some(bay);
+        if hangs && !Self::on_water(feet) {
+            return 0.0;
         }
+        let left = self.reels[bay as usize].turned() - self.stops(bay, feet);
+        -by.min(left.max(0.0))
     }
 
     /// Where lump `index` is at `t`, or where in the surface it has fallen in.
@@ -78,7 +106,7 @@ impl Cutting {
         let near = |index: usize| {
             let at = Self::bobs(index, t);
             let apart = (feet - at).with_y(0.0).length();
-            let on = apart < WIDE.1 + 0.12 && (feet.y - at.y).abs() < 0.12;
+            let on = apart < WIDE.1 + 0.20 && (feet.y - at.y).abs() < 0.12;
             on.then_some((index, apart))
         };
         (RIM..CLOTS)
@@ -104,13 +132,6 @@ impl Cutting {
         let own = Quat::from_rotation_y(-gust::heading(gust::CARPET)) * off;
         let reach = gust::BED + Vec2::splat(RADIUS * 0.7);
         own.x.abs() < reach.x && own.z.abs() < reach.y && off.y < high
-    }
-
-    /// Whether that airbed lies there and somebody is about to get onto it: it does not go without them.
-    fn waits(&self, feet: Vec3) -> bool {
-        self.t(Bay::Deck) >= gust::DOWN
-            && Self::over_nothing(feet) == Some(Bay::Pool)
-            && self.off_bed(feet).length() < 2.2
     }
 
     /// Where the upper side of thing `index` is and how far it reaches, if it bears somebody now.
