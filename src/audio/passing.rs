@@ -1,13 +1,28 @@
 //! What goes by on the slides under the hill and the rides of film, to the ear: single sounds that are tied to places
 //! along a ride, as the things are that make them, so that they fit however fast somebody is. All
-//! of them are quiet: the water in the slide is the loud thing there.
+//! of them are quiet: the water in the slide is the loud thing there. Those of the last lap are in
+//! `passing/late.rs`.
+
+mod late;
 
 use super::cue::Sound;
+
+/// What the places along a ride are told in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Unit {
+    /// Fractions of the ride.
+    #[default]
+    Share,
+    /// Metres along it.
+    Metres,
+    /// Seconds of the last tram.
+    Seconds,
+}
 
 /// One sound, or a row of the same, evenly spread along a ride.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Row {
-    /// Where the first one is and where the one after the last would be, as fractions of the ride.
+    /// Where the first one is and where the one after the last would be.
     pub along: (f32, f32),
     /// How many there are.
     pub times: u8,
@@ -21,10 +36,14 @@ pub struct Row {
     pub rate: (f32, f32),
     /// Whether what makes it is only there in 1936.
     pub film: bool,
+    /// What [`Self::along`] is told in.
+    pub unit: Unit,
+    /// Whether it is a note, which is played exactly as it is written.
+    pub note: bool,
 }
 
 impl Row {
-    /// Where number `k` is, as a fraction of the ride, and its playback rate.
+    /// Where number `k` is, and its playback rate.
     pub fn nth(&self, k: u8) -> (f32, f32) {
         let on = f32::from(k) / f32::from(self.times.max(1));
         let mix = |(from, to): (f32, f32)| from + (to - from) * on;
@@ -41,6 +60,8 @@ const fn row(along: (f32, f32), times: u8, sound: Sound, ahead: f32, gain: f32) 
         gain,
         rate: (1.0, 1.0),
         film: false,
+        unit: Unit::Share,
+        note: false,
     }
 }
 
@@ -206,7 +227,7 @@ pub fn passing(link: &str) -> &'static [Row] {
             ];
             ROWS
         }
-        _ => &[],
+        _ => late::passing(link),
     }
 }
 
@@ -225,16 +246,25 @@ pub fn trolley(link: &str, at: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use super::Sound::*;
     use super::*;
     use crate::links::LINKS;
 
     #[test]
     fn what_goes_by_is_quiet_and_in_order() {
         let with = (LINKS.iter()).filter(|link| !passing(link.name).is_empty());
-        assert_eq!(with.count(), 13, "seven under the hill and six of film");
+        assert_eq!(
+            with.count(),
+            13 + 5,
+            "seven under the hill, six of film and five of the last lap"
+        );
         for row in LINKS.iter().flat_map(|link| passing(link.name)) {
-            assert!(row.times > 0 && row.gain <= 0.4, "{row:?}");
-            assert!(0.0 < row.along.0 && row.along.0 <= row.along.1 && row.along.1 < 1.0);
+            // What begins softly may be as loud as it is large.
+            let soft = [WhaleLook, WashPast, TitleWhoosh].contains(&row.sound);
+            let most = if soft { 0.8 } else { 0.4 };
+            assert!(row.times > 0 && row.gain <= most, "{row:?}");
+            assert!(0.0 < row.along.0 && row.along.0 <= row.along.1);
+            assert!(row.unit != Unit::Share || row.along.1 < 1.0, "{row:?}");
             for k in 0..row.times {
                 assert!((0.5..=2.0).contains(&row.nth(k).1), "{row:?}");
             }

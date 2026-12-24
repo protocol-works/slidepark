@@ -118,6 +118,12 @@ pub struct Snapshot {
     pub velocity: Vec3,
     /// Whether the player stands on ground.
     pub grounded: bool,
+    /// Which way is up for the player: on the last lap a wall can be the floor.
+    pub up: Vec3,
+    /// Whether what is round the player is water.
+    pub swims: bool,
+    /// How far the picture has gone over from the room to the car that takes the player out of it, `0.0..=1.0`.
+    pub leaves: f32,
     /// What the player carries, an index into [`Self::items`].
     pub carrying: Option<usize>,
     /// Whether that has its colour, on a film set.
@@ -248,6 +254,7 @@ pub fn snapshot(game: &Game) -> Snapshot {
     snap.feet = player.feet;
     snap.velocity = player.velocity;
     snap.grounded = player.grounded;
+    (snap.up, snap.swims) = (player.up(), player.swims());
     snap.carrying = game.play().held();
     snap.viewer = hud.viewer;
     snap.home = matches!(hud.chapter, Chapter::Home | Chapter::Farewell);
@@ -264,7 +271,11 @@ pub fn snapshot(game: &Game) -> Snapshot {
     snap.solved = solved;
     snap.zone_name = loaded.name;
     snap.heard = game.play().heard(zone);
-    let tints = game.play().film(zone).map(|film| &film.tints);
+    let film = game.play().film(zone);
+    snap.leaves = film
+        .and_then(|film| film.acts.departs)
+        .map_or(0.0, |departs| departs.over);
+    let tints = film.map(|film| &film.tints);
     snap.coloured = tints
         .zip(snap.carrying)
         .and_then(|(tints, held)| tints.get(held))

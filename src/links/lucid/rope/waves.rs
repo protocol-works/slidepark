@@ -12,9 +12,11 @@ const ROUND: f32 = 93.0;
 const RUNS: f32 = 117.0;
 const BACK: f32 = 126.0;
 const LAST: f32 = 170.0;
+/// All of them.
+pub const BY_THEMSELVES: [f32; 5] = [SHY, ROUND, RUNS, BACK, LAST];
 /// From where on there are more than one, and from where on there is the rope.
-const FOUR: f32 = 74.0;
-const ROPE: f32 = 106.0;
+pub const FOUR: f32 = 74.0;
+pub const ROPE: f32 = 106.0;
 /// From where on they lie still, and the mist takes them.
 const FRAYS: f32 = 150.0;
 /// How long a wave is, in seconds, and how often a sleeve swings in one.

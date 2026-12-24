@@ -2,26 +2,40 @@
 
 use super::super::cue::{Cue, Mix, Sound};
 use super::super::observe::{Ride, Snapshot, Where};
-use super::super::passing::{passing, trolley};
-use super::super::reels::{Reel, reel};
+use super::super::passing::{Unit, passing, trolley};
+use super::super::reels::{self, Reel, reel};
 use super::{Director, snap_count};
 use crate::goggles::Viewer;
-use crate::links::{LINKS, SIGN_DARK, STRIKE_PAUSE, STRIKES_IN_A_ROW};
+use crate::links::late;
+use crate::links::{LINKS, SIGN_DARK, STRIKE_PAUSE, STRIKES_IN_A_ROW, ear};
 
 /// The name of the link `ride` is on, and how far along it is, as a fraction.
-fn on_the_way(ride: &Ride) -> (&'static str, f32) {
+pub(super) fn on_the_way(ride: &Ride) -> (&'static str, f32) {
     let name = LINKS.get(ride.link).map_or("", |link| link.name);
     (name, ride.s / (ride.s + ride.remaining).max(1.0))
 }
 
-/// What `ride` sounds like where it is, if it is one of the third lap's.
-pub(super) fn film(ride: &Ride) -> Option<Reel> {
+/// What `ride` sounds like where it is, if it is one of the third lap's or of the last.
+pub(super) fn reel_of(ride: &Ride) -> Option<Reel> {
     let (link, at) = on_the_way(ride);
-    reel(link, at)
+    reel(link, at).or_else(|| reels::late::reel(link, at, ride.s))
 }
 
+/// Whether `ride` is one of film.
+pub(super) fn film(ride: &Ride) -> bool {
+    let (link, at) = on_the_way(ride);
+    reel(link, at).is_some()
+}
+
+/// Whether `ride` is a slide of the last lap, at whose end there is no pool.
+fn dry(ride: &Ride) -> bool {
+    !ride.tram && reel_of(ride).is_some_and(|reel| !reel.film)
+}
+
+/// How loud the heart of the whale gets from within.
+const HEART: f32 = 0.2;
 /// Five notes that go together in any order, as rates of the old piano's low key.
-const NOTES: [f32; 5] = [1.0, 1.125, 1.25, 1.5, 1.6875];
+pub(super) const NOTES: [f32; 5] = [1.0, 1.125, 1.25, 1.5, 1.6875];
 
 impl Director {
     /// The one thing there is to use on a ride: the bell of the tram, or what rings beside a slide of
@@ -34,8 +48,8 @@ impl Director {
         let glass = match on_the_way(&ride).0 {
             "slide-terminus-deep-sky" => true,
             "slide-deep-sky-terminus" => false,
-            _ => {
-                self.mix.push(Cue::head(Sound::TramBell).with_gain(0.7));
+            link => {
+                self.reaches_out(link, &ride, snap);
                 return;
             }
         };
@@ -77,16 +91,16 @@ impl Director {
         if !glass {
             self.schedule(
                 snap.time + 1.0,
-                Cue::head(Sound::WhaleLook).with_gain(0.8).with_rate(0.75),
+                Cue::head(Sound::WhaleLook).with_gain(0.6).with_rate(0.9),
             );
         }
     }
 
-    /// The rides of the third lap: less of the slide and more of what is put there instead, once
+    /// The rides of the third lap and of the last: less of the slide and more of what is put there instead, once
     /// everything else has its level.
     pub(super) fn reel(&mut self, snap: &Snapshot) {
         let ride = match snap.place {
-            Where::Ride(ride) => film(&ride).map(|reel| (ride, reel)),
+            Where::Ride(ride) => reel_of(&ride).map(|reel| (ride, reel)),
             _ => None,
         };
         let Some((ride, reel)) = ride else {
@@ -94,17 +108,33 @@ impl Director {
             return;
         };
         let k = (ride.speed / ride.max_speed).clamp(0.0, 1.0);
-        for sound in [Sound::RideFlume, Sound::RideTube] {
+        for (sound, part) in [
+            (Sound::RideFlume, reel.water),
+            (Sound::RideTube, reel.tube),
+            (Sound::TramMotor, reel.motor),
+        ] {
             if let Some(level) = self.mix.loop_mut(sound) {
-                level.gain *= reel.water;
+                level.gain *= part;
             }
         }
         let (wheels, rate) = reel.wheels;
-        self.set_loop(
-            Sound::TramClatter,
-            wheels * k.sqrt(),
-            rate * (0.7 + 0.4 * k),
-        );
+        if reel.film {
+            self.set_loop(
+                Sound::TramClatter,
+                wheels * k.sqrt(),
+                rate * (0.7 + 0.4 * k),
+            );
+        } else {
+            if let Some(level) = self.mix.loop_mut(Sound::TramClatter) {
+                level.gain *= wheels;
+                level.rate *= rate;
+            }
+            self.set_loop(Sound::LoopGlass, reel.glass, 1.0);
+            self.set_loop(Sound::LoopRobes, reel.robes, 1.0);
+            // A large animal asleep: her heart sounds as it glows.
+            let heart = HEART * reel.heart * ear::beat(snap.time);
+            self.set_loop(Sound::ToneGlass, heart, 0.25);
+        }
         self.set_loop(Sound::LoopGate, reel.gate * k.sqrt(), 0.75 + 0.4 * k);
         let (projector, rate) = reel.projector;
         self.set_loop(Sound::LoopProjector, projector, rate);
@@ -178,8 +208,13 @@ impl Director {
             && r.remaining <= r.splash
         {
             self.splashed = true;
-            let gain = (0.6 + 0.4 * k).min(1.0);
-            self.mix.push(Cue::head(Sound::RideSplash).with_gain(gain));
+            if !dry(&r) {
+                let gain = (0.6 + 0.4 * k).min(1.0);
+                self.mix.push(Cue::head(Sound::RideSplash).with_gain(gain));
+            } else if on_the_way(&r).0 == "slide-terminus-last-door" {
+                // Into a hand's breadth of water. The others have no pool at all.
+                self.softly(Sound::Slosh, 0.25, 0.6);
+            }
         }
     }
 
@@ -191,16 +226,21 @@ impl Director {
         if was.link != now.link {
             return;
         }
-        let (_, from) = on_the_way(&was);
-        let (link, to) = on_the_way(&now);
+        let (link, at) = on_the_way(&now);
+        let shares = (on_the_way(&was).1, at);
         let film = snap.viewer == Viewer::Film;
         for row in passing(link).iter().filter(|row| film || !row.film) {
+            let (from, to) = match row.unit {
+                Unit::Share => shares,
+                Unit::Metres => (was.s, now.s),
+                Unit::Seconds => (late::seconds(shares.0), late::seconds(shares.1)),
+            };
             for (at, rate) in (0..row.times).map(|k| row.nth(k)) {
                 if from < at && at <= to {
                     let from = snap.listener.eye + snap.listener.forward * row.ahead;
                     let cue = Cue::at(row.sound, from)
                         .with_gain(row.gain * self.vary.rate(0.15))
-                        .with_rate(rate * self.vary.rate(0.04))
+                        .with_rate(rate * if row.note { 1.0 } else { self.vary.rate(0.04) })
                         .with_variant(self.vary.variant(snap_count(row.sound)));
                     self.mix.push(cue);
                 }

@@ -223,11 +223,34 @@ pub enum Sound {
     TitleSting,
     /// The glide from the title to the player.
     TitleWhoosh,
+    // The last lap.
+    /// Air a long way up, over the clouds (stereo loop).
+    AmbHigh,
+    /// A tiled bath with nobody in it: drops, and water that hardly moves (stereo loop).
+    AmbBath,
+    /// Small laps of shallow water, now here and now there (stereo loop).
+    AmbShallows,
+    /// The four chords of the summer song on the rims of glasses, four times as slow (loop).
+    LoopGlass,
+    /// Many damp slippers on tiles (loop).
+    LoopRobes,
+    /// One glass that sounds and does not stop (loop).
+    ToneGlass,
+    /// The same once more, for each of five that sound at once.
+    ToneGlass1,
+    /// The second of them.
+    ToneGlass2,
+    /// The third.
+    ToneGlass3,
+    /// The fourth.
+    ToneGlass4,
+    /// The fifth.
+    ToneGlass5,
 }
 
 impl Sound {
     /// Every sound, in a fixed order ([`Self::index`] is the position in it).
-    pub const ALL: [Sound; 106] = [
+    pub const ALL: [Sound; 117] = [
         Sound::AmbObservatory,
         Sound::AmbGreenhouse,
         Sound::AmbCinema,
@@ -334,6 +357,17 @@ impl Sound {
         Sound::SummerThin,
         Sound::TitleSting,
         Sound::TitleWhoosh,
+        Sound::AmbHigh,
+        Sound::AmbBath,
+        Sound::AmbShallows,
+        Sound::LoopGlass,
+        Sound::LoopRobes,
+        Sound::ToneGlass,
+        Sound::ToneGlass1,
+        Sound::ToneGlass2,
+        Sound::ToneGlass3,
+        Sound::ToneGlass4,
+        Sound::ToneGlass5,
     ];
 
     /// Position in [`Self::ALL`].
@@ -451,7 +485,23 @@ impl Sound {
             Sound::SummerThin => ("summer_thin", 0),
             Sound::TitleSting => ("title_sting", 0),
             Sound::TitleWhoosh => ("title_whoosh", 0),
+            Sound::AmbHigh => ("amb_high", 0),
+            Sound::AmbBath => ("amb_bath", 0),
+            Sound::AmbShallows => ("amb_shallows", 0),
+            Sound::LoopGlass => ("loop_glass", 0),
+            Sound::LoopRobes => ("loop_robes", 0),
+            Sound::ToneGlass
+            | Sound::ToneGlass1
+            | Sound::ToneGlass2
+            | Sound::ToneGlass3
+            | Sound::ToneGlass4
+            | Sound::ToneGlass5 => ("tone_glass", 0),
         }
+    }
+
+    /// Whether it is a note, which is out of tune if it is played a little faster or slower.
+    pub fn is_note(self) -> bool {
+        matches!(self, Sound::GlassClink | Sound::PianoNote | Sound::BellRing)
     }
 
     /// Whether the sound is a seamless loop (played with a loop region over the whole file).
@@ -484,6 +534,19 @@ impl Sound {
                 | Sound::LoopGate
                 | Sound::LoopRoll
                 | Sound::LoopWaltz
+                | Sound::SummerSong
+                | Sound::SummerThin
+                | Sound::AmbHigh
+                | Sound::AmbBath
+                | Sound::AmbShallows
+                | Sound::LoopGlass
+                | Sound::LoopRobes
+                | Sound::ToneGlass
+                | Sound::ToneGlass1
+                | Sound::ToneGlass2
+                | Sound::ToneGlass3
+                | Sound::ToneGlass4
+                | Sound::ToneGlass5
         )
     }
 }

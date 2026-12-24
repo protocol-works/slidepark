@@ -74,6 +74,16 @@ const WHOLE: f32 = FALLS + REST + 10.05;
 pub const BARE: (f32, f32) = (MOUTH / WHOLE, FALLS / WHOLE);
 pub const REACH: (f32, f32) = (BARE.0, BARE.1 - 0.03);
 
+/// Where one is on the film, where its claw is, one tooth after the other, and where the glasses of the lens
+/// are.
+pub const ON_FILM: (f32, f32) = (BARE.0, at(GATE));
+pub const CLAWS: [f32; 2] = [at(GATE + house::CLAW - 1.6), at(GATE + house::CLAW + 1.6)];
+pub const LENS: [f32; 3] = [
+    at(GATE + GLASSES[0]),
+    at(GATE + GLASSES[1]),
+    at(GATE + GLASSES[2]),
+];
+
 pub fn course(course: Course) -> Course {
     let course = course.straight(LEAD, 0.9);
     let course = CLIMB

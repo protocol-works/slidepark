@@ -376,7 +376,7 @@ impl ZoneRuntime {
 
     /// Lets the cue `name` be heard at `at`, `gain` loud.
     pub fn call_out(&mut self, name: &'static str, at: Vec3, gain: f32) {
-        self.heard.score.note(Cue { name, at, gain });
+        self.heard.score.note(Cue::new(name, at, gain));
     }
 
     /// Uses toy `index`: it moves on to its next state.

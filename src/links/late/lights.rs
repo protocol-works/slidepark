@@ -29,6 +29,8 @@ use crate::zone::{BuildCtx, BuildResult};
 const FUNNEL: [(f32, f32); 4] = [(66.5, 0.0), (71.0, 1.0), (76.5, 1.0), (79.5, 0.0)];
 const WEB: [(f32, f32); 4] = [(68.0, 0.0), (72.0, 1.0), (76.5, 1.0), (79.5, 0.0)];
 const TUNNEL: [(f32, f32); 4] = [(69.0, 0.0), (73.0, 1.0), (77.5, 1.0), (81.0, 0.0)];
+/// All three together.
+pub(super) const PETALS: [(f32, f32); 4] = [FUNNEL[0], FUNNEL[1], TUNNEL[2], TUNNEL[3]];
 
 /// How large the tunnel is, and how many petals go round it: each is as large as a door, and has
 /// a glazing of its own ([`leaf`]).

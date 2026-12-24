@@ -1,5 +1,5 @@
 //! The Deep Sky: clouds that ring when somebody lands on them, each with a note of its own, and stars
-//! that hum in the hand.
+//! that run up the scale when they are let go of, or down it.
 
 use super::super::cue::Sound::*;
 use super::super::zones::{Anchor, Timed, t};
@@ -64,6 +64,35 @@ pub const VOICES: &[Voice] = &[
             t(0.08, PianoNote, Used, 0.25).at_rate(1.5),
         ],
     ),
+    // Let go of, it falls: up if it was last taken hold of in the sea.
+    voice(
+        "sky-rises",
+        8.0,
+        &[
+            t(0.00, GlassClink, Used, 0.30).at_rate(1.0),
+            t(0.00, PianoNote, Used, 0.18).at_rate(1.0),
+            t(0.35, GlassClink, Used, 0.26).at_rate(1.25),
+            t(0.35, PianoNote, Used, 0.16).at_rate(1.25),
+            t(0.70, GlassClink, Used, 0.22).at_rate(1.5),
+            t(0.70, PianoNote, Used, 0.13).at_rate(1.5),
+            t(1.05, GlassClink, Used, 0.18).at_rate(2.0),
+            t(1.05, PianoNote, Used, 0.11).at_rate(2.0),
+        ],
+    ),
+    voice(
+        "sky-falls",
+        8.0,
+        &[
+            t(0.00, GlassClink, Used, 0.30).at_rate(2.0),
+            t(0.00, PianoNote, Used, 0.18).at_rate(2.0),
+            t(0.35, GlassClink, Used, 0.26).at_rate(1.5),
+            t(0.35, PianoNote, Used, 0.16).at_rate(1.5),
+            t(0.70, GlassClink, Used, 0.22).at_rate(1.25),
+            t(0.70, PianoNote, Used, 0.13).at_rate(1.25),
+            t(1.05, GlassClink, Used, 0.18).at_rate(1.0),
+            t(1.05, PianoNote, Used, 0.11).at_rate(1.0),
+        ],
+    ),
     voice(
         "sky-caught",
         8.0,
@@ -113,7 +142,7 @@ pub const VOICES: &[Voice] = &[
         "sky-lit",
         20.0,
         &[
-            t(0.0, SocketClunk, Used, 0.7).at_rate(0.7),
+            t(0.0, SocketClunk, Used, 0.32).at_rate(0.7),
             t(0.05, PianoNote, Used, 0.8),
             t(0.30, PianoNote, Used, 0.6).at_rate(1.5),
             t(0.55, PianoNote, Used, 0.6).at_rate(2.0),
@@ -143,7 +172,7 @@ pub const VOICES: &[Voice] = &[
         "sky-wakes",
         40.0,
         &[
-            t(0.0, WhaleLook, Used, 1.0).at_rate(0.8),
+            t(0.0, WhaleLook, Used, 0.7).at_rate(0.9),
             t(1.0, PianoNote, Head, 0.4).at_rate(0.5),
             t(1.6, PianoNote, Head, 0.35).at_rate(0.75),
             t(2.2, PianoNote, Head, 0.35),
@@ -154,7 +183,7 @@ pub const VOICES: &[Voice] = &[
     voice(
         "sky-song",
         40.0,
-        &[t(0.0, WhaleAnswer, Used, 1.0).at_rate(0.85)],
+        &[t(0.0, WhaleAnswer, Used, 0.5).at_rate(0.85)],
     )
     .spaced(3.0),
     voice(
@@ -166,12 +195,4 @@ pub const VOICES: &[Voice] = &[
             t(0.9, WashPast, Used, 0.4).at_rate(0.7),
         ],
     ),
-    // For as long as it is the sea.
-    Voice {
-        name: "sky-under",
-        list: &[],
-        size: 30.0,
-        gap: 0.0,
-        keeps: Some(LoopWater),
-    },
 ];

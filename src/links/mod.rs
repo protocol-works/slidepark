@@ -40,6 +40,7 @@ mod under;
 pub(crate) mod whale;
 
 pub(crate) use late::station;
+pub use lucid::ear;
 pub use lucid::strike::{IN_A_ROW as STRIKES_IN_A_ROW, PAUSE as STRIKE_PAUSE};
 pub use under::{SIGN_DARK, called, heard, offices};
 

@@ -20,7 +20,7 @@ const INTO: Vec3 = Vec3::new(0.0, 0.0, HOUSE + 1.4);
 const CONDENSER: (f32, f32) = (2.5, 1.55);
 /// The middle of the shutter, and how large it is.
 const SHUTTER: (Vec3, f32) = (Vec3::new(-5.0, 0.5, 11.6), 2.75);
-const CLAW: f32 = 15.4;
+pub const CLAW: f32 = 15.4;
 
 /// What burns: the arc, and the ends of the carbons. `uv.x` = how white it is.
 const ARC_WGSL: &str = r#"

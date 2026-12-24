@@ -51,6 +51,9 @@ const OVER: f32 = 1.9;
 
 pub const BARE: (f32, f32) = (MOUTH / WHOLE, SHUT / WHOLE);
 
+/// Where the bore begins, where its three streams part, where the horn begins, and the tube at the end.
+pub const STOPS: [f32; 4] = [MOUTH, 50.0, HORN, SHUT];
+
 pub fn course(course: Course) -> Course {
     course
         .straight(14.0, 1.4)

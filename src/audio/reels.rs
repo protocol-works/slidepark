@@ -1,22 +1,39 @@
 //! What the rides of the third lap sound like from inside: slides at both ends, and in between a
 //! trolley on a long straight, where the wall of the tube turns into film, a corridor, a hillside
-//! or a beam of light.
+//! or a beam of light. Those of the last lap are in `reels/late.rs`.
+
+pub mod late;
 
 /// The levels of one of them at one place.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reel {
+    /// Whether it is a ride of film, which has a wall between the rooms and the rider, and a trolley.
+    pub film: bool,
     /// The room whose bed is heard through the wall, or the `"hillside"`.
     pub heard: &'static str,
+    /// How loud that is, where it is no ride of film.
+    pub air: f32,
     /// How much of a water slide it is here, `0.0..=1.0`.
     pub water: f32,
-    /// How loud the wheels of the trolley are at full speed, and how fast they clatter.
+    /// How much of a tube, whose wall is heard.
+    pub tube: f32,
+    /// How loud the wheels of the trolley are at full speed, and how fast they clatter; where it is no ride of
+    /// film, as parts of what those of the tram are.
     pub wheels: (f32, f32),
+    /// How loud the motor of the tram is, as a part of what it is elsewhere.
+    pub motor: f32,
     /// How loud the film rattles in its gate at full speed.
     pub gate: f32,
     /// How loud the projector is that one rides towards, and how fast it runs.
     pub projector: (f32, f32),
     /// How loud the gramophone is, somewhere behind the doors.
     pub waltz: f32,
+    /// How loud the glasses sound that the last lap is played on.
+    pub glass: f32,
+    /// How loud all the slippers are.
+    pub robes: f32,
+    /// How near one is to the heart of the whale, `0.0..=1.0`.
+    pub heart: f32,
 }
 
 /// `0.0` before `from`, `1.0` after `to`.
@@ -35,13 +52,21 @@ const JAMS: (f32, f32) = (0.32, 0.42);
 pub fn reel(link: &str, at: f32) -> Option<Reel> {
     let (opens, closes) = STRAIGHT;
     let on = ramp(opens - 0.03, opens + 0.05, at) * (1.0 - ramp(closes - 0.05, closes + 0.03, at));
+    let water = 1.0 - 0.85 * on;
     let plain = Reel {
+        film: true,
         heard: "house",
-        water: 1.0 - 0.85 * on,
+        air: 1.0,
+        water,
+        tube: water,
+        motor: 1.0,
         wheels: (0.30 * on, 1.5),
         gate: 0.0,
         projector: (0.0, 1.0),
         waltz: 0.0,
+        glass: 0.0,
+        robes: 0.0,
+        heart: 0.0,
     };
     let half = at < 0.5;
     // The lens is where the last tube begins.

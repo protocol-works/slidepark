@@ -2,19 +2,16 @@
 
 use super::super::cue::Sound::*;
 use super::super::zones::{Anchor, t};
-use super::{Voice, voice};
+use super::{Keeps, Voice, keeps, voice};
 use Anchor::Used;
 
 /// What the room calls out.
 pub const VOICES: &[Voice] = &[
-    // The wheel comes by a moment that is worth stopping at.
+    // The wheel comes by a moment that is worth stopping at: not one more click among those of its teeth.
     voice(
         "cutting-moment",
         3.0,
-        &[
-            t(0.0, ToyClick, Used, 0.9).at_rate(0.72),
-            t(0.05, SocketClunk, Used, 0.25).at_rate(1.5),
-        ],
+        &[t(0.0, BellRing, Used, 0.3).at_rate(1.26)],
     )
     .spaced(0.12),
     // Time stands still, and all of the water with it.
@@ -32,27 +29,15 @@ pub const VOICES: &[Voice] = &[
         "cutting-chain",
         5.0,
         &[
-            t(0.0, SocketClunk, Used, 0.5).at_rate(1.3),
+            t(0.0, SocketClunk, Used, 0.23).at_rate(1.3),
             t(0.03, ChainSwing, Used, 0.8),
         ],
     )
     .spaced(0.4),
     // Film running through a gate, for as long as a wheel turns.
-    Voice {
-        name: "cutting-film",
-        list: &[],
-        size: 3.0,
-        gap: 0.0,
-        keeps: Some(LoopGate),
-    },
+    keeps("cutting-film", 3.0, Keeps::Loop(LoopGate)),
     // The slide, while it runs.
-    Voice {
-        name: "cutting-water",
-        list: &[],
-        size: 5.0,
-        gap: 0.0,
-        keeps: Some(LoopWater),
-    },
+    keeps("cutting-water", 5.0, Keeps::Loop(LoopWater)),
     // Somebody goes into the pool, or comes out of it feet first.
     voice(
         "cutting-dive",
@@ -60,8 +45,31 @@ pub const VOICES: &[Voice] = &[
         &[t(0.0, SplashSmall, Used, 1.0).at_rate(0.72)],
     )
     .spaced(0.25),
-    // The gust takes everything along.
-    voice("cutting-gust", 6.0, &[t(0.0, PaperWhirl, Used, 0.8)]).spaced(1.0),
+    // The gust takes everything along, and is over before the wheel is.
+    voice(
+        "cutting-gust",
+        6.0,
+        &[
+            t(0.0, TitleWhoosh, Used, 0.7).at_rate(0.8),
+            t(0.1, PaperWhirl, Used, 0.3).at_rate(1.8),
+        ],
+    )
+    .spaced(1.0),
+    // All three stand still, and what there was opens.
+    voice(
+        "cutting-fan",
+        16.0,
+        &[
+            t(0.0, TitleSting, Used, 0.4).at_rate(0.9),
+            t(0.5, GlassClink, Used, 0.3).at_rate(0.75),
+            t(0.5, PianoNote, Used, 0.2).at_rate(0.75),
+            t(0.9, GlassClink, Used, 0.3).at_rate(0.945),
+            t(0.9, PianoNote, Used, 0.2).at_rate(0.945),
+            t(1.3, GlassClink, Used, 0.3).at_rate(1.124),
+            t(1.3, PianoNote, Used, 0.2).at_rate(1.124),
+        ],
+    )
+    .spaced(12.0),
     // The lumps of water one climbs on, from the lowest up.
     voice(
         "cutting-note-1",

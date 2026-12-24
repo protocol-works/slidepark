@@ -293,9 +293,9 @@ pub struct Wave {
 impl Wave {
     /// How fast it runs, metres a second: more than twice as fast as whoever rides, and slowly enough to
     /// look after it.
-    const FAST: f32 = 9.0;
+    pub const FAST: f32 = 9.0;
     /// Where it begins by itself: when the third frame has come to stand.
-    const AT_LAST: f32 = GATES[2] - 11.0;
+    pub const AT_LAST: f32 = GATES[2] - 11.0;
 
     /// The wave after `dt` more seconds, with the rider at `x`; `called` is whether three in a row were turned
     /// over.

@@ -55,12 +55,17 @@ struct Running {
     db: f32,
     pan: f32,
     rate: f32,
+    /// Whether it begins at its beginning when it is heard again: a tune does.
+    begins: bool,
 }
 
 impl Running {
     fn set(&mut self, db_now: f32, pan: f32, rate: f32) {
         // Silence is always sent exactly, so a loop does not hang on at a whisper.
         let silent = db_now <= Decibels::SILENCE.0;
+        if self.begins && !silent && self.db <= Decibels::SILENCE.0 {
+            self.handle.seek_to(0.0);
+        }
         if (db_now - self.db).abs() > SEND_DB || (silent && self.db > Decibels::SILENCE.0) {
             self.handle.set_volume(db_now, tween(FOLLOW));
             self.db = db_now;
@@ -69,7 +74,8 @@ impl Running {
             self.handle.set_panning(pan, tween(FOLLOW));
             self.pan = pan;
         }
-        if (rate - self.rate).abs() > 0.005 {
+        // A thirtieth of a semitone: what rises slowly must not go up in steps.
+        if (rate - self.rate).abs() > 0.002 * self.rate {
             self.handle
                 .set_playback_rate(f64::from(rate), tween(FOLLOW));
             self.rate = rate;
@@ -217,6 +223,7 @@ impl Output {
                 db: Decibels::SILENCE.0,
                 pan: 0.0,
                 rate: 1.0,
+                begins: matches!(sound, Sound::SummerSong | Sound::SummerThin),
             })
         };
         let beds = BEDS
