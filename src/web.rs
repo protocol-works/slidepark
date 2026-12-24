@@ -45,7 +45,11 @@ pub fn run() {
             .and_then(|name| crate::world::zone_index(name.trim()))
             .unwrap_or(0),
     };
-    boot::app(Box::new(PageSource), start).run();
+    match boot::app(Box::new(PageSource), start) {
+        Ok(app) => app.run(),
+        // The page shows it in the place of the loading screen.
+        Err(e) => wasm_bindgen::throw_str(&e.to_string()),
+    }
 }
 
 /// The player closed the Home Screen card: the page remembers it for later visits.

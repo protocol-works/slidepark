@@ -133,7 +133,7 @@ fn main() -> BuildResult<()> {
         Finish::Direct if vr.is_some_and(|c| c.multiview) => OnePass::new(size, samples)?,
         _ => None,
     };
-    let mut painter = Painter::new(finish);
+    let mut painter = Painter::new(finish)?;
     if let Some(cfg) = &vr {
         painter = painter
             .with_prepass(cfg.depth_prepass)
@@ -148,7 +148,9 @@ fn main() -> BuildResult<()> {
         .map(str::parse)
         .transpose()?;
     let mut run = Playthrough::new(world, route)?.at_later(reels.map(Later::Summer));
-    let mut moves = said("moves").then(|| head_moves::Moves::new(finish, vr.as_ref(), occlusion));
+    let mut moves = said("moves")
+        .then(|| head_moves::Moves::new(finish, vr.as_ref(), occlusion))
+        .transpose()?;
     let listing = said("list");
     let every = said("every");
     let follow = said("follow");

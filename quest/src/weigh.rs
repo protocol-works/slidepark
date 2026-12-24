@@ -6,6 +6,7 @@ use std::fmt::Write;
 
 use relic::core::Frustum;
 use relic::prelude::*;
+use slidepark::film::{FilmPatch, Filmed};
 
 /// Meshes of one name.
 #[derive(Clone, Copy, Debug, Default)]
@@ -127,9 +128,10 @@ pub fn lit(scene: &Scene, eye: Vec3) -> String {
             );
         }
     }
-    if let Some(film) = scene.film {
-        let on = |patch: &&FilmPatch| patch.radius > 0.0 && patch.strength != 0.0;
-        let patches = film.patches.iter().filter(on).count();
+    if let Some(film) = scene.film() {
+        let patches = (film.patches.iter())
+            .filter(|patch| FilmPatch::is_active(patch))
+            .count();
         let _ = writeln!(text, "  film with {patches} patches");
     }
     text

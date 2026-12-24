@@ -10,6 +10,7 @@ pub mod audio;
 pub mod bake;
 pub mod clock;
 pub mod files;
+pub mod film;
 pub mod game;
 pub mod goggles;
 pub mod hud;

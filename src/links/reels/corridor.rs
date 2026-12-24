@@ -18,6 +18,7 @@ use super::trace::Trace;
 use super::trolley::Trolley;
 use super::{CORAL, LAPPED, Reel, TUBE, YELLOW, build, look};
 use crate::assets::TexKind;
+use crate::film::Filmed;
 use crate::interact::kit::Parts;
 use crate::interact::things::Stuff;
 use crate::links::meshkit::smooth;
@@ -210,7 +211,7 @@ fn dress(scene: &mut Scene, ctx: &mut BuildCtx<'_>, line: &Line) -> BuildResult<
             waiter.step(scene, &line, follow.x);
         }
         keys.step(scene, &line, follow.x);
-        scene.set_visible(shoes, scene.film.is_some());
+        scene.set_visible(shoes, scene.in_film());
         guest.step(scene, &line, follow.x, time);
         look::tell(scene, &nodes, [follow.x, 0.0, follow.pace, time]);
     }))

@@ -6,6 +6,7 @@ use relic::prelude::*;
 
 use super::{Made, look};
 use crate::assets::TexKind;
+use crate::film::Filmed;
 use crate::interact::kit::Parts;
 use crate::links::meshkit::smooth;
 use crate::zone::{BuildCtx, BuildResult};
@@ -96,7 +97,7 @@ impl Hands {
 
     /// With the rider at `x` metres along the open part.
     pub(super) fn step(&self, scene: &mut Scene, x: f32) {
-        let (film, on) = (scene.film.is_some(), x > DOWN.0);
+        let (film, on) = (scene.in_film(), x > DOWN.0);
         let (gloves, tree) = heights(x);
         for (node, up, on) in [
             (self.gloves, gloves, film && on && x < GONE.1),

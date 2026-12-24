@@ -40,7 +40,7 @@ pub(super) fn stepper(
         gpu_timestamps: false,
         ..HeadlessStepperConfig::default()
     };
-    Ok(window::app(shell).headless_stepper(config)?)
+    Ok(window::app(shell)?.headless_stepper(config)?)
 }
 
 pub(super) fn save(stepper: &mut HeadlessStepper<Shell>, path: &Path) -> BuildResult<()> {

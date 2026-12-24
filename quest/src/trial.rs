@@ -3,6 +3,7 @@
 
 use relic::prelude::*;
 use relic_xr::{XrActions, XrButtons, XrPose, XrStereoViews};
+use slidepark::film::{Film, FilmPatch, Filmed};
 use slidepark::world::World;
 use slidepark::zone::BuildResult;
 
@@ -125,7 +126,7 @@ impl FilmTrial {
 
     /// Changes the film of `scene` for a player with the eyes at `eye` who looks along `look`.
     pub fn apply(self, scene: &mut Scene, eye: Vec3, look: Vec3) {
-        let Some(mut film) = scene.film else {
+        let Some(mut film) = scene.film() else {
             return;
         };
         let Self::Patches(count) = self else {
@@ -446,13 +447,13 @@ mod tests {
     #[test]
     fn a_trial_of_the_film_has_as_many_patches_as_it_says_and_leaves_other_scenes_alone() {
         let strong = |scene: &Scene| {
-            (scene.film.iter().flat_map(|film| &film.patches))
+            (scene.film().iter().flat_map(|film| &film.patches))
                 .filter(|patch| patch.is_active())
                 .count()
         };
         let mut scene = Scene::new();
         FilmTrial::Patches(8).apply(&mut scene, Vec3::ZERO, Vec3::X);
-        assert!(scene.film.is_none());
+        assert!(!scene.in_film());
         for count in [0, 1, 8] {
             scene.set_film(Some(Film::new()));
             let trial = FilmTrial::parse(&count.to_string()).expect("a number");
@@ -460,7 +461,7 @@ mod tests {
             assert_eq!(strong(&scene), count);
         }
         FilmTrial::Off.apply(&mut scene, Vec3::ZERO, Vec3::X);
-        assert!(scene.film.is_none());
+        assert!(!scene.in_film());
         assert!(FilmTrial::parse("9").is_err() && FilmTrial::parse("grey").is_err());
     }
 

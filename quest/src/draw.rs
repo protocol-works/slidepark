@@ -5,16 +5,19 @@ use relic::render::{
     GpuOcclusionStats, ShadowQuality, SpaceWarpMotionTarget, TargetFormats, WarmBudget, WarmProgress,
 };
 use relic_xr::{Renderer, StereoComposer, StereoTarget, XrStereoViews, wgpu};
+use slidepark::film::Stock;
 use slidepark::quality::QualityPreset;
 use slidepark::render::FrameView;
 pub use slidepark::vr::VrFinish as Finish;
 use slidepark::vr::VrShadowQuality;
+use slidepark::zone::BuildResult;
 
 use crate::layers::EyeLayers;
 use crate::warm::Warming;
 
 /// Stereo scene painter backed by a single shared [`Renderer`] across all zones and links.
 pub struct Painter {
+    stock: Stock,
     finish: Finish,
     prepass: bool,
     clusters: bool,
@@ -46,8 +49,9 @@ pub struct Canvas<'a> {
 
 impl Painter {
     /// A painter finishing its pictures as `finish` says.
-    pub fn new(finish: Finish) -> Self {
-        Self {
+    pub fn new(finish: Finish) -> BuildResult<Self> {
+        Ok(Self {
+            stock: Stock::load()?,
             finish,
             prepass: true,
             clusters: true,
@@ -63,7 +67,7 @@ impl Painter {
             hidden_right: None,
             last_slot: None,
             stats: RenderStats::default(),
-        }
+        })
     }
 
     /// Whether depth is drawn before the colours (it is unless told otherwise).
@@ -270,8 +274,9 @@ impl Painter {
         );
         let hidden_left = self.hidden_left.as_ref();
         let hidden_right = self.hidden_right.as_ref();
+        let stock = &self.stock;
         self.renderer.get_or_insert_with(|| {
-            let mut renderer = Renderer::new(device, formats);
+            let mut renderer = stock.renderer(device, formats);
             renderer.set_depth_prepass(prepass);
             renderer.set_light_culling(clusters);
             if let Some(on) = occlusion {

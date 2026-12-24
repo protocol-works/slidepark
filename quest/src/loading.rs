@@ -254,6 +254,8 @@ impl LoadingScreen {
     }
 }
 
+/// The dial has a scene of its own and never shows the park, so this renderer does without the film
+/// ([`slidepark::film::Stock`]) and is ready the sooner.
 fn new_renderer(device: &wgpu::Device, formats: TargetFormats) -> Renderer {
     let mut r = Renderer::new(device, formats);
     r.set_depth_prepass(false);

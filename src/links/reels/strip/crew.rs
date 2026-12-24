@@ -7,6 +7,7 @@ use std::f32::consts::TAU;
 use relic::prelude::*;
 
 use super::super::line::Line;
+use crate::film::Filmed;
 use crate::interact::kit::Parts;
 use crate::interact::things::Stuff;
 use crate::zone::{BuildCtx, yaw_towards};
@@ -88,7 +89,7 @@ impl Crew {
     pub(super) fn step(&mut self, scene: &mut Scene, time: f32) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
-        let on = scene.film.is_some();
+        let on = scene.in_film();
         for node in &self.nodes {
             scene.set_visible(*node, on);
         }

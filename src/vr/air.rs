@@ -4,6 +4,8 @@
 
 use relic::prelude::*;
 
+use crate::film::Filmed;
+
 /// How much light the air has in it, in the film and today: its colour (linear), and from where to
 /// where it gets denser. Without one for today the game's own stays.
 struct Air {
@@ -40,7 +42,7 @@ impl Filled {
         let Some(air) = Air::of(name) else {
             return;
         };
-        let color = if scene.film.is_some() {
+        let color = if scene.in_film() {
             Some(air.film)
         } else {
             air.today
@@ -72,6 +74,7 @@ impl Filled {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::film::Film;
     use crate::zone::blank_scene;
 
     #[test]

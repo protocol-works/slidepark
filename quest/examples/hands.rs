@@ -81,14 +81,14 @@ fn main() -> BuildResult<()> {
             .with_samples(cfg.msaa_samples)
             .with_eye_resolution(SIZE[0], SIZE[1]),
     )?;
-    let painter = || {
-        Painter::new(cfg.finish)
+    let painter = || -> BuildResult<Painter> {
+        Ok(Painter::new(cfg.finish)?
             .with_prepass(cfg.depth_prepass)
             .with_shadow_quality(cfg.shadow_quality)
-            .with_shadow_atlas_size(cfg.shadow_atlas_size)
+            .with_shadow_atlas_size(cfg.shadow_atlas_size))
     };
     // Each belongs to the device it has drawn on first.
-    let (mut painter, mut painter_apart) = (painter(), painter());
+    let (mut painter, mut painter_apart) = (painter()?, painter()?);
     let font = UiFont::try_embedded()?;
     let mut hud = VrHud::new(font.clone());
     let mut banner = VrBanner::new(font);

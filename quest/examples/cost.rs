@@ -92,7 +92,7 @@ fn measure(files: &Files, zone: usize, without: &[Part], eye: [u32; 2]) -> Build
             .with_samples(4)
             .with_eye_resolution(eye[0], eye[1]),
     )?;
-    let mut painter = Painter::new(Finish::Graded(QualityPreset::Low))
+    let mut painter = Painter::new(Finish::Graded(QualityPreset::Low))?
         .with_prepass(!without.contains(&Part::Prepass));
     let mut times = Vec::with_capacity(TIMED);
     for index in 0..WARM + TIMED {

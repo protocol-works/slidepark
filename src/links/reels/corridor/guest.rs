@@ -7,6 +7,7 @@ use super::super::line::Line;
 use super::super::look;
 use super::{GROUND, HALF, PITCH, fittings, sunk, turned};
 use crate::assets::TexKind;
+use crate::film::Filmed;
 use crate::interact::kit::Parts;
 use crate::interact::things::Stuff;
 use crate::links::meshkit::smooth;
@@ -120,11 +121,7 @@ impl Guest {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
         let ahead = along() - x;
-        let open = if scene.film.is_some() {
-            open(ahead)
-        } else {
-            0.0
-        };
+        let open = if scene.in_film() { open(ahead) } else { 0.0 };
         let there = open > 0.0;
         scene.set_visible(self.room, there);
         for node in self.figure.nodes() {

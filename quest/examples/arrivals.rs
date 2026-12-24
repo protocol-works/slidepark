@@ -178,7 +178,7 @@ fn main() -> BuildResult<()> {
     let (instance, gpu) = counted()?;
     let pass = OnePass::on(gpu, EYE, vr.msaa_samples)?
         .ok_or("this computer cannot draw both eyes at once")?;
-    let mut painter = Painter::new(vr.finish)
+    let mut painter = Painter::new(vr.finish)?
         .with_prepass(vr.depth_prepass)
         .with_shadow_quality(vr.shadow_quality)
         .with_shadow_atlas_size(vr.shadow_atlas_size);

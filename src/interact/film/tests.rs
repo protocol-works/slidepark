@@ -2,6 +2,7 @@ use relic::physics::PhysicsWorld;
 
 use super::state::{Story, Taker, Unlike};
 use super::*;
+use crate::film::FilmPatch;
 use crate::interact::runtime::{Place, Walker, ZoneRuntime};
 use crate::interact::spec::{Gameplay, Item, Nature, Water};
 use crate::player::collision_world;
@@ -397,7 +398,7 @@ fn a_patch_is_full_in_the_middle_and_fades_to_its_edge() {
     assert_eq!(leak.colour_at(Vec3::X * 2.0), 0.0);
     let mid = leak.colour_at(Vec3::X * (1.0 + SHARP));
     assert!((mid - 0.5).abs() < 1e-3);
-    // The engine draws the very same edge.
+    // The shader draws the very same edge.
     let drawn = FilmPatch::new(Vec3::ZERO, 2.0).with_softness(1.0 - SHARP);
     for step in 0..20 {
         let point = Vec3::X * (step as f32 * 0.12);

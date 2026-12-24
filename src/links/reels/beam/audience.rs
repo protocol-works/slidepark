@@ -8,6 +8,7 @@ use super::cuts::Cut;
 use super::hall::rise;
 use super::{HALF, PIT, Show};
 use crate::assets::uv;
+use crate::film::Filmed;
 use crate::interact::kit::Parts;
 use crate::interact::things::Stuff;
 use crate::links::meshkit::hash1;
@@ -162,7 +163,7 @@ impl Audience {
         scene.ambient_light.intensity = 0.55 * ends;
         scene.directional_light.intensity = 3.4 * ends;
         scene.fog = (ends > 0.0).then(|| Fog::new(0x33291e, 4.0, 80.0));
-        let film = scene.film.is_some();
+        let film = scene.in_film();
         let rider = line.place().transform_point3(Vec3::new(x + 0.6, 0.0, 0.0));
         let up = self.jam.is_some_and(|at| x > at - 6.0);
         for block in &mut self.blocks {

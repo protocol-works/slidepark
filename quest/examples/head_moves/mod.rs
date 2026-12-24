@@ -7,7 +7,7 @@ use relic::prelude::{Quat, Vec3};
 use relic_xr::{XrPose, XrStereoViews};
 use slidepark::render::{FrameView, write_png};
 use slidepark::vr::VrConfig;
-use slidepark::zone::BuildResult;
+use slidepark::zone::{BuildError, BuildResult};
 use slidepark_quest::draw::{Finish, Painter};
 
 use crate::both_eyes::OnePass;
@@ -23,21 +23,21 @@ pub struct Moves {
 
 impl Moves {
     /// `occlusion`: what the first of them leaves out (see [`Painter::with_occlusion`]).
-    pub fn new(finish: Finish, vr: Option<&VrConfig>, occlusion: Option<bool>) -> Self {
+    pub fn new(finish: Finish, vr: Option<&VrConfig>, occlusion: Option<bool>) -> BuildResult<Self> {
         let painter = |occlusion| {
-            let painter = Painter::new(finish).with_occlusion(occlusion);
-            match vr {
+            let painter = Painter::new(finish)?.with_occlusion(occlusion);
+            Ok::<_, BuildError>(match vr {
                 Some(cfg) => painter
                     .with_prepass(cfg.depth_prepass)
                     .with_shadow_quality(cfg.shadow_quality)
                     .with_shadow_atlas_size(cfg.shadow_atlas_size),
                 None => painter,
-            }
+            })
         };
-        Self {
-            culled: painter(occlusion),
-            whole: painter(Some(false)),
-        }
+        Ok(Self {
+            culled: painter(occlusion)?,
+            whole: painter(Some(false))?,
+        })
     }
 
     /// Moves the head about from `eyes` and says how the frames of both painters differ; the worst

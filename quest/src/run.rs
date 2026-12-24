@@ -155,7 +155,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         screen: LoadingScreen::new(),
     }));
     let mut dimmer = Dimmer::default().with_limit(settings.lamps);
-    let mut painter = Painter::new(settings.vr.finish)
+    let mut painter = Painter::new(settings.vr.finish)?
         .with_prepass(settings.vr.depth_prepass)
         .with_clusters(settings.clusters)
         .with_occlusion(settings.occlusion)

@@ -13,7 +13,7 @@ mod view;
 pub use source::{FolderSource, Progress, SOUND_GROUP, Source, parse_manifest};
 
 use relic::prelude::WarmBudget;
-use relic_rune::{RelicCompositor, RelicConfig, RelicFrame};
+use relic_rune::{RelicConfig, RelicFrame};
 use rune::{App, AppSpec, Cx, El, KeyEvent, Live, Mods, Tx, el};
 
 use self::upload::{Device, Upload};
@@ -24,12 +24,14 @@ use crate::assets::shrink::TextureSize;
 use crate::audio::{Bank, BankLoader};
 use crate::bake::BakeQuality;
 use crate::files::Files;
+use crate::film::Stock;
 use crate::game::Game;
 use crate::hud_state::map_stop;
 use crate::links::LINKS;
 use crate::look;
 use crate::quality::{Quality, QualityPreset, TemporalChoice};
 use crate::world::{Builder, LoadOptions, Part, World};
+use crate::zone::BuildResult;
 use crate::zones::ZONES;
 
 /// Seconds the loading screen takes to fade off the title.
@@ -576,7 +578,7 @@ fn on_focus(park: &mut Park, focused: bool, tx: &mut Tx) {
 }
 
 /// The app: the loading screen over `source`, then the game.
-pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
+pub fn app(source: Box<dyn Source>, start: Start) -> BuildResult<App<Park>> {
     let mut spec = AppSpec::without_init("slidepark", WINDOW_SIZE, view);
     spec.min_size = Some((640.0, 360.0));
     spec.fonts = &FONTS;
@@ -584,7 +586,7 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
     spec.poll = Some(poll);
     let device = Device::default();
     let (watched, drawn_on) = (device.clone(), device.clone());
-    let relic = RelicCompositor::with_config(
+    let relic = Stock::load()?.compositor(
         RelicConfig::web()
             .features(relic::render::GPU_TIMING_FEATURES)
             .with_hdr_compact(true)
@@ -606,7 +608,7 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
                 }
             }),
     );
-    App::new(spec)
+    Ok(App::new(spec)
         .with_state(Park::Loading(Box::new(Loading::new(source, start))))
         .on_key_capture(on_key_down)
         .on_key_up_capture(on_key_up)
@@ -616,7 +618,7 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
             Park::Loading(_) => true,
             Park::Playing { shell, fade, .. } => !shell.overlays.paused || *fade != Fade::Over,
             Park::Lost { shown } => !shown,
-        }))
+        })))
 }
 
 #[cfg(test)]

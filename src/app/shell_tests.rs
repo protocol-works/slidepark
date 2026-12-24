@@ -29,6 +29,7 @@ fn runtime_with(setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
         .expect("the observatory is loaded")
         .with_title();
     let mut rt = window::app(setup(Shell::play(game, (1280, 720), None)))
+        .expect("the app")
         .headless_runtime((1280.0, 720.0), Env::default());
     rt.frame(0.0);
     rt

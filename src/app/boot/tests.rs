@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use relic::core::{FootprintLedger, SceneFootprint};
-use relic::prelude::{EmbeddedViewport, Scene};
+use relic::prelude::{EmbeddedViewport, Scene, TargetFormats};
 
 use super::*;
 use crate::files::Bytes;
@@ -77,7 +77,10 @@ fn the_site_loads_scene_by_scene_within_its_memory() {
         zone: 0,
     };
     let gpu = relic::prelude::GpuContext::headless().ok();
-    let mut viewport = (gpu.as_ref()).map(|gpu| EmbeddedViewport::new(&gpu.device));
+    let mut viewport = (gpu.as_ref()).map(|gpu| {
+        let stock = crate::film::Stock::load().expect("the film");
+        stock.viewport(&gpu.device, TargetFormats::default(), None)
+    });
     let mut loading = Loading::new(Box::new(Arrived), start);
     loading.in_page = gpu.is_some();
     let upload = |loading: &mut Loading, viewport: &mut Option<EmbeddedViewport>| {
