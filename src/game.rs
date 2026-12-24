@@ -300,6 +300,12 @@ impl Game {
         self.goggles.on()
     }
 
+    /// Whether the player's eyes are shut in this picture, because the diamond has been switched.
+    #[cfg(test)]
+    pub fn eyes_shut(&self) -> bool {
+        self.goggles.shut()
+    }
+
     /// Whether the player has found the then-and-now goggles.
     pub fn goggles_found(&self) -> bool {
         self.goggles.found()

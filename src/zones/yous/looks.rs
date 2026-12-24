@@ -117,6 +117,15 @@ fn still(scene: &mut Scene, copies: [NodeId; 3]) {
     }
     meshes.push((Geometry::custom(bars.mesh()), plain(0x2f7d5d, 0.4, 0.3), "yous-bars"));
     meshes.extend(cables());
+    // What one sees of the slide one came by.
+    let mut tube = Parts::new();
+    let (wide, low, high) = plan::LIP;
+    tube.cuboid(
+        Vec3::new(wide * 2.2, high - low + 0.2, 0.04),
+        Side::Pink.lies(INSIDE, (low + high) * 0.5, HALF.z + 0.96),
+        Quat::IDENTITY,
+    );
+    meshes.push((Geometry::custom(tube.mesh()), plain(0x1d3a40, 0.4, 0.0), "yous-tube"));
     for (geometry, material, name) in meshes {
         for copy in copies {
             scene.add_mesh_to(copy, Mesh::new(geometry.clone(), material).with_name(name));

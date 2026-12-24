@@ -246,6 +246,10 @@ pub const GUTTER: Vec3 = Vec3::new(APART * 3.0, 0.0, 0.0);
 /// The mouth of the slide in it.
 pub const MOUTH: Vec3 = Vec3::new(GUTTER.x, 0.95, -4.6);
 
+/// The mouth of the slide one arrives by, in the back of the pink one's cabin: how far to both sides of its
+/// middle, and from what height to what height.
+pub const LIP: (f32, f32, f32) = (0.65, 0.25, 1.8);
+
 /// Everything in the room that stands still and is solid, and what of.
 pub fn solids() -> Vec<(Block, Stuff)> {
     let mut all = Vec::with_capacity(96);
@@ -275,7 +279,16 @@ fn shell(all: &mut Vec<(Block, Stuff)>) {
     wall(Vec3::new(-h.x - t, -h.y, -h.z - t), Vec3::new(-h.x, h.y, h.z + t));
     wall(Vec3::new(h.x, -h.y, -h.z - t), Vec3::new(h.x + t, h.y, h.z + t));
     wall(Vec3::new(-h.x, -h.y, -h.z - t), Vec3::new(h.x, h.y, -h.z));
-    wall(Vec3::new(-h.x, -h.y, h.z), Vec3::new(h.x, h.y, h.z + t));
+    // The one behind the cabins has a hole where the slide comes in.
+    let (wide, low, high) = (LIP.0, LIP.1 - h.y, LIP.2 - h.y);
+    let (left, right) = (INSIDE - wide, INSIDE + wide);
+    wall(Vec3::new(-h.x, -h.y, h.z), Vec3::new(left, h.y, h.z + t));
+    wall(Vec3::new(right, -h.y, h.z), Vec3::new(h.x, h.y, h.z + t));
+    wall(Vec3::new(left, -h.y, h.z), Vec3::new(right, low, h.z + t));
+    wall(Vec3::new(left, high, h.z), Vec3::new(right, h.y, h.z + t));
+    // Nobody goes back up there, and no ball.
+    let plug = Block::between(Vec3::new(left, low, h.z), Vec3::new(right, high, h.z + 0.1));
+    all.push((plug, Stuff::Air));
     // The ceiling is the blue one's floor: a rim, the moat, and the island with its shaft.
     let blue = |a, b| Block::of(Side::Blue, a, b);
     let (m, i, r) = (MOAT, ISLAND, IRIS);

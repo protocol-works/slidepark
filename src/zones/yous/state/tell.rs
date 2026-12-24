@@ -3,7 +3,7 @@
 use super::{BRIDGE, IRISES, SHUTTER, Time, Worth, Yous};
 use crate::interact::film::{Acts, Drive};
 use crate::interact::spec::Pose3;
-use crate::zones::yous::bath::{Has, Heard};
+use crate::zones::yous::bath::Has;
 use crate::zones::yous::plan::{Side, on_plate};
 
 impl Yous {
@@ -63,16 +63,5 @@ impl Yous {
             },
         });
         acts.told = Some(self.lit as u8);
-    }
-}
-
-/// The sound of something in the room, and how loud it is.
-pub(super) fn sound(what: Heard) -> (&'static str, f32) {
-    match what {
-        Heard::Splash => ("yous-splash", 1.0),
-        Heard::Bounce => ("yous-bounce", 0.6),
-        Heard::Clank => ("yous-bowl", 1.0),
-        Heard::Landed => ("yous-bridge", 1.0),
-        Heard::Lamp(_) => ("yous-lamp", 1.0),
     }
 }

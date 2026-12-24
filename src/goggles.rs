@@ -172,6 +172,13 @@ impl Goggles {
         }
     }
 
+    /// Whether the lids of the diamond are shut: nobody sees whatever happens now.
+    #[cfg(test)]
+    pub fn shut(self) -> bool {
+        let next_door = matches!(self.glass(), Some(View::Beside));
+        next_door && self.blink().is_some_and(|sweep| sweep.high < LINE_HIGH + 0.02)
+    }
+
     /// Takes them off for good: the picture goes first, as when they are switched off, and then they are gone.
     pub fn lay_down(&mut self) {
         match *self {

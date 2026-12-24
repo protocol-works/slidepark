@@ -39,8 +39,6 @@ struct Plays {
     /// Ticks so far.
     ticks: u32,
     eye: Vec3,
-    /// Ticks since the goggles were switched, or the lids shut for another reason.
-    blinked: u32,
 }
 
 impl Plays {
@@ -54,7 +52,6 @@ impl Plays {
             rate,
             ticks: 0,
             eye,
-            blinked: 99,
         }
     }
 
@@ -74,20 +71,14 @@ impl Plays {
     }
 
     fn tick(&mut self, input: &Input) {
-        let turned = |yous: &Yous| (yous.side, matches!(yous.time, Time::Out));
-        let was = turned(&self.yous.borrow());
         self.game.step(1.0 / self.rate, input);
         self.ticks += 1;
-        self.blinked += 1;
-        if input.goggles || turned(&self.yous.borrow()) != was {
-            self.blinked = 0;
-        }
-        // Nobody is moved while anything is to be seen, however the room stands: a quarter of a metre in a
-        // tick is what running down steps comes to.
+        // Nobody is moved but behind shut lids, however the room stands: a quarter of a metre in a tick is
+        // what running down steps comes to.
         let eye = self.game.player().eye();
         let went = eye.distance(self.eye) * self.rate;
         assert!(
-            self.blinked as f32 / self.rate < 0.2 || went < 16.0,
+            self.game.eyes_shut() || went < 16.0,
             "moved at {went:.1} m/s at {:.2} s, to {:.2} of {:?} in {:?}",
             self.seconds(),
             self.feet(),
