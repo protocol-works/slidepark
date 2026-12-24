@@ -25,6 +25,8 @@ pub mod zones;
 
 #[cfg(test)]
 mod route_test;
+#[cfg(test)]
+mod tape;
 
 use crate::clock::Stopwatch;
 use crate::files::Files;

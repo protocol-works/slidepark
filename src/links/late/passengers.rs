@@ -55,6 +55,16 @@ const BALL: [(f32, Vec3); 11] = [
     (85.6, Vec3::new(0.0, 0.0, 2.9)),
     (88.8, Vec3::new(0.05, 0.0, 4.7)),
 ];
+/// When it is touched, and whether that is by the water.
+pub(super) const fn touches() -> [(f32, bool); BALL.len()] {
+    let mut all = [(0.0, false); BALL.len()];
+    let mut k = 0;
+    while k < all.len() {
+        all[k] = (BALL[k].0, BALL[k].1.y < 0.5);
+        k += 1;
+    }
+    all
+}
 /// Half the thickness of the ball, and how much of it is under water.
 const ROUND: f32 = 0.2;
 const SINKS: f32 = 0.05;
@@ -137,7 +147,12 @@ fn placed((side, z): (f32, f32)) -> (Vec3, f32) {
 
 impl Passengers {
     /// Lets them aboard the car whose body is `body`.
-    pub(super) fn new(scene: &mut Scene, stuff: &Stuff, brass: StandardMaterial, body: NodeId) -> Self {
+    pub(super) fn new(
+        scene: &mut Scene,
+        stuff: &Stuff,
+        brass: StandardMaterial,
+        body: NodeId,
+    ) -> Self {
         let sits = |who: usize| {
             let (feet, yaw) = seated(who);
             like(Casual::new(feet, yaw, Bearing::Seated), who)
@@ -171,7 +186,10 @@ impl Passengers {
         let throws = (crowd.nodes())
             .filter(|node| (scene.instanced_mesh_mut(*node)).is_some_and(|mesh| mesh.cast_shadow))
             .collect();
-        let nodes: Vec<NodeId> = crowd.nodes().chain(ball.iter().chain(&cap).copied()).collect();
+        let nodes: Vec<NodeId> = crowd
+            .nodes()
+            .chain(ball.iter().chain(&cap).copied())
+            .collect();
         for node in nodes {
             scene.graph_mut().set_parent(node, Some(body));
         }
@@ -235,7 +253,8 @@ impl Passengers {
         let turn = Quat::from_rotation_y(staff.facing());
         for node in &self.cap {
             if let Some(place) = scene.transform_mut(*node) {
-                (place.position, place.rotation) = (staff.head() + turn * CAP_SITS * staff.manner.size(), turn);
+                (place.position, place.rotation) =
+                    (staff.head() + turn * CAP_SITS * staff.manner.size(), turn);
             }
         }
         for node in &self.ball {

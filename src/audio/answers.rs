@@ -4,7 +4,7 @@
 use relic::prelude::Vec3;
 
 use super::cue::Sound;
-use super::zones::{Anchor, Surface, Timed, t};
+use super::zones::{Anchor, Surface, Timed, speaks, t};
 use crate::interact::bearer::Bearing;
 use Anchor::{At, Head, Used};
 
@@ -140,6 +140,8 @@ pub fn used(zone: &str, toy: &str, state: u8) -> &'static [Timed] {
         t(0.8, Sound::ImpactMetal, Used, 0.45),
     ];
     const CLICK: &[Timed] = &[t(0.0, Sound::ToyClick, Used, 0.8)];
+    // Nothing hard is loud on the last lap.
+    const TICK: &[Timed] = &[t(0.0, Sound::ToyClick, Used, 0.35)];
     // The nine lamps over the slides catch one after the other, 0.22 s apart (`called` in the
     // hall's `motion`); a few of them are heard.
     const BLOWN: &[Timed] = &[
@@ -162,6 +164,9 @@ pub fn used(zone: &str, toy: &str, state: u8) -> &'static [Timed] {
         (_, "mixer", _) => MIXER,
         (_, "ladder", 1) => FALLS,
         (_, "ladder", _) => STANDS,
+        // The room itself says what these sound like.
+        ("depot", "play" | "photo booth", _) | ("terminus", "bell cord", _) => &[],
+        _ if speaks(zone) => TICK,
         _ => CLICK,
     }
 }
@@ -320,5 +325,6 @@ mod tests {
         assert_eq!(first("cistern", "bell"), Some(Sound::BellRing));
         assert_eq!(first("whale", "tin can"), None);
         assert_eq!(used("hall", "visitor counter", 3)[0].sound, Sound::ToyClick);
+        assert!(used("depot", "play", 0).is_empty() && used("terminus", "bell cord", 0).is_empty());
     }
 }

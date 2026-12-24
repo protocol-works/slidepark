@@ -11,6 +11,7 @@ use crate::interact::film::{Acts, Facts, Machine, Story, Year};
 use crate::zones::whale::body;
 
 pub mod air;
+mod heard;
 pub mod hull;
 pub mod ride;
 pub mod show;
@@ -271,7 +272,9 @@ impl Machine for Sky {
             _ => Aboard::No,
         };
         self.show.step(dt, self.lit() == STARS, who, acts);
+        let phase = self.stroke.phase;
         self.beats(dt);
+        self.heard(crossed, phase, acts);
         let now = self.hull();
         acts.way = Some(self.show.open());
         acts.objective = Some(LINES[self.lit()]);
@@ -325,9 +328,6 @@ impl Machine for Sky {
         let stands = facts.velocity.y == 0.0 && self.flight == Flight::Own;
         if wet || stands || matches!((was, self.flight), (Flight::Own, Flight::Sunk { .. })) {
             self.lift = 1.0;
-        }
-        if wet {
-            acts.cue("sky-under", self.eye, 0.22);
         }
     }
 }

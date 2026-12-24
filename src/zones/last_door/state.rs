@@ -64,7 +64,7 @@ const GIVES: f32 = 0.35;
 const AJAR: f32 = 0.42;
 const LETS: f32 = 0.66;
 const TEMPTS: f32 = 0.78;
-const WIDE: f32 = 2.6;
+pub(super) const WIDE: f32 = 2.6;
 /// How far from the leaf anybody stays, how far from its hinges whoever it swings towards, and how fast they are moved
 /// out of its way, in metres in a second.
 const BODY: f32 = 0.34;
@@ -423,6 +423,7 @@ impl Machine for LastDoor {
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        let was = self.stage;
         self.stage = match self.stage {
             Stage::Worn if facts.is_done(LAY) => Stage::Laid(0.0),
             Stage::Worn => Stage::Worn,
@@ -506,5 +507,6 @@ impl Machine for LastDoor {
         acts.barrier(0, self.is_free());
         acts.way = Some(self.glare() < 0.5);
         acts.refuses = None;
+        super::heard::heard(self, was, dt, acts);
     }
 }

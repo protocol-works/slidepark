@@ -19,7 +19,11 @@ pub fn on_track(track: usize, feet: Vec3, close: f32) -> bool {
         feet.x > from.x && feet.x < to.x && feet.z > from.z && feet.z < to.z && feet.y < 0.5
     };
     // Under the car one is no further in the way than it is wide: beside it is its door.
-    if track == 0 { near(first, close) } else { near(nose, close) || near(below, close.min(0.2)) }
+    if track == 0 {
+        near(first, close)
+    } else {
+        near(nose, close) || near(below, close.min(0.2))
+    }
 }
 
 /// Whether somebody at `feet` stands where the step comes down.
@@ -113,7 +117,8 @@ impl Night {
                 }
                 if was < FLOATS && now >= FLOATS {
                     for ball in BALLS.into_iter().filter(|ball| !facts.holds(*ball)) {
-                        acts.drives.push((ball, Drive::Free(Vec3::new(0.02, 0.26, -0.05))));
+                        acts.drives
+                            .push((ball, Drive::Free(Vec3::new(0.02, 0.26, -0.05))));
                     }
                 }
                 if now >= FLOATS {
@@ -122,7 +127,11 @@ impl Night {
                     }
                 }
                 // Its step comes down, but not round anybody's legs.
-                if now > STEPS && (self.steps > steps::DOWN || self.steps < steps::PEEPS || !facts.feet.is_some_and(under_step)) {
+                if now > STEPS
+                    && (self.steps > steps::DOWN
+                        || self.steps < steps::PEEPS
+                        || !facts.feet.is_some_and(under_step))
+                {
                     let was = self.steps;
                     self.steps += dt;
                     if was < steps::DOWN && self.steps >= steps::DOWN {
@@ -138,7 +147,10 @@ impl Night {
                 self.queue.let_in(ready && aboard && now > SEEN - GETS_IN);
                 let shuts = facts.feet.is_some_and(clear_of_the_gate);
                 if ready && aboard && shuts && now > SEEN && self.queue.all_in() {
-                    self.call = Call::Goes { gone: 0.0, risen: now };
+                    self.call = Call::Goes {
+                        gone: 0.0,
+                        risen: now,
+                    };
                     acts.cue("depot-gate", door, 0.8);
                     self.further();
                     return;
@@ -167,7 +179,7 @@ impl Night {
                     acts.cue("depot-lifts", car, 0.9);
                 }
                 if passes(leave::STARTS + 1.4) {
-                    acts.cue("depot-rails", Vec3::new(-3.2, 0.4, -12.0), 0.8);
+                    acts.note("late-breath", Vec3::new(-3.2, 0.4, -12.0), 0.4, 0.5);
                 }
             }
         }
@@ -194,7 +206,11 @@ impl Night {
 
     /// How many things have been put right here, one after the other, for whoever counts them.
     fn told(&self) -> u8 {
-        let worn = self.heads.iter().filter(|head| matches!(head, Head::Worn(_))).count() as u8;
+        let worn = self
+            .heads
+            .iter()
+            .filter(|head| matches!(head, Head::Worn(_)))
+            .count() as u8;
         match worn {
             3 if self.named => 4,
             worn => worn,
@@ -237,7 +253,8 @@ impl Night {
         acts.decks[SHUT_GATE] = if goes { self.moved() } else { Vec3::ZERO };
         acts.deck(SHUT_GATE as u32, !goes);
         acts.barrier(DOORWAY, goes);
-        acts.departs = (goes && self.drives() > 0.0).then(|| leave::departs(self.drives(), self.moved()));
+        acts.departs =
+            (goes && self.drives() > 0.0).then(|| leave::departs(self.drives(), self.moved()));
         // What hangs in the air is not in the way, and does not come back where somebody stands.
         let loose = risen && self.risen() > loose::LOOSE;
         let down = Vec3::NEG_Y * loose::BURIED;
@@ -265,7 +282,8 @@ impl Night {
             facts.feet.is_some_and(|feet| {
                 solids.iter().any(|(from, to)| {
                     let near = feet.clamp(*from, *to);
-                    feet.y < to.y && (feet - near).with_y(0.0).length() < crate::player::RADIUS + 0.03
+                    feet.y < to.y
+                        && (feet - near).with_y(0.0).length() < crate::player::RADIUS + 0.03
                 })
             })
         };

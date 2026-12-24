@@ -40,6 +40,8 @@ pub const OPEN: (f32, f32) = (0.082, 0.923);
 pub const REACH: (f32, f32) = (0.120, 0.440);
 /// The one turn of the way about her heart that its middle is taken from, in metres along the ride.
 const TURN: (f32, f32) = (44.0, 30.8);
+/// Where the way comes out of her, about: [`Her::out`] for whoever has not got the rail.
+pub const BLOWHOLE: f32 = 0.480;
 /// How long one beat of her heart takes.
 const BEAT: f32 = 6.5;
 /// How high the top of the cloud is that she lies in.
@@ -47,6 +49,12 @@ const CLOUD: f32 = -3.4;
 /// How far over the middle of the turns her heart hangs: high enough to be seen in full over the rim of
 /// the trough from the end of her throat.
 const HANGS: f32 = 1.7;
+
+/// How bright her heart is at `time`, `0.0..=1.0`.
+pub fn beat(time: f32) -> f32 {
+    let k = (time / BEAT).fract() * TAU;
+    (0.62 * (1.0 - k.cos()) * 0.5 + 0.38 * (1.0 - (2.0 * k - 0.9).cos()) * 0.5).clamp(0.0, 1.0)
+}
 
 /// The middle of what the ride goes round.
 fn heart_of(rail: &Rail) -> Vec3 {
@@ -288,9 +296,7 @@ pub fn dress(
         }
 
         // Two soft swells, the second lower, and a rest.
-        let k = (time / BEAT).fract() * TAU;
-        let beat = (0.62 * (1.0 - k.cos()) * 0.5 + 0.38 * (1.0 - (2.0 * k - 0.9).cos()) * 0.5)
-            .clamp(0.0, 1.0);
+        let beat = beat(time);
         let much = beat + 0.55 * swell;
         let outside = s > her.out - 0.2;
         for node in &sides {

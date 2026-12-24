@@ -7,7 +7,7 @@ bass, two chords of a synthesiser and a tune on a bell-like one. The song was wr
 (see CHORDS and TUNE); it is no known one, and there is no sample in it.
 
 summer_song.flac is what a boombox makes of it, summer_thin.flac what others hear of headphones. One
-phrase of sixteen beats, with a tail that runs over into the next.
+phrase of sixteen beats, as a loop: what rings on at its end does so over its beginning.
 """
 
 import subprocess
@@ -23,6 +23,7 @@ BEAT = 1 / 1.9
 BEATS = 16
 TAIL = 0.7
 N = int((BEATS * BEAT + TAIL) * RATE)
+LOOP = round(BEATS * BEAT * RATE)
 RNG = np.random.default_rng(1988)
 
 # A chord every four beats: roots in semitones over A2, and what is on top of them.
@@ -109,6 +110,8 @@ fade = np.clip((N - np.arange(N)) / (0.25 * RATE), 0, 1)
 
 def out(name, x, peak):
     x = x * fade
+    x[: N - LOOP] += x[LOOP:]
+    x = x[:LOOP]
     x = np.tanh(x / np.abs(x).max() * 1.5) / np.tanh(1.5) * peak
     pcm = (x * 32767 + RNG.uniform(-0.5, 0.5, len(x))).astype("<i2")
     with tempfile.TemporaryDirectory() as tmp:

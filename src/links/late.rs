@@ -207,7 +207,10 @@ impl Show {
         let body = Mat4::from_rotation_translation(turn, at);
         self.rings.step(ride, pulls);
         let inside = passage::inside(ride);
-        let (lamps, sun) = (along(&LAMPS, ride) * night::lamps(ride), along(&SUN, ride) * (1.0 - inside));
+        let (lamps, sun) = (
+            along(&LAMPS, ride) * night::lamps(ride),
+            along(&SUN, ride) * (1.0 - inside),
+        );
         let drawn = train::Drawn::at(ride, time);
 
         self.passage.show(scene, &now);
@@ -310,10 +313,30 @@ fn sights(clock: &Clock) -> Vec<(Vec3, Vec3)> {
     .to_vec()
 }
 
+/// The seconds of the ride for somebody who has come as far as `progress`: for the sound, which has nothing else to
+/// go by. Built with the ride.
+pub(crate) fn seconds(progress: f32) -> f32 {
+    line::clock().seconds(progress)
+}
+
+/// What the sound goes by on the way: where there are rails again, in metres; from when to when the whale looks in; when the water comes, stands, goes and
+/// is gone; and the same for the petals.
+pub(crate) const RAILS: f32 = line::RAILS;
+pub(crate) const LOOKS_IN: (f32, f32) = (whale::LOOKS[1].0, whale::LOOKS[2].0);
+pub(crate) const WATER: [f32; 4] = times(water::WATER);
+pub(crate) const PETALS: [f32; 4] = times(lights::PETALS);
+
+const fn times(keys: [(f32, f32); 4]) -> [f32; 4] {
+    [keys[0].0, keys[1].0, keys[2].0, keys[3].0]
+}
+
+/// When the ball is touched, and whether that is by the water.
+pub(crate) const BALL: [(f32, bool); 11] = passengers::touches();
+
 /// Builds the link.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let rail = line::seat().clone();
-    let clock = Clock::of(&rail, &spec());
+    let clock = line::clock().clone();
     let (mut scene, posts) = tram::landscape_along(ctx, rail.points(), &sights(&clock))?;
     rails::clear(&mut scene);
     green::closer(&mut scene);
@@ -349,7 +372,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let globes: Vec<(NodeId, f32)> = (scene.meshes().iter())
         .map(|mesh| (mesh.node, mesh.material.emissive))
         .chain((scene.instanced_meshes().iter()).map(|row| (row.node, row.mesh.material.emissive)))
-        .filter(|(node, _)| (scene.graph().node(*node)).is_some_and(|node| node.name.starts_with("tram-lamp")))
+        .filter(|(node, _)| {
+            (scene.graph().node(*node)).is_some_and(|node| node.name.starts_with("tram-lamp"))
+        })
         .collect();
     let leaves = ctx
         .assets

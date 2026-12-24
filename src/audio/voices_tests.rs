@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::super::cue::{BEDS, LOOPS};
 use super::*;
 
 /// Every source file under `dir`.
@@ -24,11 +25,12 @@ fn literals(code: &str) -> impl Iterator<Item = &str> {
     code.split('"').skip(1).step_by(2)
 }
 
-/// The names that the calls of `Acts::cue` in `code` can pass on, or what of a call is not
-/// understood.
+/// The names that the calls of `Acts::cue`, `note` and `keep` in `code` can pass on, or what of a call is
+/// not understood.
 fn names(code: &str) -> Vec<Result<String, String>> {
     let mut found = Vec::new();
-    for (at, call) in code.match_indices(".cue(") {
+    let calls = ["acts.cue(", "acts.note(", "acts.keep("];
+    for (at, call) in calls.iter().flat_map(|call| code.match_indices(call)) {
         let rest = code[at + call.len()..].trim_start();
         if let Some(rest) = rest.strip_prefix('"') {
             found.extend(rest.split('"').next().map(|name| Ok(name.to_owned())));
@@ -47,7 +49,7 @@ fn names(code: &str) -> Vec<Result<String, String>> {
             found.extend(literals(&code[from..at]).map(|name| Ok(name.to_owned())));
         }
         if found.len() == before {
-            found.push(Err(format!("cannot tell what `.cue({name}` is")));
+            found.push(Err(format!("cannot tell what `{call}{name}` is")));
         }
     }
     found
@@ -93,10 +95,12 @@ fn names_are_found_however_they_are_written() {
         };
         acts.cue(name, at, 1.0);
         acts.cue(other, at, 1.0);
+        acts.note("five", at, 1.0, 2.0);
+        acts.keep("six", at, 1.0, 1.0);
     "#;
     let found = names(code);
     let good: Vec<&str> = found.iter().flatten().map(String::as_str).collect();
-    assert_eq!(good, ["one", "two", "three", "four"]);
+    assert_eq!(good, ["one", "two", "three", "four", "five", "six"]);
     assert_eq!(found.iter().filter(|n| n.is_err()).count(), 1);
 }
 
@@ -105,7 +109,15 @@ fn the_voices_are_in_order_and_none_is_there_twice() {
     for (index, voice) in all().enumerate() {
         assert_eq!(find(voice.name).map(|(i, _)| i), Some(index), "{voice:?}");
         assert!(!voice.list.is_empty() || voice.keeps.is_some(), "{voice:?}");
-        assert!(voice.keeps.is_none_or(Sound::is_loop), "{voice:?}");
+        assert!(
+            match voice.keeps {
+                None | Some(Keeps::Hush) => true,
+                Some(Keeps::Loop(sound)) => LOOPS.contains(&sound),
+                Some(Keeps::Bed(sound)) => BEDS.contains(&sound),
+            },
+            "{voice:?}"
+        );
+        assert!(voice.tail.0 >= 0.0 && voice.tail.1 > 0.0, "{voice:?}");
         assert!(voice.size >= 1.0 && voice.gap >= 0.0, "{voice:?}");
         let list = voice.list;
         assert!(
@@ -116,4 +128,26 @@ fn the_voices_are_in_order_and_none_is_there_twice() {
         assert!(list.iter().all(|t| (0.5..=2.0).contains(&t.rate)));
     }
     assert!(find("nobody-knows").is_none());
+}
+
+/// On the last lap nothing is loud and sudden: what begins with a blow of metal on metal is soft.
+#[test]
+fn nothing_hard_is_loud_on_the_last_lap() {
+    use Sound::*;
+    let hard = [
+        LeverClank,
+        SocketClunk,
+        ImpactMetal,
+        KnifeSwitch,
+        GrateDrag,
+        HoistChain,
+        IronGroan,
+        TramBell,
+        BellToll,
+    ];
+    for voice in all().skip(FILM) {
+        for part in voice.list.iter().filter(|part| hard.contains(&part.sound)) {
+            assert!(part.gain <= 0.35, "{} is too loud: {part:?}", voice.name);
+        }
+    }
 }

@@ -22,7 +22,7 @@ pub const VOICES: &[Voice] = &[
         "terminus-pole",
         5.0,
         &[
-            t(0.0, LeverClank, Used, 0.7).at_rate(0.8),
+            t(0.0, LeverClank, Used, 0.32).at_rate(0.8),
             t(0.25, BarrierCreak, Used, 0.8).at_rate(0.75),
             t(0.9, BoardTwang, Used, 0.8).at_rate(0.6),
         ],
@@ -79,9 +79,9 @@ pub const VOICES: &[Voice] = &[
         6.0,
         &[
             t(0.0, BarrierCreak, Used, 0.6).at_rate(1.1),
-            t(0.6, HoistChain, Used, 0.9).at_rate(0.7),
+            t(0.6, HoistChain, Used, 0.35).at_rate(0.7),
             t(1.9, BarrierCreak, Used, 0.7).at_rate(0.6),
-            t(3.6, ImpactMetal, Used, 0.5).at_rate(0.6),
+            t(3.6, ImpactMetal, Used, 0.23).at_rate(0.6),
         ],
     ),
     // A step comes off the ground, and one finds its place.
@@ -175,7 +175,7 @@ pub const VOICES: &[Voice] = &[
         "terminus-late",
         3.5,
         &[
-            t(0.1, IronGroan, Used, 0.6).at_rate(1.2),
+            t(0.1, BarrierCreak, Used, 0.5).at_rate(0.75),
             t(0.95, ImpactWood, Used, 0.4).at_rate(0.6),
         ],
     ),
@@ -188,7 +188,7 @@ pub const VOICES: &[Voice] = &[
     voice(
         "terminus-stroke",
         18.0,
-        &[t(0.0, BellToll, Used, 0.8).at_rate(1.0)],
+        &[t(0.0, BellToll, Used, 0.35).at_rate(1.0)],
     )
     .spaced(1.0),
     // The hall over it: a row of lamps after the other, each a little higher.
@@ -253,10 +253,10 @@ pub const VOICES: &[Voice] = &[
         "terminus-comes-up",
         30.0,
         &[
-            t(0.0, IronGroan, Used, 0.5).at_rate(0.5),
+            t(0.0, TitleWhoosh, Used, 0.8).at_rate(0.5),
             t(0.2, Castors, Used, 0.5).at_rate(0.5),
-            t(3.4, GrateDrag, Used, 0.4).at_rate(0.5),
-            t(6.2, ImpactWood, Used, 0.9).at_rate(0.5),
+            t(3.4, GrateDrag, Used, 0.20).at_rate(0.5),
+            t(6.2, ImpactWood, Used, 0.5).at_rate(0.5),
         ],
     )
     .spaced(5.0),
@@ -264,10 +264,10 @@ pub const VOICES: &[Voice] = &[
         "terminus-hatch",
         4.0,
         &[
-            t(0.0, HoistChain, Used, 0.6).at_rate(1.4),
-            t(0.0, KnifeSwitch, Used, 0.6).at_rate(0.8),
+            t(0.0, HoistChain, Used, 0.27).at_rate(1.4),
+            t(0.0, KnifeSwitch, Used, 0.27).at_rate(0.8),
             t(0.15, BarrierCreak, Used, 0.8).at_rate(0.9),
-            t(1.3, ImpactMetal, Used, 0.8).at_rate(0.55),
+            t(1.3, ImpactMetal, Used, 0.35).at_rate(0.55),
         ],
     ),
     // Half an ice cream on a cobble.
@@ -284,7 +284,7 @@ pub const VOICES: &[Voice] = &[
         "terminus-strain",
         3.0,
         &[
-            t(0.0, HoistChain, Used, 0.5).at_rate(1.2),
+            t(0.0, HoistChain, Used, 0.23).at_rate(1.2),
             t(0.15, BarrierCreak, Used, 0.6).at_rate(0.7),
         ],
     ),
@@ -293,18 +293,31 @@ pub const VOICES: &[Voice] = &[
         "terminus-iris",
         8.0,
         &[
-            t(0.2, HoistChain, Used, 0.7).at_rate(1.3),
+            t(0.2, HoistChain, Used, 0.32).at_rate(1.3),
             t(0.3, ShutterUp, Used, 0.7).at_rate(1.2),
-            t(2.5, LeverClank, Used, 0.9).at_rate(0.6),
+            t(2.5, LeverClank, Used, 0.35).at_rate(0.6),
         ],
     ),
     // The tram overhead has a bell of its own.
     voice(
         "terminus-answer",
         30.0,
-        &[t(0.9, TramBell, Used, 0.6).at_rate(0.84)],
+        &[t(0.9, TramBell, Used, 0.27).at_rate(0.84)],
     )
     .spaced(1.0),
+    // The bell of the one that stands here. On top of itself it is no louder.
+    voice("terminus-bell", 8.0, &[t(0.0, TramBell, Used, 0.35)]).spaced(0.6),
+    // What was the wall is the floor: the world goes round, and one lands.
+    voice(
+        "terminus-tips",
+        8.0,
+        &[
+            t(0.0, TitleWhoosh, Used, 0.5).at_rate(0.8),
+            t(0.0, GlassClink, Used, 0.13),
+            t(0.0, PianoNote, Used, 0.10),
+            t(0.45, Land, Used, 0.3),
+        ],
+    ),
     voice(
         "terminus-clap",
         1.5,

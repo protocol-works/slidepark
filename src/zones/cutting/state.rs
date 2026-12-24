@@ -495,7 +495,7 @@ impl Machine for Cutting {
             }
         }
         if there {
-            sounds::hear(self, was, speeds, acts);
+            sounds::hear(self, was, speeds, dt, acts);
         }
         // The room wakes up with every wheel, and altogether only once the way out is open.
         let up = self.feet.is_some_and(|feet| feet.y > LEDGE - 0.1);

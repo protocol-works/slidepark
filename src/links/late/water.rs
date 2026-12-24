@@ -13,7 +13,8 @@ use crate::links::tram::car::{BAY, BULKHEAD, FLOOR, HALF_WIDTH, RISE, SPRING};
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 
 /// How high the water stands over the floor, metres: under the seats, and gone before the platform.
-const WATER: [(f32, f32); 4] = [(58.5, -0.03), (65.0, 0.17), (76.0, 0.17), (81.0, -0.03)];
+pub(super) const WATER: [(f32, f32); 4] =
+    [(58.5, -0.03), (65.0, 0.17), (76.0, 0.17), (81.0, -0.03)];
 /// How long the kelp is that has grown out of the straps.
 const KELP: [(f32, f32); 4] = [(59.0, 0.0), (66.0, 1.0), (75.0, 1.0), (80.5, 0.0)];
 

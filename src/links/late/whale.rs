@@ -44,7 +44,7 @@ const LEAN: [(f32, f32); 4] = [(41.5, -0.25), (49.0, 0.06), (53.6, 0.08), (61.0,
 /// When she can be seen at all.
 const THERE: (f32, f32) = (41.5, 64.0);
 /// How far her eye has come round to the passenger, and how far it is shut: once, and slowly.
-const LOOKS: [(f32, f32); 4] = [(45.0, 0.0), (48.8, 1.0), (54.5, 1.0), (57.0, 0.0)];
+pub(super) const LOOKS: [(f32, f32); 4] = [(45.0, 0.0), (48.8, 1.0), (54.5, 1.0), (57.0, 0.0)];
 const BLINK: [(f32, f32); 4] = [(51.8, 0.0), (52.7, 1.0), (52.9, 1.0), (54.0, 0.0)];
 /// How much of the sky she takes from the car.
 const COVERS: [(f32, f32); 4] = [(46.0, 0.0), (49.0, 1.0), (55.0, 1.0), (59.0, 0.0)];

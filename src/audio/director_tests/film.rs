@@ -27,7 +27,7 @@ fn call(
     seconds: f32,
 ) -> Vec<Cue> {
     let gain = 1.0;
-    snap.heard.score.note(film::Cue { name, at, gain });
+    snap.heard.score.note(film::Cue::new(name, at, gain));
     run(director, snap, (seconds / DT) as usize)
 }
 
@@ -102,7 +102,7 @@ fn a_cue_is_not_heard_again_by_whoever_draws_faster_or_comes_back() {
     // Two ticks between two pictures lose nothing.
     for name in ["shutter-top", "shutter-slam"] {
         let (at, gain) = (Vec3::X, 1.0);
-        snap.heard.score.note(film::Cue { name, at, gain });
+        snap.heard.score.note(film::Cue::new(name, at, gain));
     }
     let heard = run(&mut director, &mut snap, 60);
     assert_eq!(count(&heard, Sound::ImpactMetal), 2);
@@ -113,11 +113,9 @@ fn a_cue_is_not_heard_again_by_whoever_draws_faster_or_comes_back() {
     snap.place = Where::Nowhere;
     run(&mut director, &mut snap, 5);
     let mut snap = watching("house");
-    snap.heard.score.note(film::Cue {
-        name: "shutter-slam",
-        at: Vec3::X,
-        gain: 1.0,
-    });
+    snap.heard
+        .score
+        .note(film::Cue::new("shutter-slam", Vec3::X, 1.0));
     assert!(run(&mut director, &mut snap, 60).is_empty());
 }
 

@@ -122,6 +122,7 @@ impl ZoneRuntime {
             for cue in &film.acts.cues {
                 heard.score.note(*cue);
             }
+            heard.keep(&film.acts.keeps, film.acts.climb);
         }
     }
 

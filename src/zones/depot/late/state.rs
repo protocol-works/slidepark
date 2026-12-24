@@ -350,9 +350,11 @@ impl Night {
             let lift = self.lift();
             // They see to where one stands in the car, however far that has gone.
             let feet = facts.feet.map(|feet| feet + Vec3::Z * self.gone());
-            self.queue.step(dt, self.music.beat(), feet, lift, self.drives());
+            self.queue
+                .step(dt, self.music.beat(), feet, lift, self.drives());
             self.advance(dt, facts, acts);
             self.wear(acts);
+            self.heard(dt, facts, acts);
         } else {
             self.board_on(dt);
         }
@@ -425,7 +427,9 @@ impl Night {
     /// How long the step has been on its way down, for whoever draws it: it is drawn up again as the car leaves.
     pub fn steps(&self) -> f32 {
         match self.call {
-            Call::Goes { gone, .. } => self.steps.min(super::steps::DOWN) * (1.0 - ease((gone - 0.4) / 2.4)),
+            Call::Goes { gone, .. } => {
+                self.steps.min(super::steps::DOWN) * (1.0 - ease((gone - 0.4) / 2.4))
+            }
             _ => self.steps,
         }
     }
@@ -453,7 +457,6 @@ impl Night {
     pub(super) fn further(&mut self) {
         self.idle = 0.0;
     }
-
 }
 
 pub(super) fn ease(k: f32) -> f32 {

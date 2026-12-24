@@ -14,6 +14,7 @@ use super::ride::{self, Lift};
 use crate::echo::{Beats, Deed, Faint, Moment, RATE, Track};
 use crate::interact::film::{Acts, Facts, Machine, Story, Year};
 
+mod heard;
 mod meet;
 mod tell;
 mod turns;
@@ -329,13 +330,17 @@ impl Yous {
             self.mark(beat);
             self.score.sees(&self.bath);
             // The weight at the cage sinks past its marks, and is heard to do so.
-            if let Some(left) = self.bath.ticks(beat) {
-                let louder = if left < 5 { 1.0 } else { 0.55 };
-                acts.cue("yous-weight", self.side.own(plan::gauge(0.5)), louder);
+            if self.bath.ticks(beat).is_some() {
+                acts.cue("yous-weight", self.side.own(plan::gauge(0.5)), 0.5);
             }
             let left = (LASTS * RATE) as u32 - beat;
             if left.is_multiple_of(RATE as u32) && left / RATE as u32 <= TICKS {
-                acts.cue("yous-tick", self.side.own(plan::LAMPS[1]), 1.0);
+                // Lower and lower, and nothing at the very end: nobody is hurried.
+                let left = left / RATE as u32;
+                if left > 1 {
+                    let rate = 0.85 + 0.3 * left as f32 / TICKS as f32;
+                    acts.note("yous-tick", self.side.own(plan::LAMPS[1]), 1.0, rate);
+                }
             }
             if self.bath.together >= TOGETHER {
                 self.hang();
@@ -349,7 +354,12 @@ impl Yous {
     fn sounds(&mut self, acts: &mut Acts) {
         if self.tap == Tap::Pours {
             let [x, y, z] = plan::tap(self.side);
-            acts.cue("yous-pours", self.side.own(self.side.lies(x, y, z)), 0.9);
+            acts.keep(
+                "yous-pours",
+                self.side.own(self.side.lies(x, y, z)),
+                0.9,
+                1.0,
+            );
         }
         let second = self.now().0 / RATE as u32;
         if std::mem::replace(&mut self.ticked, second) != second && self.pours() {
@@ -434,6 +444,7 @@ impl Machine for Yous {
             }
         }
         self.since += dt;
+        let was = heard::Was::from(&*self);
         self.hands(facts);
         if facts.waves {
             self.waved = 0.0;
@@ -489,6 +500,7 @@ impl Machine for Yous {
                 acts.footing = crate::player::Footing::default();
             }
         }
+        self.heard(was, acts);
         self.offer(acts);
         self.tell(acts);
     }

@@ -5,25 +5,27 @@
 use relic::prelude::Vec3;
 
 use super::answers::{self, LAST_LOOK, OMEN, ROUND};
-use super::cue::{BEDS, Cue, HALL_BED, HILLSIDE_BED, Mix, Sound};
-use super::mix::{Stride, Vary, crossfade, equal_power};
+use super::cue::{BEDS, Cue, Mix, Sound};
+use super::mix::{Stride, Vary};
 use super::observe::{MAX_ITEMS, Ride, Snapshot, Where};
 use super::winding::winding;
 use super::zones::{self, Anchor, Timed};
 use crate::game::{EBB, Ending};
 use crate::zones::{Footfall, ZONES, footfalls};
 
+mod beds;
 mod film;
 mod hall;
+mod kept;
+mod late;
 mod plant;
 mod rides;
+mod swim;
 
-/// Seconds an ambience crossfade takes.
-pub const BED_FADE: f32 = 2.5;
-/// Level of the hillside bed heard from inside a slide's tube.
-const TUBE_HILLSIDE: f32 = 0.4;
 /// Most cues waiting for their time: a walk across the hall is about forty.
 const MAX_PENDING: usize = 64;
+/// Metres per second: whoever is on a tram that is faster than this has not walked up to it.
+const WALKS: f32 = 1.6;
 /// An item moving faster than this between frames was teleported, not thrown.
 const TELEPORT: f32 = 2.0;
 
@@ -32,8 +34,15 @@ pub struct Director {
     /// What the mix is this frame.
     pub mix: Mix,
     prev: Option<Snapshot>,
+    /// How far each bed is faded in, and how loud it is at that: one that fades keeps its level.
     bed_weights: [f32; BEDS.len()],
+    bed_levels: [f32; BEDS.len()],
+    /// The bed that is heard or will be, and in how many seconds.
+    bed_target: Option<usize>,
+    bed_fade: f32,
     stride: Stride,
+    /// Seconds until the next stroke of a swimmer.
+    stroke: f32,
     vary: Vary,
     /// Lowest vertical speed while in the air (for the landing).
     fall: f32,
@@ -65,7 +74,11 @@ impl Default for Director {
             mix: Mix::default(),
             prev: None,
             bed_weights: [0.0; BEDS.len()],
+            bed_levels: [1.0; BEDS.len()],
+            bed_target: None,
+            bed_fade: beds::BED_FADE,
             stride: Stride::default(),
+            stroke: 0.0,
             vary: Vary::default(),
             fall: 0.0,
             item_velocity: [Vec3::ZERO; MAX_ITEMS],
@@ -82,6 +95,17 @@ impl Default for Director {
             film: film::Film::default(),
         }
     }
+}
+
+/// How high something is played.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pitch {
+    /// Never quite the same twice, as things are.
+    Varied,
+    /// Notes as they are written, and the rest as things are.
+    Written,
+    /// All of it so many times as high as it is written, and exactly so.
+    Note(f32),
 }
 
 /// The zone index of a place, if it is in a zone.
@@ -108,8 +132,10 @@ impl Director {
         self.film_bed(snap, dt);
         self.rides(&prev, snap);
         self.pass(&prev, snap);
+        self.waves(&prev, snap);
         self.sign(&prev, snap);
         self.player(&prev, snap, dt);
+        self.swim(&prev, snap, dt);
         self.carrying(&prev, snap, dt);
         self.toys(&prev, snap);
         self.by_themselves(&prev, snap);
@@ -132,12 +158,24 @@ impl Director {
 
     /// Plays `list`, each in its time; `used` is what the player touched.
     fn timed(&mut self, snap: &Snapshot, used: Vec3, list: &[Timed]) {
-        self.sounds(snap, used, list, (1.0, 1.0));
+        self.sounds(snap, used, list, (1.0, 1.0), Pitch::Varied);
     }
 
-    /// The same at a gain, from something of a size ([`Cue::size`]).
-    fn sounds(&mut self, snap: &Snapshot, used: Vec3, list: &[Timed], (gain, size): (f32, f32)) {
+    /// The same at a gain, from something of a size ([`Cue::size`]), at a pitch.
+    fn sounds(
+        &mut self,
+        snap: &Snapshot,
+        used: Vec3,
+        list: &[Timed],
+        (gain, size): (f32, f32),
+        pitch: Pitch,
+    ) {
         for t in list {
+            let rate = match pitch {
+                Pitch::Note(rate) => t.rate * rate,
+                Pitch::Written if t.sound.is_note() => t.rate,
+                _ => t.rate * self.vary.rate(0.03),
+            };
             let at = match t.anchor {
                 Anchor::Used => Some(used),
                 Anchor::Head => None,
@@ -152,7 +190,7 @@ impl Director {
             }
             .with_gain(t.gain * gain)
             .with_size(size)
-            .with_rate(t.rate * self.vary.rate(0.03))
+            .with_rate(rate)
             .with_variant(self.vary.variant(snap_count(t.sound)));
             if t.delay <= 0.0 {
                 self.mix.push(cue);
@@ -186,9 +224,12 @@ impl Director {
             (p, Where::Title { .. }) if !matches!(p, Where::Title { .. }) => {
                 self.mix.push(Cue::head(Sound::TitleSting).with_gain(0.8));
             }
-            (p, Where::Ride(Ride { tram: true, .. })) if !matches!(p, Where::Ride(_)) => {
-                self.mix.push(Cue::head(Sound::TramDoor).with_gain(0.8));
-                self.schedule(snap.time + 0.9, Cue::head(Sound::TramBell).with_gain(0.7));
+            (p, Where::Ride(ride)) if ride.tram && !matches!(p, Where::Ride(_)) => {
+                // Unless the ride took over a car that was on its way with the player in it.
+                if ride.speed < WALKS {
+                    self.mix.push(Cue::head(Sound::TramDoor).with_gain(0.8));
+                    self.schedule(snap.time + 0.9, Cue::head(Sound::TramBell).with_gain(0.7));
+                }
             }
             (Where::Ride(Ride { tram: true, .. }), p) if !matches!(p, Where::Ride(_)) => {
                 self.mix.push(Cue::head(Sound::TramDoor).with_gain(0.8));
@@ -210,45 +251,6 @@ impl Director {
         }
     }
 
-    /// The ambience: the zone's bed, or the hillside while riding, crossfaded.
-    fn beds(&mut self, snap: &Snapshot, dt: f32) {
-        let (target, outside) = match snap.place {
-            Where::Nowhere => (None, 1.0),
-            // Under the sea, until it goes down.
-            Where::Walk { .. } if snap.flooded() => (Some(zones::bed("deep-end")), 1.0),
-            Where::Title { .. } | Where::Walk { .. } => (Some(zones::bed(film::air(snap))), 1.0),
-            // Between the rooms of film one hears the one and then the other, through the wall
-            // (`film_bed`).
-            Where::Enter { .. } if zones::filmed(snap.zone_name) => {
-                (Some(zones::bed(film::air(snap))), 1.0)
-            }
-            // Climbing in: the room fades as the camera enters the tube.
-            Where::Enter { .. } if zones::under(snap.zone_name) => (Some(HALL_BED), TUBE_HILLSIDE),
-            Where::Enter { .. } => (Some(HILLSIDE_BED), TUBE_HILLSIDE),
-            Where::Ride(ride) if let Some(reel) = rides::film(&ride) => {
-                (Some(zones::bed(reel.heard)), 1.0)
-            }
-            Where::Ride(ride) if ride.under => (Some(zones::bed(ride.heard)), TUBE_HILLSIDE),
-            Where::Ride(ride) => (
-                Some(HILLSIDE_BED),
-                if ride.tram { 1.0 } else { TUBE_HILLSIDE },
-            ),
-        };
-        if self.prev.is_none() {
-            // The first frame starts at its bed rather than fading in from nothing.
-            crossfade(&mut self.bed_weights, target, 1.0, 0.0);
-        }
-        crossfade(&mut self.bed_weights, target, dt, BED_FADE);
-        for (i, (gain, weight)) in self.mix.beds.iter_mut().zip(self.bed_weights).enumerate() {
-            let level = if i == HILLSIDE_BED || i >= HALL_BED {
-                outside
-            } else {
-                1.0
-            };
-            *gain = equal_power(weight) * level;
-        }
-    }
-
     /// Footsteps, jumping and landing.
     fn player(&mut self, prev: &Snapshot, snap: &Snapshot, dt: f32) {
         let Where::Walk { .. } = snap.place else {
@@ -262,21 +264,32 @@ impl Director {
         }
         let surface = film::floor(snap)
             .unwrap_or_else(|| zones::surface(snap.zone_name, snap.pick, snap.feet));
-        let speed = Vec3::new(snap.velocity.x, 0.0, snap.velocity.z).length();
+        // On a wall down is elsewhere, and so are a stride and a fall.
+        let up = snap.up.normalize_or(Vec3::Y);
+        if snap.up != prev.up {
+            self.fall = 0.0;
+        }
+        let rises = snap.velocity.dot(up);
+        let speed = (snap.velocity - up * rises).length();
         if self.stride.advance(dt, speed, snap.grounded) {
             let count = snap_count(surface.step());
-            let gain = (0.5 + 0.12 * speed / 2.8).min(0.75);
+            // In a room whose air is gone a step is not what fills it.
+            let hushed = 1.0 - 0.42 * (1.0 - self.film.slots.air());
+            let gain = (0.5 + 0.12 * speed / 2.8).min(0.75) * hushed;
             let cue = Cue::head(surface.step())
-                .with_gain(gain)
+                .with_gain(gain * zones::tread(snap.zone_name))
                 .with_rate(self.vary.rate(0.06))
                 .with_variant(self.vary.variant(count));
             self.mix.push(cue);
         }
-        if prev.grounded && !snap.grounded && snap.velocity.y > 2.0 {
+        if prev.grounded && !snap.grounded && rises > 2.0 && !snap.swims {
             self.mix.push(Cue::head(Sound::Jump).with_gain(0.6));
         }
-        if !snap.grounded {
-            self.fall = self.fall.min(snap.velocity.y);
+        if snap.swims {
+            // Nobody lands who sinks.
+            self.fall = 0.0;
+        } else if !snap.grounded {
+            self.fall = self.fall.min(rises);
         } else if !prev.grounded {
             if self.fall < -3.0 {
                 let gain = (-self.fall / 9.0).clamp(0.35, 1.0);
@@ -354,7 +367,13 @@ impl Director {
                 self.rolls_off(snap.time, now.at, was, velocity);
             }
             let quiet = &mut self.item_quiet[i];
-            if *quiet <= 0.0 && before_speed > 1.2 && jolt > 1.5 && after_speed < before_speed * 0.7
+            // The bathhouse says by itself where a ball lands.
+            let told = snap.zone_name == "yous";
+            if !told
+                && *quiet <= 0.0
+                && before_speed > 1.2
+                && jolt > 1.5
+                && after_speed < before_speed * 0.7
             {
                 *quiet = 0.15;
                 let sound = zones::impact(now.name);
@@ -486,12 +505,17 @@ impl Director {
             }
         }
         if same_zone && snap.heard.teeth > prev.heard.teeth {
+            let gain = if zones::speaks(snap.zone_name) {
+                0.35
+            } else {
+                0.5
+            };
             self.mix.push(
                 Cue {
                     at: Some(snap.heard.tooth_at),
                     ..Cue::head(Sound::ToyClick)
                 }
-                .with_gain(0.5)
+                .with_gain(gain)
                 .with_rate(0.72),
             );
         }

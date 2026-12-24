@@ -17,6 +17,7 @@
 mod again;
 mod crowd;
 mod down;
+pub mod ear;
 mod film;
 mod kit;
 mod projector;

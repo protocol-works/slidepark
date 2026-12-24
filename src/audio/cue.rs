@@ -6,7 +6,7 @@ use relic::prelude::Vec3;
 pub use super::sound::Sound;
 
 /// The ambience beds, in the order of [`Mix::beds`].
-pub const BEDS: [Sound; 11] = [
+pub const BEDS: [Sound; 14] = [
     Sound::AmbObservatory,
     Sound::AmbGreenhouse,
     Sound::AmbCinema,
@@ -18,6 +18,9 @@ pub const BEDS: [Sound; 11] = [
     Sound::AmbDeepEnd,
     Sound::AmbSea,
     Sound::AmbFilm,
+    Sound::AmbHigh,
+    Sound::AmbBath,
+    Sound::AmbShallows,
 ];
 
 /// The bed of the hillside, which the rides use.
@@ -29,9 +32,19 @@ pub const FILM_BED: usize = 10;
 /// The bed of the Landing Hall, which the rides under the hill use.
 pub const HALL_BED: usize = 5;
 
+/// The bed of the Deep End, which is that of all deep water.
+pub const DEEP_BED: usize = 8;
+
+/// The bed over the clouds, that of the bath and that of the shallows, all of the last lap.
+pub const HIGH_BED: usize = 11;
+/// See [`HIGH_BED`].
+pub const BATH_BED: usize = 12;
+/// See [`HIGH_BED`].
+pub const SHALLOWS_BED: usize = 13;
+
 /// The continuous sounds whose level and rate the director sets every frame, in the order of
 /// [`Mix::loops`].
-pub const LOOPS: [Sound; 14] = [
+pub const LOOPS: [Sound; 24] = [
     Sound::RideFlume,
     Sound::RideTube,
     Sound::TramMotor,
@@ -46,6 +59,29 @@ pub const LOOPS: [Sound; 14] = [
     Sound::LoopGate,
     Sound::LoopRoll,
     Sound::LoopWaltz,
+    // From here on those of the last lap: silent, unless somebody says in every frame how loud.
+    Sound::LoopGlass,
+    Sound::LoopRobes,
+    Sound::SummerSong,
+    Sound::SummerThin,
+    Sound::ToneGlass,
+    Sound::ToneGlass1,
+    Sound::ToneGlass2,
+    Sound::ToneGlass3,
+    Sound::ToneGlass4,
+    Sound::ToneGlass5,
+];
+
+/// Where those of the last lap begin in [`LOOPS`].
+pub const LATE_LOOPS: usize = 14;
+
+/// The five voices of the tone that rises for ever.
+pub const CLIMB: [Sound; 5] = [
+    Sound::ToneGlass1,
+    Sound::ToneGlass2,
+    Sound::ToneGlass3,
+    Sound::ToneGlass4,
+    Sound::ToneGlass5,
 ];
 
 /// One sound to start now.

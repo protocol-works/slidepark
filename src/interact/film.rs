@@ -441,6 +441,29 @@ pub struct Cue {
     pub at: Vec3,
     /// How loud, `1.0` as recorded.
     pub gain: f32,
+    /// How fast it is played, if it is a note: then exactly so. Anything else is as it is, give or take a little.
+    pub rate: Option<f32>,
+}
+
+impl Cue {
+    /// `name` from `at`, `gain` loud, as it is.
+    pub fn new(name: &'static str, at: Vec3, gain: f32) -> Self {
+        Self {
+            name,
+            at,
+            gain,
+            rate: None,
+        }
+    }
+}
+
+/// A tone that seems to rise for ever: how many octaves it has climbed, and how loud it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Climb {
+    /// Octaves climbed since it began. It sinks as far as this goes back.
+    pub octaves: f32,
+    /// How loud, `0.0` for not at all.
+    pub gain: f32,
 }
 
 /// What there is to be said about something that looks as if it had a part to play and has none, or
@@ -521,6 +544,9 @@ pub struct Acts {
     pub refuses: Option<&'static str>,
     /// The objective, where the puzzle's own does not do.
     pub objective: Option<&'static str>,
+    /// What the hint key says about the state the room is in now, plainer from one press to the next: a
+    /// nudge, the thing it is about, and exactly what to do. Where there is none, the key shows the labels.
+    pub hints: Option<[&'static str; 3]>,
     /// Whether it means something here to hold the switch of the goggles down for a second
     /// ([`Facts::held`]). They are switched only when it is let go before that.
     pub holds: bool,
@@ -542,6 +568,11 @@ pub struct Acts {
     pub falls: Vec<(usize, Option<Fall>)>,
     /// What there is to hear.
     pub cues: Vec<Cue>,
+    /// What goes on being heard for as long as it is said in every tick, and how loud that is now
+    /// ([`Self::keep`]).
+    pub keeps: Vec<Cue>,
+    /// The tone that rises for ever, in this tick.
+    pub climb: Climb,
     /// How far the lights have gone down on the whole game, `0.0..=1.0`. When they are out, it is
     /// over.
     pub curtain: f32,
@@ -606,6 +637,8 @@ impl Acts {
         self.drives.clear();
         self.falls.clear();
         self.cues.clear();
+        self.keeps.clear();
+        self.climb = Climb::default();
     }
 
     /// Sets or clears flag `index`.
@@ -637,7 +670,26 @@ impl Acts {
 
     /// Lets a sound be heard.
     pub fn cue(&mut self, name: &'static str, at: Vec3, gain: f32) {
-        self.cues.push(Cue { name, at, gain });
+        self.cues.push(Cue::new(name, at, gain));
+    }
+
+    /// Lets a note be heard: a sound played `rate` times as fast as it is recorded, and so much higher.
+    pub fn note(&mut self, name: &'static str, at: Vec3, gain: f32, rate: f32) {
+        let rate = Some(rate);
+        self.cues.push(Cue {
+            rate,
+            ..Cue::new(name, at, gain)
+        });
+    }
+
+    /// Lets something go on being heard that has to be said in every tick, with its level and its rate now. It
+    /// is over soon after it is not said any more.
+    pub fn keep(&mut self, name: &'static str, at: Vec3, gain: f32, rate: f32) {
+        let rate = Some(rate);
+        self.keeps.push(Cue {
+            rate,
+            ..Cue::new(name, at, gain)
+        });
     }
 }
 

@@ -2,7 +2,7 @@
 
 use super::super::cue::Sound::*;
 use super::super::zones::{Anchor, t};
-use super::{Voice, voice};
+use super::{Keeps, Voice, keeps, voice};
 use Anchor::Used;
 
 /// What the room calls out.
@@ -32,7 +32,7 @@ pub const VOICES: &[Voice] = &[
         "yous-bowl",
         6.0,
         &[
-            t(0.0, SocketClunk, Used, 0.8).at_rate(1.2),
+            t(0.0, SocketClunk, Used, 0.35).at_rate(1.2),
             t(0.02, GlassClink, Used, 0.6).at_rate(0.5),
             t(0.3, ChainSwing, Used, 0.6),
         ],
@@ -55,7 +55,7 @@ pub const VOICES: &[Voice] = &[
         "yous-lamp-pink",
         8.0,
         &[
-            t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
+            t(0.0, SocketClunk, Used, 0.27).at_rate(0.6),
             t(0.02, PianoNote, Used, 0.7).at_rate(0.5),
             t(0.9, GlassClink, Used, 0.7).at_rate(1.0),
             t(0.9, PianoNote, Used, 0.35).at_rate(1.0),
@@ -66,7 +66,7 @@ pub const VOICES: &[Voice] = &[
         "yous-lamp-green",
         8.0,
         &[
-            t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
+            t(0.0, SocketClunk, Used, 0.27).at_rate(0.6),
             t(0.02, PianoNote, Used, 0.7).at_rate(0.63),
             t(0.9, GlassClink, Used, 0.7).at_rate(1.26),
             t(0.9, PianoNote, Used, 0.35).at_rate(1.26),
@@ -77,13 +77,29 @@ pub const VOICES: &[Voice] = &[
         "yous-lamp-blue",
         8.0,
         &[
-            t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
+            t(0.0, SocketClunk, Used, 0.27).at_rate(0.6),
             t(0.02, PianoNote, Used, 0.7).at_rate(0.75),
             t(0.9, GlassClink, Used, 0.7).at_rate(1.5),
             t(0.9, PianoNote, Used, 0.35).at_rate(1.5),
         ],
     )
     .spaced(0.3),
+    // All three burn together: their notes at once, and once more from the glass over them.
+    voice(
+        "yous-open",
+        14.0,
+        &[
+            t(0.0, PianoNote, Used, 0.5).at_rate(0.5),
+            t(0.0, PianoNote, Used, 0.5).at_rate(0.63),
+            t(0.0, PianoNote, Used, 0.5).at_rate(0.75),
+            t(0.9, GlassClink, Used, 0.35),
+            t(0.9, GlassClink, Used, 0.35).at_rate(1.26),
+            t(0.9, GlassClink, Used, 0.35).at_rate(1.5),
+            t(0.9, PianoNote, Used, 0.2),
+            t(0.9, PianoNote, Used, 0.2).at_rate(1.26),
+            t(0.9, PianoNote, Used, 0.2).at_rate(1.5),
+        ],
+    ),
     // Two hands of the same person.
     voice(
         "yous-clap",
@@ -100,7 +116,7 @@ pub const VOICES: &[Voice] = &[
         "yous-begins",
         8.0,
         &[
-            t(0.0, SocketClunk, Used, 0.7).at_rate(0.8),
+            t(0.0, SocketClunk, Used, 0.32).at_rate(0.8),
             t(0.03, GlassClink, Used, 0.5).at_rate(0.5),
         ],
     )
@@ -112,19 +128,13 @@ pub const VOICES: &[Voice] = &[
         &[t(0.0, ToyClick, Used, 1.0).at_rate(0.5)],
     )
     .spaced(0.05),
-    // It ticks while it hurries or comes to its end.
+    // It ticks while it hurries or comes to its end, as softly at the last as at the first.
     voice(
         "yous-tick",
         8.0,
-        &[t(0.0, ToyClick, Used, 0.7).at_rate(0.8)],
+        &[t(0.0, ToyClick, Used, 0.25).at_rate(0.8)],
     )
     .spaced(0.06),
     // The tap runs.
-    Voice {
-        name: "yous-pours",
-        list: &[],
-        size: 3.0,
-        gap: 0.0,
-        keeps: Some(LoopWater),
-    },
+    keeps("yous-pours", 3.0, Keeps::Loop(LoopWater)),
 ];

@@ -35,6 +35,9 @@ use lattice::{LIFT, lattice, rod_at};
 /// Where the trough has no roof, as fractions of the ride, and where the glass is in reach.
 pub const OPEN: (f32, f32) = (0.099, 0.903);
 pub const REACH: (f32, f32) = (0.102, 0.885);
+/// Where the eye goes into the sea, comes up again and goes in for good, about, for whoever has not got the rail
+/// ([`Dives`]).
+pub const DIVES: [f32; 3] = [0.365, 0.520, 0.605];
 /// The highest point of the stretch over the cloud, as a fraction of the ride, and how far the cloud is
 /// under it, metres.
 const CREST: f32 = 0.549;

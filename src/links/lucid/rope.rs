@@ -33,6 +33,11 @@ const WHOLE: f32 = 205.7;
 
 pub const BARE: (f32, f32) = (MOUTH / WHOLE, SHUT / WHOLE);
 
+/// Where they wave by themselves, in metres along the ride.
+pub const WAVES: [f32; 5] = waves::BY_THEMSELVES;
+/// From where on there are four of them, and from where on there is the rope.
+pub const MANY: (f32, f32) = (waves::FOUR, waves::ROPE);
+
 pub fn course(course: Course) -> Course {
     course
         .straight(46.0, 3.6)
