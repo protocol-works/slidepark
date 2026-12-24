@@ -30,6 +30,7 @@ mod rubble;
 mod scene;
 pub(super) mod sheet;
 mod sky;
+mod sparing;
 mod stage;
 mod state;
 mod steps;

@@ -232,12 +232,13 @@ fn shape(which: usize, short: bool) -> MeshData {
 /// Flock `k` of what a wall was of, in the light of the funnel it goes round: a little of one of its colours, or it
 /// would be black before the brightest thing there is. `own` is the colour of the brick.
 pub fn glows(scene: &mut Scene, node: NodeId, own: [f32; 3], k: usize, t: f32) {
-    const FROM: [[f32; 3]; 3] = [[0.95, 0.80, 1.90], [1.35, 0.70, 1.25], [0.62, 1.15, 1.65]];
+    const FROM: [[f32; 3]; 3] = [[0.95, 0.85, 1.60], [1.25, 0.75, 1.15], [0.75, 1.10, 1.40]];
     let grown = ease((t - OPENS - 1.5) / 5.0);
     let tint = Vec3::ONE.lerp(FROM[k % FROM.len()].into(), 0.75 * grown);
     if let Some(mesh) = scene.instanced_mesh_mut(node) {
         mesh.material.color = (Vec3::from(own) * tint).to_array();
-        mesh.material.emissive = 0.11 * grown;
+        mesh.material.emissive_map = mesh.material.albedo_map;
+        mesh.material.emissive = 0.035 * grown;
     }
 }
 

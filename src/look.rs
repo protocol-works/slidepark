@@ -192,6 +192,23 @@ pub fn between(zone: &PostProcessConfig, link: &PostProcessConfig, k: f32) -> Po
     post
 }
 
+/// What of `seen`, a look through the goggles, is left when `k` of it is and the rest is the naked eye's, `plain`.
+pub fn fading(seen: &PostProcessConfig, plain: &PostProcessConfig, k: f32) -> PostProcessConfig {
+    let mix = |a: f32, b: f32| a + (b - a) * k.clamp(0.0, 1.0);
+    let mut post = *seen;
+    post.exposure = mix(plain.exposure, seen.exposure);
+    post.cinematic.chromatic_aberration *= k;
+    post.cinematic.scanline_intensity *= k;
+    post.cinematic.phosphor_grid *= k;
+    post.cinematic.crt_curvature *= k;
+    post.bloom.intensity = mix(plain.bloom.intensity, seen.bloom.intensity);
+    post.film_grain.intensity = mix(plain.film_grain.intensity, seen.film_grain.intensity);
+    post.vignette.intensity = mix(plain.vignette.intensity, seen.vignette.intensity);
+    post.vignette.radius = mix(plain.vignette.radius, seen.vignette.radius);
+    post.vignette.softness = mix(plain.vignette.softness, seen.vignette.softness);
+    post
+}
+
 /// The bloom settings to borrow for a side whose bloom is off.
 fn other_bloom<'a>(
     zone: &'a PostProcessConfig,

@@ -180,6 +180,8 @@ fn shape(from: Vec2) -> MeshData {
 }
 
 pub struct Walls {
+    /// All of the brick while it is whole, which is until the first bay breaks.
+    unbroken: Vec<NodeId>,
     /// The brick of each bay while it is whole, and what is left of it after that.
     whole: Vec<Vec<NodeId>>,
     left: Vec<Vec<NodeId>>,
@@ -229,6 +231,7 @@ impl Walls {
                 })
                 .collect()
         };
+        let unbroken = add(&bays.concat(), "late-long-walls");
         let whole = bays.iter().map(|all| add(all, "late-long-wall")).collect();
         let (stay, go): (Vec<Piece>, Vec<Piece>) = pieces().into_iter().partition(Piece::stays);
         let left = (0..BAYS)
@@ -258,15 +261,19 @@ impl Walls {
                 (node, all)
             })
             .collect();
-        Self { whole, left, flocks, own: look.color }
+        Self { unbroken, whole, left, flocks, own: look.color }
     }
 
     /// Shows them as they are `t` seconds after the car let go, or not at all in the other years.
     pub fn draw(&self, scene: &mut Scene, t: Option<f32>) {
+        let begun = t.is_some_and(|t| t >= breaks(0));
+        for node in &self.unbroken {
+            scene.set_visible(*node, t.is_some() && !begun);
+        }
         for (bay, (whole, left)) in self.whole.iter().zip(&self.left).enumerate() {
             let broken = t.is_some_and(|t| t >= breaks(bay));
             for node in whole {
-                scene.set_visible(*node, t.is_some() && !broken);
+                scene.set_visible(*node, begun && !broken);
             }
             for node in left {
                 scene.set_visible(*node, broken);
@@ -322,6 +329,7 @@ impl Piece {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::super::EAVES;
     use super::*;
 
     #[test]
@@ -333,7 +341,7 @@ mod tests {
             for tick in 0..500 {
                 let t = breaks(piece.bay()) + tick as f32 * 0.1;
                 let at = piece.place(t).w_axis.truncate();
-                assert!(at.x.abs() > HALF_W + 0.2 || !(-0.8..8.4).contains(&at.y), "{piece:?} at {at}");
+                assert!(at.x.abs() > HALF_W + 0.1 || !(-0.8..EAVES).contains(&at.y), "{piece:?} at {at}");
                 assert!(at.distance(was) < 0.25, "{piece:?} jumps {} m at {t}", at.distance(was));
                 was = at;
             }

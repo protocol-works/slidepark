@@ -15,6 +15,7 @@ use super::loose::Loose;
 use super::fresh::{self, Fresh};
 use super::rails::{self, Rails};
 use super::state::{Head, LIFT, Late, Night, ease, flags};
+use super::sparing::Sparing;
 use super::steps::{self, Steps};
 use super::office::{Clock, ledgers};
 use super::play::Paper;
@@ -85,6 +86,7 @@ pub struct Show {
     crowded: Shared<bool>,
     /// Whether there is a sun that would throw their shadows.
     shaded: Shared<bool>,
+    sparing: Sparing,
 }
 
 /// Builds all of it, and says which of it is there when.
@@ -100,6 +102,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     };
     let [shelf, dust] = lost::shelf(scene, kit);
     show(flags::LATE, &[shelf]);
+    show(flags::SUMMER, &[lid.eave]);
     show(flags::LATE, &lost::lamp(scene, kit));
     show(flags::TODAY, &[dust, lost::lit(scene, kit), lost::wreck_lamp(scene, kit, then.wreck)]);
     show(flags::LATE, &[ledgers(scene, kit)]);
@@ -229,6 +232,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         lifted: Shared::new(0.0),
         crowded: Shared::new(false),
         shaded: Shared::new(true),
+        sparing: Sparing::new(scene),
     }
 }
 
@@ -253,8 +257,8 @@ fn of_the_wreck(scene: &Scene) -> Vec<NodeId> {
 
 /// The lamps under the roof of the car when it hangs in the air.
 const SALOON: [(Vec3, (u32, f32, f32)); 2] = [
-    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z + 3.6), (0xffb866, 1.6, 7.0)),
-    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z - 2.6), (0xffb866, 1.3, 7.0)),
+    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z + 3.6), (0xffb866, 0.95, 7.0)),
+    (Vec3::new(TRACKS[1] - 0.2, 3.45, TRAM_Z - 2.6), (0xffb866, 0.85, 7.0)),
 ];
 
 /// What of their light falls out at the door and through the window at the front.
@@ -264,6 +268,8 @@ const AGLOW: [(Vec3, (u32, f32, f32)); 2] = [
     (Vec3::new(1.42, 2.55, -7.05), (0xffb25c, 0.4, 1.55)),
 ];
 
+/// When the last of the sun is gone, in seconds after the car let go.
+const SUNSET: f32 = 1.9;
 /// When the hill begins to sink, in seconds after the car let go, how long it takes, and how deep it goes.
 const SINKS: (f32, f32, f32) = (4.8, 11.0, 95.0);
 /// How bright the painted valley is in the evening.
@@ -281,10 +287,12 @@ struct Light {
     baked: Vec<(NodeId, f32, f32, bool)>,
     /// What glows by itself.
     pale: Vec<(NodeId, f32)>,
+    /// The glass of its lamps, and how bright that is.
+    globes: Vec<(NodeId, f32)>,
     /// The lamps the first lap lights in the car, where they are, and their colour.
     lamps: Vec<(usize, Vec3, [f32; 3])>,
-    /// How far it had faded when it was last set, and how far somebody was in the car.
-    faded: (f32, f32),
+    /// How much of the sun there was when it was last set, how far the rest had faded, and how far somebody was in the car.
+    faded: [f32; 3],
 }
 
 /// How far an eye at `eye` is in the car, `0.0..=1.0`, when that hangs `lift` high: in there one looks out of the
@@ -329,6 +337,10 @@ impl Light {
                 .filter(|mesh| pale.contains(&mesh.node))
                 .map(|mesh| (mesh.node, mesh.material.emissive))
                 .collect(),
+            globes: (scene.meshes().iter())
+                .filter(|mesh| car.contains(&mesh.node) && mesh.material.emissive > 2.0)
+                .map(|mesh| (mesh.node, mesh.material.emissive))
+                .collect(),
             lamps: (scene.point_lights().iter().enumerate())
                 .filter(|(_, lamp)| {
                     let off = (lamp.position - Vec3::new(TRACKS[1], 2.45, TRAM_Z)).abs();
@@ -336,19 +348,19 @@ impl Light {
                 })
                 .map(|(i, lamp)| (i, lamp.position, lamp.color))
                 .collect(),
-            faded: (0.0, 0.0),
+            faded: [1.0, 0.0, 0.0],
         }
     }
 
     /// Lets the night in: what is left is a little of what the walls remember, and the lamps.
     /// Whoever is `aboard` looks out of the bright car, `0.0..=1.0`.
-    fn fade(&mut self, scene: &mut Scene, dark: f32, aboard: f32) {
-        if self.faded == (dark, aboard) {
+    fn fade(&mut self, scene: &mut Scene, [sun, dark, aboard]: [f32; 3]) {
+        if self.faded == [sun, dark, aboard] {
             return;
         }
-        self.faded = (dark, aboard);
+        self.faded = [sun, dark, aboard];
         let keeps = |share: f32| 1.0 - (1.0 - share) * dark;
-        scene.directional_light.intensity = self.sun * (1.0 - ease(dark / 0.62));
+        scene.directional_light.intensity = self.sun * sun;
         // What is in the dark round somebody in the car is dark for them: only the lamps and the glass light it.
         let within = 1.0 - 0.62 * aboard * dark;
         scene.studio_fill_intensity = self.fill * keeps(0.20) * within;
@@ -369,6 +381,11 @@ impl Light {
         for &(node, own) in &self.pale {
             if let Some(material) = scene.material_mut(node) {
                 material.emissive = own * keeps(0.02);
+            }
+        }
+        for &(node, own) in &self.globes {
+            if let Some(material) = scene.material_mut(node) {
+                material.emissive = own * (1.0 - 0.80 * aboard * dark);
             }
         }
         for &(node, own, stays, car) in &self.baked {
@@ -398,6 +415,7 @@ impl Show {
         let night = late.night();
         let summer = night.filter(|(_, year)| *year == Year::Then);
         self.fresh.wear(scene, summer.is_some());
+        self.sparing.draw(scene, summer.is_some());
         let rose = summer.map(|(night, _)| (night.risen(), night.tear()));
         self.apart.borrow_mut().draw(scene, rose, night.map_or(0.0, |(night, _)| night.time));
         if let Some((night, _)) = summer {
@@ -441,11 +459,12 @@ impl Show {
         if let Some((night, _)) = night {
             self.strip(scene, night);
         }
+        let sun = summer.map_or(1.0, |(night, _)| 1.0 - ease(night.risen() / SUNSET));
         let dark = summer.map_or(0.0, |(night, _)| dusk(night.risen()));
         let aboard = summer.map_or(0.0, |(night, _)| within(night.eye, night.lift()));
         let mut light = self.light.borrow_mut();
         let light = light.get_or_insert_with(|| Light::of(scene, &self.pale, [&self.yard, &self.floor, &self.wreck], &self.car));
-        light.fade(scene, dark, aboard);
+        light.fade(scene, [sun, dark, aboard]);
         light.carry(scene, summer.map_or(0.0, |(night, _)| night.lift()), aboard);
         let burn = summer.map_or(0.0, |(night, _)| ease(night.risen() / 6.0)) * (1.0 - 0.94 * aboard);
         for (lamp, (_, (_, bright, _))) in self.saloon.into_iter().zip(SALOON) {
@@ -472,8 +491,8 @@ impl Show {
         scene.set_visible(self.today, summer.is_none());
         scene.set_visible(self.strings, summer.is_none_or(|(night, _)| night.risen() <= 0.0));
         // No sun, no shadows.
-        if self.shaded.replace(dark < 1.0) != (dark < 1.0) {
-            self.people.shade(scene, dark < 1.0);
+        if self.shaded.replace(sun > 0.0) != (sun > 0.0) {
+            self.people.shade(scene, sun > 0.0);
         }
         if let Some((night, Year::Film)) = night {
             let sway = 0.012 * (night.time * 0.9).sin();

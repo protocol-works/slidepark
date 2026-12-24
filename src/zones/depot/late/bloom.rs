@@ -22,8 +22,8 @@ use crate::vision::{Bloom, Stuff, pane_colour, petals as in_glass};
 /// How bright what grows outside is, and how bright the petals in the shed.
 const GLOWS: f32 = 1.5;
 const WITHIN: f32 = 1.2;
-/// How much the lead glows by itself, so that it is grey before the night and no hole in it.
-const LEAD: f32 = 0.06;
+/// How much the lead glows by itself, so that it is dark before the night, but no hole in it.
+const LEAD: f32 = 0.011;
 /// Every so many-th petal has a tube round it.
 const EDGED: usize = 3;
 /// How bright the lamps are that wander, for all of them.
@@ -43,7 +43,8 @@ const LAMPS: [(f32, f32, (Vec3, Vec3)); 6] = [
     (0.88, 3.8, (Vec3::new(2.6, 5.6, 7.0), Vec3::new(3.0, 0.9, 6.5))),
 ];
 
-/// Which of them is in the car, how far its light goes, and in how many seconds its colour goes round.
+/// Which of them is in the car, how far its light goes, and in how many seconds its colour goes from
+/// that of the leaves to that of the funnel and back: the ride has both, and no red.
 const ABOARD: usize = 1;
 const REACHES: f32 = 3.4;
 const CHANGES: f32 = 34.0;
@@ -309,7 +310,7 @@ impl Blooms {
                     let along = (time / 17.0 * TAU).sin();
                     let aside = Vec3::new((time / 11.0 * TAU).sin(), (time / 7.0 * TAU).sin(), along);
                     light.position = middle + wide * aside + Vec3::Y * lift;
-                    let [r, g, b, _] = hue(0.40 + time / CHANGES);
+                    let [r, g, b, _] = hue(0.70 + 0.23 * (time / CHANGES * TAU).sin());
                     light.color = [r, g, b];
                 }
                 light.intensity = WANDERS * bright * ease((t - from) / 5.0);

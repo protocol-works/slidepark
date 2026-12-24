@@ -300,7 +300,12 @@ impl Game {
             (_, None, Stage::Link(_)) => 1.0,
         };
         let room = matches!(stage, Stage::Zone(_));
+        let plain = post;
         post = self.goggles.look(post, room, self.time, gain);
+        // Whoever steps through the door of the late tram sees 1988 to the last, and the night behind it bare.
+        if let (true, Some((_, _, k))) = (self.leaves_late(), self.crossing()) {
+            post = look::fading(&post, &plain, 1.0 - 2.0 * k);
+        }
         if let Stage::Zone(zone) = stage {
             if matches!(self.mode, Mode::Walk { .. }) {
                 eye.turn *= Quat::from_rotation_x(self.goggles.jump());

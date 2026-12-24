@@ -12,7 +12,7 @@ use crate::interact::spec::Pose3;
 
 /// The outer blind, and the word on the box: half as wide and as high, where its middle is, and how bright it is.
 const OUTER: (Vec2, f32, f32) = (Vec2::new(0.5, 0.11), 2.98, 2.4);
-const INNER: (Vec2, f32, f32) = (Vec2::new(0.318, 0.094), tram::CANT - 0.13, 1.5);
+const INNER: (Vec2, f32, f32) = (Vec2::new(0.317, 0.094), tram::CANT - 0.13, 1.5);
 /// Where the box is along the car from its middle, and half as thick as it is.
 const END: f32 = tram::HALF_LEN - 0.09;
 const DEEP: f32 = 0.045;

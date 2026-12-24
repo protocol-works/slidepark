@@ -48,7 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whoever is in the late tram when it leaves the ground goes up with it, and has the best seat: the roof of the car
   opens like a lid, the guests kneel on one bench and look out, and pair by pair the windows of the shed lift out of
   their walls, turn to leaded glass and join into a tunnel that turns round the car. The walls follow them in blocks. On
-  the bell the roof shuts and the way is open; the ride begins in the same tunnel.
+  the bell the roof shuts and the way is open; the ride begins in the same tunnel. The picture of 1988 stays until that
+  door is behind one, and no longer than that.
 - The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
   conductor punches it as a ticket.
 - The shed comes apart as the late tram leaves. The rails tear out and leave a bed of earth half a metre deep; the wall
@@ -592,6 +593,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The goggles go over from one year to the next without a hitch, the first time as well: the pictures of a room's
+  other year are kept ready while one stands in it.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the

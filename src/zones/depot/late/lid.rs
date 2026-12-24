@@ -42,7 +42,7 @@ impl Board {
         let up = ease((t - OPENS - late) / TAKES) * (1.0 - ease((t - SHUTS - 1.0 + late * 0.6) / TAKES));
         // Off the hoops first, and then aside.
         let aside = ease((up - 0.12) / 0.88);
-        let away = Vec3::new(self.side * (1.25 + 0.75 * self.out), 1.75 - 1.0 * self.out + 0.35 * self.own, 0.0);
+        let away = Vec3::new(self.side * (0.75 + 0.75 * self.out), 1.9 - 1.0 * self.out + 0.35 * self.own, 0.0);
         let along = (self.at.z - TRAM_Z).signum() * (0.25 + 0.30 * self.own);
         let bob = 0.05 * (t * (0.5 + 0.2 * self.own) + self.own * 6.0).sin() * up;
         let at = self.at + Vec3::new(away.x * aside, away.y * up + bob, along * aside);
@@ -54,7 +54,9 @@ impl Board {
 }
 
 fn boards() -> Vec<Board> {
-    let ring = roof_section(0.0, 1.0, 0.0);
+    // Rounded, its last point has no height: that is the one of the eave.
+    let ring = roof_section(0.0, 1.0, 0.0).into_iter();
+    let ring: Vec<Vec3> = ring.map(|p| if p.y.is_finite() { p } else { p.with_y(EAVE) }).collect();
     let long = BULKHEAD * 2.0 / LENGTHS as f32;
     let mut all = Vec::new();
     for (k, pair) in ring.windows(2).enumerate().take(ACROSS) {
@@ -81,6 +83,8 @@ pub struct Lid {
     /// The meshes of the car that have some of the roof in them, and what is left of them without it.
     whole: Vec<NodeId>,
     rest: Vec<NodeId>,
+    /// The outermost board on the right, which the roof of the first lap has never had.
+    pub eave: NodeId,
     /// The boards: their canvas, and their paint.
     boards: [NodeId; 2],
     all: Vec<Board>,
@@ -151,8 +155,22 @@ impl Lid {
             scene.set_visible(node, false);
             (node, thick)
         });
+        let eave = {
+            let mut parts = crate::interact::kit::Parts::new();
+            for board in all.iter().filter(|board| board.side > 0.0 && board.out > 0.9) {
+                let shape = cut::block(Vec3::new(board.wide, THICK.1, board.long + 0.012), |_, u, v| {
+                    [0.05 + 0.6 * v, 0.012 + 0.05 * u]
+                });
+                parts.add(&shape, Mat4::from_rotation_translation(Quat::from_rotation_z(board.roll), board.at));
+            }
+            let mesh = Mesh::new(Geometry::custom(parts.mesh()), ceiling).with_name("late-eave").with_pickable(false);
+            let node = scene.add(mesh.with_cast_shadow(false));
+            scene.set_visible(node, false);
+            node
+        };
         Self {
-            whole: car.concat(),
+            whole: car.iter().flatten().copied().chain([eave]).collect(),
+            eave,
             rest,
             boards: boards.map(|(node, _)| node),
             all,
@@ -162,7 +180,7 @@ impl Lid {
 
     /// What of it goes up with the car.
     pub fn nodes(&self) -> Vec<NodeId> {
-        self.rest.iter().chain(&self.boards).copied().collect()
+        self.rest.iter().chain(&self.boards).chain([&self.eave]).copied().collect()
     }
 
     /// Draws it `t` seconds after the car let go.

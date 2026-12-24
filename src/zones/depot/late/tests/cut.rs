@@ -49,6 +49,9 @@ fn the_cut() {
         }
         game.step(1.0 / 60.0, &input);
         let ends = (late.borrow().night()).is_some_and(|(night, _)| night.risen() > state::SEEN - 1.0);
+        let leaves = matches!(game.mode(), crate::game::Mode::Enter { .. });
+        let sees = (late.borrow().night()).is_some_and(|(_, year)| year == Year::Then);
+        assert!(!there || sees || !leaves, "1988 is gone before they have left");
         let name = if there && ends {
             shed += 1;
             (shed % 30 == 1).then(|| format!("shed-{:02}", shed / 30))

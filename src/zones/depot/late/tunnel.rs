@@ -182,13 +182,14 @@ impl Own {
         };
         let built = in_wall(z, side);
         // Straight out of the brick first, and then on; only once it is clear of that it grows.
-        let out = Vec3::X * side * 1.9 * ease(gone / 3.0);
-        let on = ease((gone - 1.2) / (TAKES - 1.2));
-        let grows = ease((gone - 2.2) / (TAKES - 2.2));
+        let out = Vec3::X * side * 3.4 * ease(gone / 3.0);
+        let on = ease((gone - 2.2) / (TAKES - 2.2));
+        let turns = ease((gone - 1.2) / (TAKES - 1.2));
+        let grows = ease((gone - 2.6) / (TAKES - 2.6));
         let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
         Place {
             hub: (built.hub + out).lerp(goal.hub, on),
-            turn: built.turn.slerp(goal.turn, on),
+            turn: built.turn.slerp(goal.turn, turns),
             head: mix(built.head, goal.head, grows),
             body: mix(built.body, goal.body, grows),
             proud: PROUD * (1.0 - on),
@@ -208,7 +209,10 @@ fn all(places: &[(f32, f32)]) -> Vec<Own> {
             Own { row, fold, built: None, from }
         })
         .collect();
-    for &(z, side) in places {
+    // The last to go choose first, or what is left for them would be on the far side of the roof.
+    let mut places = places.to_vec();
+    places.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)));
+    for (z, side) in places {
         let from = leaves_wall(z);
         let was = in_wall(z, side).hub;
         let far = |own: &Own| bay(own.row, own.fold, from + TAKES).hub.distance(was);

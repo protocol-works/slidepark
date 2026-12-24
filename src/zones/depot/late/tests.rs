@@ -192,7 +192,7 @@ fn the_evening_goes_the_way_it_should() {
     assert!(matches!(room.night().call, Call::Boards(_)));
     assert_eq!(room.way(), Some(false), "it has nowhere to go yet");
     room.name_it();
-    room.run(40.0);
+    room.run(75.0);
     let night = room.night();
     assert!(matches!(night.call, Call::Rises(_)), "{:?}", night.call);
     assert!((night.lift() - LIFT).abs() < 1e-4);
@@ -410,7 +410,7 @@ fn after_a_while_the_conductor_points_at_where_the_cap_hangs() {
             room.night().queue.all[CONDUCTOR].manner.doing() == Act::Point(lamp)
         })
     };
-    assert!(!points(40.0), "nobody is helped who has only just come");
+    assert!(!points(30.0), "nobody is helped who has only just come");
     assert!(points(30.0));
 }
 

@@ -110,8 +110,9 @@ fn whoever_walks_in_goes_up_with_the_car() {
     assert!((21.5..24.8).contains(&left), "they wait {left} s");
     // Under the car there is nothing any more.
     for z in [-17.0_f32, -14.0, -12.0, -9.0, -7.6] {
-        let from = Vec3::new(TRACKS[1], 0.9, z);
-        let hit = room.walkers.sweep_sphere(from, 0.1, Vec3::NEG_Y, 0.6, None);
+        // The torn ground is shut off a little below where its floor was.
+        let from = Vec3::new(TRACKS[1], 0.95, z);
+        let hit = room.walkers.sweep_sphere(from, 0.1, Vec3::NEG_Y, 0.2, None);
         assert!(hit.is_none(), "something is left at {z}");
     }
     // And it comes down with whoever takes the goggles off.
@@ -125,6 +126,7 @@ fn whoever_stays_outside_waits_for_the_step() {
     room.feet = Vec3::new(0.2, 0.0, DOOR_Z);
     room.all_is_done();
     room.until_invited();
+    room.feet.x = -0.4;
     room.run(12.0);
     assert!(matches!(room.night().call, Call::Rises(_)));
     assert_eq!(room.way(), Some(false), "the step is not down");
@@ -159,9 +161,10 @@ fn nobody_is_carried_off_from_where_they_stand() {
 #[test]
 fn the_step_waits_for_whoever_stands_under_it() {
     let mut room = Room::new();
-    room.feet = Vec3::new(1.2, 0.0, DOOR_Z);
+    room.feet = Vec3::new(0.3, 0.0, DOOR_Z);
     room.all_is_done();
     room.until_invited();
+    room.feet = Vec3::new(1.2, 0.0, DOOR_Z);
     room.run(24.0);
     let steps = room.night().steps;
     assert!(steps > 0.0 && steps < 0.5 && !room.night().ready(), "{steps}");

@@ -246,14 +246,14 @@ mod tests {
     }
 
     #[test]
-    fn there_are_some_everywhere_when_the_step_comes_down_and_more_for_half_a_minute() {
+    fn there_are_some_everywhere_when_the_shed_is_a_tunnel_and_more_for_half_a_minute() {
         let all = all(&super::super::bunting::flags());
         let open = |t: f32, near: bool| {
             let there = |petal: &&Petal| (petal.root.z < 0.0) == near && petal.from + OPENS * 0.7 < t;
             all.iter().filter(there).count()
         };
         for near in [true, false] {
-            let (early, half, late) = (open(5.0, near), open(12.6, near), open(35.0, near));
+            let (early, half, late) = (open(5.0, near), open(18.0, near), open(35.0, near));
             assert!(early < 60, "{early}");
             assert!(half > 60 && late > half * 5 / 4, "{near}: {half} and then {late}");
         }
