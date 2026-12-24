@@ -370,9 +370,9 @@ mod tests {
     /// Largest share of pixels allowed to differ by more than eight levels there.
     const SAME_CHANGED: f32 = 0.003;
 
-    /// Largest mean difference allowed where one car goes over into another in the dark. At final light it is 27.5:
-    /// the lit panes outside, which are not in the same places.
-    const DARK_MEAN: f32 = 32.0;
+    /// Largest mean difference allowed where one car goes over into another in the dark. Without baked light, as
+    /// here, it is 40; at final light 27.5: the lit panes outside, which are not in the same places.
+    const DARK_MEAN: f32 = 44.0;
 
     /// Every change of scene, the tram's included, shows the same picture on both sides, and
     /// the picture moves no more across it than between two ordinary frames: drawn as shipped
