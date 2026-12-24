@@ -6,8 +6,6 @@
 //! All of it is two meshes, its inner rings and its outer ones: which petal a point belongs to is in its
 //! texture coordinates, and the vertex shader puts every petal where it is.
 
-mod loose;
-
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
@@ -17,7 +15,6 @@ use crate::assets::register;
 use crate::links::meshkit::{smooth, tint};
 use crate::sea::MODULE_WGSL;
 use crate::vision::petal;
-use loose::Loose;
 
 const FOLDS: usize = 50;
 const RINGS: usize = 10;
@@ -197,7 +194,6 @@ fn thrown() -> Texture2D {
 /// See the head of the file.
 pub struct Rose {
     glass: [NodeId; 2],
-    loose: Loose,
     /// The light it throws on whoever is near, by its place in the scene.
     thrown: usize,
     /// Where its middle is.
@@ -235,7 +231,6 @@ impl Rose {
         let light = SpotLight::new(at, -on, 0xffffff, 0.0, 120.0, 0.42).with_gobo(picture);
         Self {
             glass,
-            loose: Loose::new(scene, (&consts, GLASS_WGSL), HUES),
             thrown: scene.add_spot_light(light),
             at,
         }
@@ -250,7 +245,6 @@ impl Rose {
                 shader.uniforms[1] = folds(left);
             }
         }
-        self.loose.show(scene, way, (s, time), self.at);
         // Its panes throw their colours over whoever is near: they go with one, and turn slowly.
         let (at, ..) = way.water(s);
         let to = (self.at - at).normalize_or(Vec3::Z);
@@ -260,8 +254,7 @@ impl Rose {
             light.position = from + sways;
             light.direction = (at + to * 4.0 - light.position).normalize_or(Vec3::NEG_Y);
             light.intensity = 900.0
-                * (0.35 + 0.65 * smooth(way.stops.lift - 40.0, way.stops.lift + 60.0, s))
-                * smooth(way.stops.hall.1 + 10.0, way.stops.wide, s)
+                * smooth(way.stops.bends[4] - 60.0, way.stops.lift + 60.0, s)
                 * smooth(-2.0, 25.0, left);
         }
     }

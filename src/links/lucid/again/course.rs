@@ -1,8 +1,8 @@
 //! The way of the last slide, and how fast it goes where.
 //!
 //! It is laid out in plan as straights and arcs like the slides of the first lap, and its height is
-//! given for itself: where the river lies on the hill, where it stands on arches, and where it leaves
-//! the ground and climbs. Everything on the way is told by metres along it: [`way`] has the [`Stops`].
+//! given for itself: from the height of the clouds down a hillside, and at its foot off the ground and
+//! up again. Everything on the way is told by metres along it: [`way`] has the [`Stops`].
 
 use std::sync::LazyLock;
 
@@ -37,29 +37,19 @@ impl Leg {
 }
 
 /// Everything, in plan, and what each leg ends at.
-const LEGS: [Leg; 22] = [
+const LEGS: [Leg; 12] = [
     On(20.0), // the mouth of the tube
-    Round(70.0, 60.0),
-    On(40.0), // the slit of the dome
-    On(38.0), // out of it by the other side
-    On(6.0),
-    // Back again, all across the valley.
-    Round(42.0, -150.0),
-    On(6.0),  // the west gable of the greenhouse
-    On(90.0), // its east gable
-    On(8.0),
-    Round(45.0, -32.0),
-    Round(45.0, 32.0),
-    On(4.0),  // the west wall of the cinema
-    On(42.0), // its east wall
-    On(6.0),
-    Round(40.0, 125.0), // where the river is widest
-    On(135.0),          // where it leaves the ground
-    // Through the air it swings, so that one sees it ahead.
-    Round(110.0, -55.0),
-    Round(110.0, 40.0),
-    Round(110.0, -20.0),
-    On(44.0), // the rose
+    On(34.0), // the first bend
+    // Down through the mushrooms, from one side of the valley to the other and back.
+    Round(70.0, 52.0),
+    Round(70.0, -104.0),
+    Round(70.0, 104.0),
+    Round(70.0, -52.0),
+    On(16.0), // where it leaves the ground
+    // Through the air it swings once more, so that one sees it ahead.
+    Round(130.0, -26.0),
+    Round(130.0, 26.0),
+    On(75.0), // the rose
     On(36.0), // the mouth of the last tube
     On(15.0),
 ];
@@ -73,10 +63,9 @@ fn end(n: usize) -> f32 {
 #[derive(Clone, Copy, Debug)]
 pub struct Stops {
     pub mouth: f32,
-    pub dome: (f32, f32),
-    pub nave: (f32, f32),
-    pub hall: (f32, f32),
-    pub wide: f32,
+    /// Where the bends begin; where the river has gone furthest to the one side and to the other; where it
+    /// goes over into the last of them; and where they end.
+    pub bends: [f32; 5],
     pub lift: f32,
     pub rose: f32,
     pub tail: f32,
@@ -87,25 +76,24 @@ impl Stops {
     fn plan() -> Self {
         Self {
             mouth: end(0),
-            dome: (end(2), end(3)),
-            nave: (end(6), end(7)),
-            hall: (end(11), end(12)),
-            wide: end(14),
-            lift: end(15),
-            rose: end(19),
-            tail: end(20),
-            end: end(21),
+            bends: [
+                end(1),
+                0.5 * (end(2) + end(3)),
+                0.5 * (end(3) + end(4)),
+                end(4),
+                end(5),
+            ],
+            lift: end(6),
+            rose: end(9),
+            tail: end(10),
+            end: end(11),
         }
     }
 
     fn map(self, to: impl Fn(f32) -> f32) -> Self {
-        let both = |(a, b)| (to(a), to(b));
         Self {
             mouth: to(self.mouth),
-            dome: both(self.dome),
-            nave: both(self.nave),
-            hall: both(self.hall),
-            wide: to(self.wide),
+            bends: self.bends.map(&to),
             lift: to(self.lift),
             rose: to(self.rose),
             tail: to(self.tail),
@@ -135,31 +123,26 @@ const EASES: f32 = 28.0;
 /// The fall of the tube at the start: every ride out of Terminus begins with the same straight.
 const FALL: f32 = 0.1;
 
-/// How high it starts: so high that one looks out over the dome at all that is to come.
-const HIGH: f32 = 118.0;
+/// How high it starts: so high that the whole river lies below.
+const HIGH: f32 = 86.0;
+/// How high it is where it leaves the ground.
+const LOW: f32 = 10.0;
 
 /// How high the way is, by metres in plan.
-fn heights(stops: &Stops) -> [(f32, f32); 12] {
-    let level = 44.0;
+fn heights(stops: &Stops) -> [(f32, f32); 6] {
+    let level = 42.0;
     [
         (-100.0, HIGH + 100.0 * FALL),
         (level, HIGH - level * FALL),
-        // Nearly level all through the dome, whatever the river does before it and after.
-        (stops.dome.0 - 14.0, 80.5),
-        (stops.dome.0, 80.0),
-        (stops.dome.1, 78.0),
-        (stops.dome.1 + 14.0, 77.0),
-        (stops.nave.0, 45.5),
-        (stops.nave.1, 45.0),
-        (stops.hall.0, 33.5),
-        (stops.hall.1, 33.2),
-        (stops.wide, 17.5),
-        (stops.lift, 11.5),
+        (level + 66.0, 62.0),
+        (stops.bends[2], 38.0),
+        (stops.bends[4], 13.0),
+        (stops.lift, LOW),
     ]
 }
 
 /// How high the rose stands: the river comes in on this level, and stays on it.
-pub const LEVEL: f32 = 92.0;
+pub const LEVEL: f32 = 84.0;
 
 /// The height `s` metres on in plan.
 fn high(keys: &[(f32, f32)], stops: &Stops, s: f32) -> f32 {
@@ -168,7 +151,7 @@ fn high(keys: &[(f32, f32)], stops: &Stops, s: f32) -> f32 {
             along(keys, s)
         } else {
             // It is up in time: the still water in the rose is as high as the river there.
-            along(&[(stops.lift, 11.5), (stops.rose - EASES - 2.0, LEVEL)], s)
+            along(&[(stops.lift, LOW), (stops.rose - EASES - 2.0, LEVEL)], s)
         }
     };
     // The mean over a hat: the gradient changes softly, and so does how fast it does.
@@ -188,20 +171,15 @@ pub struct Way {
     pub stops: Stops,
 }
 
-/// How fast it goes where: metres along the rail, metres per second. The ride has no room for more.
-fn paces(stops: &Stops) -> [(f32, f32); 12] {
+/// How fast it goes where: metres along the rail, metres per second.
+fn paces(stops: &Stops) -> [(f32, f32); 7] {
     [
         (0.0, 4.5),
-        (stops.mouth + 35.0, 10.0),
-        (stops.dome.0, 9.0),
-        (0.5 * (stops.dome.1 + stops.nave.0), 14.0),
-        (stops.hall.0, 10.5),
-        (stops.hall.1 + 4.0, 11.0),
-        (stops.hall.1 + 36.0, 13.5),
-        (stops.wide, 9.0),
-        (stops.lift, 8.5),
-        (stops.lift + 60.0, 13.5),
-        (stops.rose - 45.0, 12.0),
+        (stops.mouth + 26.0, 9.5),
+        (stops.bends[0] + 60.0, 15.0),
+        (stops.lift, 15.0),
+        (stops.lift + 70.0, 14.0),
+        (stops.rose - 40.0, 12.0),
         (stops.rose + 10.0, 6.2),
     ]
 }
@@ -253,10 +231,10 @@ pub fn way() -> &'static Way {
         }
         let to = |s: f32| along(&far, s);
         let stops = plan.map(to);
-        // The observatory stands in the middle of the scene.
+        // The middle of the bends is the middle of the scene.
         let middle = {
             let rail = Rail::from_curve(&CatmullRomCurve::new(points.clone()), 0.3);
-            rail.position(0.5 * (stops.dome.0 + stops.dome.1))
+            rail.position(stops.bends[2])
         };
         for p in &mut points {
             *p -= middle.with_y(0.0);
@@ -274,29 +252,19 @@ impl Way {
         along(
             &[
                 (stops.mouth, 0.95),
-                // Narrow up there: one looks down past it.
-                (stops.dome.0 - 40.0, 1.15),
-                (stops.dome.0 - 8.0, 2.2),
-                (stops.dome.1 + 10.0, 2.4),
-                (stops.nave.0 - 15.0, 4.0),
-                (stops.nave.1 + 12.0, 4.0),
-                (stops.hall.0 - 5.0, 2.0),
-                (stops.hall.1 + 5.0, 2.0),
-                (stops.wide, 6.0),
-                (stops.rose, 6.0),
+                (stops.mouth + 30.0, 1.5),
+                (stops.bends[0] + 50.0, 2.9),
+                (stops.lift, 3.3),
+                (stops.lift + 90.0, 4.4),
+                (stops.rose, 4.8),
             ],
             s,
         )
     }
 
-    /// How far the river lies on the hill at `s`, and does not stand on arches or in the air.
+    /// How far the river lies on the hill at `s`, and not in the air.
     pub fn grounded(&self, s: f32) -> f32 {
-        let stops = &self.stops;
-        smooth(stops.nave.0 - 50.0, stops.nave.0 - 22.0, s)
-            * smooth(stops.lift + 45.0, stops.lift + 12.0, s)
-            * (1.0
-                - smooth(stops.hall.0 - 12.0, stops.hall.0 - 1.0, s)
-                    * smooth(stops.hall.1 + 12.0, stops.hall.1 + 1.0, s))
+        smooth(self.stops.lift + 62.0, self.stops.lift + 20.0, s)
     }
 
     /// The river at `s`: its middle on the water, the way it goes in plan, and what is to the right of
@@ -309,12 +277,6 @@ impl Way {
             on.cross(Vec3::Y),
         )
     }
-
-    /// The place on the river `ahead` metres on from `s` and `aside` to the right.
-    pub fn afloat(&self, s: f32, ahead: f32, aside: f32) -> (Vec3, Vec3) {
-        let (at, on, right) = self.water(s + ahead);
-        (at + right * aside, on)
-    }
 }
 
 /// How far the water lies under the rail, which is the middle of the tube.
@@ -324,32 +286,24 @@ pub const UNDER: f32 = 0.79;
 pub fn looks() -> &'static [(f32, f32, f32)] {
     static LOOKS: LazyLock<Vec<(f32, f32, f32)>> = LazyLock::new(|| {
         let s = way().stops;
+        let [first, left, right, last, out] = s.bends;
         vec![
             (0.0, 0.0, 0.0),
-            // The rose is ahead and the whole way to it lies below, to the left.
+            // One look says it all.
             (s.mouth - 4.0, 0.0, 0.0),
-            (s.mouth + 14.0, 0.44, -0.20),
-            (s.mouth + 58.0, 0.62, -0.20),
-            (s.dome.0 - 6.0, 0.0, 0.08),
-            (s.dome.0 + 16.0, -0.25, 0.34),
-            (s.dome.1 + 2.0, 0.10, 0.0),
-            // Round the valley: the river's next loops, and the rose behind them.
-            (s.dome.1 + 34.0, 0.55, -0.12),
-            (s.dome.1 + 72.0, 0.12, -0.04),
-            (s.nave.0 - 10.0, 0.0, 0.14),
-            (s.nave.0 + 40.0, 0.0, 0.26),
-            (s.nave.1 + 6.0, 0.0, 0.0),
-            (s.hall.0 - 4.0, 0.0, 0.08),
-            (s.hall.0 + 16.0, 1.10, 0.14),
-            (s.hall.1 - 6.0, 0.90, 0.12),
-            (s.hall.1 + 26.0, -0.60, -0.02),
-            (s.wide + 4.0, -0.22, 0.03),
-            (s.wide + 40.0, 0.06, 0.06),
-            (s.wide + 78.0, 0.12, 0.36),
-            (s.lift + 30.0, 0.24, 0.18),
-            (s.lift + 100.0, -0.10, 0.16),
-            (s.rose - 90.0, 0.10, 0.12),
-            (s.rose - 25.0, 0.0, 0.04),
+            (s.mouth + 18.0, -0.06, -0.14),
+            (first + 14.0, 0.04, -0.10),
+            // Wherever the river goes, one looks a little to where the sun is, and up under the caps.
+            (first + 62.0, 0.46, 0.02),
+            (left + 6.0, -0.04, 0.12),
+            (0.5 * (left + right) + 4.0, -0.44, 0.03),
+            (right + 6.0, 0.04, 0.14),
+            (last, 0.42, 0.06),
+            (out, 0.02, 0.10),
+            (s.lift + 40.0, 0.16, 0.20),
+            (s.lift + 100.0, -0.06, 0.18),
+            (s.rose - 70.0, 0.0, 0.12),
+            (s.rose - 20.0, 0.0, 0.03),
             (s.rose + 10.0, 0.0, 0.0),
         ]
     });
@@ -386,36 +340,32 @@ impl Way {
 mod tests {
     use super::*;
 
-    /// About a minute and a half, and each act in its time.
+    /// A little less than a minute, and each act in its time.
     #[test]
     fn every_act_has_its_time() {
         let way = way();
         let s = way.stops;
         for (what, at) in [
             ("mouth", s.mouth),
-            ("dome", s.dome.0),
-            ("out of it", s.dome.1),
-            ("greenhouse", s.nave.0),
-            ("out of it", s.nave.1),
-            ("cinema", s.hall.0),
-            ("out of it", s.hall.1),
-            ("wide", s.wide),
+            ("bends", s.bends[0]),
+            ("left", s.bends[1]),
+            ("right", s.bends[2]),
+            ("left", s.bends[3]),
+            ("out", s.bends[4]),
             ("lift", s.lift),
             ("rose", s.rose),
             ("tail", s.tail),
             ("end", s.end),
         ] {
-            println!("{what:>12} {at:7.1} m {:6.1} s", way.when(at));
-        }
-        for k in 0..=(s.end / 20.0) as u32 {
-            let p = way.rail.position(k as f32 * 20.0);
-            println!("at {:4} {:6.0} {:5.0} {:6.0}", k * 20, p.x, p.y, p.z);
+            let p = way.rail.position(at);
+            println!("{what:>12} {at:7.1} m {:6.1} s   {p:.0}", way.when(at));
         }
         assert!((way.rail.length() - s.end).abs() < 2.0);
-        assert!((85.0..110.0).contains(&way.when(s.end)));
-        assert!(way.when(s.mouth) < 6.0);
-        assert!((10.0..18.0).contains(&way.when(s.dome.0)));
-        assert!(way.when(s.rose) - way.when(s.lift) > 18.0);
+        assert!((50.0..61.0).contains(&way.when(s.end)));
+        let down = way.when(s.lift) - way.when(s.bends[0]);
+        assert!((24.0..31.0).contains(&down), "{down}");
+        let still = way.when(s.tail) - way.when(s.rose);
+        assert!((4.5..7.0).contains(&still), "{still}");
         // The river comes in on the level of the still water.
         assert!((way.rail.position(s.rose).y - way.rail.position(s.tail).y).abs() < 0.02);
     }

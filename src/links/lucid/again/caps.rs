@@ -128,6 +128,31 @@ impl Kind {
         }
     }
 
+    /// How far its foot, its cap and the height of its hem are, as shares of how high it is.
+    pub const fn foot(self) -> f32 {
+        self.line()[0][0].0
+    }
+
+    pub const fn wide(self) -> f32 {
+        match self {
+            Self::Fly => 0.424,
+            Self::Ink => 0.190,
+            Self::Gold => 0.432,
+            Self::Bonnet => 0.276,
+        }
+    }
+
+    #[cfg(test)]
+    pub const fn hem(self) -> f32 {
+        match self {
+            Self::Fly => 0.65,
+            Self::Ink => 0.51,
+            // It opens upwards.
+            Self::Gold => 0.52,
+            Self::Bonnet => 0.59,
+        }
+    }
+
     /// How much its hem hangs up and down, and how often round it.
     const fn sags(self) -> (f32, f32) {
         match self {

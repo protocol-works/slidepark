@@ -15,10 +15,6 @@ pub struct Aboard {
     pub pulls: u32,
     /// How far the ride had come the last time.
     pub pulled_at: Option<f32>,
-    /// Said by the ride itself: what there is to be used is out of reach just now, and there is no prompt.
-    pub away: bool,
-    /// Said by the ride itself: what the prompt says instead, where there is something else to be done.
-    pub says: Option<(&'static str, &'static str)>,
 }
 
 /// Something to be used on the way.
@@ -55,17 +51,12 @@ impl Cord {
         }
         aboard.progress = progress;
         let (from, to) = self.within;
-        let near = (from..=to).contains(&progress) && !aboard.away;
+        let near = (from..=to).contains(&progress);
         if near && used {
             aboard.pulls = aboard.pulls.saturating_add(1);
             aboard.pulled_at = Some(progress);
         }
         near
-    }
-
-    /// What the prompt says just now: what to do, and with what.
-    pub fn prompt(&self) -> (&'static str, &'static str) {
-        (self.aboard.borrow().says).unwrap_or((self.verb, self.object))
     }
 
     /// Whether the scripted player pulls it now.
@@ -95,9 +86,6 @@ mod tests {
         assert!(cord.ride(0.51, true) && !cord.is_due());
         let aboard = *cord.aboard.borrow();
         assert_eq!((aboard.pulls, aboard.pulled_at), (1, Some(0.51)));
-        cord.aboard.borrow_mut().away = true;
-        assert!(!cord.ride(0.6, true), "somewhere else");
-        assert_eq!(cord.aboard.borrow().pulls, 1);
         cord.ride(0.0, false);
         assert_eq!(*cord.aboard.borrow(), Aboard::default());
     }

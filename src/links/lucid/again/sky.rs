@@ -8,7 +8,7 @@ use relic::prelude::*;
 use super::rose::HUES;
 use crate::assets::{TexKind, register};
 use crate::links::hill::{GOLDEN, Hour, add_light};
-use crate::links::meshkit::{smooth, tint};
+use crate::links::meshkit::{fbm, smooth, tint};
 use crate::zone::{BuildCtx, BuildResult};
 
 /// The evening of the first lap, with the sun down the valley, where the rose is.
@@ -41,6 +41,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let other = textureSampleLevel(tex0, tex_sampler, vec2<f32>(1.0 - u, v), 0.0).rgb;
     let near = 0.5 * smoothstep(0.06, 0.0, min(u, 1.0 - u));
     var color = mix(own, other, near) * model.custom[1].rgb;
+    // Low it is gold, and higher up the clouds are rose and what is between them violet.
+    let light = dot(color, vec3<f32>(0.3, 0.5, 0.2));
+    let dusk = mix(DUSK, FLUSH, smoothstep(0.10, 0.95, light)) * (0.45 + 0.75 * light);
+    color = mix(color, dusk, 0.80 * smoothstep(0.08, 0.62, elevation));
     // Where the picture has its own sun there is only the glow of the air.
     let blot = smoothstep(0.075, 0.02, length(vec2<f32>((u - 0.5) * 6.2831853, elevation - 0.21) * vec2<f32>(0.5, 1.0)));
     color = mix(color, vec3<f32>(1.15, 0.72, 0.36) * model.custom[1].rgb, blot * 0.6);
@@ -66,6 +70,10 @@ pub struct Sky {
     dome: NodeId,
 }
 
+/// What is between the clouds high up, and the clouds, linear.
+const DUSK: Vec3 = Vec3::new(0.21, 0.12, 0.52);
+const FLUSH: Vec3 = Vec3::new(1.55, 0.62, 0.92);
+
 /// The colour of the painted sky towards `dir`, linear. The sun in it is towards `+Z`.
 fn painted(picture: &Texture2D, gain: [f32; 3], dir: Vec3) -> Vec3 {
     let around = ((dir.z.atan2(dir.x) - PI * 0.5) / TAU + 0.5).rem_euclid(1.0);
@@ -82,7 +90,11 @@ fn painted(picture: &Texture2D, gain: [f32; 3], dir: Vec3) -> Vec3 {
         Vec3::new(part(0), part(1), part(2))
     };
     let near = 0.5 * smooth(0.06, 0.0, around.min(1.0 - around));
-    texel(around).lerp(texel(1.0 - around), near)
+    let own = texel(around).lerp(texel(1.0 - around), near);
+    let light = own.dot(Vec3::new(0.3, 0.5, 0.2));
+    let dusk = DUSK.lerp(FLUSH, smooth(0.10, 0.95, light)) * (0.45 + 0.75 * light);
+    let up = dir.y.clamp(-1.0, 1.0).asin();
+    own.lerp(dusk, 0.80 * smooth(0.08, 0.62, up))
 }
 
 /// What the river and all that is smooth mirrors. The rose is in it far larger than it is, higher and
@@ -109,6 +121,19 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
                 haze.lerp(ground, smooth(0.1, 0.7, -dir.y)),
                 smooth(0.02, -0.12, dir.y),
             );
+            // High up it is of many colours, in long swirls, as oil is: that is what the waves show of it.
+            let swirl = fbm(azimuth * 2.2 + 2.0 * dir.y, polar * 3.0, 961)
+                + 0.5 * fbm(azimuth * 5.0, polar * 7.0 + azimuth, 962);
+            let oil = [
+                Vec3::new(0.20, 0.72, 0.66),
+                Vec3::new(1.05, 0.44, 0.74),
+                Vec3::new(1.10, 0.72, 0.30),
+                Vec3::new(0.38, 0.28, 0.95),
+            ];
+            let hue = (swirl * 3.2 + azimuth * 4.0 / TAU).rem_euclid(4.0);
+            let (one, two) = (oil[hue as usize % 4], oil[(hue as usize + 1) % 4]);
+            let film = one.lerp(two, smooth(0.2, 0.8, hue.fract()));
+            let base = base.lerp(film, 0.45 * smooth(0.10, 0.55, dir.y));
             // Radians to the side of the rose and over its middle.
             let aside = (azimuth - PI * 0.5 + PI).rem_euclid(TAU) - PI;
             let over = dir.y.clamp(-1.0, 1.0).asin() - 0.24;
@@ -136,7 +161,10 @@ impl Sky {
         let (haze, warm) = (tint(hour.haze, 1.0), tint(hour.sun_color, 1.0));
         let [r, g, b] = hour.sky_gain;
         let look =
-            ShaderMaterial::from_fragment(format!("const HORIZON = {HORIZON:.4};{SKY_WGSL}"))
+            ShaderMaterial::from_fragment(format!(
+                "const HORIZON = {HORIZON:.4}; const DUSK = vec3<f32>({}, {}, {}); const FLUSH = vec3<f32>({}, {}, {});{SKY_WGSL}",
+                DUSK.x, DUSK.y, DUSK.z, FLUSH.x, FLUSH.y, FLUSH.z
+            ))
                 .with_uniform(0, [0.0, 0.0, 1.0, 0.2])
                 .with_uniform(1, [r, g, b, PI * 0.5])
                 .with_uniform(2, [haze[0], haze[1], haze[2], 1.0])

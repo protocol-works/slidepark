@@ -1,99 +1,128 @@
-//! The hillside of the first lap, as it lies under the last ride: the same four terraces one below the
-//! other and the same fall towards the sun, but further apart, as everything here is larger. The river
-//! has dug itself in, and mushrooms stand on it as high as houses.
+//! The valley the river goes down into: a hillside in terraces with grass and flowers, a few palms, and
+//! mushrooms of every size. The largest stand at the river's edge, and it goes by under their caps.
+
+use std::f32::consts::TAU;
 
 use relic::core::Vertex;
 use relic::prelude::*;
 
+use super::caps::{Kind, grow};
 use super::course::{Way, along};
-use super::river::bank;
-use super::shells::caps::{Kind, grow};
-use super::shells::{Sites, flat};
+use super::palms;
 use crate::links::hill::{Hour, Sprig, Sprout, sow};
-use crate::links::meshkit::{Batch, add_batch, fbm, hash1, smooth};
+use crate::links::meshkit::{fbm, hash1, smooth};
 use crate::zone::{BuildCtx, BuildResult};
 
 /// From west to east and from north to south, and metres between two points of it near by.
-const BOUNDS: (f32, f32, f32, f32) = (-340.0, 500.0, -330.0, 700.0);
-const CELL: f32 = 6.0;
-
+const BOUNDS: (f32, f32, f32, f32) = (-420.0, 440.0, -420.0, 640.0);
+const CELL: f32 = 2.5;
+/// How much further apart they are far away.
+const WIDER: f32 = 6.0;
 /// Where the close-meshed part of it begins, and where that ends.
-const CORE: [(f32, f32); 2] = [(-148.0, 290.0), (-162.0, 480.0)];
+const CORE: [(f32, f32); 2] = [(-150.0, 100.0), (-270.0, 230.0)];
 
-/// How high the hill is by metres down the valley.
-const FALLS: [(f32, f32); 9] = [
-    (-330.0, 40.0),
-    (-120.0, 52.0),
-    (20.0, 49.0),
-    (110.0, 39.0),
-    (200.0, 24.0),
-    (300.0, 12.0),
-    (420.0, 4.0),
-    (520.0, -8.0),
-    (700.0, -40.0),
-];
+/// Where the middle of the valley is, from west to east.
+const MIDST: f32 = -27.0;
+
+/// How far the ground is under the water at the river's edge.
+const UNDER: f32 = 1.25;
+/// How far the hill is under the river away from it: the river runs on a dam of its own.
+const DAM: f32 = 6.0;
+/// How high one terrace is over the next.
+const STEP: f32 = 3.2;
+/// How far the channel reaches past the water.
+const RIM: f32 = 1.5;
+
+/// A place on the river: its middle on the water, half its width, and how much it lies on the hill.
+type Bank = (Vec3, f32, f32);
 
 /// The ground, for whoever stands something on it.
 pub struct Ground {
-    /// The middle of the river about every five metres, and how much it lies on the hill there.
-    river: Vec<(Vec3, f32, f32)>,
-    sites: Sites,
-    /// Between the river and the rails: there one looks over the grass to the tram.
-    view: Vec<Vec2>,
-    /// Which way the river goes through the dome, as an angle in plan.
-    dome_faces: f32,
+    /// The river about every metre, further and further down the valley.
+    river: Vec<Bank>,
+    /// How high the hill is by metres down the valley.
+    falls: Vec<(f32, f32)>,
 }
 
 impl Ground {
-    pub fn new(way: &Way, sites: &Sites) -> Self {
-        let many = (way.rail.length() / 5.0) as u32;
-        let river = (0..=many)
+    pub fn new(way: &Way) -> Self {
+        let river: Vec<Bank> = (0..=way.rail.length() as u32)
             .map(|k| {
-                let s = k as f32 * 5.0;
+                let s = k as f32;
                 (way.water(s).0, way.half(s), way.grounded(s))
             })
             .collect();
-        Self {
-            river,
-            sites: *sites,
-            view: (0..45)
-                .map(|k| way.stops.hall.1 + 12.0 + k as f32 * 4.0)
-                .take_while(|s| *s < way.stops.wide + super::shells::TURNS.0)
-                .map(|s| flat(way.afloat(s, 0.0, super::shells::TURNS.1 - 3.0).0))
-                .collect(),
-            dome_faces: {
-                let (_, on, _) = way.water(0.5 * (way.stops.dome.0 + way.stops.dome.1));
-                on.z.atan2(on.x)
-            },
-        }
+        let (start, low) = (way.water(0.0).0, way.water(way.stops.lift).0);
+        let mut falls = vec![(start.z - 260.0, start.y + 46.0)];
+        falls.extend(
+            (river.iter())
+                .step_by(12)
+                .take_while(|(at, ..)| at.z < low.z)
+                .map(|(at, ..)| (at.z, at.y - DAM)),
+        );
+        falls.push((low.z + 80.0, low.y - DAM - 3.0));
+        falls.push((low.z + 600.0, low.y - 40.0));
+        Self { river, falls }
     }
 
     /// How far `(x, z)` is from the edge of the river, how high that is and how much it lies on the hill.
-    fn river(&self, x: f32, z: f32) -> (f32, f32, f32) {
-        (self.river.iter())
-            .map(|(at, half, lies)| ((at.x - x).hypot(at.z - z) - half, at.y, *lies))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .unwrap_or((f32::MAX, 0.0, 0.0))
+    fn river(&self, x: f32, z: f32) -> Bank {
+        /// Further away than this nobody asks how far.
+        const REACH: f32 = 62.0;
+        let first = self.river.partition_point(|(at, ..)| at.z < z - REACH);
+        let last = self.river.partition_point(|(at, ..)| at.z < z + REACH);
+        (self.river[first..last].iter())
+            .map(|(at, half, lies)| {
+                let off = (at.x - x).hypot(at.z - z) - half;
+                (Vec3::new(off, at.y, 0.0), *half, *lies)
+            })
+            .min_by(|a, b| a.0.x.total_cmp(&b.0.x))
+            .unwrap_or((Vec3::new(REACH, 0.0, 0.0), 0.0, 0.0))
+    }
+
+    /// How far `(x, z)` is from the water where the river lies on the hill, or where it goes over it.
+    pub fn off(&self, x: f32, z: f32) -> f32 {
+        self.river(x, z).0.x
     }
 
     /// Its height at `(x, z)`.
     pub fn height(&self, x: f32, z: f32) -> f32 {
-        let sides = 34.0 * smooth(170.0, 420.0, (x - 80.0).abs());
-        let rough = 3.4 * fbm(x / 46.0, z / 46.0, 903) + 0.8 * fbm(x / 13.0, z / 13.0, 904);
-        let mut high = along(&FALLS, z) + sides + rough;
-        for site in self.sites.all() {
-            let off = Vec2::new(
-                ((x - site.at.x).abs() - site.half.x).max(0.0),
-                ((z - site.at.z).abs() - site.half.y).max(0.0),
-            )
-            .length();
-            // A little under their floors.
-            high += (site.at.y - 0.45 - high) * smooth(38.0, 5.0, off);
-        }
-        let (off, level, lies) = self.river(x, z);
-        // Under the banks it is out of the way of the river; from them on it goes over into the hill.
-        high + (level - 2.7 - high) * smooth(46.0, 9.0, off) * lies
+        // Hills on both sides of the valley.
+        let aside = (x - MIDST).abs();
+        let sides = 46.0 * smooth(95.0, 330.0, aside) + 7.0 * smooth(45.0, 95.0, aside);
+        let rough = 9.0 * fbm(x / 70.0, z / 70.0, 903) + 0.9 * fbm(x / 13.0, z / 13.0, 904);
+        let hill = along(&self.falls, z) + sides + rough;
+        let (
+            Vec3 {
+                x: off, y: level, ..
+            },
+            _,
+            lies,
+        ) = self.river(x, z);
+        // Somebody once laid terraces here, in some places better than in others.
+        let rows = hill / STEP;
+        let laid = STEP * (rows.floor() + smooth(0.66, 0.98, rows - rows.floor()));
+        let there = smooth(-0.22, 0.0, fbm(x / 85.0, z / 85.0, 905)) * smooth(6.0, 20.0, off);
+        let high = hill + (laid - hill) * there;
+        high + (level - UNDER - high) * smooth(30.0, 3.5, off) * lies
     }
+}
+
+/// The lines of its mesh from `low` to `high`, close together in `core`.
+fn lines((low, high): (f32, f32), core: (f32, f32)) -> Vec<f32> {
+    let wide = CELL * WIDER;
+    let mut lines = Vec::new();
+    // They meet the first of the close ones.
+    let mut at = core.0 - ((core.0 - low) / wide).floor() * wide;
+    while at < high {
+        lines.push(at);
+        at += if (core.0 - 0.01..core.1).contains(&at) {
+            CELL
+        } else {
+            wide
+        };
+    }
+    lines
 }
 
 /// The hill in one piece.
@@ -101,35 +130,29 @@ pub fn hill(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ground: &Ground) -> Build
     // As on the first lap: grass is matt, or it turns white against the sun.
     let mut grass = ctx
         .material(scene, "ground_meadow", 6.5)?
-        .with_color_hex(0xa6dcae)
+        .with_color_hex(0x9ed8a4)
         .with_hex_tiling(true);
     grass.roughness_map = None;
     grass.roughness = 1.0;
+    scene.add(
+        Mesh::new(Geometry::custom(shape(ground)), grass)
+            .with_name("again-hill")
+            .with_cast_shadow(false),
+    );
+    Ok(())
+}
+
+fn shape(ground: &Ground) -> MeshData {
     let (west, east, north, south) = BOUNDS;
-    // Close-meshed about the ride, wide at the sides.
-    let lines = |low: f32, high: f32, core: (f32, f32)| -> Vec<f32> {
-        let mut lines = Vec::new();
-        let mut at = low;
-        while at < high {
-            lines.push(at);
-            at += if (core.0..core.1).contains(&at) {
-                CELL
-            } else {
-                4.0 * CELL
-            };
-        }
-        lines.push(high);
-        lines
-    };
-    let (xs, zs) = (lines(west, east, CORE[0]), lines(north, south, CORE[1]));
+    let (xs, zs) = (lines((west, east), CORE[0]), lines((north, south), CORE[1]));
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for z in &zs {
         for x in &xs {
             let (dx, dz) = (
-                ground.height(x + 2.0, *z) - ground.height(x - 2.0, *z),
-                ground.height(*x, z + 2.0) - ground.height(*x, z - 2.0),
+                ground.height(x + 1.2, *z) - ground.height(x - 1.2, *z),
+                ground.height(*x, z + 1.2) - ground.height(*x, z - 1.2),
             );
-            let normal = Vec3::new(-dx, 4.0, -dz).normalize();
+            let normal = Vec3::new(-dx, 2.4, -dz).normalize();
             mesh.vertices.push(Vertex::new(
                 [*x, ground.height(*x, *z), *z],
                 normal.to_array(),
@@ -145,19 +168,12 @@ pub fn hill(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ground: &Ground) -> Build
                 .extend([a, a + row, a + 1, a + 1, a + row, a + row + 1]);
         }
     }
-    scene.add(
-        Mesh::new(Geometry::custom(mesh), grass)
-            .with_name("again-hill")
-            .with_cast_shadow(false),
-    );
-    Ok(())
+    mesh
 }
 
 /// The hill as it is drawn: straight between the points of its mesh near the ride.
 fn drawn(ground: &Ground, x: f32, z: f32) -> f32 {
-    // The wide steps from the edge of it lead to there.
-    let first = |low: f32, core: f32| low + ((core - low) / (4.0 * CELL)).ceil() * 4.0 * CELL;
-    let (west, north) = (first(BOUNDS.0, CORE[0].0), first(BOUNDS.2, CORE[1].0));
+    let (west, north) = (CORE[0].0, CORE[1].0);
     let (i, k) = (((x - west) / CELL).floor(), ((z - north) / CELL).floor());
     let (x0, z0) = (west + i * CELL, north + k * CELL);
     let (u, v) = ((x - x0) / CELL, (z - z0) / CELL);
@@ -172,30 +188,14 @@ fn drawn(ground: &Ground, x: f32, z: f32) -> f32 {
     }
 }
 
-/// The same, or the bank of the river if that lies over it.
-fn stands(ground: &Ground, x: f32, z: f32) -> f32 {
-    let (off, level, lies) = ground.river(x, z);
-    let hill = drawn(ground, x, z);
-    if lies > 0.9 && off < 9.5 {
-        hill.max(level + bank(off))
-    } else {
-        hill
-    }
+/// Somewhere in the close-meshed part of it, the `k`th try of `seed`.
+fn somewhere(k: u32, seed: u32) -> (f32, f32) {
+    let within =
+        |(from, to): (f32, f32), seed: u32| from + 4.0 + (to - from - 8.0) * hash1(k, seed);
+    (within(CORE[0], seed), within(CORE[1], seed + 1))
 }
 
-/// Which places are free: `clear` metres from the river's edge at the least, and not in a house.
-fn free(ground: &Ground, (x, z): (f32, f32), clear: f32, wide: f32) -> bool {
-    let (off, ..) = ground.river(x, z);
-    off > clear
-        && !(ground.sites.all().iter()).any(|site| {
-            flat(site.at - Vec3::new(x, 0.0, z))
-                .abs()
-                .cmplt(site.half + wide)
-                .all()
-        })
-}
-
-/// Grass and flowers along the river, thick at its banks and thinner up the hill.
+/// Grass and flowers: thick along the channel, and in beds on the terraces.
 pub fn turf(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -203,229 +203,225 @@ pub fn turf(
     ground: &Ground,
 ) -> BuildResult<()> {
     let mut sprigs = Vec::new();
-    for k in 0..30_000_u32 {
-        let (x, z) = (
-            -140.0 + 420.0 * hash1(k, 931),
-            -60.0 + 480.0 * hash1(k, 932),
-        );
-        let (off, _, lies) = ground.river(x, z);
-        let near = smooth(34.0, 3.0, off);
-        if lies < 0.4 || hash1(k, 933) > near * near || !free(ground, (x, z), 1.3, 1.0) {
-            continue;
-        }
-        let here = Vec2::new(x, z);
-        let seen = ground
-            .view
-            .iter()
-            .any(|at| at.distance_squared(here) < 42.0);
-        // Flowers stand together, and other ones further on.
-        let bed = fbm(x / 17.0, z / 17.0, 934);
-        let roll = hash1(k, 935);
-        let what = if bed > 0.10 && roll < 0.75 {
-            Sprout::Flowers
-        } else if bed < -0.22 && roll < 0.5 {
-            Sprout::Umbels
-        } else if roll < 0.55 {
-            Sprout::Grass
-        } else {
-            Sprout::Seeding
-        };
-        sprigs.push(Sprig {
-            at: Vec3::new(x, stands(ground, x, z) - 0.05, z),
-            yaw: 6.3 * hash1(k, 936),
-            size: (1.1 + 1.1 * hash1(k, 937) + 0.5 * bed) * if seen { 0.4 } else { 1.0 },
-            what,
-        });
-    }
-    // Up the hill whole beds of tall ones, which one sees from the air.
-    for k in 0..16_000_u32 {
-        let (x, z) = (
-            -140.0 + 420.0 * hash1(k, 951),
-            -70.0 + 440.0 * hash1(k, 952),
-        );
+    for k in 0..46_000_u32 {
+        let (x, z) = somewhere(k, 931);
+        let off = ground.off(x, z);
         let bed = fbm(x / 26.0 + 9.0, z / 26.0, 953);
-        if bed < 0.16 + 0.12 * hash1(k, 954) || !free(ground, (x, z), 12.0, 1.0) {
+        let near = smooth(20.0, 2.0, off).powi(2);
+        let thick = near.max(0.30 * smooth(0.02, 0.26, bed));
+        if off < RIM + 0.9 || hash1(k, 933) > thick {
             continue;
         }
+        let roll = hash1(k, 935);
+        let what = match fbm(x / 34.0, z / 34.0, 934) {
+            kind if kind > 0.06 && roll < 0.80 => Sprout::Flowers,
+            kind if kind < -0.16 && roll < 0.65 => Sprout::Umbels,
+            _ if roll < 0.5 => Sprout::Grass,
+            _ => Sprout::Seeding,
+        };
+        // Beside the channel they are no higher than its rim: one looks over them.
+        let tall = 1.0 + 0.8 * hash1(k, 937) + 1.3 * smooth(5.0, 24.0, off);
         sprigs.push(Sprig {
-            at: Vec3::new(x, drawn(ground, x, z) - 0.1, z),
-            yaw: 6.3 * hash1(k, 955),
-            size: 2.0 + 1.8 * hash1(k, 956),
-            what: if fbm(x / 40.0, z / 40.0, 958) > 0.0 {
-                Sprout::Flowers
-            } else {
-                Sprout::Umbels
-            },
+            at: Vec3::new(x, drawn(ground, x, z) - 0.06, z),
+            yaw: TAU * hash1(k, 936),
+            size: tall,
+            what,
         });
     }
     sow(scene, ctx, hour, &sprigs)
 }
 
-/// Paths of pale gravel from house to house, as on the first lap.
-pub fn paths(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ground: &Ground) -> BuildResult<()> {
-    let gravel = ctx
-        .material(scene, "hill_gravel", 3.0)?
-        .with_color_hex(0xffe6cc)
-        .with_hex_tiling(true);
-    let sites = &ground.sites;
-    let at = |site: &super::shells::Site, x: f32, z: f32| {
-        Vec3::new(
-            site.at.x + x * site.half.x,
-            0.0,
-            site.at.z + z * site.half.y,
-        )
-    };
-    let ways = [
-        [
-            at(&sites.dome, 0.6, 1.3),
-            at(&sites.house, -0.9, -1.5),
-            at(&sites.house, -0.4, -1.05),
-        ],
-        [
-            at(&sites.house, 0.6, 1.05),
-            at(&sites.house, 1.1, 2.2),
-            at(&sites.cinema, -1.3, 1.2),
-        ],
-        [
-            at(&sites.cinema, 0.4, 1.1),
-            at(&sites.cinema, -1.2, 2.4),
-            at(&sites.depot, 1.4, -2.2),
-        ],
-        [
-            at(&sites.dome, -1.2, 0.6),
-            at(&sites.dome, -3.6, 2.4),
-            at(&sites.house, -1.9, 0.6),
-        ],
-    ];
-    let mut strip = Batch::new();
-    for (n, [a, b, c]) in ways.into_iter().enumerate() {
-        let along = |t: f32| {
-            let p = a.lerp(b, t).lerp(b.lerp(c, t), t);
-            let sway = 5.0 * (t * 9.0 + n as f32).sin() * smooth(0.0, 0.2, t) * smooth(1.0, 0.8, t);
-            p + (c - a).cross(Vec3::Y).normalize_or(Vec3::X) * sway
-        };
-        let many = (a.distance(b) + b.distance(c)) as u32;
-        for k in 0..many {
-            let (p, q) = (
-                along(k as f32 / many as f32),
-                along((k + 1) as f32 / many as f32),
-            );
-            let side = (q - p).cross(Vec3::Y).normalize_or(Vec3::X);
-            if !free(ground, (p.x, p.z), 1.5, 0.5) {
-                continue;
-            }
-            // Four across, so that it lies on the hill as that is.
-            for j in 0..4 {
-                let wide = |j: i32, at: Vec3| {
-                    let p = at + side * ((j - 2) as f32 * 0.85);
-                    p.with_y(drawn(ground, p.x, p.z) + 0.05)
-                };
-                let corners = [wide(j, p), wide(j + 1, p), wide(j + 1, q), wide(j, q)];
-                let start = (k / 15 * 15) as f32;
-                let uv = |j: i32, k: u32| [(j - 2) as f32 * 0.85, k as f32 - start];
-                strip.quad(
-                    corners,
-                    [uv(j, k), uv(j + 1, k), uv(j + 1, k + 1), uv(j, k + 1)],
-                    Vec3::Y,
-                );
-            }
-        }
-    }
-    add_batch(scene, strip, gravel, "again-paths", false);
-    Ok(())
+/// One of the great ones at the river's edge.
+#[derive(Clone, Copy, Debug)]
+struct Giant {
+    kind: Kind,
+    /// Where its foot is on the ground, and how high it is.
+    at: Vec3,
+    high: f32,
 }
 
-/// Mushrooms, from as high as a knee to as high as the dome: the largest by the river.
-pub fn mushrooms(scene: &mut Scene, ground: &Ground) {
+/// The great ones, on both sides in turn: their caps reach out over the water.
+fn giants(way: &Way, ground: &Ground) -> Vec<Giant> {
+    let (from, to) = (way.stops.bends[0] + 44.0, way.stops.lift - 4.0);
+    let mut all = Vec::new();
+    let mut s = from;
+    let mut k = 0;
+    while s < to {
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        let kind = [Kind::Fly, Kind::Gold, Kind::Fly, Kind::Ink, Kind::Gold][k as usize % 5];
+        let high = 12.5 + 10.0 * hash1(k, 981) + if kind == Kind::Ink { 8.0 } else { 0.0 };
+        let (at, _, right) = way.water(s);
+        let aside = way.half(s) + RIM + kind.foot() * high + 0.5 + 1.6 * hash1(k, 982);
+        let foot = at + right * (side * aside);
+        all.push(Giant {
+            kind,
+            at: foot.with_y(drawn(ground, foot.x, foot.z) - 0.4),
+            high,
+        });
+        s += 19.0 + 9.0 * hash1(k, 983);
+        k += 1;
+    }
+    all
+}
+
+/// Mushrooms, from as high as a knee to as high as a house.
+pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) {
     let mut places: [Vec<Mat4>; 4] = Default::default();
     let mut plant = |kind: Kind, at: Vec3, high: f32, k: u32| {
-        let lean = Quat::from_rotation_z(0.16 * (hash1(k, 915) - 0.5))
-            * Quat::from_rotation_y(6.3 * hash1(k, 916));
+        let lean = Quat::from_rotation_z(0.12 * (hash1(k, 915) - 0.5))
+            * Quat::from_rotation_y(TAU * hash1(k, 916));
         places[kind as usize].push(Mat4::from_scale_rotation_translation(
             Vec3::splat(high),
             lean,
             at,
         ));
     };
-    let mut many = 0;
-    for k in 0..900_u32 {
-        let (x, z) = (
-            -160.0 + 470.0 * hash1(k, 911),
-            -90.0 + 540.0 * hash1(k, 912),
-        );
-        // Each kind keeps to itself, in woods of its own.
-        let wood = fbm(x / 70.0 + 3.0, z / 70.0, 917) + 0.25 * (hash1(k, 918) - 0.5);
-        let kind = if wood > 0.16 {
-            Kind::Gold
-        } else if wood > -0.10 {
-            Kind::Ink
-        } else if hash1(k, 919) < 0.5 {
-            Kind::Fly
-        } else {
-            Kind::Ink
-        };
-        let tall = 3.0 + 17.0 * hash1(k, 913).powi(3) + 4.0 * hash1(k, 914);
-        let (high, cap) = match kind {
-            Kind::Ink => (tall * 1.25, 0.24 * tall),
-            Kind::Gold => (tall * 0.72, 0.31 * tall),
-            _ => (tall, 0.42 * tall),
-        };
-        let (off, level, lies) = ground.river(x, z);
-        let clear = if lies > 0.5 { cap + 3.0 } else { cap + 6.0 };
-        // On the arches one goes by over them, and none may stand up through the river.
-        let foot = ground.height(x, z);
-        if !free(ground, (x, z), clear, cap)
-            || (lies < 0.5 && off < 14.0 && foot + high > level - 2.0)
-        {
+    // Whether a cap that is `wide` stays off the river there.
+    let free = |x: f32, z: f32, wide: f32| ground.off(x, z) > wide + RIM + 0.4;
+    let giants = giants(way, ground);
+    for (n, giant) in giants.iter().enumerate() {
+        let n = n as u32;
+        plant(giant.kind, giant.at, giant.high, 7000 + n);
+        // Its young ones stand round it.
+        for j in 0..7_u32 {
+            let k = 8000 + n * 16 + j;
+            let a = TAU * (j as f32 + 0.7 * hash1(k, 984)) / 7.0;
+            let high = giant.high * (0.10 + 0.42 * hash1(k, 985).powi(2));
+            let out = giant.high * (0.20 + 0.34 * hash1(k, 986));
+            let (x, z) = (giant.at.x + out * a.cos(), giant.at.z + out * a.sin());
+            if free(x, z, giant.kind.wide() * high) {
+                plant(
+                    giant.kind,
+                    Vec3::new(x, drawn(ground, x, z) - 0.15, z),
+                    high,
+                    k,
+                );
+            }
+        }
+    }
+    // Groups of them up the hill on both sides, each of one kind.
+    let mut groups = 0;
+    for n in 0..400_u32 {
+        let (x, z) = somewhere(n, 911);
+        let kind = [Kind::Fly, Kind::Ink, Kind::Gold, Kind::Ink][(hash1(n, 919) * 3.99) as usize];
+        let tall = 5.0 + 15.0 * hash1(n, 913).powi(2);
+        let near = (giants.iter()).any(|giant| {
+            Vec2::new(giant.at.x - x, giant.at.z - z).length() < 0.5 * (giant.high + tall)
+        });
+        if near || !free(x, z, 1.1 * kind.wide() * tall + 5.0) {
             continue;
         }
-        plant(kind, Vec3::new(x, foot - 0.3, z), high, k);
-        many += 1;
-        if many == 200 {
+        for j in 0..5_u32 {
+            let k = n * 8 + j;
+            let a = TAU * hash1(k, 987);
+            let (high, out) = match j {
+                0 => (tall, 0.0),
+                _ => (
+                    tall * (0.18 + 0.45 * hash1(k, 988)),
+                    tall * (0.3 + 0.3 * hash1(k, 989)),
+                ),
+            };
+            let (x, z) = (x + out * a.cos(), z + out * a.sin());
+            if free(x, z, kind.wide() * high) {
+                plant(kind, Vec3::new(x, drawn(ground, x, z) - 0.2, z), high, k);
+            }
+        }
+        groups += 1;
+        if groups == 34 {
             break;
         }
     }
-    // Rings of small ones near the banks.
-    for n in 0..60_u32 {
-        let (x, z) = (
-            -130.0 + 400.0 * hash1(n, 941),
-            -40.0 + 440.0 * hash1(n, 942),
-        );
-        let (off, _, lies) = ground.river(x, z);
-        let round = 2.2 + 2.6 * hash1(n, 943);
-        if lies < 0.5 || off > 26.0 || !free(ground, (x, z), round + 1.6, round + 1.0) {
+    // Rings of small ones near the river.
+    for n in 0..90_u32 {
+        let (x, z) = somewhere(n, 941);
+        let round = 1.6 + 2.0 * hash1(n, 943);
+        if ground.off(x, z) > 18.0 || !free(x, z, round + 0.8) {
             continue;
         }
-        let count = (round * 3.4) as u32;
+        let count = (round * 3.6) as u32;
         for j in 0..count {
             let k = 5000 + n * 40 + j;
-            let a = (j as f32 + 0.6 * hash1(k, 944)) / count as f32 * std::f32::consts::TAU;
+            let a = (j as f32 + 0.6 * hash1(k, 944)) / count as f32 * TAU;
             let (px, pz) = (x + round * a.cos(), z + round * a.sin());
-            let at = Vec3::new(px, stands(ground, px, pz) - 0.05, pz);
-            plant(Kind::Bonnet, at, 0.9 + 1.5 * hash1(k, 945), k);
+            let at = Vec3::new(px, drawn(ground, px, pz) - 0.05, pz);
+            plant(Kind::Bonnet, at, 0.8 + 1.4 * hash1(k, 945), k);
         }
     }
-    // Those in the dome, round the telescope.
-    let (radius, wall, _) = super::shells::DRUM;
-    let base = ground.sites.dome.at + Vec3::Y * wall;
-    for (k, (kind, around, out, high)) in [
-        (Kind::Fly, 0.62_f32, 0.62, 12.5),
-        (Kind::Gold, 1.15, 0.52, 6.5),
-        (Kind::Ink, 1.75, 0.66, 17.0),
-        (Kind::Bonnet, 2.10, 0.50, 6.0),
-        (Kind::Ink, 2.50, 0.66, 13.0),
-        (Kind::Gold, 3.85, 0.66, 8.0),
-        (Kind::Ink, 4.25, 0.72, 14.5),
-        (Kind::Fly, 5.60, 0.64, 11.0),
-        (Kind::Bonnet, 5.15, 0.55, 5.0),
-        (Kind::Bonnet, 5.02, 0.68, 7.0),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let a = ground.dome_faces + around;
-        let at = base + Vec3::new(a.cos(), 0.0, a.sin()) * (radius * out);
-        plant(kind, at, high, 9000 + k as u32);
-    }
     grow(scene, places);
+}
+
+/// A few palms on the terraces.
+pub fn trees(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ground: &Ground) -> BuildResult<()> {
+    let mut places = Vec::new();
+    for k in 0..200_u32 {
+        let (x, z) = somewhere(k, 961);
+        let off = ground.off(x, z);
+        if !(9.0..46.0).contains(&off) {
+            continue;
+        }
+        let size = 0.75 + 0.5 * hash1(k, 963);
+        places.push(Mat4::from_scale_rotation_translation(
+            Vec3::splat(size),
+            Quat::from_rotation_y(TAU * hash1(k, 964)),
+            Vec3::new(x, drawn(ground, x, z) - 0.3, z),
+        ));
+        if places.len() == 30 {
+            break;
+        }
+    }
+    palms::plant(scene, ctx, places)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::course::way;
+    use super::*;
+
+    /// One goes by close under them, and into none of them.
+    #[test]
+    fn the_way_through_is_clear() {
+        let way = way();
+        let ground = Ground::new(way);
+        let giants = giants(way, &ground);
+        let mut over = 0;
+        for giant in &giants {
+            let mut covered = false;
+            for s in 0..way.rail.length() as u32 {
+                let eye = way.rail.position(s as f32) + Vec3::Y * 0.27;
+                let off = (eye - giant.at).with_y(0.0).length();
+                assert!(
+                    off > giant.kind.foot() * giant.high + 3.0,
+                    "{giant:?} at {s}"
+                );
+                if off < giant.kind.wide() * giant.high {
+                    let hem = giant.at.y + giant.kind.hem() * giant.high;
+                    assert!(hem > eye.y + 2.6, "{giant:?} at {s}: {}", hem - eye.y);
+                    covered = true;
+                }
+            }
+            over += u32::from(covered);
+        }
+        println!("{} great ones, {over} of them over the river", giants.len());
+        assert!(giants.len() > 10 && over > 5, "{over} of {}", giants.len());
+    }
+
+    /// The river is never under the ground, and the hill is one mesh.
+    #[test]
+    fn the_ground_keeps_under_the_river() {
+        let way = way();
+        let ground = Ground::new(way);
+        let mesh = shape(&ground);
+        println!("{} points of the hill", mesh.vertices.len());
+        assert!(mesh.vertices.len() < 65_000, "{}", mesh.vertices.len());
+        let mut s = way.stops.mouth;
+        while s < way.stops.rose {
+            let (at, _, right) = way.water(s);
+            for aside in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+                let p = at + right * (aside * (way.half(s) + 1.2));
+                let over = drawn(&ground, p.x, p.z) - at.y;
+                assert!(over < -0.75, "{over} m at {s}, {aside}");
+            }
+            s += 2.0;
+        }
+    }
 }

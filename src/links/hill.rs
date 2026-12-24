@@ -47,7 +47,6 @@ mod weather;
 
 use relic::prelude::*;
 
-pub(super) use buildings::{Building, building};
 pub(super) use clear::KeepClear;
 pub(super) use glass::{OldGlass, add_glass, old_glass};
 pub(super) use lattice::{add_mast, add_towers};

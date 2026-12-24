@@ -169,7 +169,7 @@ const SLIDER_EYE: f32 = 1.12;
 const HEAD_ROLL: f32 = 0.6;
 
 /// The most glances one ride can script.
-const MAX_GAZES: usize = 24;
+const MAX_GAZES: usize = 16;
 
 /// How fast a slide is to be at one point of the ride; between two of them it changes softly.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -287,7 +287,7 @@ impl RideSpec {
         }
     }
 
-    /// Scripts the rider's glances (at most twenty-four, in ride order).
+    /// Scripts the rider's glances (at most sixteen, in ride order).
     pub fn with_gaze(mut self, gaze: &[Gaze]) -> Self {
         self.gaze_count = gaze.len().min(MAX_GAZES);
         self.gaze[..self.gaze_count].copy_from_slice(&gaze[..self.gaze_count]);

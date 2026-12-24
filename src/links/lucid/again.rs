@@ -1,23 +1,20 @@
-//! The last slide: lap one again. Out of a tube at the height of the clouds a river of gold winds down
-//! the hillside of the first lap, through its four buildings at three times their size, past everybody
-//! one has met; and then uphill, into a sun that is a rose of glass.
+//! The last slide: a river out of the dark, down a valley of mushrooms as high as houses, and up into a
+//! sun that is a rose of glass. Behind it lies the still sea of the last door.
 //!
 //! - `again/course.rs`: the way, its height, its times, and everything that is told by metres along it;
-//! - `again/river.rs`: the water and what it runs in; `again/ground.rs`: the hill and its mushrooms;
-//! - `again/shells.rs`: the buildings; `again/rose.rs`: the sun; `again/sky.rs`: the evening round it;
-//! - `again/company.rs`: the guests, the tram and the whale; `again/ball.rs`: the ball one can hit.
-//!
-//! - `again/heart.rs`: what is behind it; `again/sheen.rs`: what light and shadow lie on the river.
+//! - `again/river.rs`: the water and its bed; `again/rim.rs`: the gilt channel it runs in;
+//! - `again/ground.rs`: the valley, and where everything in it grows; `again/caps.rs`: mushrooms;
+//!   `again/palms.rs`: palms;
+//! - `again/rose.rs`: the sun; `again/sky.rs`: the evening round it; `again/heart.rs`: what is behind it.
 
-mod ball;
-mod company;
+mod caps;
 pub mod course;
 mod ground;
 mod heart;
+mod palms;
+mod rim;
 mod river;
 mod rose;
-mod sheen;
-mod shells;
 mod sky;
 
 use relic::prelude::*;
@@ -25,26 +22,15 @@ use relic::prelude::*;
 use super::kit::{RIDER, along};
 use super::{ENDS, style};
 use crate::interact::kit::{find, plain};
-use crate::interact::things::Stuff;
-use crate::links::cord::{Aboard, Cord};
 use crate::links::rail::Rail;
 use crate::links::tube::{Form, Section, TubeStyle, add_tube};
 use crate::links::{Bore, Link, RideMark};
-use crate::shared::Shared;
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
-use company::Company;
 use course::{Way, looks, spec, way};
 use ground::Ground;
 use heart::Heart;
 use rose::Rose;
-use sheen::Sheen;
-use shells::{Shells, Sites};
 use sky::{Sky, evening};
-
-/// What everything is made of until it has its looks.
-fn grey(hex: u32) -> StandardMaterial {
-    plain(hex, 0.8, 0.0)
-}
 
 /// The tube at one end of the ride, from `from` to `to` metres along it, open towards the river.
 fn tube(
@@ -102,28 +88,19 @@ fn tube(
     Ok(())
 }
 
-/// When the scripted player tries for the ball, as metres after the river has got as wide as it gets.
-const SCRIPTED: [f32; 6] = [0.0, 25.0, 50.0, 75.0, 100.0, 140.0];
-
 /// The pictures of the playthrough: seconds are in the names of nothing, so that they can move.
 fn marks(way: &Way) -> Vec<RideMark> {
     let s = way.stops;
     [
-        (s.mouth + 12.0, "out-over-it-all"),
-        (s.mouth + 60.0, "the-river-below"),
-        (s.dome.0 - 16.0, "the-slit"),
-        (s.dome.0 + 16.0, "in-the-dome"),
-        (s.dome.1 + 40.0, "down-to-the-greenhouse"),
-        (s.nave.0 + 12.0, "in-the-nave"),
-        (s.nave.0 + 55.0, "palms-of-glass"),
-        (s.nave.1 + 30.0, "round-the-meadow"),
-        (s.hall.0 + 21.0, "one's-shadow"),
-        (s.wide + 14.0, "tram-14"),
-        (s.wide + 44.0, "everybody"),
-        (s.wide + 80.0, "she-swims-over"),
-        (s.lift + 25.0, "off-the-ground"),
-        (s.lift + 110.0, "they-fall-back"),
-        (s.rose - 60.0, "it-opens"),
+        (s.mouth + 14.0, "out-over-it-all"),
+        (s.bends[0] + 20.0, "down-the-river"),
+        (s.bends[1], "under-the-caps"),
+        (0.5 * (s.bends[1] + s.bends[2]), "the-valley"),
+        (s.bends[2], "between-the-stems"),
+        (s.bends[3], "the-last-bend"),
+        (s.lift + 30.0, "off-the-ground"),
+        (s.lift + 110.0, "up-into-the-sun"),
+        (s.rose - 34.0, "it-opens"),
         (s.rose + 14.0, "still-water"),
     ]
     .into_iter()
@@ -149,54 +126,37 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     tube(&mut scene, ctx, way, (0.0, stops.mouth), &look)?;
     tube(&mut scene, ctx, way, (stops.tail, way.rail.length()), &look)?;
 
-    let sites = Sites::new(way);
-    let ground = Ground::new(way, &sites);
+    let ground = Ground::new(way);
     ground::hill(&mut scene, ctx, &ground)?;
-    ground::mushrooms(&mut scene, &ground);
+    ground::mushrooms(&mut scene, way, &ground);
     ground::turf(&mut scene, ctx, &hour, &ground)?;
-    ground::paths(&mut scene, ctx, &ground)?;
-    river::lay(&mut scene, ctx, way, |x, z| ground.height(x, z))?;
+    ground::trees(&mut scene, ctx, &ground)?;
+    river::lay(&mut scene, ctx, way)?;
+    rim::raise(&mut scene, way);
     let heart = Heart::new(&mut scene, way);
-    let shells = Shells::new(&mut scene, ctx, (way, &hour), &sites)?;
-    // In the still water nobody sees any of it any more.
+    // In the still water nobody sees any of it any more, nor is it mirrored there: only the rose is.
     let behind: Vec<NodeId> = (scene.meshes().iter().map(|entry| entry.node))
         .chain(scene.instanced_meshes().iter().map(|entry| entry.node))
         .filter(|node| {
             (scene.graph().node(*node)).is_some_and(|n| {
                 n.name == "meadow"
                     || n.name.starts_with("again-")
-                        && !matches!(
-                            n.name.as_str(),
-                            "again-heart" | "again-veil" | "again-projector"
-                        )
+                        && !matches!(n.name.as_str(), "again-heart" | "again-veil")
             })
         })
         .collect();
-    // Nor does it mirror any of it: only the rose stands over it.
     for node in &behind {
         if let Some(mut node) = scene.node_mut_by_id(*node) {
             node.set_reflect_in_mirrors(false);
         }
     }
     let mut hidden = false;
-    let sheen = Sheen::new(&mut scene, way);
     let mut rose = Rose::new(&mut scene, way);
-    let stuff = Stuff::new(ctx, &mut scene);
-    let aboard = Shared::<Aboard>::default();
-    let mut company = Company::new(
-        &mut scene,
-        ctx,
-        way,
-        (&stuff, &hour, &sites.cinema),
-        aboard.clone(),
-    )?;
-    let carriage = find(&scene, RIDER).first().copied();
+    let carriage = scene.add_group(RIDER, Transform::from_translation(way.rail.position(0.0)));
 
     let mut s = 0.0;
     let animate = move |scene: &mut Scene, time: f32| {
-        let at = carriage
-            .and_then(|rider| scene.transform_mut(rider))
-            .map_or(Vec3::ZERO, |t| t.position);
+        let at = (scene.transform_mut(carriage)).map_or(Vec3::ZERO, |t| t.position);
         s = along(&way.rail, s, at);
         sky.show(scene, at, (rose.at, 2.0 * rose::WIDE), time);
         heart.show(scene, way, s, time);
@@ -207,10 +167,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
                 scene.set_visible(*node, !past);
             }
         }
-        shells.show(scene, way, s, rose.at);
-        sheen.show(scene, way, (s, time), company::whale::shadow(way, s));
         rose.show(scene, way, s, time);
-        company.show(scene, way, (s, time), rose.at);
     };
 
     let length = way.rail.length();
@@ -230,17 +187,8 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             gaze: looks(),
             signs: None,
         }),
-        cord: Some(Cord {
-            verb: "Bat",
-            object: "ball",
-            within: ((stops.hall.0 + 2.0) / length, (stops.lift + 193.0) / length),
-            scripted: ([stops.hall.0 + 13.0].into_iter())
-                .chain(SCRIPTED.map(|at| stops.wide + at))
-                .map(|at| at / length)
-                .collect(),
-            aboard,
-        }),
-        carriage,
+        cord: None,
+        carriage: Some(carriage),
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),
         animate: Some(Box::new(animate)),
@@ -299,14 +247,14 @@ mod tests {
         let way = way();
         let mut animate = link.animate.take().expect("it moves");
         let rider = link.carriage.expect("somebody rides");
-        let mut looks = [4.0, 24.0, 36.0, 47.0, 60.0, 78.0, 92.0, 105.0]
+        let mut looks = [4.0, 8.0, 16.0, 26.0, 36.0, 46.0, 54.0]
             .into_iter()
             .peekable();
-        for step in 0..530 {
+        for step in 0..290 {
             let time = step as f32 * 0.2;
-            let s = (0..1100).find(|s| way.when(*s as f32) >= time);
+            let s = (0..780).find(|s| way.when(*s as f32) >= time);
             if let Some(t) = link.scene.transform_mut(rider) {
-                t.position = way.rail.position(s.unwrap_or(1100) as f32);
+                t.position = way.rail.position(s.unwrap_or(780) as f32);
             }
             animate(&mut link.scene, time);
             if looks.next_if(|at| time >= *at).is_none() {
