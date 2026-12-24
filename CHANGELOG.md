@@ -539,8 +539,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for a second and a half.
 - On the headset a change of preset leaves nothing behind of the one before: the hotel's guests, the haze
   and the lamps are those of the year on show.
-- On the headset the light on the miniature's model is ready before the year changes, and the backs of
-  the picture house's new seats are as smooth as varnish in the light of 1936.
+- On the headset the light on the miniature's model is ready before the year changes, and
+  varnish, cloth and plaster are as smooth in the light of 1936 as the lamps themselves show them.
 - On the headset a ride no longer turns the room round where it drops straight down, and turns it
   smoothly elsewhere.
 - On the headset a scene lets go of the unpacked pixels of its textures once they are on the GPU, and

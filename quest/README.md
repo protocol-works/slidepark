@@ -127,8 +127,8 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   room has; with more, dark plaster looks like crumpled foil. It is one picture for the whole room,
   so the broad sheen of a lamp close by is missing. What that picture shows wrongly is painted
   otherwise on the headset (`src/vr/apply/summer.rs`): the pier's
-  black drapes, which live on highlights alone, are lighter, and the reel, the jug and the fresh
-  plaster in the miniature have hardly any bumps. Known and left: when the picture house shows its
+  black drapes, which live on highlights alone, are lighter, and the miniature's reel has no bumps.
+  Known and left: when the picture house shows its
   film in colour, the ceiling under the balcony, which hardly a lamp reaches, is almost twice as
   bright as with the lamps themselves, and grey instead of brown. The giant set outside the miniature's window has the light of
   one more layer of probes.

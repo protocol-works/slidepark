@@ -64,37 +64,22 @@ const RESTLESS: [(&str, &[&str]); 1] = [(
 /// are baked, and a baked lamp puts no highlight on cloth: they would be a hole.
 const DRAPES: (&str, u32) = ("film-drape", 0x494d58);
 
-/// What has weaker bumps here, how it is known, and how strong they are left. The engine takes too few
-/// samples of the small bright lamps in the picture of a room, so the light jumps from one direction to
-/// the next, and every bump shows it: enamel looks like hammered tin, varnish like bark, and in a dark
-/// corner fresh plaster looks like foil. The plaster of today has the same name and rougher bumps, and
-/// keeps them.
-const SMOOTH: [(&str, &str, f32, f32); 5] = [
-    ("miniature", "reel", 1.0, 0.0),
-    ("miniature", "jug", 1.0, 0.0),
-    ("miniature", "shell-plaster", 0.5, 0.1),
-    ("house", "new-shells", 1.1, 0.0),
-    ("house", "new-armrests", 1.1, 0.0),
-];
+/// What has no bumps here: the miniature's reel. In the baked light they are faint blotches on its
+/// enamel, which the lamps themselves do not show.
+const REEL: (&str, &str) = ("miniature", "reel");
 
 /// Paints what the baked lamps of 1936 would show as it is not, in the scene called `name`.
-/// Doing it twice changes nothing more.
 pub(super) fn paint(scene: &mut Scene, name: &str) {
-    let many = scene.instanced_meshes().iter().map(|mesh| mesh.node);
-    let named: Vec<(NodeId, String)> = (scene.meshes().iter().map(|mesh| mesh.node))
-        .chain(many)
-        .filter_map(|node| Some((node, scene.graph().node(node)?.name.clone())))
+    let named: Vec<(NodeId, String)> = (scene.meshes().iter())
+        .filter_map(|mesh| Some((mesh.node, scene.graph().node(mesh.node)?.name.clone())))
         .collect();
     for (node, called) in named {
-        let Some(look) = scene.material_mut(node) else {
-            continue;
-        };
-        if called.starts_with(DRAPES.0) {
-            look.color = StandardMaterial::from_hex(DRAPES.1).color;
-        }
-        for (room, thing, below, left) in SMOOTH {
-            if room == name && thing == called && look.normal_scale < below {
-                look.normal_scale = look.normal_scale.min(left);
+        let (drape, reel) = (called.starts_with(DRAPES.0), (name, &*called) == REEL);
+        if let Some(look) = (scene.material_mut(node)).filter(|_| drape || reel) {
+            if drape {
+                look.color = StandardMaterial::from_hex(DRAPES.1).color;
+            } else {
+                look.normal_scale = 0.0;
             }
         }
     }
@@ -182,19 +167,12 @@ mod tests {
     }
 
     #[test]
-    fn what_baked_lamps_show_wrongly_is_painted_once() {
+    fn what_baked_lamps_show_wrongly_is_painted() {
         let mut scene = blank_scene(0);
-        let mut add = |name: &str, bumps: f32| {
-            let look = StandardMaterial::from_hex(0x23252b).with_normal_scale(bumps);
-            scene.add(Mesh::new(BoxGeometry::cube(1.0), look).with_name(name))
-        };
-        let nodes = [
-            add("film-drape-foot", 1.0),
-            add("coat", 0.3),
-            add("reel", 0.3),
-            add("shell-plaster", 0.35),
-            add("shell-plaster", 0.6),
-        ];
+        let black = StandardMaterial::from_hex(0x23252b).with_normal_scale(0.3);
+        let nodes = ["film-drape-foot", "reel", "jug", "shell-plaster"].map(|name| {
+            scene.add(Mesh::new(BoxGeometry::cube(1.0), black.clone()).with_name(name))
+        });
         let mut looks = |name: &str| {
             paint(&mut scene, name);
             nodes.map(|node| {
@@ -202,24 +180,11 @@ mod tests {
                 (look.color[0], look.normal_scale)
             })
         };
-        let pier = looks("pier");
-        assert!(pier[0].0 > pier[1].0 * 3.0, "the drapes are lighter");
-        assert_eq!(pier.map(|(_, bumps)| bumps), [1.0, 0.3, 0.3, 0.35, 0.6]);
-        let once = looks("miniature");
-        assert_eq!(once.map(|(_, bumps)| bumps), [1.0, 0.3, 0.0, 0.1, 0.6]);
-        assert_eq!(once, looks("miniature"), "a second time changes nothing");
-        assert_eq!(once[0].0, pier[0].0);
-    }
-
-    #[test]
-    fn a_whole_row_of_seats_is_as_smooth_as_one() {
-        let mut scene = blank_scene(0);
-        let shell = Geometry::custom(BoxGeometry::cube(1.0).to_mesh_data());
-        let row = InstancedMesh::new(shell, StandardMaterial::from_hex(0x402818), 3);
-        let row = scene.add_instanced_mesh(row.with_name("new-shells"));
-        paint(&mut scene, "house");
-        let look = scene.material_mut(row).expect("a mesh");
-        assert!(look.normal_scale < 0.5, "{}", look.normal_scale);
+        let [drape, others @ ..] = looks("pier");
+        assert!(drape.0 > black.color[0] * 3.0, "the drapes are lighter");
+        assert_eq!(others, [(black.color[0], 0.3); 3]);
+        let bumps = looks("miniature").map(|(_, bumps)| bumps);
+        assert_eq!(bumps, [0.3, 0.0, 0.3, 0.3]);
     }
 
     #[test]
