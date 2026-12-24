@@ -167,7 +167,7 @@ fn light(scene: &mut Scene) -> BakedLights {
         .with_csm(2, 44.0)
         .with_shadow_bias(0.0018);
     // A little air between here and the last trees, and none yet at the top of the drum.
-    scene.fog = Some(Fog::new(0xffd596, 42.0, 115.0));
+    scene.fog = Some(Fog::new(0xffcfa6, 42.0, 125.0));
     let mut baked = BakedLights::default();
     // The sky over the picture, from in front of it and from above.
     baked.rects.push(RectAreaLight::look_at(

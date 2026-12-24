@@ -10,10 +10,10 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent.parent
-BLUE = np.array([72, 116, 160], dtype=np.float32) / 255
+BLUE = np.array([58, 108, 164], dtype=np.float32) / 255
 PALE = np.array([186, 196, 190], dtype=np.float32) / 255
 
-GOLD = np.array([255, 186, 96], dtype=np.float32) / 255
+GOLD = np.array([255, 176, 122], dtype=np.float32) / 255
 
 
 def main() -> None:
@@ -31,7 +31,7 @@ def main() -> None:
     blue = blue * (0.75 + 0.45 * light)
     made = sky * (1 - 0.92 * open_) + blue * 0.92 * open_
     # Towards the horizon all of it is in the light of the sun.
-    low = np.clip((0.64 - high) / 0.48, 0, 1) ** 1.2
+    low = np.clip((0.54 - high) / 0.40, 0, 1) ** 1.2
     made = made * (1 - 0.84 * low) + GOLD * (0.62 + 0.46 * light) * 0.84 * low
     made *= 1 - (1 - np.array([1.04, 0.95, 0.80], dtype=np.float32)) * np.clip(light * 1.4 - 0.7, 0, 1)
     # The lit sides of the clouds stay warm and come forward.

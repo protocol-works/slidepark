@@ -119,7 +119,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             ],
         )
     });
-    let painted = glows(works.scene, map, 1.05).with_roughness(1.0);
+    let painted = glows(works.scene, map, 1.65).with_roughness(1.0);
     let sky = works.trinket(sky, painted, "cutting-sky");
     works.unshaded(sky);
 
