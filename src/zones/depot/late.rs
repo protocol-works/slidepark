@@ -43,7 +43,7 @@ mod tests;
 
 use relic::prelude::*;
 
-use super::{Mats, TRACKS, WRECK_Z, clutter, tram};
+use super::{Mats, TRACKS, WRECK_Z, clutter, tram, yard};
 use crate::interact::PuzzleBuilder;
 use crate::interact::fall::Fall;
 use crate::interact::film::{Cradle, Deck, FilmSet, Thing, Year, run_by};
@@ -314,7 +314,7 @@ fn add(
             .chain(stage::solids())
             .map(wall)
             .chain(solids)
-            .chain(open_ground().into_iter().chain(steps::solids()).map(wall))
+            .chain(open_ground().into_iter().chain(steps::solids()).chain([yard::doorway(TRACKS[1])]).map(wall))
             .collect(),
         decks: car.into_iter().chain(air).chain([shut]).map(|solids| Deck { solids }).collect(),
         apart: true,

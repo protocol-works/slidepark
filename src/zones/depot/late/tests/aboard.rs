@@ -116,7 +116,7 @@ fn whoever_walks_in_is_driven_off() {
         }
     }
     assert!(gone, "it never leaves: {:?}", room.night().call);
-    println!("{far} m off their place at most");
+    assert!(far < 0.02, "{far} m off their place");
     assert!((20.0..32.0).contains(&waits), "they wait {waits} s");
     // Under the car there is nothing any more.
     for z in [-17.0_f32, -14.0, -12.0, -9.0, -7.6] {

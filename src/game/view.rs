@@ -375,7 +375,7 @@ impl Game {
         // Link space into the zone's, for the door or tube of `link` that the player is at.
         let door = match self.mode {
             Mode::Ride { link, rider, .. } if rider.own().is_some_and(|own| own.since() < LIGHTENS) => {
-                return beside(eye, from, to, rider.own()?.room, self.car(link, &rider)?.0);
+                return beside(eye, from, to, rider.own()?.room, self.car(link, &rider)?);
             }
             Mode::Ride { link, exit, rider } => {
                 let tube = if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
@@ -410,7 +410,7 @@ impl Game {
                 let loaded = &self.world.link(link)?.link;
                 let own = Own::new(eye.at, eye.forward(), eye.fov, departs.car);
                 let rider = Rider::aboard(&loaded.rail, &loaded.ride, departs.ride, own);
-                return beside(eye, from, to, departs.car, self.car(link, &rider)?.0);
+                return beside(eye, from, to, departs.car, self.car(link, &rider)?);
             }
         };
         let (from, to, turn) = match (from, to) {
@@ -437,14 +437,18 @@ impl Game {
     }
 }
 
-/// `eye` in the car at `ride` in a ride or at `room` in the room it leaves, both of which head along `-Z`, in the other.
-fn beside(eye: Eye, from: Stage, to: Stage, room: Vec3, ride: Vec3) -> Option<Eye> {
-    let by = match (from, to) {
-        (Stage::Zone(_), Stage::Link(_)) => ride - room,
-        (Stage::Link(_), Stage::Zone(_)) => room - ride,
+/// `eye` in the car `ride` of a ride or in the one at `room` in the room it leaves, which heads along `-Z`, in the other.
+fn beside(eye: Eye, from: Stage, to: Stage, room: Vec3, (ride, heads): (Vec3, Quat)) -> Option<Eye> {
+    Some(match (from, to) {
+        (Stage::Zone(_), Stage::Link(_)) => {
+            Eye { at: ride + heads * (eye.at - room), turn: heads * eye.turn, ..eye }
+        }
+        (Stage::Link(_), Stage::Zone(_)) => {
+            let back = heads.inverse();
+            Eye { at: room + back * (eye.at - ride), turn: back * eye.turn, ..eye }
+        }
         _ => return None,
-    };
-    Some(Eye { at: eye.at + by, ..eye })
+    })
 }
 
 /// The rigid move from the coordinates of a link into those of a zone that carries the car's door leaf onto

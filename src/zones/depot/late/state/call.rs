@@ -236,6 +236,7 @@ impl Night {
         let goes = summer && matches!(self.call, Call::Goes { .. });
         acts.decks[SHUT_GATE] = if goes { self.moved() } else { Vec3::ZERO };
         acts.deck(SHUT_GATE as u32, !goes);
+        acts.barrier(DOORWAY, goes);
         acts.departs = (goes && self.drives() > 0.0).then(|| leave::departs(self.drives(), self.moved()));
         // What hangs in the air is not in the way, and does not come back where somebody stands.
         let loose = risen && self.risen() > loose::LOOSE;

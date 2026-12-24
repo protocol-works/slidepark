@@ -9,6 +9,15 @@ use super::kit::{Emit, Part, Rng, Stage};
 use super::nature::{SAPLING, weed};
 use super::{DOOR_HALF, HALF_L, Mats, TRACKS, WALL_T};
 
+/// What shuts the doorway of the track at `track`.
+pub(super) fn doorway(track: f32) -> (Vec3, Vec3) {
+    let z = -HALF_L - WALL_T;
+    (
+        Vec3::new(track - DOOR_HALF - 0.2, 0.0, z - 0.3),
+        Vec3::new(track + DOOR_HALF + 0.2, 7.0, z + 0.12),
+    )
+}
+
 /// Builds the yard outside the doors: setts, the tracks running on, tram poles, a thicket,
 /// and the valley as a painted backdrop. Also closes the doorways to the player.
 /// Returns the meshes of that backdrop, those of the scrub, and the ground.
@@ -161,13 +170,9 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> [Vec<NodeId>; 3] {
         Vec3::NEG_Z,
     );
     stage.emit(screen, mats.black, Emit::PROP);
-    // Nobody walks out: the way on is the tram.
-    for track in TRACKS {
-        stage.solid(
-            Vec3::new(track - DOOR_HALF - 0.2, 0.0, z0 - 0.3),
-            Vec3::new(track + DOOR_HALF + 0.2, 7.0, z0 + 0.12),
-        );
-    }
+    // Nobody walks out: the way on is the tram. The second doorway is shut by the film set, for it lets the late tram out.
+    let (from, to) = doorway(TRACKS[0]);
+    stage.solid(from, to);
     let ground = stage.emit(ground, mats.setts, Emit::GHOST.no_mirror());
     stage.emit(weeds, mats.weeds, Emit::GHOST.no_mirror());
     stage.emit(rust, mats.rust, Emit::GHOST);

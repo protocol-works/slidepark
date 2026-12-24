@@ -263,6 +263,7 @@ impl Machine for Late {
             acts.flags = 0;
             acts.decks = Default::default();
             acts.deck(SHUT_GATE as u32, true);
+            acts.barrier(DOORWAY, false);
             acts.departs = None;
             acts.refuses = None;
             for ball in BALLS {
@@ -323,6 +324,9 @@ pub const LEAVES: u32 = 10;
 /// The ground the rails came out of, and the step that comes down from the car.
 pub const OPEN_GROUND: [u32; 3] = [14, 15, 16];
 pub const STAIRS: u32 = 17;
+/// What shuts the doorway of the late tram.
+pub const DOORWAY: u32 = STAIRS + super::steps::TREADS as u32;
+const _: () = assert!(DOORWAY < 32);
 /// The floors that move: the car, the step one gets in by, and the gate that shuts behind everybody.
 const CAR: [usize; 2] = [0, 1];
 pub(super) const SHUT_GATE: usize = 4;
@@ -443,12 +447,6 @@ impl Night {
         self.queue.seat_all();
         self.named = true;
         self.call = Call::Rises(0.0);
-    }
-
-    /// The conductor is in as well, and off it goes.
-    #[cfg(test)]
-    pub fn leave_now(&mut self) {
-        self.call = Call::Goes { gone: 0.0, risen: self.risen() };
     }
 
     /// Something got further.

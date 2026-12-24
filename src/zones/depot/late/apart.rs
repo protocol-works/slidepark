@@ -88,7 +88,18 @@ impl Leaving {
     /// Hangs all that has nothing over it yet under one of them, but for what `stays`: `car` and `rails` under those,
     /// and of the rest what is called or is one of `high` over the car.
     pub fn sort(&self, scene: &mut Scene, stays: &[NodeId], [car, rails, high]: [&[NodeId]; 3]) {
-        const HIGH: [&str; 5] = ["late-trusses", "late-boards", "late-beams", "late-skylights", "late-sheets"];
+        // The wall with the doorways goes up as well, or it would come down through the car on its way out.
+        const HIGH: [&str; 9] = [
+            "late-trusses",
+            "late-boards",
+            "late-beams",
+            "late-skylights",
+            "late-sheets",
+            "late-wall",
+            "late-wall-back",
+            "late-bricks",
+            "late-round-bars",
+        ];
         let own = [self.car, self.below, self.above, self.rails];
         let all: Vec<(NodeId, NodeId)> = (scene.graph().iter())
             .filter(|(id, node)| node.parent.is_none() && !own.contains(id) && !stays.contains(id))
