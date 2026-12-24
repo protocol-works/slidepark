@@ -123,6 +123,8 @@ pub fn bed(zone: &str) -> usize {
         "miniature" => 0,
         // Wind over the great cloud.
         "deep-sky" => 0,
+        // The inside of a reel, as large as an auditorium.
+        "cutting" => 2,
         _ => HILLSIDE_BED,
     }
 }
@@ -152,6 +154,8 @@ pub fn surface(zone: &str, pick: Option<usize>, feet: Vec3) -> Surface {
         "greenhouse" if feet.y < GREENHOUSE_WATER - 0.02 => Surface::Water,
         "whale" if feet.cmpge(BOARDS.0).all() && feet.cmple(BOARDS.1).all() => Surface::Boards,
         "cinema" => Surface::Wood,
+        // Parquet up to the edge of the picture, and boards up in it.
+        "cutting" if feet.z > 0.0 || feet.y > 2.0 => Surface::Wood,
         _ => Surface::Stone,
     }
 }

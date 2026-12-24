@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use relic::core::plane_mesh;
 use relic::physics::{PhysicsShape, PhysicsWorld, RigidBody};
 use relic::prelude::*;
 
@@ -34,6 +35,21 @@ fn seen(scene: &Scene) -> PhysicsWorld {
             .world_matrix(mesh.node)
             .to_scale_rotation_translation();
         let data = std::sync::Arc::new(mesh.geometry.to_mesh_data());
+        world.add_body(
+            RigidBody::fixed(PhysicsShape::trimesh_scaled(data, scale))
+                .with_position(position)
+                .with_rotation(rotation),
+        );
+    }
+    // Water is a floor to whoever it bears.
+    for water in scene.waters() {
+        if !scene.graph().world_visible(water.node) {
+            continue;
+        }
+        let (scale, rotation, position) = scene
+            .world_matrix(water.node)
+            .to_scale_rotation_translation();
+        let data = std::sync::Arc::new(plane_mesh(water.size.x, water.size.y));
         world.add_body(
             RigidBody::fixed(PhysicsShape::trimesh_scaled(data, scale))
                 .with_position(position)

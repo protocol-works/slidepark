@@ -5,6 +5,7 @@
 //! The times are those of the rooms' own animations. Where a sound that is already there does at
 //! another rate, it is used again: every new one has to be downloaded.
 
+mod cutting;
 mod deep_sky;
 mod depot;
 mod hotel;
@@ -64,12 +65,13 @@ pub const BOOTH: Vec3 = Vec3::new(1.2, 5.5, 10.7);
 pub const FIRST_ROW: Vec3 = Vec3::new(1.4, 1.2, -3.4);
 
 /// All of them, by room.
-const ROOMS: [&[Voice]; 7] = [
+const ROOMS: [&[Voice]; 8] = [
     house::VOICES,
     pier::VOICES,
     hotel::VOICES,
     miniature::VOICES,
     deep_sky::VOICES,
+    cutting::VOICES,
     terminus::VOICES,
     depot::VOICES,
 ];

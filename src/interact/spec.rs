@@ -196,13 +196,23 @@ pub struct Toy {
     pub radius: f32,
     /// Meshes outlined while the reticle is on it.
     pub parts: Vec<NodeId>,
-    /// How many states a use steps through, in a ring. `1` is a push button.
+    /// How many states a use steps through, in a ring. `1` is a push button, or with a
+    /// [`Self::wheel`] a large wheel that runs freely: see [`Self::runs_free`].
     pub states: u8,
     /// The state it starts in.
     pub start: u8,
     /// How it is turned by hand, if it is a wheel or a knob. A short press still moves it on by one
     /// state, and wherever it is let go it settles in the nearest.
     pub wheel: Option<Wheel>,
+}
+
+impl Toy {
+    /// Whether it is a wheel without states: it goes round as far as the hand turns it, runs on for a
+    /// moment when it is let go, and stays there. What that means is up to the room's machine, by
+    /// [`super::runtime::ToyState::turns`].
+    pub const fn runs_free(&self) -> bool {
+        self.states == 1 && self.wheel.is_some()
+    }
 }
 
 /// A combination: the step is completed once every listed toy is in the given state.

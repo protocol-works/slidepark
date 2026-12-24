@@ -35,9 +35,21 @@ pub struct ToyState {
     pub(super) turns: f32,
     /// Where its dial is on the way there.
     pub(super) shown: f32,
+    /// How fast a wheel that runs freely was when it was let go, in states per second, and for how
+    /// many more seconds it runs on.
+    pub(super) runs_on: (f32, f32),
 }
 
 impl ToyState {
+    /// One that has been turned that far, for the tests of a room's machine.
+    #[cfg(test)]
+    pub fn turned(turns: f32) -> Self {
+        Self {
+            turns,
+            ..Self::default()
+        }
+    }
+
     /// Continuous turns accumulated by a rotary wheel or dial, in state units.
     pub const fn turns(&self) -> f32 {
         self.turns
