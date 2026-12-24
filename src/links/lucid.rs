@@ -7,13 +7,15 @@
 //!
 //! - `lucid/down.rs`: the star tube, down through the cloud into the sea; `lucid/through.rs`: the way
 //!   back, through the whale; `lucid/kit.rs`: iron, gilt and lit glass for both; `lucid/strike.rs`: what
-//!   rings under the rider's hand.
+//!   rings under the rider's hand;
+//! - `lucid/again.rs`: the last slide, down a river through mushrooms to the sea.
 //!
 //! - `lucid/vortex.rs`: the film vortex, to the Cutting Room; `lucid/projector.rs`: the way
 //!   back, on the film itself; `lucid/film.rs`: film with light behind it.
 //!
 //! The others are plain closed tubes for now.
 
+mod again;
 mod down;
 mod film;
 mod kit;
@@ -488,13 +490,7 @@ pub(super) fn yous_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     )
 }
 
-/// To the last door.
+/// To the last door: lap one again.
 pub(super) fn terminus_to_last_door(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    build(
-        ctx,
-        &plain(
-            |course| course.arc(9.0, 150.0, 5.4).arc(9.0, -150.0, 5.4),
-            0xc86a94,
-        ),
-    )
+    again::build(ctx)
 }

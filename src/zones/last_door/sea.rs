@@ -10,7 +10,7 @@ use super::state::smooth;
 /// How far away the sky is.
 const SKY: f32 = 330.0;
 /// Where the sun has just come up.
-pub(super) const SUN: Vec3 = Vec3::new(0.42, 0.085, -0.9);
+pub(crate) const SUN: Vec3 = Vec3::new(0.42, 0.085, -0.9);
 /// Where the evening star stands, as seen from the door: over it, a little to the left.
 pub(super) const STAR: Vec3 = Vec3::new(-0.13, 0.36, -0.92);
 
@@ -21,7 +21,7 @@ const HAZE: [Vec3; 2] = [Vec3::new(0.66, 0.55, 0.47), Vec3::new(0.115, 0.048, 0.
 const ROSE: Vec3 = Vec3::new(1.38, 0.98, 1.06);
 
 /// The sky at dawn, along `way`.
-pub(super) const DAWN_WGSL: &str = r"
+pub(crate) const DAWN_WGSL: &str = r"
 fn hash(p: vec2<f32>) -> f32 {
     let q = fract(vec3<f32>(p.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
     let r = q + dot(q, q.yzx + 33.33);

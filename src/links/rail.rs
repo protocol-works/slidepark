@@ -81,6 +81,11 @@ impl Rail {
         self.bank[i] + (self.bank[(i + 1).min(last)] - self.bank[i]) * (f - i as f32)
     }
 
+    /// Whether whoever rides here stays level, see [`Self::upright`].
+    pub fn is_upright(&self) -> bool {
+        self.upright
+    }
+
     /// Total length in metres.
     pub fn length(&self) -> f32 {
         self.spacing * (self.points.len().saturating_sub(1)) as f32
