@@ -153,7 +153,9 @@ impl Terminus {
             heard.0 += dt;
             strikes |= was < HEARS && heard.0 >= HEARS;
         }
-        if strikes {
+        // It hears before it stands, and only strikes once it does.
+        let stands = self.here > super::show::up(3);
+        if strikes && stands {
             acts.cue("terminus-stroke", heart, 0.9);
             acts.cue("terminus-iris", heart, 0.9);
         }

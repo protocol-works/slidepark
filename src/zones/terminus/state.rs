@@ -401,6 +401,7 @@ impl Machine for Terminus {
         if facts.lit != self.lit {
             self.visit(facts.lit);
         }
+        let was = super::heard::Was::from(&*self);
         let beside = facts.year == Year::Beside;
         self.since = if beside == self.beside {
             self.since + dt
@@ -529,7 +530,7 @@ impl Machine for Terminus {
         }
         if facts.used == Some(CORD) {
             self.bell = 0.0;
-            acts.cue("tram-bell", plan::CORD, 0.9);
+            acts.cue("terminus-bell", plan::CORD, 0.9);
             let over = Hangs::on(self.lit, self.here).over(plan::CORD);
             acts.cue("terminus-answer", over, 0.8);
         }
@@ -572,5 +573,6 @@ impl Machine for Terminus {
             let there = stair && self.stair == Stair::Mended || k + 1 == STEPS;
             acts.barrier(STAIR + k as u32, !there);
         }
+        super::heard::heard(self, was, dt, acts);
     }
 }
