@@ -70,10 +70,12 @@ pub fn draw(node: NodeId, scene: &mut Scene, room: &Cutting) {
         let (at, side, up) = bore((0.10 + 0.5 * WIDE + APART * slot as f32) / LONG);
         let turn = Quat::from_mat3(&Mat3::from_cols(side, up, side.cross(up)));
         let way = if slot % 2 == 0 { 1.0 } else { -1.0 };
+        // Every other one is a little narrower: on the inside of the bend they slip into one another.
+        let slim = if slot % 2 == 0 { 1.0 } else { 0.984 };
         let round = Quat::from_rotation_z(way * TAU * since / ROUND + 0.9 * slot as f32);
         mesh.set_matrix_at(
             slot,
-            Mat4::from_scale_rotation_translation(Vec3::ONE, turn * round, at),
+            Mat4::from_scale_rotation_translation(Vec3::new(slim, slim, 1.0), turn * round, at),
         );
         // The further in the later in the evening.
         let k = slot as f32 / (RINGS - 1) as f32;
