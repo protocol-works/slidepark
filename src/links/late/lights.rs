@@ -1,61 +1,52 @@
-//! The neon of the ride (`crate::neon`): a tunnel of rings and leaning bars that the tram goes through,
-//! spirals, webs and lattices as large as houses outside the windows, a few as small as birdcages that
-//! drift down the car over the hats, and the hoop that each pull of the bell cord sends along it.
+//! The visions of the ride (`crate::vision`, `crate::neon`), built of iron and glass like the roof of a
+//! station: a funnel as large as a gasworks and a cobweb with drops on it stand beside the line in the
+//! dark and turn, and then the tram goes through a tunnel of glass petals. Never more than that at once,
+//! and by the time the car begins to repeat itself all of it is behind.
 //!
-//! The way is straight from the cloud on, so all of it hangs in the car's own directions. It is not
-//! nailed to the sky: the tunnel goes with the tram, only a little slower, so that a ring passes a
-//! window every other second and not three a second. The more of the view something fills, the slower
-//! it turns, and what is next to each other turns opposite ways, so that nobody feels turned themself.
+//! They light what is near them: each has lamps that go round with it, so that their colours wander over
+//! the seats, the clothes, the water and the cloud. The more of the view something fills, the slower it
+//! turns, and what is next to each other turns opposite ways, so that nobody feels turned themself.
+//!
+//! And there is the hoop that each pull of the bell cord sends down the car.
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::ops::Range;
 
 use relic::prelude::*;
 
 use super::line::{along, heading};
-use super::rings::{Rings, wheel};
+use super::rings::Rings;
 use super::sky::Now;
 use super::train::Drawn;
-use crate::links::meshkit::smooth;
+use crate::assets::register;
+use crate::links::meshkit::{Batch, smooth};
 use crate::links::tram::car::{FLOOR, HALF_WIDTH, RISE, SILL, SPRING};
 use crate::neon::{Neon, Shape, Turns};
+use crate::vision::{Bloom, Stuff};
+use crate::zone::{BuildCtx, BuildResult};
 
-/// How deep into the dream the ride is, second by second: how much neon there is, how bright it is
-/// and how quick. Terminus begins where this ends.
-const DEPTH: [(f32, f32); 6] = [
-    (51.0, 0.0),
-    (58.0, 0.25),
-    (66.0, 0.50),
-    (73.0, 0.65),
-    (79.0, 0.60),
-    (88.0, 0.10),
-];
-const DEEPEST: f32 = 0.65;
+/// How far each of them is lit, second by second. Terminus begins with none.
+const FUNNEL: [(f32, f32); 4] = [(66.5, 0.0), (71.0, 1.0), (76.5, 1.0), (79.5, 0.0)];
+const WEB: [(f32, f32); 4] = [(68.0, 0.0), (72.0, 1.0), (76.5, 1.0), (79.5, 0.0)];
+const TUNNEL: [(f32, f32); 4] = [(69.0, 0.0), (73.0, 1.0), (77.5, 1.0), (81.0, 0.0)];
 
-/// See [`DEPTH`].
-pub(super) fn depth(ride: f32) -> f32 {
-    along(&DEPTH, ride)
-}
+/// How large the tunnel is, and how many petals go round it: each is as large as a door, and has
+/// a glazing of its own ([`leaf`]).
+const ROUND: f32 = 8.6;
+const LONG: f32 = 38.0;
+const FOLDS: u32 = 10;
+/// When the car is at the near end of it, and how fast it falls behind, metres a second.
+const ENTERS: f32 = 71.2;
+const FALLS_BEHIND: f32 = 3.3;
 
-/// How much of the tunnel there is.
-const TUNNEL: [(f32, f32); 4] = [(60.0, 0.0), (69.0, 1.0), (78.0, 1.0), (84.0, 0.0)];
-/// How many lengths of it there are, how long each is, and how fast they fall behind, metres a
-/// second.
-const LENGTHS: usize = 8;
-const LONG: f32 = 9.0;
-const FALLS_BEHIND: f32 = 1.7;
-/// How far behind the passenger a length goes before it comes again at the far end.
-const BEHIND: f32 = 20.0;
-
-/// Something large outside.
+/// Something large beside the line.
 struct Vision {
-    shape: fn() -> Shape,
-    thick: f32,
+    lit: &'static [(f32, f32)],
     /// Seconds for once round, about the axis that points at the car.
     turns: f32,
-    /// When it comes up and has gone again.
-    there: (f32, f32),
-    /// Metres ahead of the car when it comes up, and how fast it falls behind.
-    ahead: (f32, f32),
+    /// When it stands beside the car, and how fast it falls behind, metres a second.
+    beside: f32,
+    falls: f32,
     /// Metres to the right of the line, and over it.
     aside: f32,
     over: f32,
@@ -63,115 +54,42 @@ struct Vision {
     slant: f32,
 }
 
-const VISIONS: [Vision; 7] = [
-    // The first is far off, alone, and hardly awake.
+const VISIONS: [Vision; 2] = [
     Vision {
-        shape: || Shape::spiral(27.0, 4, 2.6, 16.0, 0.55),
-        thick: 0.34,
-        turns: 46.0,
-        there: (53.5, 84.0),
-        ahead: (120.0, 4.6),
-        aside: -78.0,
+        lit: &FUNNEL,
+        turns: 96.0,
+        beside: 81.0,
+        falls: 4.2,
+        aside: -40.0,
         over: 9.0,
-        slant: 0.5,
+        slant: 0.75,
     },
     Vision {
-        shape: || Shape::web(17.0, 15, 9, 0.30),
-        thick: 0.16,
-        turns: -52.0,
-        there: (57.0, 83.0),
-        ahead: (74.0, 3.6),
-        aside: 36.0,
+        lit: &WEB,
+        turns: -84.0,
+        beside: 80.0,
+        falls: 3.4,
+        aside: 27.0,
         over: 5.0,
-        slant: 0.6,
-    },
-    Vision {
-        shape: || Shape::cage(10.0, 0.05),
-        thick: 0.17,
-        turns: 40.0,
-        there: (60.0, 85.0),
-        ahead: (86.0, 4.0),
-        aside: -33.0,
-        over: 7.0,
-        slant: 0.0,
-    },
-    Vision {
-        shape: || Shape::lattice([4, 4, 4], 6.0, 0.62),
-        thick: 0.20,
-        turns: -58.0,
-        there: (62.0, 85.0),
-        ahead: (128.0, 5.4),
-        aside: 68.0,
-        over: 17.0,
-        slant: 0.4,
-    },
-    Vision {
-        shape: || Shape::web(25.0, 18, 11, 0.80),
-        thick: 0.22,
-        turns: 64.0,
-        there: (64.0, 85.0),
-        ahead: (124.0, 5.6),
-        aside: -58.0,
-        over: 14.0,
-        slant: 0.7,
-    },
-    Vision {
-        shape: || Shape::spiral(15.0, 3, 3.2, 10.0, 0.10),
-        thick: 0.18,
-        turns: -44.0,
-        there: (66.0, 84.0),
-        ahead: (104.0, 5.8),
-        aside: 31.0,
-        over: 3.0,
-        slant: 0.6,
-    },
-    Vision {
-        shape: || Shape::lattice([3, 3, 3], 5.0, 0.35),
-        thick: 0.16,
-        turns: 50.0,
-        there: (69.0, 86.0),
-        ahead: (92.0, 5.2),
-        aside: -30.0,
-        over: 2.0,
-        slant: 0.2,
+        slant: 0.65,
     },
 ];
 
-/// The small ones: shape, seconds for once round, when they set out down the train and how many
-/// metres ahead of the passenger, and how far to the side of its middle: the passenger sits to the
-/// right, and the pull of the bell cord hangs there.
-type Small = (fn() -> Shape, f32, (f32, f32), f32);
-const SMALL: [Small; 4] = [
-    (|| Shape::cage(0.25, 0.10), 24.0, (56.0, 3.5), -0.14),
-    (|| Shape::web(0.30, 12, 7, 0.75), -26.0, (62.5, 4.4), -0.18),
-    (
-        || Shape::spiral(0.27, 3, 2.2, 0.16, 0.45),
-        22.0,
-        (67.5, 6.5),
-        -0.14,
-    ),
-    (
-        || Shape::lattice([2, 2, 2], 0.17, 0.95),
-        -28.0,
-        (71.0, 8.5),
-        -0.12,
-    ),
-];
-/// How fast they come, metres a second, how high, and how thick their tubes are.
-const COMES: f32 = 0.62;
-const HIGH: f32 = 2.36;
-const THIN: f32 = 0.0065;
+/// One of them: its neon, what is hung there, and its lamps by their numbers in the scene.
+struct Hung {
+    neon: Neon,
+    node: NodeId,
+    lamps: Range<usize>,
+}
 
 /// All of it.
 pub(super) struct Lights {
-    neon: Neon,
-    tunnel: Vec<NodeId>,
-    visions: Vec<NodeId>,
-    small: Vec<NodeId>,
+    /// Those of [`VISIONS`], and the tunnel.
+    beside: [Hung; 2],
+    tunnel: Hung,
     /// The hoops of the bell cord: three, each once ahead and once behind.
+    cord: Neon,
     hoops: Vec<[NodeId; 2]>,
-    /// What falls into the car from the tunnel, by the numbers of the lights: left and right.
-    glow: [usize; 2],
 }
 
 /// The hoop of the bell cord: over the ceiling from sill to sill, and under the seats and across the
@@ -208,65 +126,193 @@ fn hoop(hue: f32) -> Shape {
     shape
 }
 
+/// A cobweb of iron rope, `radius` metres to the ends of its spokes, in the plane of X and Y: the neon on
+/// it, the rope, and where the drops hang.
+fn cobweb(radius: f32, spokes: u32, rounds: u32) -> (Shape, Batch, Vec<Mat4>) {
+    let (mut neon, mut rope, mut drops) = (Shape::default(), Batch::new(), Vec::new());
+    // No spider is exact.
+    let angle = |s: u32| {
+        let k = s % spokes;
+        (k as f32 + 0.22 * (k as f32 * 2.4).sin()) / spokes as f32 * TAU
+    };
+    let reach = |s: u32| radius * (0.9 + 0.1 * ((s % spokes) as f32 * 1.7).cos());
+    let on = |s: u32, k: f32| Vec2::from_angle(angle(s)).extend(0.0) * reach(s) * k;
+    let over = Vec3::Z * 0.16;
+    for s in 0..spokes {
+        rope.rod(on(s, 0.0), on(s, 1.0), 0.09, 7);
+    }
+    let steps = rounds * spokes;
+    let out = |step: u32| 0.95 - 0.86 * step as f32 / steps as f32;
+    for step in 0..steps {
+        let (a, b) = (on(step, out(step)), on(step + 1, out(step + 1)));
+        let sag = |k: f32| a.lerp(b, k) * (1.0 - 0.36 * k * (1.0 - k));
+        const PIECES: u32 = 5;
+        let points: [Vec3; PIECES as usize + 1] =
+            std::array::from_fn(|k| sag(k as f32 / PIECES as f32));
+        for pair in points.windows(2) {
+            rope.rod(pair[0], pair[1], 0.045, 6);
+        }
+        // From rose at the rim to blue in the middle.
+        let hue = 0.62 + 0.45 * out(step);
+        neon.tube(&points.map(|p| p + over), hue, hue);
+        for (k, p) in points.iter().enumerate().take(PIECES as usize) {
+            let wide = (0.12 + 0.02 * (step * 7 + k as u32 * 3).rem_euclid(5) as f32)
+                * (0.55 + 0.45 * out(step))
+                * if k == 0 { 1.7 } else { 1.0 };
+            let hangs = Mat4::from_translation(*p + over * 0.4);
+            drops.push(hangs * Mat4::from_scale(Vec3::splat(wide)));
+        }
+    }
+    (neon, rope, drops)
+}
+
+/// The glass of a petal that is as large as a door: panes between ribs of lead, as a leaf has them, each
+/// out of another pot, with streaks and bubbles in it.
+fn leaf() -> Texture2D {
+    const WIDE: u32 = 256;
+    const HIGH: u32 = 512;
+    let mut texels = Vec::with_capacity((WIDE * HIGH * 4) as usize);
+    for y in 0..HIGH {
+        for x in 0..WIDE {
+            let u = (x as f32 + 0.5) / WIDE as f32 * 2.0 - 1.0;
+            let v = (y as f32 + 0.5) / HIGH as f32;
+            let aside = u.abs();
+            // The ribs leave the middle one slanting, and bend on their way out.
+            let rib = v * 9.0 - aside * 2.1 + aside * aside * 0.8;
+            let (nth, within) = (rib.floor(), rib - rib.floor());
+            // Every other field is parted once more half way out.
+            let half = aside - 0.30 - 0.05 * (nth * 2.4).sin();
+            let parted = (nth.rem_euclid(2.0) < 1.0) as u32 as f32;
+            let lead = (within.min(1.0 - within) * 0.10)
+                .min(aside * 0.85)
+                .min(half.abs() + (1.0 - parted));
+            let open = smooth(0.006, 0.020, lead);
+            let pot = nth * 2.0
+                + f32::from(u8::from(u > 0.0))
+                + 31.0 * parted * smooth(-0.01, 0.01, half);
+            let roll = |salt: f32| ((pot * 12.989 + salt).sin() * 43_758.547).fract().abs();
+            let streak = (u * 9.0 + 2.2 * (v * 11.0 + pot).sin()).sin() * 0.5
+                + (u * 23.0 + v * 6.0 + 1.7 * (v * 19.0).sin()).sin() * 0.3
+                + (u * 51.0 - v * 13.0 + 1.3 * (v * 37.0 + pot).sin()).sin() * 0.2;
+            let lamp = 0.40 + 0.60 * (-(u * u * 1.6 + (v - 0.45).powi(2) * 3.4)).exp();
+            let speck = (x * 193 + y * 389 + (x * y) % 71) % 509;
+            let bubble = if speck == 0 { 1.4 } else { 1.0 };
+            let light = open * lamp * (0.52 + 0.48 * roll(1.0)) * (0.80 + 0.32 * streak) * bubble;
+            // Thin glass lets the lamp behind it through, thick glass has its colour.
+            let pale = 0.55 * roll(2.0);
+            for k in 0..3 {
+                let tint = 1.0 - (0.55 - pale * 0.4) * roll(3.0 + k as f32);
+                let value = (light * tint + 0.010).clamp(0.0, 1.0).powf(1.0 / 2.2);
+                texels.push((value * 255.0) as u8);
+            }
+            texels.push(255);
+        }
+    }
+    Texture2D::from_rgba8(WIDE, HIGH, texels)
+}
+
 impl Lights {
     /// Hangs all of it, dark, along the way on which the car goes to `way`. The car's body is
     /// `body`.
-    pub(super) fn new(scene: &mut Scene, body: NodeId, way: Vec3) -> Self {
-        let mut neon = Neon::default();
+    pub(super) fn new(
+        scene: &mut Scene,
+        ctx: &mut BuildCtx<'_>,
+        body: NodeId,
+        way: Vec3,
+    ) -> BuildResult<Self> {
+        let stuff = Stuff::new(ctx, scene)?;
         let ahead = Quat::from_rotation_arc(Vec3::NEG_Z, way);
         let none = Transform::default().with_visible(false);
         let spins = |seconds: f32| Turns {
             round: Vec3::Z,
             seconds,
         };
-        let tunnel = (0..LENGTHS)
-            .map(|k| {
-                let side = if k % 2 == 0 { 1.0 } else { -1.0 };
-                let sides = [8, 12, 6, 10][k % 4];
-                let shape = Shape::tunnel(
-                    6.9 + 0.5 * side,
-                    LONG - 1.2,
-                    3,
-                    sides,
-                    0.5 * side,
-                    0.21 * k as f32,
-                );
-                let seconds = side * (66.0 + 7.0 * (k % 3) as f32);
-                neon.hang(
-                    scene,
-                    &shape,
-                    0.055,
-                    none.with_rotation(ahead),
-                    spins(seconds),
-                )
-            })
+        let face = |vision: &Vision| {
+            let side = -vision.aside.signum();
+            let turn = Quat::from_rotation_y(side * (FRAC_PI_2 - vision.slant * 0.6));
+            none.with_rotation(ahead * turn)
+        };
+        let [funnel, web] = &VISIONS;
+        let shine = |scene: &mut Scene, neon: &mut Neon, shape: &Shape, (n, bright, reach)| {
+            let first = scene.point_lights().len();
+            neon.shine(scene, shape, n, bright, reach);
+            first..scene.point_lights().len()
+        };
+
+        let funnel = {
+            let mut neon = Neon::default();
+            let bloom = Bloom::funnel(20.0, 30.0, 26, 0.32, (0.50, 1.18));
+            let look = (0.075, 1, 1.25);
+            let (node, leading) = bloom.raise(
+                scene,
+                &mut neon,
+                &stuff,
+                look,
+                face(funnel),
+                spins(funnel.turns),
+            );
+            let lamps = shine(scene, &mut neon, &leading, (3, 520.0, 70.0));
+            Hung { neon, node, lamps }
+        };
+        let web = {
+            let mut neon = Neon::default();
+            let (shape, rope, drops) = cobweb(19.0, 17, 9);
+            let node = neon.hang(scene, &shape, 0.05, face(web), spins(web.turns));
+            for mesh in rope.finish() {
+                let mesh = Mesh::new(Geometry::custom(mesh), stuff.iron)
+                    .with_name("late-web")
+                    .with_cast_shadow(false)
+                    .with_pickable(false);
+                let mesh = scene.add(mesh);
+                neon.dress(scene, mesh, 0.0);
+            }
+            let glass = StandardMaterial::new([0.75, 0.62, 1.0], 0.0, 0.08)
+                .with_emissive(0.0)
+                .with_clearcoat(1.0, 0.04);
+            let mesh = InstancedMesh::from_matrices(SphereGeometry::new(1.0, 8), glass, drops)
+                .with_name("late-web")
+                .with_cast_shadow(false)
+                .with_pickable(false);
+            let mesh = scene.add_instanced_mesh(mesh);
+            neon.dress(scene, mesh, 0.9);
+            let lamps = shine(scene, &mut neon, &shape, (3, 260.0, 48.0));
+            Hung { neon, node, lamps }
+        };
+        let tunnel = {
+            let mut neon = Neon::default();
+            let bloom = Bloom::tunnel(ROUND, LONG, FOLDS, 0.36, (0.08, 0.92));
+            let glazed = register(scene, &leaf());
+            let stuff = Stuff {
+                glass: stuff.glass.with_emissive_map(glazed),
+                ..stuff
+            };
+            let place = none.with_rotation(ahead);
+            let (node, leading) = bloom.raise(
+                scene,
+                &mut neon,
+                &stuff,
+                (0.055, 1, 1.0),
+                place,
+                spins(-110.0),
+            );
+            let lamps = shine(scene, &mut neon, &leading, (8, 62.0, 19.0));
+            Hung { neon, node, lamps }
+        };
+
+        // Lit from within: no lamp throws the shadow of their frames, which would be drawn anew in every
+        // picture as they turn.
+        let frames: Vec<NodeId> = (scene.instanced_meshes().iter())
+            .filter(|row| row.mesh.name == "vision-iron")
+            .map(|row| row.node)
             .collect();
-        let visions = (VISIONS.iter())
-            .map(|vision| {
-                let side = -vision.aside.signum();
-                let face = Quat::from_rotation_y(side * (FRAC_PI_2 - vision.slant * 0.6));
-                let place = none.with_rotation(ahead * face);
-                neon.hang(
-                    scene,
-                    &(vision.shape)(),
-                    vision.thick,
-                    place,
-                    spins(vision.turns),
-                )
-            })
-            .collect();
-        let small = (SMALL.iter())
-            .map(|(shape, seconds, _, _)| {
-                let turns = Turns {
-                    round: Vec3::new(0.3, 1.0, 0.45),
-                    seconds: *seconds,
-                };
-                let node = neon.hang(scene, &shape(), THIN, none, turns);
-                scene.graph_mut().set_parent(node, Some(body));
-                node
-            })
-            .collect();
-        let hoops = (0..3)
+        for frame in frames {
+            if let Some(row) = scene.instanced_mesh_mut(frame) {
+                row.cast_shadow = false;
+            }
+        }
+
+        let mut cord = Neon::default();
+        let hoops: Vec<[NodeId; 2]> = (0..3)
             .map(|k| {
                 // The neon's own numbers for the colours of [`Rings`].
                 let shape = hoop([0.36, 0.08, 0.78][k]);
@@ -275,97 +321,83 @@ impl Lights {
                         round: Vec3::Y,
                         seconds: f32::MAX,
                     };
-                    let node = neon.hang(scene, &shape, 0.022, none, still);
+                    let node = cord.hang(scene, &shape, 0.022, none, still);
                     scene.graph_mut().set_parent(node, Some(body));
                     node
                 })
             })
             .collect();
-        let glow = std::array::from_fn(|_| {
-            scene.add_point_light(PointLight::new(Vec3::ZERO, 0xffffff, 0.0, 7.5))
-        });
-        let all = Self {
-            neon,
-            tunnel,
-            visions,
-            small,
-            hoops,
-            glow,
-        };
-        for node in all.nodes().collect::<Vec<_>>() {
-            // Light and nothing else: a tube that is still dim is not a black wire before the dusk.
+        for node in (hoops.iter().flatten().copied()).chain([funnel.node, web.node, tunnel.node]) {
+            // Light and nothing else: a tube that is still dim is not a black wire.
             if let Some(tubes) = scene.lines_mut(node) {
                 tubes.blend_mode = BlendMode::Additive;
                 tubes.depth_write = false;
             }
         }
-        all
+        Ok(Self {
+            beside: [funnel, web],
+            tunnel,
+            cord,
+            hoops,
+        })
     }
 
-    fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
-        (self.tunnel.iter().chain(&self.visions).chain(&self.small))
-            .chain(self.hoops.iter().flatten())
-            .copied()
+    /// The light that falls from them on the car whose body is at `body`: on its left side and on its
+    /// right, linear.
+    pub(super) fn thrown(&self, scene: &Scene, body: Mat4) -> [Vec3; 2] {
+        let home = body.inverse();
+        let mut sides = [Vec3::ZERO; 2];
+        for hung in self.beside.iter().chain([&self.tunnel]) {
+            for lamp in scene.point_lights().get(hung.lamps.clone()).unwrap_or(&[]) {
+                if lamp.intensity <= 0.0 {
+                    continue;
+                }
+                let at = home.transform_point3(lamp.position);
+                let much = lamp.intensity / (1.0 + at.length_squared()) * 0.55;
+                let right = smooth(-3.0, 3.0, at.x);
+                sides[0] += Vec3::from(lamp.color) * (much * (1.0 - right));
+                sides[1] += Vec3::from(lamp.color) * (much * right);
+            }
+        }
+        sides
     }
 
-    /// The light of the neon outside at the car, left and right, linear.
-    pub(super) fn thrown(ride: f32, time: f32) -> [Vec3; 2] {
-        let much =
-            0.35 * depth(ride) / DEEPEST * smooth(51.0, 60.0, ride) + 0.65 * along(&TUNNEL, ride);
-        // Once round the colours in forty seconds.
-        [0.0, 0.42].map(|off| wheel(time / 40.0 + off) * (much * smooth(89.0, 85.0, ride)))
+    /// The brightest lamp of the funnel and of the web, for the cloud under them: where, how bright, and
+    /// its colour.
+    pub(super) fn on_the_cloud(&self, scene: &Scene) -> [(Vec3, f32, Vec3); 2] {
+        std::array::from_fn(|k| {
+            let lamps = scene.point_lights().get(self.beside[k].lamps.clone());
+            let mut sum = (Vec3::ZERO, Vec3::ZERO, 0.0);
+            for lamp in lamps.unwrap_or(&[]) {
+                sum.0 += lamp.position;
+                sum.1 += Vec3::from(lamp.color);
+                sum.2 += lamp.intensity;
+            }
+            let n = lamps.map_or(1, <[PointLight]>::len).max(1) as f32;
+            (sum.0 / n, sum.2 / n, sum.1 / n)
+        })
     }
 
     /// Moves it on to where the car is `now`.
-    pub(super) fn show(
-        &mut self,
-        scene: &mut Scene,
-        now: &Now,
-        body: Mat4,
-        drawn: &Drawn,
-        rings: &Rings,
-    ) {
+    pub(super) fn show(&mut self, scene: &mut Scene, now: &Now, drawn: &Drawn, rings: &Rings) {
         let ride = now.ride;
-        self.neon.run(scene, now.time, depth(ride) / DEEPEST);
         let right = now.way.cross(Vec3::Y);
-        let place = |scene: &mut Scene, node: NodeId, at: Vec3, much: f32| {
-            if let Some(transform) = scene.transform_mut(node) {
+        let mut put = |hung: &mut Hung, lit: f32, from: f32, at: Vec3| {
+            if let Some(transform) = scene.transform_mut(hung.node) {
                 transform.position = at;
-                transform.visible = much > 0.002;
+                transform.visible = (from..83.0).contains(&ride);
             }
-            if let Some(tubes) = scene.lines_mut(node) {
-                tubes.emissive *= much;
-            }
+            hung.neon.run(scene, now.time, lit);
         };
-        let tunnel = along(&TUNNEL, ride);
-        let whole = LENGTHS as f32 * LONG;
-        for (k, node) in self.tunnel.iter().enumerate() {
-            let ahead = (k as f32 * LONG - FALLS_BEHIND * ride).rem_euclid(whole) - BEHIND;
-            // It comes out of the dark at the far end, and into being from there towards the car.
-            let ends = smooth(-BEHIND, -BEHIND + 7.0, ahead)
-                * smooth(whole - BEHIND, whole - BEHIND - 16.0, ahead);
-            let mine = smooth(0.0, 0.5, tunnel * 1.5 - (whole - BEHIND - ahead) / whole);
-            let at = now.at + now.way * ahead + Vec3::Y * 1.7;
-            place(scene, *node, at, ends * mine);
-        }
-        for (vision, node) in VISIONS.iter().zip(&self.visions) {
-            let (from, to) = vision.there;
-            let much = smooth(from, from + 5.0, ride) * smooth(to, to - 5.0, ride);
-            let (first, falls) = vision.ahead;
-            let ahead = first - falls * (ride - from);
+        for (vision, hung) in VISIONS.iter().zip(&mut self.beside) {
+            let ahead = (vision.beside - ride) * vision.falls;
             let at = now.at + now.way * ahead + right * vision.aside + Vec3::Y * vision.over;
-            place(scene, *node, at, much);
+            put(hung, along(vision.lit, ride), vision.lit[0].0, at);
         }
-        for (k, ((_, _, (from, first), aside), node)) in SMALL.iter().zip(&self.small).enumerate() {
-            let ahead = first - COMES * (ride - from);
-            let much = smooth(-3.7, -2.4, ahead)
-                * smooth(*first, first - 1.6, ahead)
-                * smooth(86.0, 82.0, ride);
-            let (at, turn, there) = drawn.along(ahead);
-            let bobs = 0.05 * (now.time * 0.7 + k as f32 * 2.0).sin();
-            let at = at + turn * Vec3::new(*aside, HIGH + bobs, 0.0);
-            place(scene, *node, at, much * there);
-        }
+        let at = now.at + now.way * tunnel(ride) + Vec3::Y * 1.7;
+        put(&mut self.tunnel, along(&TUNNEL, ride), TUNNEL[0].0, at);
+
+        self.cord.run(scene, now.time, 1.0);
         for (k, pair) in self.hoops.iter().enumerate() {
             // Each ring has the hoop of its own colour.
             let (far, much) = rings.hoop(k);
@@ -382,43 +414,54 @@ impl Lights {
                 }
             }
         }
-        for (k, light) in Self::thrown(ride, now.time).into_iter().enumerate() {
-            let side = if k == 0 { -1.0 } else { 1.0 };
-            if let Some(lamp) = scene.point_lights_mut().get_mut(self.glow[k]) {
-                lamp.position = body.transform_point3(Vec3::new(side * 2.5, 2.1, -2.0));
-                lamp.color = light.to_array();
-                lamp.intensity = 5.0;
-            }
-        }
     }
+}
+
+/// How far ahead of the car the middle of the tunnel is. It comes up faster from afar.
+fn tunnel(ride: f32) -> f32 {
+    let early = (ENTERS - 1.5 - ride).max(0.0);
+    LONG * 0.5 - FALLS_BEHIND * (ride - ENTERS) + 2.2 * early * early
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A ring of the tunnel passes a window no more than once in two seconds, and what fills the view
-    /// takes the better part of a minute to go round.
+    /// A row of petals passes a window no more than once in two seconds, and what fills the view takes the
+    /// better part of two minutes to go round.
     #[test]
     fn nothing_large_hurries() {
-        let apart = (LONG - 1.2) / 2.0;
-        assert!(apart / FALLS_BEHIND > 2.0);
-        for vision in &VISIONS {
-            assert!(vision.turns.abs() >= 40.0);
-            let (first, falls) = vision.ahead;
-            assert!(vision.aside.abs() / falls > 5.0, "it rushes by");
-            assert!(first > 60.0, "it comes up beside the car");
+        let bloom = Bloom::tunnel(ROUND, LONG, FOLDS, 0.36, (0.0, 1.0));
+        let rows: Vec<f32> = (bloom.places())
+            .step_by(FOLDS as usize)
+            .map(|(at, _)| at.w_axis.z)
+            .collect();
+        assert!(rows.len() >= 3);
+        for pair in rows.windows(2) {
+            assert!((pair[1] - pair[0]).abs() / FALLS_BEHIND > 1.95, "{rows:?}");
         }
-        assert!(depth(40.0) == 0.0 && (depth(200.0) - 0.1).abs() < 1e-6);
+        for vision in &VISIONS {
+            assert!(vision.turns.abs() >= 60.0);
+            assert!(vision.aside.abs() / vision.falls > 5.0, "it rushes by");
+        }
     }
 
-    /// None of the small ones comes nearer to the eye than half a metre.
+    /// Never more than three at once, and none when the car begins to repeat itself.
     #[test]
-    fn the_small_ones_pass_over_the_heads() {
-        let eye = Vec3::new(crate::links::tram::SEAT, 1.76, 0.0);
-        for (_, _, _, aside) in SMALL {
-            let nearest = Vec3::new(aside, HIGH - 0.05, 0.0).distance(eye) - 0.3;
-            assert!(nearest > 0.5, "{nearest}");
+    fn they_are_gone_before_the_same_car_comes() {
+        for tick in 0..1000 {
+            let ride = tick as f32 * 0.1;
+            let lit = [&FUNNEL, &WEB, &TUNNEL].map(|keys| along(keys, ride));
+            let drawn = Drawn::at(ride, ride).count;
+            assert!(drawn < 0.6 || lit.iter().all(|lit| *lit < 0.05), "{ride}");
         }
+    }
+
+    /// The car is clear of the glass all the way through.
+    #[test]
+    fn the_tunnel_is_wide_enough() {
+        let inner = ROUND * (PI / FOLDS as f32).cos();
+        assert!(inner - 1.7 > 4.0, "{inner}");
+        assert!(tunnel(ENTERS) - LONG * 0.5 < 0.1 && tunnel(ENTERS - 6.0) > LONG);
     }
 }

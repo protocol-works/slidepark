@@ -26,10 +26,10 @@ const CUT: f32 = BULKHEAD - 0.052;
 
 /// How many lengths are drawn out, second by second.
 const DRAWN: [(f32, f32); 4] = [
-    (64.0, 0.0),
-    (75.5, LENGTHS as f32),
-    (79.5, LENGTHS as f32),
-    (87.0, 0.0),
+    (80.0, 0.0),
+    (86.0, LENGTHS as f32),
+    (90.0, LENGTHS as f32),
+    (95.0, 0.0),
 ];
 
 /// How far the train of cars bends to a side from one length to the next, radians.
@@ -561,7 +561,7 @@ mod tests {
     /// The lengths follow one another without a gap, and the front end after the last.
     #[test]
     fn the_train_hangs_together() {
-        for ride in [60.0, 66.0, 70.3, 77.0, 83.0, 90.0] {
+        for ride in [79.0, 82.0, 84.3, 88.0, 93.0, 96.0] {
             let drawn = Drawn::at(ride, ride);
             let mut joint = Vec3::NEG_Z * BULKHEAD;
             for berth in drawn.berths.iter().filter(|berth| berth.out > 0.0) {
@@ -579,7 +579,7 @@ mod tests {
                 last = next;
             }
         }
-        assert!(Drawn::at(60.0, 9.0).front.0.length() < 1e-3);
-        assert!(Drawn::at(90.0, 9.0).front.0.length() < 1e-3);
+        assert!(Drawn::at(79.0, 9.0).front.0.length() < 1e-3);
+        assert!(Drawn::at(96.0, 9.0).front.0.length() < 1e-3);
     }
 }

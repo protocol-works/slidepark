@@ -1,5 +1,5 @@
-//! The rails of the line, in lengths of three sleepers: on the bed of the first lap to begin with,
-//! then in the air, and at last on the top of the cloud. And what of the hill the line does not need.
+//! The rails of the line, in lengths of three sleepers: from the mouth of the tunnel on in the air, and at
+//! last on the top of the cloud. And what of the hill the line does not need.
 
 use relic::prelude::*;
 
@@ -36,8 +36,7 @@ fn under(rail: &Rail, s: f32) -> f32 {
 pub(super) fn lay(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let rail = line::middle();
     let lengths: Vec<Mat4> = (0..(rail.length() / LONG) as u32)
-        // The first of them lie there already.
-        .filter(|k| *k as f32 * LONG > line::ON_THE_GROUND)
+        .filter(|k| *k as f32 * LONG > line::RAILS)
         .map(|k| {
             let s = (k as f32 + 0.5) * LONG;
             let place = |s: f32| rail.position(s) + Vec3::Y * under(rail, s);
