@@ -11,7 +11,7 @@ use super::plan::{MIDDLE, TABLE, WIDE};
 use super::state::Cutting;
 use crate::assets::TexKind;
 use crate::interact::kit::{Parts, plain};
-use crate::zone::{BuildCtx, BuildResult};
+use crate::zone::{BuildCtx, BuildResult, Collider};
 use crate::zones::cinema::hash;
 
 /// How high the strip is, how far the next turn of it is over the last, where it begins, and how many
@@ -38,6 +38,8 @@ const LIFT: (f32, f32) = (1.35, 33.0);
 #[derive(Clone, Debug)]
 pub struct Film {
     turns: [NodeId; TURNS],
+    /// Its beginning, which comes down beside the gate.
+    tail: NodeId,
     loose: [NodeId; LOOSE],
     reel: NodeId,
     lamp: NodeId,
@@ -79,6 +81,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<Film>
         works.unshaded(node);
         node
     });
+    let tail = tail(works, sheets[1]);
     let loose = std::array::from_fn(|index| {
         let mut strip = Parts::new();
         let first = TAU * index as f32 / LOOSE as f32;
@@ -202,12 +205,67 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<Film>
     dust(works);
     Ok(Film {
         turns,
+        tail,
         loose,
         reel,
         lamp,
         beam,
         glows,
     })
+}
+
+/// How far round the beginning of the film is, where it stands on the floor, where it leaves it, and where it
+/// has come up to the first turn, in radians from the middle of the gate; and how far off the wall it is.
+const TAIL: [f32; 4] = [-1.92, -1.22, -0.46, PI / RIBS as f32];
+const OFF: f32 = 0.31;
+
+/// How high the lower edge of it is `a` radians round.
+fn low(a: f32) -> f32 {
+    let [_, foot, over, joins] = TAIL;
+    let top = FOOT - PITCH * (joins - over) / TAU;
+    if a > over {
+        return FOOT - PITCH * (joins - a) / TAU;
+    }
+    0.03 + (top - 0.03) * super::plan::ease(a, foot, over)
+}
+
+/// The beginning of the film: from the first turn it comes over the gate and down the wall beside it, and
+/// stands on the floor there, where whoever comes in has it before their eyes.
+fn tail(works: &mut Works<'_>, sheet: StandardMaterial) -> NodeId {
+    const STEPS: usize = 120;
+    let [from, foot, _, to] = TAIL;
+    let radius = WIDE - OFF;
+    let at = |k: usize| from + (to - from) * k as f32 / STEPS as f32;
+    // How many pictures there are from the first turn back to each step.
+    let mut far = [0.0_f32; STEPS + 1];
+    for k in (0..STEPS).rev() {
+        let (a, b) = (at(k), at(k + 1));
+        far[k] = far[k + 1] - Vec2::new((b - a) * radius, low(b) - low(a)).length() / TALL;
+    }
+    let mut strip = Parts::new();
+    strip.sheet(STEPS as u32, 4, |u, v| {
+        let k = u * STEPS as f32;
+        let (n, a) = (k as usize, from + (to - from) * u);
+        let frames = far[n] + (far[(n + 1).min(STEPS)] - far[n]) * k.fract();
+        // Its loose end bends away from the wall.
+        let curls = 0.9 * (1.0 - super::plan::ease(a, from, from + 0.16)).powi(2);
+        let bows = 0.04 * (v * PI).sin() + 0.02 * (a * 9.0).sin();
+        let place = MIDDLE + out(a) * (radius - bows - curls) + Vec3::Y * (low(a) + TALL * v);
+        (place, [frames / SIDE, (1.0 - v) / SIDE])
+    });
+    // Nobody gets behind it.
+    let stands = foot + 0.42 - from;
+    for k in 0..8 {
+        let a = from + stands * (k as f32 + 0.5) / 8.0;
+        works.solids.push(Collider::cuboid_yaw(
+            MIDDLE + out(a) * (WIDE + 0.05) + Vec3::Y * 2.0,
+            Vec3::new(stands / 8.0 * WIDE + 0.1, 4.0, 1.0),
+            -a,
+        ));
+    }
+    let node = works.trinket(strip, sheet, "cutting-tail");
+    works.unshaded(node);
+    node
 }
 
 /// Dust in the beam.
@@ -252,6 +310,11 @@ impl Film {
                 look.uv_offset = [offset, 0.0];
                 look.emissive = 0.15 + 1.15 * lit(index as f32, awake);
             }
+        }
+        // What stands beside the gate is lit from the first: it is what one sees of all this.
+        if let Some(look) = scene.material_mut(self.tail) {
+            look.uv_offset = [offset, 0.0];
+            look.emissive = 0.62 + 0.55 * lit(0.0, awake);
         }
         // At first it hangs down as a bundle; then it comes undone.
         let open = awake * awake * (3.0 - 2.0 * awake);
