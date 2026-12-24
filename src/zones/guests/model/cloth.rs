@@ -41,6 +41,7 @@ enum Cut {
     Coat,
     Gown,
     Lining,
+    Hollow,
     Lapel,
     Skirt,
     Thigh,
@@ -70,6 +71,9 @@ const fn piece(cut: Cut, at: (f32, f32), size: (f32, f32)) -> Piece {
 /// Round the body, up from the floor.
 pub(super) const COAT: Piece = piece(Cut::Coat, (0.0, 0.0), (1.28, 1.56));
 pub(super) const LINING: Piece = piece(Cut::Lining, (1.32, 0.0), (1.28, 1.56));
+/// The inside of something nobody is in, up from [`HOLLOW_FROM`] over the floor: the deeper, the darker.
+pub(super) const HOLLOW: Piece = piece(Cut::Hollow, (1.70, 2.68), (1.28, 1.24));
+pub(super) const HOLLOW_FROM: f32 = 0.30;
 pub(super) const GOWN: Piece = piece(Cut::Gown, (2.64, 0.0), (1.28, 1.56));
 /// Over the lap and down from the knees.
 pub(super) const SKIRT: Piece = piece(Cut::Skirt, (0.0, 1.6), (1.28, 0.95));
@@ -95,9 +99,9 @@ pub(super) const GLOVE: Piece = Piece {
     ..piece(Cut::Glove, (3.34, 2.14), (0.32, 0.32))
 };
 
-const ALL: [Piece; 16] = [
-    COAT, LINING, GOWN, SKIRT, THIGH, LAP, SHIN, SLEEVE, FORE, LAPEL, SHIRT, STOCKING, COLLAR,
-    FELT, KNOB, GLOVE,
+const ALL: [Piece; 17] = [
+    COAT, LINING, HOLLOW, GOWN, SKIRT, THIGH, LAP, SHIN, SLEEVE, FORE, LAPEL, SHIRT, STOCKING,
+    COLLAR, FELT, KNOB, GLOVE,
 ];
 
 impl Piece {
@@ -195,6 +199,7 @@ impl Cut {
                     * (0.68 + 0.32 * smooth(0.3, 0.8, y))
             }
             Self::Lining => 0.20 + 0.34 * smooth(1.36, 1.49, y),
+            Self::Hollow => 0.24 - 0.13 * smooth(0.55, 1.08, y),
             Self::Lapel => dark(0.35 * smooth(0.03, 0.0, x)) * dark(0.3 * smooth(0.30, 0.42, y)),
             Self::Skirt => {
                 let folds = 0.5 - 0.5 * self.height(x, y) / 0.012;
@@ -281,6 +286,7 @@ impl Cut {
             Self::Glove => 0.0010 * noise(x * 42.0, y * 42.0, 22),
             Self::Felt => 0.0006 * noise(x * 24.0, y * 24.0, 19),
             Self::Summer(cut) => cut.height(x, y),
+            Self::Hollow => 0.0,
             Self::Lapel | Self::Lining | Self::Collar | Self::Stocking | Self::Knob => 0.0,
         }
     }

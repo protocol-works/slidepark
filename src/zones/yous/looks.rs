@@ -197,7 +197,7 @@ impl Looks {
         let side = yous.side;
         put(scene, self.room, side.middle(), side.turn());
         self.lights.show(scene, time, side, yous.time == Time::Out);
-        self.waters.show(scene, time, side, yous.open());
+        self.waters.show(scene, time, yous);
         self.fittings.show(scene, time, yous);
         self.clock.show(scene, yous);
         self.everybody(yous, time);
@@ -215,7 +215,8 @@ impl Looks {
             scene,
             &self.figures,
             ([elbow, hand], side.colour()),
-            &self.rooms,
+            // The way out is there once.
+            (yous.time != Time::Out).then_some(&self.rooms),
         );
     }
 }

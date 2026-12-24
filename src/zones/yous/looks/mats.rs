@@ -144,6 +144,11 @@ impl Mats {
         })
     }
 
+    /// The green paint on the back of the signs.
+    pub fn enamel(&self) -> StandardMaterial {
+        self.white.with_color_hex(0x2c_7a_5c)
+    }
+
     /// What `of` is made of.
     pub fn of(&self, of: Of) -> StandardMaterial {
         match of {

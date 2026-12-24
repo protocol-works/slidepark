@@ -261,8 +261,14 @@ fn walls(s: &mut Shapes) {
             (0.66, 0.30),
             (0.58, 0.28),
             (0.60, 0.10),
-            (0.0, 0.06),
         ],
+        SMALL,
+        spout,
+        Quat::from_rotation_z(PI * 0.5),
+    );
+    // One does not see where it comes from.
+    s.of(Of::Dark).turned(
+        &[(0.60, 0.10), (0.0, 0.06)],
         SMALL,
         spout,
         Quat::from_rotation_z(PI * 0.5),
@@ -327,7 +333,8 @@ fn pool(s: &mut Shapes) {
         0.0,
     );
     s.ring(Of::Brass, face.at, Vec3::Y, IRIS, 0.05);
-    s.bore(Of::Gold, face.at, Vec3::Y, IRIS, (0.0, SHAFT), LARGE);
+    s.bore(Of::Gold, face.at, Vec3::Y, IRIS, (0.0, 0.5), LARGE);
+    s.bore(Of::Dark, face.at, Vec3::Y, IRIS, (0.5, SHAFT), LARGE);
     // The bottom and the four sides of the pool, outside and round the island.
     let deep = Face {
         at: face.at + Vec3::Y * DEEP,

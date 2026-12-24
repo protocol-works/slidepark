@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use super::{BRIDGE, IRISES, SHUTTER, Time, Yous};
+use super::{BRIDGE, IRISES, LASTS, SHUTTER, Time, Yous};
 use crate::interact::film::{Acts, Drive};
 use crate::interact::spec::Pose3;
 use crate::zones::yous::bath::{Has, LIES};
@@ -11,21 +11,26 @@ use crate::zones::yous::plan::{BOWL, CAGE, DOOR, HALF, MOAT, Side, on_plate};
 /// Seconds it is said that the attempt before was the better one, and who one is now.
 const DROPPED: f32 = 6.5;
 const WHO: f32 = 3.5;
+/// Until when after that it is said how one begins again.
+const HINTS: f32 = DROPPED + 6.0;
+/// Seconds of their time somebody needs from the cage's opening on, and from the bridge's coming down.
+const FROM_CAGE: f32 = 12.0;
+const FROM_BRIDGE: f32 = 6.0;
 /// Who one is, by [`Side`].
 const NOW: [&str; 3] = [
-    "Red now. The others do it all again.",
-    "Green now. Red does it all again.",
+    "Pink now. The others do it all again.",
+    "Green now. Pink does it all again.",
     "Blue now. The others do it all again.",
 ];
-const AGAIN: [&str; 3] = ["Red again.", "Green again.", "Blue again."];
+const AGAIN: [&str; 3] = ["Pink again.", "Green again.", "Blue again."];
 const STAYS: [&str; 3] = [
-    "We did more of it the time before. That one stays. Red again.",
+    "We did more of it the time before. That one stays. Pink again.",
     "We did more of it the time before. That one stays. Green again.",
     "We did more of it the time before. That one stays. Blue again.",
 ];
 
 const STAYS_NOW: [&str; 3] = [
-    "We did more of it the time before. That one stays. Red now.",
+    "We did more of it the time before. That one stays. Pink now.",
     "We did more of it the time before. That one stays. Green now.",
     "We did more of it the time before. That one stays. Blue now.",
 ];
@@ -119,6 +124,9 @@ impl Yous {
         if self.dropped.is_some() && self.since < DROPPED {
             return if self.again { STAYS } else { STAYS_NOW }[own];
         }
+        if self.hint && self.since < HINTS {
+            return "Back into our cabin, and our turn begins again.";
+        }
         if self.again && self.since < WHO {
             return AGAIN[own];
         }
@@ -126,9 +134,11 @@ impl Yous {
             return NOW[own];
         }
         let at = self.side.way(self.feet) + Vec3::Y * HALF.y;
+        // How much of their time is left when it comes to that, if it still does.
         let comes = |arc: usize| {
-            let second = self.seconds() as usize;
-            self.arcs[arc].iter().skip(second).any(|on| *on)
+            let from = self.seconds() as usize;
+            let then = self.arcs[arc].iter().skip(from).position(|on| *on)?;
+            Some(LASTS - (from + then) as f32)
         };
         if self.side == Side::Green && !self.bath.loaded() && self.before_bowl(at) {
             return if self.hand.is_some() {
@@ -137,23 +147,33 @@ impl Yous {
                 "An empty bowl, painted for a ball."
             };
         }
-        if self.side == Side::Green && self.bath.up < 0.8 && self.before_cage(at) && comes(0) {
-            return "The cage opens later. The tap by our cabin hurries the others.";
+        if self.side == Side::Green
+            && self.bath.up < 0.8
+            && self.before_cage(at)
+            && let Some(left) = comes(0)
+        {
+            return if left < FROM_CAGE {
+                "The cage opens too late for us. Pink could be sooner at the wheel."
+            } else {
+                "The cage opens later. The tap by our cabin hurries the others."
+            };
         }
         // At the water's edge or in it, and there is no way over.
         if self.side == Side::Blue
             && self.bath.down < 1.0
             && at.x.abs().max(at.z.abs()) < MOAT + 1.2
         {
-            return if comes(1) {
-                "The bridge comes down later. The tap by our cabin hurries the others."
-            } else {
-                "Whoever has the bowl has the bridge."
+            return match comes(1) {
+                Some(left) if left < FROM_BRIDGE => {
+                    "The bridge comes too late for us. Green could be sooner with the bowl."
+                }
+                Some(_) => "The bridge comes down later. The tap by our cabin hurries the others.",
+                None => "Whoever has the bowl has the bridge.",
             };
         }
         if matches!(self.time, Time::Runs { .. }) && self.lit < 3 {
             if on_plate(self.side, self.feet) && robes < 2 {
-                return "We stay here. Now let the next of us have a turn.";
+                return "We stay here. The goggles are the next of us.";
             }
             if self.score.did && robes < 2 {
                 return "Whatever we do now, we will have done.";

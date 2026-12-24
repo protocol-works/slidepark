@@ -14,8 +14,11 @@ use crate::zones::yous::ride::Lift;
 /// are.
 const EYES: (f32, f32, f32) = (0.7, SILL + 0.08, 1.62);
 /// Where whoever they were stands on the wall to the right of that, by the floor of them both: so high up that their
-/// collar is before the eyes of the other, and so far before the sill.
-const BEFORE: (f32, f32) = (-6.88, SILL - 1.02);
+/// collar is before the eyes of the other, and so far before the sill that all of them is to be seen, down to the
+/// slippers.
+const BEFORE: (f32, f32) = (-6.88, SILL - 1.95);
+/// How far to the right whoever opens their eyes looks, in radians: at the belt of the other.
+pub(super) const TOWARDS: f32 = 0.52;
 
 /// How much an attempt is worth: one that did less never takes the place of one that did more.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -125,9 +128,13 @@ impl Yous {
         self.begins(side, acts);
         self.lift = Lift::default();
         let (x, z, _) = EYES;
-        // Always out of the cabin and level, whoever comes and wherever they looked last.
+        // Always out of the cabin and level, wherever they looked last, and at who they were if they are there.
+        let yaw = match self.time {
+            Time::Back { .. } => -TOWARDS,
+            _ => 0.0,
+        };
         self.feet = side.lies(plan::inside(side) + x, 0.0, z);
-        acts.put = Some((side.own(self.feet), 0.0, 0.0));
+        acts.put = Some((side.own(self.feet), yaw, 0.0));
     }
 
     /// Ends the turn that is under way and sets everything back for one of `side`.
@@ -136,6 +143,9 @@ impl Yous {
         // Whoever begins again without having done anything leaves nothing behind.
         let nothing = side == last && self.score.worth() == Worth::Nothing;
         self.dropped = (!nothing && self.hang()).then_some(last);
+        // How to begin again is told once, to whoever has just lost a turn.
+        self.hint = self.dropped.is_some() && !self.told;
+        self.told |= self.hint;
         self.since = 0.0;
         self.side = side;
         self.again = self.hangs(side);
@@ -193,6 +203,11 @@ impl Yous {
 fn meets_at(side: Side, last: Side) -> Option<Vec3> {
     (side != last && side == last.next() && side != Side::Pink)
         .then(|| last.lies(BEFORE.0, 0.0, BEFORE.1))
+}
+
+/// Whether whoever is at `z` along the room has gone by the one they were.
+pub(super) fn past(z: f32) -> bool {
+    z < BEFORE.1
 }
 
 /// What `last` does `t` seconds after the player has become `side`: they stand before them with a hand held out, and

@@ -7,9 +7,10 @@ use super::Looks;
 use super::robes::Figure;
 use super::shell::way_out::{HOOKS, WIDE};
 use crate::echo::Moment;
+use crate::zones::guests::robe::{SHOULDER, SLEEVE};
 use crate::zones::yous::bath::ROUND;
 use crate::zones::yous::finale::{AT_LAST, RETURNS};
-use crate::zones::yous::plan::{GUTTER, HALF, Side, hook};
+use crate::zones::yous::plan::{GUTTER, HALF, IRIS, Side, hook};
 use crate::zones::yous::state::{MOST, Time, WAVES, Yous, height};
 
 /// Seconds a robe shakes its collar.
@@ -97,10 +98,24 @@ impl Looks {
                 let mut figure = Figure::new(stands.at, turn, side.colour());
                 (figure.walked, figure.walks) = (t * 5.0 + place as f32 * 0.4, 1.0);
                 figure.looks = collar(&figure, yous.eye, 1.3);
+                figure.shade = treads(stands.at, stands.up);
                 self.figures.push(figure);
             }
         }
     }
+}
+
+/// How much of a shadow somebody has under them who is at `at` with `up` over them: none in the corners, where they are
+/// on their way from one wall to the next, and none over the drain.
+fn treads(at: Vec3, up: Vec3) -> f32 {
+    let flat = (up.abs().max_element() - 0.95) / 0.05;
+    let off = (at.dot(up) + HALF.dot(up.abs())).abs();
+    let drain = if up.y < -0.9 {
+        (Vec2::new(at.x, at.z).length() - IRIS - 0.2) / 0.3
+    } else {
+        1.0
+    };
+    flat.min(1.0 - off / 0.12).min(drain).clamp(0.0, 1.0)
 }
 
 /// The frame in the room of somebody of `side` who goes along `way`.
@@ -160,7 +175,10 @@ fn robe(
         // They have seen it coming.
         let k = ((3.2 - off) / 1.4).clamp(0.0, 1.0);
         let to = figure.own((near + mine) * 0.5 - side.down() * 0.25);
-        figure.hands[0] = figure.hands[0].lerp(to.clamp_length_max(1.9), k);
+        // No farther than an arm is long.
+        let shoulder = Quat::from_rotation_y(figure.looks) * SHOULDER;
+        let to = shoulder + (to - shoulder).clamp_length_max((SLEEVE.0 + SLEEVE.1) * 0.98);
+        figure.hands[0] = figure.hands[0].lerp(to, k);
     }
     figure
 }

@@ -146,7 +146,7 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
     put(works.scene, board, middle, turn);
     let mut back = Parts::new();
     back.cuboid(Vec3::new(0.64, 0.64, 0.02), Vec3::ZERO, Quat::IDENTITY);
-    let back = works.mover(back.mesh(), m.of(Of::Iron), "yous-sign-back");
+    let back = works.mover(back.mesh(), m.enamel(), "yous-sign-back");
     put(works.scene, back, middle, turn);
     bridge
 }
@@ -217,7 +217,7 @@ pub(super) fn bowl(works: &mut Works<'_>, m: &Mats) -> NodeId {
         at - Vec3::Z * 0.014,
         Quat::IDENTITY,
     );
-    works.mover(back.mesh(), m.of(Of::Iron), "yous-sign-back");
+    works.mover(back.mesh(), m.enamel(), "yous-sign-back");
     node
 }
 
