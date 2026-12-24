@@ -136,12 +136,12 @@ pub fn dress(
     aboard: &Shared<Aboard>,
 ) -> BuildResult<Option<Animator>> {
     let length = rail.length();
-    quiet_rings(scene, (OPEN.0 * length, OPEN.1 * length));
     let middle = heart_of(rail);
     let her = Her::round(rail, middle);
     if her.out == 0.0 {
         return Err("the ride through the whale does not come out of her".into());
     }
+    quiet_rings(scene, (OPEN.0 * length, OPEN.1 * length), her.out);
     let [hole, long, wide] = her.way_out();
     let blows = her.blows();
     let at_heart = middle + Vec3::Y * HANGS;

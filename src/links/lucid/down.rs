@@ -304,7 +304,7 @@ pub fn dress(
 ) -> BuildResult<Option<Animator>> {
     let length = rail.length();
     let (from, to) = (OPEN.0 * length + 0.6, OPEN.1 * length - 0.6);
-    quiet_rings(scene, (from, to + 9.0));
+    quiet_rings(scene, (from, to + 9.0), from);
     veil_the_rings(scene);
     let lit = lattice(scene, ctx, rail, (from, to))?;
     let dives = Dives::new(rail);

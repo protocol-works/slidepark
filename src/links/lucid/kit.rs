@@ -18,8 +18,9 @@ pub const RIDER: &str = "rider";
 const LIT: &str = "    let color = albedo * lit * (1.0 - metal)";
 
 /// Has a trough go past more quietly between `from` and `to` metres along the ride: close by its rings are nearly as
-/// pale as its walls, and these lose most of their stains. Dark, each of them would be a blink.
-pub fn quiet_rings(scene: &mut Scene, (from, to): (f32, f32)) {
+/// pale as its walls, and these lose most of their stains. Dark, each of them would be a blink. Before `bright` it is
+/// dark all round, and rings as pale as further on would shine.
+pub fn quiet_rings(scene: &mut Scene, (from, to): (f32, f32), bright: f32) {
     const STAINED: &str = "    // Underground the wall keeps the texture's stains";
     let beside = format!(
         "    let beside = smoothstep(3.4, 1.5, distance(scene.camera_pos.xyz, in.world_pos))
@@ -27,12 +28,16 @@ pub fn quiet_rings(scene: &mut Scene, (from, to): (f32, f32)) {
         from + 3.0,
         to - 3.0
     );
-    let paler = "    albedo = mix(albedo, albedo * 3.0 + 0.07, beside * (1.0 - metal));\n";
+    let paler = format!(
+        "    let pale = smoothstep({:.2}, {bright:.2}, in.uv.x);
+    albedo = mix(albedo, albedo * mix(2.4, 3.0, pale) + mix(0.05, 0.07, pale), beside * (1.0 - metal));\n",
+        bright - 2.0
+    );
     let plain = "    let plain = textureSampleLevel(tex0, tex_sampler, vec2<f32>(in.uv.x * lay.x + lay.z, in.uv.y * lay.y + lay.w), 7.0).rgb;
     albedo = mix(albedo, plain * model.custom[3].w, 0.7 * beside);\n";
     for node in find_all(scene, |name| name.starts_with("tube-")) {
         if let Some(shader) = scene.shader_mut(node) {
-            for (at, calmer) in [(LIT, paler), (STAINED, plain)] {
+            for (at, calmer) in [(LIT, paler.as_str()), (STAINED, plain)] {
                 if shader.wgsl.contains(at) {
                     let calmer = format!("{beside}{calmer}{at}");
                     shader.wgsl = shader.wgsl.replacen(at, &calmer, 1).into();
