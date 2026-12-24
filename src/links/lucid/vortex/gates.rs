@@ -85,14 +85,15 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let glow = near * step(0.001, open) * exp(-max(reach - open, 0.0) * 4.0);
         c = mix(c, vec3<f32>(1.12, 0.58, 0.26), clamp(glow, 0.0, 1.0) * 0.85);
     }
-    // Four holes to a picture on either side.
+    // Four holes to a picture on either side. They go by too fast to be bright right beside whoever slides through.
+    let far = distance(in.world_pos, scene.camera_pos.xyz);
+    let calm = mix(0.35, 1.0, smoothstep(2.5, 9.0, far));
     let hole = vec2<f32>(abs(q.x) - 0.452, (fract(in.uv.y * 4.0 + 0.5) - 0.5) / 4.0 * PITCH / WIDE);
-    let light = mix(HOLE * 1.6, colour_of(cell) * 1.3, model.custom[1].w) * select(1.0, 0.6, last);
+    let light = mix(HOLE * 1.6, colour_of(cell) * 1.3, model.custom[1].w) * select(1.0, 0.6, last) * calm;
     c = mix(c, light, smoothstep(soft, -soft, rounded(hole, vec2<f32>(0.024, 0.030), 0.009)));
     // Where it was cut, the edge catches the light.
-    if (cut) { c += vec3<f32>(0.80, 0.86, 1.0) * exp(-edge * 90.0) * 0.8; }
+    if (cut) { c += vec3<f32>(0.80, 0.86, 1.0) * exp(-edge * 90.0) * 0.8 * calm; }
     if (!last) { c += vec3<f32>(0.80, 0.86, 1.0) * exp(-(in.uv.y + 1.5) * 40.0) * 0.5; }
-    let far = distance(in.world_pos, scene.camera_pos.xyz);
     // Nothing dims the last.
     let haze = select(1.0 - exp(-far * 0.005), 0.0, last);
     c = mix(c * bright, mix(vec3<f32>(0.0045, 0.0052, 0.0105), vec3<f32>(0.011, 0.018, 0.058), model.custom[1].w), haze);

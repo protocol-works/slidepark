@@ -148,7 +148,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let edge = smoothstep(0.004, -0.004, abs(abs(x) - 0.452) - 0.024);
     c = mix(c, HOLE, mix(smoothstep(0.003, -0.003, cine_hole(x, y)), 0.36 * edge, smoothstep(9.0, 6.0, far)));
     let much = pow(clamp(1.0 - in.uv.y / how.y, 0.0, 1.0), 1.2);
-    return vec4<f32>(c * how.z * (0.35 + 0.9 * much) * mix(1.0, 0.5, smoothstep(2.4, 0.9, far)), smoothstep(0.0, 0.35, much) * how.w);
+    return vec4<f32>(c * how.z * (0.35 + 0.9 * much) * mix(1.0, 0.36, smoothstep(2.6, 0.9, far)), smoothstep(0.0, 0.35, much) * how.w);
 }
 "#;
 

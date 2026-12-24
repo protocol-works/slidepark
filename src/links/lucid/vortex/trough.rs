@@ -78,11 +78,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
 /// Takes the rims, the painted seams with their bolts, and the dirt away from the open stretch. `within` tells of a
 /// place in it how high over the middle of the tube it is.
-fn strip_bare(scene: &mut Scene, within: impl Fn(Vec3) -> Option<f32>) {
+fn strip_bare(scene: &mut Scene, up: Vec3, within: impl Fn(Vec3) -> Option<f32>) {
     for node in find_all(scene, |name| name == "tube-lips") {
         scene.set_visible(node, false);
     }
-    let seam = |at: Vec3| within(at).is_some_and(|high| high.abs() < 0.12);
+    const CUT: f32 = 0.12;
+    let seam = |at: Vec3| within(at).is_some_and(|high| high.abs() < CUT);
     let bolts: Vec<NodeId> = (scene.instanced_meshes().iter())
         .filter(|entry| entry.mesh.name == "tube-bolts")
         .map(|entry| entry.node)
@@ -106,12 +107,22 @@ fn strip_bare(scene: &mut Scene, within: impl Fn(Vec3) -> Option<f32>) {
             let mut mesh = entry.geometry.to_mesh_data();
             let mut left = Vec::with_capacity(mesh.indices.len());
             for tri in mesh.indices.as_chunks::<3>().0 {
-                let middle = (tri.iter())
-                    .map(|i| Vec3::from(mesh.vertices[usize::from(*i)].pos))
-                    .sum::<Vec3>()
-                    / 3.0;
-                if !(seam(middle) || dirt && within(middle).is_some()) {
+                let at = tri.map(|i| Vec3::from(mesh.vertices[usize::from(i)].pos));
+                let middle = (at[0] + at[1] + at[2]) / 3.0;
+                let gone = if dirt {
+                    within(middle).is_some()
+                } else {
+                    at.iter().all(|at| seam(*at))
+                };
+                if !gone {
                     left.extend_from_slice(tri);
+                }
+            }
+            // What is left ends straight, and not wherever its triangles do.
+            for vertex in &mut mesh.vertices {
+                let at = Vec3::from(vertex.pos);
+                if let Some(high) = within(at).filter(|high| !dirt && high.abs() < CUT) {
+                    vertex.pos = (at - up * (high + CUT)).into();
                 }
             }
             if left.is_empty() {
@@ -142,7 +153,7 @@ pub fn add(
     for node in plastic {
         scene.set_visible(node, false);
     }
-    strip_bare(scene, |at| {
+    strip_bare(scene, axis.up, |at| {
         let on = along(at);
         (0.1..to - from - 0.1)
             .contains(&on)
