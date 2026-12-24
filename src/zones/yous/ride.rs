@@ -1,9 +1,9 @@
-//! What holds the player: the jets that lift them to the ball of water, the ball itself, the moat, and in
+//! What holds the player: the jets that lift them to the ball of water, the ball itself, and in
 //! the end the stream that takes everybody through the iris.
 
 use relic::prelude::*;
 
-use super::plan::{BALL, GUTTER, HALF, IRIS, ISLAND, JET, MOAT, SURFACE, Side};
+use super::plan::{BALL, GUTTER, HALF, IRIS, JET, Side};
 use crate::interact::film::Facts;
 use crate::player::Footing;
 
@@ -27,7 +27,7 @@ pub enum Lift {
     Stands,
     /// In a jet, on the way up.
     Rises,
-    /// In water: the ball or the moat.
+    /// In the ball of water.
     Swims,
     /// In the stream to the iris.
     Streams,
@@ -65,13 +65,6 @@ impl Lift {
         let from = Vec2::new(own.x, own.z);
         if side != Side::Blue && from.length() < JET && own.y < HALF.y {
             return Self::Rises;
-        }
-        if side == Side::Blue {
-            let ring = from.x.abs().max(from.y.abs());
-            let under = -SURFACE - CHEST + if self == Self::Swims { 0.08 } else { 0.0 };
-            if (ISLAND..MOAT).contains(&ring) && own.y < under {
-                return Self::Swims;
-            }
         }
         match self {
             Self::Rises | Self::Streams | Self::Sinks if !rests => Self::Sinks,

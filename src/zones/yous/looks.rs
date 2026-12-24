@@ -12,7 +12,7 @@ use relic::prelude::*;
 use super::finale::Round;
 use super::plan::{
     self, BALL, BASKET, BOWL, BRIDGE, CAGE, DOOR, GUTTER, HALF, INSIDE, IRIS, ISLAND, JET, LINTEL,
-    MIRROR, MOAT, MOUTH, PLATE, SHAFT, SILL, SURFACE, Side, Stuff, WHEEL,
+    MOAT, MOUTH, PLATE, SHAFT, SILL, SURFACE, Side, Stuff, WHEEL,
 };
 use super::state::{LASTS, MOST, Time, Yous};
 use crate::interact::kit::{Parts, plain};
@@ -309,7 +309,7 @@ impl Looks {
             put(scene, node, side.lies(x, y, z), turn);
             handles[1 + side as usize] = node;
             let mut frame = Parts::new();
-            let (a, b, front) = MIRROR;
+            let (a, b, front) = plan::mirror(side);
             for (from, to) in [
                 (Vec3::new(a, 0.02, front), Vec3::new(a, 2.2, front)),
                 (Vec3::new(b, 0.02, front), Vec3::new(b, 2.2, front)),
@@ -340,25 +340,7 @@ impl Looks {
         let mut ring = Parts::new();
         ring.ring(Vec3::ZERO, Vec3::Z, 1.0, 0.02);
         let ring = dynamic(scene, room, ring, plain(0xfff3d0, 0.3, 0.0).with_emissive(4.0), "yous-ring");
-        let mut tile = Parts::new();
-        tile.cuboid(Vec3::new(0.085, 0.13, 0.03), Vec3::ZERO, Quat::IDENTITY);
-        let ticks = InstancedMesh::new(
-            Geometry::custom(tile.mesh()),
-            plain(0xffffff, 0.3, 0.0),
-            TICKS * 3,
-        )
-        .with_name("yous-ticks")
-        .with_pickable(false);
-        let ticks = scene.add_instanced_mesh_to(room, ticks);
-        if let Some(mesh) = scene.instanced_mesh_mut(ticks) {
-            for (i, side) in (0..TICKS * 3).map(|i| (i, Side::ALL[i / TICKS])) {
-                let turn = (i % TICKS) as f32 / TICKS as f32 * TAU;
-                let off = Vec3::new(turn.sin(), turn.cos(), 0.0) * 0.8;
-                let at = side.lies(INSIDE + off.x, LINTEL + 1.05 + off.y, SILL + 0.06);
-                let round = side.turn().inverse() * Quat::from_rotation_z(-turn);
-                mesh.set_matrix_at(i, Mat4::from_rotation_translation(round, at));
-            }
-        }
+        let ticks = clocks(scene, room);
 
         let lights = [
             (Vec3::new(5.0, 0.0, 6.0), 0xf2f8ff, 34.0),
@@ -508,12 +490,50 @@ impl Looks {
         }
         self.told = Some((gone, yous.side));
         if let Some(mesh) = scene.instanced_mesh_mut(self.ticks) {
-            for i in 0..TICKS * 3 {
-                let hex = if i % TICKS < gone { Side::ALL[i / TICKS].colour() } else { 0xf4f2ea };
+            // On the large one the first tile is at the top for whoever looks at it.
+            let top = [0, TICKS / 4, TICKS / 2][yous.side as usize];
+            for i in 0..TICKS * 4 {
+                let (tile, side) = match Side::ALL.get(i / TICKS) {
+                    Some(side) => (i % TICKS, *side),
+                    None => ((i % TICKS + TICKS - top) % TICKS, yous.side),
+                };
+                let hex = if tile < gone { side.colour() } else { 0xf4f2ea };
                 mesh.set_color_at(i, srgb_to_linear(hex_rgb(hex)));
             }
         }
     }
+}
+
+/// The tiles of the clocks: one ring over each cabin, and a large one on the wall everybody looks at as they
+/// come out, which are in that order.
+fn clocks(scene: &mut Scene, room: NodeId) -> NodeId {
+    let mut tile = Parts::new();
+    tile.cuboid(Vec3::new(0.085, 0.13, 0.03), Vec3::ZERO, Quat::IDENTITY);
+    let ticks = InstancedMesh::new(
+        Geometry::custom(tile.mesh()),
+        plain(0xffffff, 0.3, 0.0),
+        TICKS * 4,
+    )
+    .with_name("yous-ticks")
+    .with_pickable(false);
+    let ticks = scene.add_instanced_mesh_to(room, ticks);
+    if let Some(mesh) = scene.instanced_mesh_mut(ticks) {
+        for i in 0..TICKS * 4 {
+            let turn = (i % TICKS) as f32 / TICKS as f32 * TAU;
+            let off = Vec3::new(turn.sin(), turn.cos(), 0.0);
+            let spin = Quat::from_rotation_z(-turn);
+            let place = if let Some(side) = Side::ALL.get(i / TICKS) {
+                let off = off * 0.8;
+                let at = side.lies(INSIDE + off.x, LINTEL + 1.05 + off.y, SILL + 0.06);
+                Mat4::from_rotation_translation(side.turn().inverse() * spin, at)
+            } else {
+                let at = (off * 5.6).with_z(-HALF.z + 0.03);
+                Mat4::from_scale_rotation_translation(Vec3::new(6.2, 6.2, 1.0), spin, at)
+            };
+            mesh.set_matrix_at(i, place);
+        }
+    }
+    ticks
 }
 
 /// Places a node.

@@ -1,13 +1,16 @@
 //! Bathrobes with nobody in them, for now of a few simple shapes: everybody the player has been, on any
 //! wall, the one in the mirror, and the player's own cuff.
 
+use std::f32::consts::PI;
+
 use relic::core::color::{hex_rgb, srgb_to_linear};
 use relic::prelude::*;
 
 use crate::interact::kit::{Parts, plain};
+use crate::zones::yous::finale::AT_LAST;
 
 /// Most robes at once.
-const MOST: usize = 34;
+const MOST: usize = AT_LAST + 6;
 /// Where the shoulders are, for somebody at the origin who looks along `-Z`.
 const SHOULDER: Vec3 = Vec3::new(0.19, 1.36, 0.0);
 
@@ -144,6 +147,20 @@ impl Robes {
             )
         };
         let tint = |hex: u32| srgb_to_linear(hex_rgb(hex));
+        // Only as many as there are.
+        let all = &all[..all.len().min(MOST)];
+        let one = all.len().max(1);
+        for (node, count) in [
+            (self.body, one),
+            (self.collar, one),
+            (self.sleeve, 1 + all.len() * 2),
+            (self.cuff, 1 + all.len() * 2),
+            (self.slipper, one * 2),
+        ] {
+            if let Some(mesh) = scene.instanced_mesh_mut(node) {
+                mesh.set_instance_count(count);
+            }
+        }
         if let Some(mesh) = scene.instanced_mesh_mut(self.body) {
             mesh.refit_matrices(|i, m| *m = all.get(i).map_or(NOWHERE, frame));
             for (i, figure) in all.iter().enumerate() {
@@ -157,13 +174,13 @@ impl Robes {
                 });
             });
         }
-        // Everybody's right and left, and the player's own at the end.
+        // The player's own, and then everybody's right and left.
         let sleeves = |i: usize| {
-            if i == MOST * 2 {
+            let Some(i) = i.checked_sub(1) else {
                 return Some((Mat4::IDENTITY, own.0[0], own.0[1], own.1));
-            }
+            };
             let figure = all.get(i / 2)?;
-            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let side = if i.is_multiple_of(2) { 1.0 } else { -1.0 };
             let shoulder = SHOULDER * Vec3::new(side, 1.0, 1.0);
             Some((frame(figure), shoulder, figure.hands[i % 2], figure.colour))
         };
@@ -180,7 +197,7 @@ impl Robes {
                         * Mat4::from_scale_rotation_translation(Vec3::new(1.0, long, 1.0), turn, from)
                 });
             });
-            for i in 0..=MOST * 2 {
+            for i in 0..=all.len() * 2 {
                 if let Some((.., colour)) = sleeves(i) {
                     mesh.set_color_at(i, tint(colour));
                 }
@@ -197,8 +214,8 @@ impl Robes {
         if let Some(mesh) = scene.instanced_mesh_mut(self.slipper) {
             mesh.refit_matrices(|i, m| {
                 *m = all.get(i / 2).map_or(NOWHERE, |figure| {
-                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
-                    let step = (figure.walked * 4.2 + if side > 0.0 { 0.0 } else { 3.14 }).sin();
+                    let side = if i.is_multiple_of(2) { 1.0 } else { -1.0 };
+                    let step = (figure.walked * 4.2 + if side > 0.0 { 0.0 } else { PI }).sin();
                     let off = Vec3::new(
                         0.09 * side,
                         (step * 0.08 * figure.walks).max(0.0),

@@ -23,8 +23,9 @@ pub const LASTS: f32 = 45.0;
 pub const MOST: usize = 24;
 /// Every so many beats it is written down how everything stands, to run back through.
 const KEPT: u32 = 3;
-/// How long the last attempt stands still for the player to see who that was, and how long everything takes
-/// to run back.
+/// How long the player sees what they did last from where they are now, and how long everything takes to
+/// run back after that. Of three ways to begin a turn (everything stands still, the last seconds go round and
+/// round, this) it is the only one that shows both who that is and that it all begins again.
 pub const LOOKS: f32 = 1.5;
 pub const BACK: f32 = 1.7;
 /// How many times as fast time goes while the tap runs.
@@ -46,8 +47,8 @@ pub const IRISES: u32 = 2;
 /// Whose time it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Time {
-    /// Everybody stands where they were when the goggles were switched, for `t` seconds so far, and those
-    /// who are done look at the player. Then it runs back from beat `from`.
+    /// Everybody does the last of what they did before the goggles were switched at beat `from`, for `t`
+    /// seconds so far, and looks at the player. Then it runs back.
     Back { from: u32, t: f32, quick: bool },
     /// Everything is as it was at the beginning and waits for the player to step out.
     Waits,
@@ -182,6 +183,11 @@ impl Yous {
     pub fn now(&self) -> (u32, f32) {
         match self.time {
             Time::Back { from, t, quick } => {
+                if t < LOOKS && !quick {
+                    // What they did last, once more.
+                    let left = ((LOOKS - t) * RATE).min(from as f32);
+                    return (from - left as u32, 0.0);
+                }
                 let k = if quick {
                     1.0
                 } else {
@@ -331,7 +337,7 @@ impl Yous {
         };
         self.lift = Lift::default();
         // The first thing to be seen is who one was a moment ago.
-        let feet = self.side.lies(INSIDE, 0.0, SILL + 0.42);
+        let feet = self.side.lies(INSIDE, 0.0, SILL + 0.2);
         let eye = feet - self.side.down() * 1.62;
         let at = if last != self.side && self.hangs(last) {
             (self.robes[last as usize].between(from, 0.0))
@@ -532,7 +538,12 @@ impl Machine for Yous {
                 }
             }
             Time::Waits => {
-                if facts.feet.is_some() && (!inside || self.tap == Tap::Pours) {
+                // As long as there is only one of them they may look about: their time begins with the
+                // first thing they do. After that it begins on the threshold, for all.
+                let alone = self.worths == [Worth::Nothing; 3];
+                let does = self.deed.is_some() || self.wound > 0.0 || on_plate(self.side, self.feet);
+                let begins = !inside && (does || !alone);
+                if facts.feet.is_some() && (begins || self.tap == Tap::Pours) {
                     self.time = Time::Runs { left: !inside };
                 }
             }
@@ -587,7 +598,7 @@ impl Yous {
 fn palm(side: Side, eye: Vec3, look: Vec3) -> Vec3 {
     let up = -side.down();
     let right = look.cross(up).normalize_or(Vec3::Z);
-    eye + look * 0.72 + right * 0.4 - up * 0.47
+    eye + look * 0.72 + right * 0.4 - up * 0.4
 }
 
 /// How high somebody's feet are over their own floor.

@@ -189,9 +189,18 @@ pub const LINTEL: f32 = 2.7;
 /// The middle of a cabin.
 pub const INSIDE: f32 = 2.5;
 
-/// The tap by a cabin, on its post, and the mirror before it: from `x` to `x`, and where its glass is.
+/// The tap by a cabin, on its post.
 pub const TAP: [f32; 3] = [4.05, 1.15, SILL];
-pub const MIRROR: (f32, f32, f32) = (4.2, 5.7, 7.6);
+
+/// The mirror before the cabin of `side`: from `x` to `x`, and where its glass is. It leaves the view free
+/// to whoever was here before, who stands on the wall to the right of the green one and of the blue one.
+pub const fn mirror(side: Side) -> (f32, f32, f32) {
+    match side {
+        Side::Pink => (4.2, 5.7, 7.6),
+        Side::Green => (-0.9, 0.6, 7.6),
+        Side::Blue => (-2.6, -1.1, 8.7),
+    }
+}
 
 /// The basket of balls, by the pink floor.
 pub const BASKET: [f32; 3] = [2.3, 0.0, 6.2];
@@ -200,8 +209,10 @@ pub const WHEEL: [f32; 3] = [-3.4, 1.2, 1.4];
 /// The two jets that rise to the ball of water stand in the middle of the pink floor and of the green
 /// one; how wide they are.
 pub const JET: f32 = 0.85;
-/// What each of them has to stand on, by their own floors, and how far from its middle one still does.
-pub const PLATES: [[f32; 3]; 3] = [[-5.6, 0.0, 5.2], [3.9, 0.0, -10.4], [2.35, 0.0, 0.0]];
+/// What each of them has to stand on, by their own floors, and how far from its middle one still does. For
+/// whoever comes next the first two are in the same place: on the wall to the right of their cabin, low enough to go
+/// there and clap hands.
+pub const PLATES: [[f32; 3]; 3] = [[-6.6, 0.0, 6.9], [-6.6, 0.0, 6.9], [2.35, 0.0, 0.0]];
 pub const PLATE: f32 = 0.62;
 
 /// The cage on the green floor: from `x` to `x`, how high, and from `z` to `z`.
@@ -215,9 +226,10 @@ pub const BOWL_WIDE: f32 = 0.5;
 /// Half the island on the blue floor, half the moat round it, and how deep that is.
 pub const ISLAND: f32 = 3.0;
 pub const MOAT: f32 = 7.0;
-pub const DEEP: f32 = 2.4;
-/// How far the water stands below the floor: too far to climb out but by the steps.
-pub const SURFACE: f32 = 0.75;
+/// One wades in it, with the eyes just above the floor, and gets out by the steps.
+pub const DEEP: f32 = 1.45;
+/// How far the water stands below the floor.
+pub const SURFACE: f32 = 0.4;
 /// The iris in the island, and the shaft under it.
 pub const IRIS: f32 = 1.55;
 pub const SHAFT: f32 = 4.2;
@@ -289,7 +301,7 @@ fn shell(all: &mut Vec<(Block, Stuff)>) {
         all.push((blue(a, b), Stuff::Pool));
     }
     let (rise, tread) = STEP;
-    for step in 1..(DEEP / rise) as usize {
+    for step in 1..=(DEEP / rise) as usize {
         let k = step as f32;
         let back = m - k * tread;
         for (from, to) in STEPS {
@@ -308,7 +320,7 @@ fn cabin(side: Side, all: &mut Vec<(Block, Stuff)>) {
     }
     all.push((Block::of(side, [a, LINTEL, SILL], [b, LINTEL + t, HALF.z]), Stuff::Wood));
     // The mirror is a box one looks into, for now.
-    let (a, b, front) = MIRROR;
+    let (a, b, front) = mirror(side);
     let back = front - 1.1;
     for (from, to) in [
         ([a - t, 0.0, back], [a, 2.3, front]),

@@ -150,7 +150,8 @@ fn furnish(scene: &mut Scene, stuff: &Stuff, yous: &Shared<Yous>, handles: [Node
         display_name: "The Other Yous",
         exit_name: "drain",
         film: Some(FilmSet {
-            things: items.iter().map(|_| Thing::of(Year::Today)).collect(),
+            // Where they lie the room says, not physics: they are brought in the first tick.
+            things: items.iter().map(|_| Thing::of(Year::Today).waiting()).collect(),
             machine: Some(run_by(yous)),
             barriers,
             apart: true,

@@ -7,7 +7,7 @@
 
 use relic::prelude::*;
 
-use super::plan::{self, BALL, BASKET, BOWL, BOWL_WIDE, Block, HALF, JET, Side, on_plate};
+use super::plan::{self, BALL, BASKET, BOWL, BOWL_WIDE, Block, CAGE, DOOR, HALF, JET, Side, on_plate};
 use crate::echo::{Deed, Moment, RATE};
 
 /// How many balls there are, and how large they are.
@@ -167,10 +167,11 @@ impl Bath {
             self.wound -= runs;
             self.round -= runs;
         }
-        let held = all.iter().flatten().any(|moment| in_door(moment.feet));
+        let someone = |at: fn(Vec3) -> bool| all.iter().flatten().any(|moment| at(moment.feet));
         let to = (self.wound / WOUND / LIFTS).min(1.0);
-        // It comes to rest on whoever stands in it.
-        let to = if held { to.max(self.up.min(0.86)) } else { to };
+        // It comes to rest on whoever stands in it, and whoever wants out lifts it by themselves.
+        let to = if someone(in_door) { to.max(self.up.min(0.86)) } else { to };
+        let to = if someone(wants_out) { 1.0 } else { to };
         self.up = near(self.up, to, 1.4 * DT);
 
         let loaded = self.balls.iter().any(|ball| ball.has == Has::Bowl);
@@ -362,6 +363,14 @@ fn in_door(feet: Vec3) -> bool {
         high: door.high + 0.42,
     };
     grown.holds(feet)
+}
+
+/// Whether somebody whose feet are at `feet` stands behind the shutter: nobody is ever shut in.
+fn wants_out(feet: Vec3) -> bool {
+    let own = Side::Green.way(feet) + Vec3::Y * HALF.y;
+    let (left, right, _) = DOOR;
+    let behind = CAGE.4 - own.z;
+    own.y < 0.4 && own.x > left - 0.2 && own.x < right + 0.2 && (0.35..1.2).contains(&behind)
 }
 
 fn near(from: f32, to: f32, by: f32) -> f32 {

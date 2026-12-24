@@ -9,8 +9,8 @@ use super::Looks;
 use super::robes::{Figure, HANGS};
 use crate::echo::Moment;
 use crate::zones::yous::bath::ROUND;
-use crate::zones::yous::finale::{LEAST, RETURNS};
-use crate::zones::yous::plan::{HALF, INSIDE, MIRROR, Side};
+use crate::zones::yous::finale::{AT_LAST, RETURNS};
+use crate::zones::yous::plan::{HALF, INSIDE, Side, mirror};
 use crate::zones::yous::state::{MOST, Time, WAVES, Yous, height};
 
 impl Looks {
@@ -56,9 +56,11 @@ impl Looks {
     fn all(&mut self, yous: &Yous, t: f32) {
         let been = yous.attempts.min(MOST);
         let mut out = [0_usize; 3];
-        for k in 0..been.max(LEAST) {
+        for k in 0..AT_LAST {
+            // Everybody there was, and then again: the rooms go on for ever, and so do they.
             let faint = if k < been { yous.faint.get(k) } else { None };
-            let side = faint.map_or(Side::ALL[k % 3], |f| Side::ALL[usize::from(f.of).min(2)]);
+            let again = yous.faint.get(k % been.max(1)).filter(|_| been > 2);
+            let side = faint.or(again).map_or(Side::ALL[k % 3], |f| Side::ALL[usize::from(f.of).min(2)]);
             let place = out[side as usize];
             out[side as usize] += 1;
             if t < RETURNS {
@@ -152,7 +154,7 @@ fn hung(side: Side) -> Figure {
 /// Whoever is in the mirror.
 fn mirrored(yous: &Yous) -> Figure {
     let side = yous.side;
-    let (a, b, front) = MIRROR;
+    let (a, b, front) = mirror(side);
     let own = side.way(yous.feet) + Vec3::Y * HALF.y;
     // As far behind the glass as the player is before it, as far as there is room.
     let x = (own.x + 2.4).clamp(a + 0.4, b - 0.4);

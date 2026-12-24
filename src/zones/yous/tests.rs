@@ -82,11 +82,12 @@ impl Plays {
         if input.goggles || turned(&self.yous.borrow()) != was {
             self.blinked = 0;
         }
-        // Nobody is moved while anything is to be seen, however the room stands.
+        // Nobody is moved while anything is to be seen, however the room stands: a quarter of a metre in a
+        // tick is what running down steps comes to.
         let eye = self.game.player().eye();
         let went = eye.distance(self.eye) * self.rate;
         assert!(
-            self.blinked as f32 / self.rate < 0.2 || went < 13.0,
+            self.blinked as f32 / self.rate < 0.2 || went < 16.0,
             "moved at {went:.1} m/s at {:.2} s, to {:.2} of {:?} in {:?}",
             self.seconds(),
             self.feet(),
@@ -95,7 +96,7 @@ impl Plays {
         );
         self.eye = eye;
         let feet = self.feet();
-        let out = matches!(self.yous.borrow().time, Time::Out);
+        let out = self.open();
         assert!(
             out || (feet.abs().cmple(Vec3::new(8.6, 20.0, 12.1)).all() && feet.y > -4.5),
             "out of the room: {feet:.2}"

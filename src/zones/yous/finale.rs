@@ -4,15 +4,16 @@
 use relic::prelude::*;
 
 use super::plan::Side;
-use super::state::MOST;
 
 /// Seconds everybody takes to go back to where they began, all of them at the same time.
 pub const RETURNS: f32 = 3.0;
 /// How fast they go round, and how far apart.
 const PACE: f32 = 5.0;
 const SPACING: f32 = 1.2;
-/// At least so many go round, however few attempts it took: those who were never needed come along.
-pub const LEAST: usize = 12;
+/// So many go round, however few attempts it took.
+pub const AT_LAST: usize = 108;
+/// The green ones go beside the pink ones, both so far from the middle of the way.
+const ABREAST: f32 = 0.62;
 
 /// The way of the pink ones: a place in the room and which way is up there.
 const WAY: [([f32; 3], [f32; 3]); 33] = [
@@ -96,6 +97,11 @@ impl Path {
             .map(|(at, up)| (Vec3::from_array(*at), Vec3::from_array(*up)))
             .collect();
         let last = corners.len() - 1;
+        let beside = match side {
+            Side::Pink => -ABREAST,
+            Side::Green => ABREAST,
+            Side::Blue => 0.0,
+        };
         let (mut spots, mut along) = (Vec::new(), Vec::new());
         let mut far = 0.0;
         for i in 0..=last * FINE {
@@ -105,11 +111,19 @@ impl Path {
                 [corner(from.saturating_sub(1)), corner(from), corner(from + 1), corner(from + 2)],
                 part,
             );
-            let up = corners[from].1.lerp(corners[(from + 1).min(last)].1, part);
-            if let Some((before, _)) = spots.last() {
-                far += at.distance(*before);
+            let up = corners[from].1.lerp(corners[(from + 1).min(last)].1, part).normalize_or(Vec3::Y);
+            spots.push((at, up));
+        }
+        // Whoever goes beside others takes the same bends.
+        let middle: Vec<Vec3> = spots.iter().map(|(at, _)| *at).collect();
+        for (i, (at, up)) in spots.iter_mut().enumerate() {
+            let to = middle[(i + 3).min(middle.len() - 1)] - middle[i.saturating_sub(3)];
+            *at += to.cross(*up).normalize_or_zero() * beside;
+        }
+        for (i, (at, _)) in spots.iter().enumerate() {
+            if i > 0 {
+                far += at.distance(spots[i - 1].0);
             }
-            spots.push((at, up.normalize_or(Vec3::Y)));
             along.push(far);
         }
         Self { spots, along }
@@ -153,15 +167,12 @@ impl Round {
         Self(Side::ALL.map(Path::of))
     }
 
-    /// Where the `k`th of `side` to come out is, `t` seconds after the iris opened.
+    /// Where the `k`th of `side` to come out is, `t` seconds after the iris opened. Whoever has gone down
+    /// the drain comes out of the cabin again.
     pub fn at(&self, side: Side, k: usize, t: f32) -> Option<Stands> {
-        self.0[side as usize].at((t - RETURNS) * PACE - k as f32 * SPACING)
-    }
-
-    /// Seconds until the last of all is through, if there are as many as there can be.
-    #[cfg(test)]
-    pub fn lasts(&self) -> f32 {
-        let longest = self.0.iter().map(Path::length).fold(0.0, f32::max);
-        RETURNS + (longest + MOST as f32 * SPACING) / PACE
+        let path = &self.0[side as usize];
+        let far = (t - RETURNS) * PACE - k as f32 * SPACING;
+        let round = path.length().max(AT_LAST as f32 / 3.0 * SPACING) + SPACING;
+        path.at(if far > round { far % round } else { far })
     }
 }

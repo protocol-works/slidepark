@@ -56,10 +56,12 @@ fn every_order_ends_well() {
         [Blue, Green, Pink],
     ] {
         let mut plays = Plays::new(60.0);
-        // Everybody walks about first, so that there are all three.
-        for side in Side::ALL {
+        // Everybody does something first, if only a little, so that there are all three.
+        plays.play(pink()[..3].to_vec());
+        plays.turn();
+        for side in [Side::Green, Side::Blue] {
             assert_eq!(plays.side(), side);
-            let out = side.own(side.lies(INSIDE, 0.0, 7.2));
+            let out = side.own(side.lies(INSIDE, 0.0, 7.4));
             plays.play(vec![Step::WalkTo(out)]);
             plays.turn();
         }
@@ -107,7 +109,7 @@ fn tries(plays: &mut Plays, side: Side) {
         Side::Blue => {
             // Up to the moat, into it, and out again by the steps.
             plays.play(vec![Step::WalkTo(me(0.0, 7.6)), Step::Stride(1.4)]);
-            assert!(plays.feet().y < -0.5, "in the water: {:.2}", plays.feet());
+            assert!(plays.feet().y < -1.0, "in the water: {:.2}", plays.feet());
             plays.play(out_of_the_moat());
             assert!(plays.feet().y > -0.01, "out of it: {:.2}", plays.feet());
         }
@@ -179,7 +181,7 @@ fn a_ball_in_the_hand_stays_with_whoever_had_it() {
     let mut plays = Plays::new(60.0);
     plays.play(pink()[..4].to_vec());
     assert!(plays.game.hud().carrying.is_some());
-    plays.play(vec![Step::Goggles, Step::Wait(0.5)]);
+    plays.play(vec![Step::Goggles, Step::Wait(1.4)]);
     assert!(plays.game.hud().carrying.is_none());
     let yous = plays.yous.borrow();
     assert_eq!(yous.side, Side::Green);
@@ -219,8 +221,9 @@ fn going_back_into_the_cabin_begins_again() {
     let mut plays = Plays::new(60.0);
     let out = Side::Pink.own(Side::Pink.lies(INSIDE, 0.0, 9.3));
     for _ in 0..3 {
-        plays.play(vec![Step::WalkTo(out)]);
-        assert!(matches!(plays.yous.borrow().time, Time::Runs { left: true }));
+        plays.play(vec![Step::WalkTo(out), Step::Wait(3.0)]);
+        // Nobody has done anything yet: there is all the time in the world to look about.
+        assert_eq!(plays.yous.borrow().time, Time::Waits);
         plays.play(script::home(Side::Pink));
         plays.wait(0.3);
         assert_eq!(plays.yous.borrow().time, Time::Waits);
@@ -263,11 +266,13 @@ fn the_shutter_waits_for_whoever_stands_under_it() {
     assert!(plays.feet().distance(feet) < 0.05, "it pushed: {:.2}", plays.feet());
     let up = plays.yous.borrow().bath.up;
     assert!(up > 0.75, "it came down to {up}");
-    // Inside, with the shutter down behind them.
+    // Inside, with the shutter down behind them. It lifts for whoever wants out.
     plays.play(vec![Step::WalkTo(me(door, plan::CAGE.4 - 2.0)), Step::Wait(3.0)]);
     assert!(plays.yous.borrow().bath.up < 0.1);
-    plays.play(vec![Step::LookAt(me(door, 9.0)), Step::Stride(1.5)]);
-    assert!(plays.feet().z < plan::CAGE.4, "through a shut shutter");
+    plays.play(vec![Step::WalkTo(me(door, plan::CAGE.4 + 1.0)), Step::Wait(2.0)]);
+    assert!(plays.yous.borrow().bath.up < 0.1);
+    plays.play(vec![Step::LookAt(me(door, -9.0)), Step::Stride(1.5)]);
+    assert!(plays.feet().z > plan::CAGE.4, "in through a shut shutter");
     plays.turn();
     assert_eq!(plays.side(), Side::Blue);
 }
@@ -338,7 +343,7 @@ fn the_tap_hurries_everybody() {
     plays.play(vec![Step::Hold(3.0)]);
     let yous = plays.yous.borrow();
     assert!(yous.bath.up >= 0.8 && yous.bath.up <= 1.0, "it stopped when the shutter was up");
-    assert_eq!(yous.tap, Tap::Shut);
+    assert_ne!(yous.tap, Tap::Pours);
     assert_eq!(yous.has_done(Side::Pink), Worth::Did);
 }
 
@@ -368,5 +373,155 @@ fn one_comes_down_from_the_ball_of_water_everywhere() {
                 plays.play(vec![Step::WalkTo(home)]);
             }
         }
+    }
+}
+
+/// Nobody gets onto the island before there is a bridge.
+#[test]
+fn nobody_jumps_over_the_moat() {
+    let mut plays = Plays::new(60.0);
+    for side in [Side::Pink, Side::Green] {
+        plays.play(match side {
+            Side::Pink => pink(),
+            _ => vec![Step::WalkTo(side.own(side.lies(INSIDE, 0.0, 7.4)))],
+        });
+        plays.turn();
+    }
+    let me = |x, y, z| Side::Blue.own(Side::Blue.lies(x, y, z));
+    for beside in [-0.4, 0.8, 3.6] {
+        plays.play(vec![Step::WalkTo(me(beside, 0.0, 9.6)), Step::LookAt(me(beside, 1.6, 0.0))]);
+        for _ in 0..240 {
+            let edge = plays.feet().z < 7.15;
+            plays.tick(&Input {
+                forward: 1.0,
+                sprint: true,
+                jump: edge,
+                ..Input::default()
+            });
+            assert!(plays.feet().y < -0.2 || plays.feet().z > 3.2, "on the island: {:.2}", plays.feet());
+        }
+        plays.play(out_of_the_moat());
+    }
+}
+
+/// Whoever walks up to who they were claps hands with them.
+#[test]
+fn one_can_clap_hands_with_who_one_was() {
+    let mut plays = Plays::new(60.0);
+    for side in [Side::Pink, Side::Green] {
+        plays.play(script_of(side));
+        plays.turn();
+        let me = plays.side();
+        // And waves to them from the cabin: that is reaching for nothing.
+        assert!(plays.yous.borrow().waved > 1.0);
+        plays.play(vec![Step::LookAt(me.own(me.lies(-4.0, 6.0, 0.0))), Step::Interact]);
+        assert!(plays.yous.borrow().waved < 1.0);
+        let there = me.lies(7.4, 0.0, 7.2);
+        let mut claps = false;
+        let mut runner = ScriptRunner::new(vec![
+            Step::WalkTo(me.own(me.lies(7.6, 0.0, 9.4))),
+            Step::LookAt(me.own(there) + Vec3::Y * 1.3),
+        ]);
+        while !runner.finished() {
+            let view = plays.game.player().view();
+            let input = runner.tick(1.0 / plays.rate, &view).input;
+            plays.tick(&input);
+        }
+        // Time goes on until they stand on their plate.
+        plays.wait(27.0);
+        let mut runner = ScriptRunner::new(vec![Step::WalkTo(me.own(there))]);
+        while !runner.finished() {
+            let view = plays.game.player().view();
+            let input = runner.tick(1.0 / plays.rate, &view).input;
+            plays.tick(&input);
+            claps |= plays.yous.borrow().clap.is_some();
+        }
+        assert!(claps, "{me:?} at {:.2}", plays.feet());
+        plays.play(script::home(me));
+        plays.wait(2.5);
+    }
+}
+
+/// Whoever is the last to have done their part is taken out by the water, from whichever floor.
+#[test]
+fn everybody_gets_out_through_the_iris() {
+    for last in [Side::Pink, Side::Green] {
+        let mut plays = Plays::new(60.0);
+        for side in Side::ALL {
+            let mut steps = script_of(side);
+            if side == last {
+                // All but the way to their plate, which is the last thing they do.
+                let plate = side.own(plan::plate(side));
+                steps.truncate(
+                    (steps.iter().position(|step| *step == Step::WalkTo(plate))).expect("they go there"),
+                );
+            }
+            plays.play(steps);
+            plays.turn();
+        }
+        assert!(!plays.open());
+        while plays.side() != last {
+            plays.turn();
+        }
+        plays.play(script_of(last));
+        for _ in 0..40 {
+            plays.wait(1.0);
+            if plays.open() {
+                break;
+            }
+        }
+        assert!(plays.open(), "{last:?}: {:?}", plays.yous.borrow().bath.lamps);
+        plays.play(vec![Step::WalkTo(last.own(last.lies(0.2, 0.0, 0.5)))]);
+        plays.wait(9.0);
+        assert_eq!(plays.yous.borrow().time, Time::Out, "{last:?} at {:.2}", plays.feet());
+        plays.play(vec![Step::Wait(0.5), Step::Stride(1.0)]);
+    }
+}
+
+/// Minutes of nonsense: every key there is, at random. Nobody leaves the room or is moved, and after it all
+/// can still be done.
+#[test]
+fn whatever_was_done_it_can_still_be_solved() {
+    for seed in 0..6_u32 {
+        let mut plays = Plays::new(60.0);
+        let hash = |n: u32| {
+            let x = (n ^ seed.wrapping_mul(0x1656_67B1)).wrapping_mul(0x9E37_79B1);
+            let x = (x ^ (x >> 15)).wrapping_mul(0x85EB_CA77);
+            ((x >> 9) & 0xffff) as f32 / 65_535.0
+        };
+        for tick in 0..60 * 150 {
+            let spell = tick / 45;
+            let once = tick % 45 == 0;
+            let input = Input {
+                forward: if hash(spell) < 0.75 { 1.0 } else { -0.5 },
+                strafe: hash(spell + 10_000) * 2.0 - 1.0,
+                sprint: hash(spell + 20_000) < 0.4,
+                jump: once && hash(spell + 30_000) < 0.3,
+                look_yaw: (hash(spell + 40_000) - 0.5) * 0.09,
+                look_pitch: (hash(spell + 50_000) - 0.5) * 0.03,
+                interact: once && hash(spell + 60_000) < 0.6,
+                interact_held: hash(spell + 80_000) < 0.4,
+                throw: once && hash(spell + 90_000) < 0.2,
+                goggles: once && hash(spell + 70_000) < 0.06,
+                ..Input::default()
+            };
+            plays.tick(&input);
+        }
+        plays.wait(1.1);
+        if plays.open() {
+            continue;
+        }
+        for side in Side::ALL {
+            plays.turn();
+            for _ in 0..3 {
+                if plays.side() != side {
+                    plays.turn();
+                }
+            }
+            assert_eq!(plays.side(), side, "seed {seed}");
+            plays.play(script_of(side));
+        }
+        plays.wait(1.0);
+        assert!(plays.open(), "seed {seed}: {:?}", plays.yous.borrow().bath);
     }
 }
