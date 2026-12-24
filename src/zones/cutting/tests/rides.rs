@@ -116,11 +116,11 @@ fn the_airbed_flies_back_up_with_whoever_stands_on_it() {
     let mut game = game();
     let bed = gust::flyer(gust::CARPET, LONG).position;
     let mut steps = until("calm");
-    steps.push(Step::WalkTo(super::plan::stand(Bay::Deck)));
+    steps.push(Step::WalkTo(super::super::plan::stand(Bay::Deck)));
     steps.push(Step::LookAt(
-        super::plan::HUBS[1] + Vec3::new(0.0, 1.8, -3.0),
+        super::super::plan::HUBS[1] + Vec3::new(0.0, 1.8, -3.0),
     ));
-    steps.extend(super::play::wind(Bay::Deck, 0.0, LONG));
+    steps.extend(super::super::play::wind(Bay::Deck, 0.0, LONG));
     steps.extend([
         Step::Wait(1.0),
         Step::WalkTo(Vec3::new(-0.2, 0.0, 2.4)),
