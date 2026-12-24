@@ -52,7 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the goggles go on, with reflections of its own, so that hardly a lamp has to be worked out for
   every pixel. That goes for the lamp over the model and for the picture house with its lamps down,
   too, whose ceiling stays as dark as it is on the desktop. The park on the table keeps the shadows
-  of its buildings, tubes and trees.
+  of its buildings, tubes and trees, and rough walls in dark corners stay as smooth as the lamps
+  would show them.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.

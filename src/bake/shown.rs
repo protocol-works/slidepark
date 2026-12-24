@@ -88,6 +88,8 @@ pub(super) struct Look {
     pub(super) probes: Option<IrradianceVolume>,
     /// What there is to reflect, and how much of it the scene shows.
     mirror: (Option<EnvironmentConfig>, f32),
+    /// How much light comes with it.
+    even: f32,
     spots: Vec<Option<Lamp>>,
     points: Vec<Option<Lamp>>,
     /// Something small that wears the light, for [`FilmLight::hidden`].
@@ -128,6 +130,7 @@ impl Look {
             daylight: 1.0,
             probes: None,
             mirror: (scene.environment().cloned(), scene.environment_intensity),
+            even: 0.0,
             sample: sample(scene, map.texture, scene.environment().cloned()),
             model: None,
             spots: Vec::new(),
@@ -144,6 +147,7 @@ impl Look {
         mirror: EnvironmentMap,
         daylight: f32,
     ) -> Self {
+        let even = Mirror::new(mirror.clone()).mean();
         // Nobody sees it as a sky.
         let map = EnvironmentConfig::new(mirror)
             .with_intensity(1.0 / FAINT)
@@ -156,6 +160,7 @@ impl Look {
             sample: sample(scene, texture, Some(map.clone())),
             model: None,
             mirror: (Some(map), FAINT),
+            even,
             spots: (lit.spot_lights().iter())
                 .map(|l| Lamp::new(l.position, l.intensity))
                 .collect(),
@@ -274,7 +279,9 @@ impl FilmLight {
             && film
             && self.shown > 0
             && self.looks[self.shown].daylight != self.looks[look].daylight;
-        let before = at_eye(scene.irradiance_volume.as_ref(), eye) * self.given;
+        let shown = &self.looks[self.shown];
+        let before = at_eye(scene.irradiance_volume.as_ref(), eye) * self.given
+            + shown.even * scene.environment_intensity / shown.mirror.1.max(1e-9);
         if turned {
             let next = self.looks[look].probes.take();
             let map = self.looks[look].mirror.0.take();
@@ -294,7 +301,8 @@ impl FilmLight {
         };
         let to = &self.looks[look];
         if dims {
-            let after = at_eye(scene.irradiance_volume.as_ref(), eye) * self.air.full * air;
+            let after = at_eye(scene.irradiance_volume.as_ref(), eye) * self.air.full * air
+                + to.even * walls;
             self.eases = (before / after.max(1e-6)).clamp(OFF.0, OFF.1);
         } else if turned {
             self.eases = 1.0;
@@ -473,6 +481,8 @@ mod tests {
         let mut light = FilmLight::with_lamps_of(&lamps(2.0, 2.0));
         let mut dark = FilmLight::with_lamps_of(&lamps(0.2, 0.2)).looks.remove(1);
         (dark.texture, dark.daylight) = (TextureId::from_raw(7), 0.25);
+        // Some of the light comes with what there is to reflect.
+        (light.looks[1].even, dark.even) = (0.9, 0.15);
         dark.probes = Some(probes(0.4));
         light.looks.push(dark);
         light.walls.read(0.3);
@@ -484,7 +494,9 @@ mod tests {
             }
             light.show(&mut room, true, (EYE, 0.025));
             let probes = room.irradiance_volume.as_ref().expect("probes");
-            probes.sample_ambient(EYE)[0]
+            let look = &light.looks[light.shown];
+            let even = look.even * room.environment_intensity / look.mirror.1;
+            probes.sample_ambient(EYE)[0] + even / 3.0
         };
         let mut last = step(2.0, &mut light);
         assert_eq!((light.shown, light.eases), (1, 1.0));
@@ -495,7 +507,7 @@ mod tests {
             last = now;
         }
         assert_eq!(light.eases, 1.0);
-        assert!((last - 0.4).abs() < 1e-3, "{last}");
+        assert!((last - 0.45).abs() < 1e-3, "{last}");
     }
 
     /// A room that has less of its light in 1936, and writes how much whenever the year changes.

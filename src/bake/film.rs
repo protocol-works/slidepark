@@ -184,7 +184,7 @@ fn bake_or_load(
                 light
             }
         };
-        with_mirror(light, built, (lit, daylight), settings)
+        with_mirror(light, built, lit, settings)
     };
     if let SecondLight::Export(folder) = store.second {
         let path = folder.join(name);
@@ -347,15 +347,15 @@ pub(super) fn on_top(
     light
 }
 
-/// The `light` of the lamps in `lit` and so much `daylight`, laid out by `settings`, without what comes from the picture that
-/// the room `built` reflects in it; and that picture.
+/// The `light` of the lamps in `lit`, laid out by `settings`, without what comes from the picture
+/// that the room `built` reflects in it; and that picture.
 fn with_mirror(
     light: BakedLight,
     built: &Scene,
-    (lit, daylight): (&Scene, f32),
+    lit: &Scene,
     settings: &BakeSettings,
 ) -> (BakedLight, EnvironmentMap) {
-    let mirror = Mirror::of(built, lit, &light, daylight);
+    let mirror = Mirror::of(built, lit, &light);
     (without(light, &mirror, lit, settings), mirror.map)
 }
 

@@ -60,6 +60,41 @@ const RESTLESS: [(&str, &[&str]); 1] = [(
     &["conductor", "curtain", "guest-coat", "headlamps", "tram"],
 )];
 
+/// The black drapes of the pier, and the paint they have here. The lamps that lie on every fold of them
+/// are baked, and a baked lamp puts no highlight on cloth: they would be a hole.
+const DRAPES: (&str, u32) = ("film-drape", 0x494d58);
+
+/// What has weaker bumps here, how it is known, and how strong they are left. A baked lamp shines on
+/// each bump from the same side wherever the thing is, so enamel looks like hammered tin, and in a dark
+/// corner fresh plaster looks like foil. The plaster of today has the same name and rougher bumps, and
+/// keeps them.
+const SMOOTH: [(&str, &str, f32, f32); 3] = [
+    ("miniature", "reel", 1.0, 0.0),
+    ("miniature", "jug", 1.0, 0.0),
+    ("miniature", "shell-plaster", 0.5, 0.1),
+];
+
+/// Paints what the baked lamps of 1936 would show as it is not, in the scene called `name`.
+/// Doing it twice changes nothing more.
+pub(super) fn paint(scene: &mut Scene, name: &str) {
+    let named: Vec<(NodeId, String)> = (scene.meshes().iter().map(|mesh| mesh.node))
+        .filter_map(|node| Some((node, scene.graph().node(node)?.name.clone())))
+        .collect();
+    for (node, called) in named {
+        let Some(look) = scene.material_mut(node) else {
+            continue;
+        };
+        if called.starts_with(DRAPES.0) {
+            look.color = StandardMaterial::from_hex(DRAPES.1).color;
+        }
+        for (room, thing, below, left) in SMOOTH {
+            if room == name && thing == called && look.normal_scale < below {
+                look.normal_scale = look.normal_scale.min(left);
+            }
+        }
+    }
+}
+
 /// Leaves out what `scene`, the zone or link called `name`, can do without.
 pub(super) fn prune(scene: &mut Scene, name: &str) {
     if !lamps::are_chosen(name) {
@@ -139,6 +174,36 @@ mod tests {
         );
         let gone = [flat, rope].map(|node| scene.mesh_mut(node).map(|m| m.geometry.is_empty()));
         assert_eq!(gone, [Some(true), Some(false)]);
+    }
+
+    #[test]
+    fn what_baked_lamps_show_wrongly_is_painted_once() {
+        let mut scene = blank_scene(0);
+        let mut add = |name: &str, bumps: f32| {
+            let look = StandardMaterial::from_hex(0x23252b).with_normal_scale(bumps);
+            scene.add(Mesh::new(BoxGeometry::cube(1.0), look).with_name(name))
+        };
+        let nodes = [
+            add("film-drape-foot", 1.0),
+            add("coat", 0.3),
+            add("reel", 0.3),
+            add("shell-plaster", 0.35),
+            add("shell-plaster", 0.6),
+        ];
+        let mut looks = |name: &str| {
+            paint(&mut scene, name);
+            nodes.map(|node| {
+                let look = scene.material_mut(node).expect("a mesh");
+                (look.color[0], look.normal_scale)
+            })
+        };
+        let pier = looks("pier");
+        assert!(pier[0].0 > pier[1].0 * 3.0, "the drapes are lighter");
+        assert_eq!(pier.map(|(_, bumps)| bumps), [1.0, 0.3, 0.3, 0.35, 0.6]);
+        let once = looks("miniature");
+        assert_eq!(once.map(|(_, bumps)| bumps), [1.0, 0.3, 0.0, 0.1, 0.6]);
+        assert_eq!(once, looks("miniature"), "a second time changes nothing");
+        assert_eq!(once[0].0, pier[0].0);
     }
 
     #[test]

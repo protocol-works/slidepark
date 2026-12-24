@@ -82,6 +82,7 @@ impl VrConfig {
         self.apply_foliage_and_props(scene, scene_name);
         if self.simplify_micro_props {
             summer::prune(scene, scene_name);
+            summer::paint(scene, scene_name);
             if self.thin {
                 shapes::thin_room(scene, scene_name);
             }

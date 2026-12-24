@@ -282,6 +282,9 @@ impl Cast {
     }
 }
 
+/// How bright the lantern of the lighthouse is by itself.
+const LANTERN: f32 = 14.0;
+
 /// The lamps that burn while one plays.
 fn light(scene: &mut Scene, pier: &Pier, film: bool) {
     let bright = pier.light();
@@ -343,7 +346,7 @@ fn light(scene: &mut Scene, pier: &Pier, film: bool) {
             (at + v(0.0, 0.0, ahead), on * strong * glow)
         };
         lamp.position = LAMP;
-        lamp.intensity = on * 14.0 * bright;
+        lamp.intensity = on * LANTERN * bright;
         if let Sky::Torn(t) = pier.sky {
             boat.position = BULB - Vec3::Y * 0.14;
             boat.intensity = on * 7.0 * ease(0.0, 0.8, t);
@@ -359,13 +362,18 @@ fn light(scene: &mut Scene, pier: &Pier, film: bool) {
     }
 }
 
-/// The lights of 1936 that are baked: with the moon on its wire and without. The lighthouse turns,
-/// and what lights the boat goes with it.
-pub const BAKED: &[fn(&mut Scene) -> f32] =
-    &[|scene| at_rest(scene, 1.0), |scene| at_rest(scene, 0.0)];
+/// The lights of 1936 that are baked: with the moon on its wire and the lantern of the lighthouse,
+/// with one of them and with the other; the moon does not come off before the lantern burns. The beam
+/// turns, and what lights the boat goes with it.
+pub const BAKED: &[fn(&mut Scene) -> f32] = &[
+    |scene| at_rest(scene, 1.0, 1.0),
+    |scene| at_rest(scene, 0.0, 1.0),
+    |scene| at_rest(scene, 1.0, 0.0),
+];
 
-/// Sets the lamps to 1936 as one comes in, with so much of the `moon`. Returns what is left of today.
-fn at_rest(scene: &mut Scene, moon: f32) -> f32 {
+/// Sets the lamps to 1936 as one comes in, with so much of the `moon` and the `lantern`. Returns what
+/// is left of today.
+fn at_rest(scene: &mut Scene, moon: f32, lantern: f32) -> f32 {
     let mut pier = Pier::default();
     pier.year = Year::Film;
     light(scene, &pier, true);
@@ -374,7 +382,8 @@ fn at_rest(scene: &mut Scene, moon: f32) -> f32 {
     }
     if let [hangs, lamp, boat, ..] = scene.point_lights_mut() {
         hangs.intensity *= moon;
-        (lamp.intensity, boat.intensity) = (0.0, 0.0);
+        (lamp.position, lamp.intensity) = (LAMP, LANTERN * lantern);
+        boat.intensity = 0.0;
     }
     // What fell down since does not stand in the light yet.
     crate::interact::kit::lets_light_through(scene, |name| name.starts_with("today-"));

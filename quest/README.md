@@ -117,13 +117,20 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   lamps burn at once, such as the lighthouse and the follow spots. Most views have none, and the
   miniature has no shadow map either: its table throws a baked shadow, and what lies loose throws
   none. Where a puzzle or the evening changes the lamps, there is another such light (`-1936-2` and
-  so on; `src/bake/shown.rs` chooses): one for each way the lamp over the hoist blinks, and one for
-  the house with its lamps down. The flat game knows nothing of it.
+  so on; `src/bake/shown.rs` chooses): one for each way the lamp over the hoist blinks, one for
+  the house with its lamps down, and one for the pier once its lantern burns. The flat game knows nothing of it.
   The bake lets light through where the lamp's shadow map does: far from the lamp its bias is metres
   deep, and the rooms were lit that way. The shine on brass and lacquer comes from a picture of the
   room with its lamps that everything reflects (`src/bake/mirror.rs`, the `.hdr`); the even light that
-  comes with it is taken out of the bake again. It is one picture for the whole room, so the broad
-  sheen of a lamp close by is missing. The giant set outside the miniature's window has the light of
+  comes with it is taken out of the bake again. It falls on every bump of a wall, whether the lamp
+  reaches that wall or not, so all lamps together give no more of it than the dark quarter of the
+  room has; with more, dark plaster looks like crumpled foil. It is one picture for the whole room,
+  so the broad sheen of a lamp close by is missing. What
+  that picture shows wrongly is painted otherwise on the headset (`src/vr/apply/summer.rs`): the pier's
+  black drapes, which live on highlights alone, are lighter, and the reel, the jug and the fresh
+  plaster in the miniature have hardly any bumps. Known and left: when the picture house shows its
+  film in colour, the ceiling under the balcony, which hardly a lamp reaches, is almost twice as
+  bright as with the lamps themselves, and grey instead of brown. The giant set outside the miniature's window has the light of
   one more layer of probes.
   The model on the miniature's table has a finer light of its own (`src/bake/model.rs`,
   `quest/light/miniature-1936-model*`), with the shadows of its buildings, tubes and trees on the
@@ -138,7 +145,7 @@ makes it lighter, on the headset only; the flat game never runs any of this.
 - **Triangles** (`vr/thin.rs`, `vr/apply/shapes.rs`, `vr/apply/levels.rs`): a surface may be off by
   what one pixel covers from the nearest place the eyes get to, and its textures, baked light and
   shading stay where they were. What there are many of, seats and audiences, gets coarser shapes
-  with distance.
+  with distance, and from eight metres on they may be off by a whole pixel instead of half of one.
 - **Draws** (`vr/apply/gather.rs`): guests and chandeliers of the hotel are one skinned mesh each.
 - **Shadows and small things** (`vr/apply/summer.rs`): meshes called `flat-...` are left out, but
   for the ropes along the lighthouse's stairs, and what is small or stands in a corner of its own
@@ -152,6 +159,9 @@ To see it without a headset, and what a picture is spent on:
 ```bash
 cargo run --release --example stereo -- ASSETS_DIR OUT_DIR hotel auto crisp - list
 ```
+
+Add `alive` to draw the lamps of 1936 as they are instead of baked, for comparison, and `follow` to
+set them in every frame as the app does, for a room whose lamps are just going down.
 
 ## Zone Streaming & ASTC KTX2 / VR Bake Pipeline
 

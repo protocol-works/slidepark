@@ -26,8 +26,17 @@ const ROOM: f32 = 0.3;
 /// middle of the room to add half of that.
 const LAMP: f32 = 0.25;
 const HALF: f32 = 1.2;
-/// Half the angle a lamp fills in the map.
+/// How bright a lamp is in the map at most. Polished brass is white with it, and brighter ones
+/// glitter on every grain of a painted thing.
+const SHINE: f32 = 12.0;
+/// Half the angle a lamp fills in the map at most, and at least: about a pixel.
 const DISC: f32 = 0.065;
+const DOT: f32 = 0.026;
+/// Which part of a room is dark. The even light of the map falls on every bump of a wall from the
+/// side of the lamps, whether they reach that wall or not, and only the share of a flat wall is taken
+/// out again. Where that is more than the wall has, its plaster looks like crumpled foil. So all lamps
+/// together add no more than the brightest place of the dark part has.
+const DARK: f32 = 0.25;
 
 /// The reflections of a room, and the even light that comes with them.
 pub(super) struct Mirror {
@@ -41,28 +50,51 @@ impl Mirror {
         Self { map, even }
     }
 
-    /// The room `scene`, which wears the lightmap `light`, with the lamps of `lit`. The less of its
-    /// `daylight` it has, the fainter its lamps are here: its dark walls have no more even light to
-    /// give for them.
-    pub(super) fn of(scene: &Scene, lit: &Scene, light: &BakedLight, daylight: f32) -> Self {
+    /// The room `scene`, which wears the lightmap `light`, with the lamps of `lit`.
+    pub(super) fn of(scene: &Scene, lit: &Scene, light: &BakedLight) -> Self {
         let from = (Vec3::from(light.volume_min) + Vec3::from(light.volume_max)) * 0.5;
         let lamps = discs(lit, from);
         let caster = lit.raycaster();
         let mut shapes = HashMap::new();
-        let mut pixels = Vec::with_capacity((WIDTH * HEIGHT) as usize);
+        let mut seen = Vec::with_capacity((WIDTH * HEIGHT) as usize);
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                let hit = caster.cast(&Ray::new(from, direction(x, y)));
+                let wall = hit.and_then(|hit| colour(scene, lit, light, &hit, &mut shapes));
+                seen.push(wall.unwrap_or(Vec3::ZERO));
+            }
+        }
+        let texels = super::film::decode(light)
+            .into_iter()
+            .map(|t| t.iter().sum::<f32>() / 3.0);
+        Self::with_lamps(&seen, &lamps, dark(texels.collect()))
+    }
+
+    /// The room that is `seen` with its `lamps` in it, which together give no more even light than
+    /// `most`.
+    fn with_lamps(seen: &[Vec3], lamps: &[(Vec3, Vec3)], most: f32) -> Self {
+        let all: f32 = (lamps.iter())
+            .map(|(_, bright)| bright.max_element() * DISC * DISC)
+            .sum();
+        // As bright as they are, but smaller: what is polished shines as before.
+        let share = (most / all.max(1e-6)).min(1.0);
+        let disc = (DISC * share.sqrt()).max(DOT);
+        let left = (share * DISC * DISC / (disc * disc)).min(1.0);
+        let mut pixels = Vec::with_capacity(seen.len());
         for y in 0..HEIGHT {
             for x in 0..WIDTH {
                 let dir = direction(x, y);
-                let seen = (caster.cast(&Ray::new(from, dir)))
-                    .and_then(|hit| colour(scene, lit, light, &hit, &mut shapes))
-                    .unwrap_or(Vec3::ZERO);
                 let shine: Vec3 = (lamps.iter())
                     .map(|(at, bright)| {
-                        let off = dir.angle_between(*at) / DISC;
-                        *bright * daylight * (-off * off).exp()
+                        let off = dir.angle_between(*at) / disc;
+                        *bright * left * (-off * off).exp()
                     })
                     .sum();
-                pixels.push((seen * ROOM + shine).to_array());
+                let wall = seen
+                    .get((y * WIDTH + x) as usize)
+                    .copied()
+                    .unwrap_or(Vec3::ZERO);
+                pixels.push((wall * ROOM + shine).to_array());
             }
         }
         Self::new(EnvironmentMap::from_rgb_f32(WIDTH, HEIGHT, pixels))
@@ -73,6 +105,11 @@ impl Mirror {
         let shape = basis(n);
         let sum: Vec3 = (self.even.iter().zip(shape)).map(|(c, s)| *c * s).sum();
         sum.max(Vec3::ZERO)
+    }
+
+    /// The even light on all sides together, all three colours of it.
+    pub(super) fn mean(&self) -> f32 {
+        self.even[0].element_sum()
     }
 
     /// The even light on each texel of the room `lit`, laid out by `settings`.
@@ -122,6 +159,15 @@ fn direction(x: u32, y: u32) -> Vec3 {
     Vec3::new(across * turn.cos(), up, across * turn.sin())
 }
 
+/// How bright the dark part of a room is whose lightmap has these `texels`: see [`DARK`].
+fn dark(mut texels: Vec<f32>) -> f32 {
+    // Where no wall is laid out there is nothing.
+    texels.retain(|light| *light > 1e-4);
+    texels.sort_by(f32::total_cmp);
+    let at = (texels.len() as f32 * DARK) as usize;
+    texels.get(at).copied().unwrap_or(0.0)
+}
+
 /// Where the lamps of `lit` are, seen from `from`, and how bright.
 fn discs(lit: &Scene, from: Vec3) -> Vec<(Vec3, Vec3)> {
     let spots = (lit.spot_lights().iter()).map(|l| (l.position, l.color, l.intensity, l.range));
@@ -135,7 +181,7 @@ fn discs(lit: &Scene, from: Vec3) -> Vec<(Vec3, Vec3)> {
                 intensity * RUNTIME_DIRECT_LIGHT_SCALE / PI / there.length_squared().max(1.0);
             // A disc with soft edges is as large as one of its half angle with hard ones.
             let adds = LAMP * light / (light + HALF);
-            let bright = Vec3::from(color) * (adds / (DISC * DISC));
+            let bright = Vec3::from(color) * (adds / (DISC * DISC)).min(SHINE);
             (there.normalize_or(Vec3::Y), bright)
         })
         .collect()
@@ -327,5 +373,42 @@ mod tests {
         assert!((least - expected).abs() < 0.01, "{least}, not {expected}");
         assert!((probes[0][2][0] - expected).abs() < 1e-5);
         assert!(probes[0][3][0] > probes[0][2][0]);
+    }
+
+    /// A wall with bumps in the dark part of a room with many lamps.
+    #[test]
+    fn no_lamp_in_the_map_crumples_a_dark_wall() {
+        let mut lit = Scene::new();
+        for turn in 0..6 {
+            let at = Quat::from_rotation_y(turn as f32 * 0.4) * Vec3::new(1.5, 1.0, 0.0);
+            lit.add_point_light(PointLight::new(at, 0xffffff, 60.0, 30.0));
+        }
+        // More than a quarter of the room has this light, and the rest much more.
+        let wall = 0.1;
+        let texels = (0..100).map(|at| if at < 30 { wall } else { 2.0 });
+        let most = dark(texels.chain([0.0; 50]).collect());
+        assert!((most - wall).abs() < 1e-6, "{most}");
+        let mirror = Mirror::with_lamps(&[], &discs(&lit, Vec3::ZERO), most);
+        for turn in 0..24 {
+            let flat = Quat::from_rotation_y(turn as f32 * TAU / 24.0) * Vec3::X;
+            let even = mirror.on(flat);
+            assert!(
+                even.max_element() <= wall * 1.05,
+                "{even} on a wall with {wall}"
+            );
+            // What is left of the wall's own light, and what falls on a bump of ten degrees.
+            for tilt in [-0.17, 0.17] {
+                let bump = Quat::from_rotation_y(tilt) * flat;
+                let seen = (Vec3::splat(wall) - even).max(Vec3::ZERO) + mirror.on(bump);
+                let off = (seen - wall).abs().max_element() / wall;
+                assert!(off < 0.2, "a bump is {off} off");
+            }
+        }
+        let brightest = |map: &EnvironmentMap| {
+            (0..WIDTH * HEIGHT)
+                .map(|at| Vec3::from(map.sample_direction(direction(at % WIDTH, at / WIDTH))))
+                .fold(0.0, |most: f32, light| most.max(light.max_element()))
+        };
+        assert!(brightest(&mirror.map) > 3.0, "and it still shines");
     }
 }

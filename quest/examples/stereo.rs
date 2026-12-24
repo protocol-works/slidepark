@@ -3,7 +3,7 @@
 //! pass, as on the headset, if this computer can: then the draws and triangles are the headset's.
 //!
 //! usage: cargo run --release --example stereo -- ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then] [list] [whole]
-//!   [every] [ride=LINK] [lamps=N] [reels=N]
+//!   [every] [follow] [ride=LINK] [lamps=N] [reels=N]
 //!   ASSETS_DIR is the folder `quest/run.sh` packs (`out/quest/assets`); PLACE is a zone or a link
 //!   by name (`pier`, `film-house-pier`); FINISH is `direct`,
 //!   `low`, `balanced` or `high`; PRESET is `raw`, `performance`, `balanced`, `fidelity` or
@@ -13,6 +13,8 @@
 //!   that ride and the room at its other end, whose tubes are joined; `whole` leaves the rooms of the
 //!   third lap all their triangles, and `alive` leaves them the lamps of 1936, to compare with; `every`
 //!   writes a small picture of the left eye for each sixtieth of a second instead, to look for flashes;
+//!   `follow` sets the lamps in each frame, as the app does, and not only for each picture: to see a room
+//!   while its lamps go down;
 //!   `occlusion` lets the GPU leave out what lies behind something, `moves` compares each picture with
 //!   one where it leaves out nothing, during sudden movements of the head (see `head_moves`);
 //!   `lamps` leaves on at most so many lamps beside the baked light, like the app's setting;
@@ -141,6 +143,7 @@ fn main() -> BuildResult<()> {
     let mut moves = said("moves").then(|| head_moves::Moves::new(finish, vr.as_ref(), occlusion));
     let listing = said("list");
     let every = said("every");
+    let follow = said("follow");
     if said("then") {
         run.game = run.game.with_goggles_settled();
     }
@@ -156,6 +159,12 @@ fn main() -> BuildResult<()> {
         let tick = run.advance()?;
         // Also without a picture: what moves in a scene goes by the frame before.
         run.game.prepare_frame();
+        // The light and the lamps go by the frame before as well.
+        if let (true, None, Some(cfg)) = (follow, &tick.shot, &vr)
+            && let Some(eye) = run.game.view(1.0).map(|view| view.camera.eye)
+        {
+            cfg.clamp_stage_lights(&mut run.game, eye, dimmer.after(TICK));
+        }
         let due = if every {
             Some(run.scene_name().to_owned())
         } else {
@@ -173,7 +182,7 @@ fn main() -> BuildResult<()> {
             let scene = match &vr {
                 Some(cfg) => {
                     // Between two pictures there is time enough for all light to settle.
-                    let dt = if every { TICK } else { 60.0 };
+                    let dt = if every || follow { TICK } else { 60.0 };
                     cfg.clamp_stage_lights(&mut run.game, eye, dimmer.after(dt))
                 }
                 None => match run.game.stage() {
