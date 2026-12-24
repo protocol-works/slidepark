@@ -78,7 +78,7 @@ pub const LINES: &[Line] = &[
         "Whatever falls in there can be talked out of it."),
     line("cutting-photograph", Room(CUTTING), Idle(160.0),
         "Nobody ever fell through a photograph."),
-    line("cutting-throw", Room(CUTTING), Idle(240.0),
+    line("cutting-throw", Room(CUTTING), Idle(220.0),
         "They threw it to somebody. You saw it leave the hand."),
 
     // From here on it is "we".

@@ -40,7 +40,7 @@ fn water(thick: f32) -> StandardMaterial {
         .with_thickness(thick)
         .with_clearcoat(1.0, 0.03)
         .with_rim(0.18);
-    look.attenuation_color = [0.30, 0.80, 0.78];
+    look.attenuation_color = [0.47, 0.86, 0.85];
     look.attenuation_distance = 0.55;
     look
 }

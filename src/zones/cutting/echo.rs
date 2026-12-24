@@ -312,10 +312,15 @@ impl Echo {
                     }
                     continue;
                 };
-                // Nobody has one in the face: it makes itself small.
-                let near = room.near(pose.position);
-                let size = size * ease(near, 0.7, 1.9);
-                let at = Mat4::from_scale_rotation_translation(size, pose.rotation, pose.position);
+                // Nobody has one in the face: it makes itself small, and is gone before it is a toy.
+                let near = ease(room.near(pose.position), 0.7, 1.9);
+                let small = near * ease(near, 0.10, 0.35);
+                let at = if small < 0.2 {
+                    HIDDEN
+                } else {
+                    let size = size * small;
+                    Mat4::from_scale_rotation_translation(size, pose.rotation, pose.position)
+                };
                 mesh.set_matrix_at(slot, at);
                 mesh.set_color_at(slot, dye(back));
             }

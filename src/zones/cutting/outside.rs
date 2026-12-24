@@ -28,7 +28,11 @@ pub fn sky_uv(at: Vec3) -> [f32; 2] {
     let v = ((way.y.clamp(-1.0, 1.0).asin() + 0.16) / 1.72).clamp(0.0, 1.0);
     // Only clouds: the hills would be in the wrong place for whoever stands somewhere else.
     const HILLS: f32 = 0.19;
-    let v = HILLS + (v - HILLS).abs();
+    let v = if v < HILLS {
+        HILLS + 0.3 * (HILLS - v)
+    } else {
+        v
+    };
     let u = 0.5 + 0.5 * (2.0 * (0.11 + 0.78 * round) - 1.0);
     let across = 1.0 - (2.0 * u - 1.0).abs();
     [
