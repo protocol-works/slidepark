@@ -253,7 +253,7 @@ struct Watch {
 }
 
 /// As good as so many seconds without getting anything done: having tried the same thing in vain.
-const PUZZLED: f32 = 80.0;
+const PUZZLED: f32 = 110.0;
 
 /// Something that has not happened.
 const NEVER: f32 = f32::INFINITY;

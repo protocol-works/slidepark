@@ -16,7 +16,7 @@ const HEADS: usize = 9;
 /// it is pressed in, of its width, and by whom: across and along; seconds), 2 = (the way to the moon,
 /// how much light there is), 3 = (a lamp: where, how strong), 4 = (its colour, how far it
 /// has gone); from 5 on the heads:
-/// (where, of its width, how large).
+/// (where, of its width, how large); 14 = (in how many steps).
 const PUFF_WGSL: &str = r#"
 fn hash31(p: vec3<f32>) -> f32 {
     var q = fract(p * 0.1031);
@@ -76,13 +76,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (end <= near) { discard; }
     let moon = normalize(model.custom[2].xyz);
     let lamp = (model.custom[3].xyz - model.custom[0].xyz) / wide;
-    const STEPS = 26;
-    let step = (end - near) / f32(STEPS);
+    let steps = i32(model.custom[14].x);
+    let step = (end - near) / f32(steps);
     let spot = fract(52.9829189 * fract(dot(in.clip_pos.xy, vec2<f32>(0.06711056, 0.00583715))));
     var left = 1.0;
     var light = vec3<f32>(0.0);
     let toward = max(dot(d, moon), 0.0);
-    for (var i = 0; i < STEPS; i++) {
+    for (var i = 0; i < steps; i++) {
         let s = near + (f32(i) + 0.25 + 0.5 * spot) * step;
         let p = start + d * s;
         // Nothing right before the eye.
@@ -141,6 +141,7 @@ pub fn vapour(puff: &Puff, index: u32) -> ShaderMaterial {
         .with_uniform(2, MOON.extend(1.0).to_array())
         .with_uniform(4, [1.0, 1.0, 1.0, 0.0]);
     look.uniforms[5..5 + HEADS].copy_from_slice(&heads(index));
+    look.uniforms[14][0] = 26.0;
     look
 }
 

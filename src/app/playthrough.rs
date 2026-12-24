@@ -23,7 +23,7 @@ const TITLE_SECONDS: f32 = 2.0;
 const GOES_IN: f32 = 0.9;
 const LOOKS_ROUND: f32 = 2.0;
 /// Longest playthrough, in seconds of game time.
-const TIME_LIMIT: f32 = 3600.0;
+const TIME_LIMIT: f32 = 4800.0;
 /// Where the full route ends: the second time the player reaches it, after everything.
 const LAST_STOP: usize = GREENHOUSE;
 

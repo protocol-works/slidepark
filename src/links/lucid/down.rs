@@ -169,6 +169,8 @@ impl Vapour {
                     };
                     let mut look = puffs::vapour(&puff, index);
                     look.uniforms[2][3] = 0.55;
+                    // One goes through up to four at once, each as large as the picture.
+                    look.uniforms[14][0] = 18.0;
                     let mut cloud = unseen(shape.clone(), look, "wisp");
                     cloud.transform =
                         Transform::from_translation(puff.at).with_scale(Vec3::splat(radius));

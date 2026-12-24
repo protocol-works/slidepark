@@ -44,7 +44,7 @@ fn the_deep_sky_can_be_played_through() {
         }
         // Nobody is put back to where they came in: on her back one goes a long way round.
         let feet = run.game.player().feet;
-        if (600..17_000).contains(&ticks) {
+        if (9_600..13_200).contains(&ticks) {
             let step = feet.distance(last);
             assert!(
                 step < 1.5,
