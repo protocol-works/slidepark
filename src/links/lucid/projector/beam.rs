@@ -192,7 +192,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (length(p - out_at) < shade.w) { discard; }
     let pixel = fwidth(in.uv.x);
     let q = p / HALF;
-    let seen = focused(vec2<f32>(q.x, -q.y) * 0.5 + 0.5, clamp(log2(max(pixel * 2048.0 / (2.0 * HALF.x), 1e-4)), 0.0, 9.0), model.custom[2].z);
+    let far = distance(in.world_pos, scene.camera_pos.xyz);
+    // Within reach of whoever slides through it, it goes past too fast to be seen sharp.
+    let past = 0.4 * smoothstep(4.2, 1.8, far) * smoothstep(0.02, 0.3, shade.w);
+    let seen = focused(vec2<f32>(q.x, -q.y) * 0.5 + 0.5, clamp(log2(max(pixel * 2048.0 / (2.0 * HALF.x), 1e-4)), 0.0, 9.0), max(model.custom[2].z, past));
     let lamp = 1.12 - 0.32 * dot(q, q);
     // The grain of the film, larger than the threads of the cloth.
     let grain = noise2(p * 46.0 + floor(how.x * 12.0) * 7.3) - 0.5;
@@ -211,11 +214,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let edge = max(abs(q.x), abs(q.y));
     // Black cloth round it, and a thin frame of brass.
     let masked = smoothstep(0.985, 0.992, edge);
-    let far = distance(in.world_pos, scene.camera_pos.xyz);
     // A collar of brass round the way out.
     let ring = length(p - out_at) - shade.w;
     let turned = 0.5 + 0.5 * dot(normalize(p - out_at + 1e-4), vec2<f32>(0.5, 0.85));
     let collar = vec3<f32>(0.80, 0.50, 0.20) * (0.22 + 0.95 * pow(turned, 3.0)) * (0.55 + 0.45 * sin(clamp(ring / 0.15, 0.0, 1.0) * 3.14159));
+    // What is painted on it goes past too fast close by to be as bright there as it is from afar.
+    c /= 1.0 + 2.2 * dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)) * smoothstep(6.0, 2.0, far) * smoothstep(0.02, 0.3, shade.w);
     c = mix(c, collar, smoothstep(0.15, 0.14, ring) * smoothstep(0.02, 0.3, shade.w));
     c += vec3<f32>(0.05, 0.03, 0.016) * (1.0 - exp(-far * 0.02));
     c = mix(c, vec3<f32>(0.004, 0.0035, 0.0035), masked);
