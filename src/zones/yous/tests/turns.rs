@@ -1,5 +1,6 @@
 //! Whose turn it is: where they open their eyes, which attempt stays, and what the clock says.
 
+use super::super::bath::{Bath, LIES};
 use super::*;
 
 /// The goggles, over and over, at every moment there is: it is always the next one's turn, and nothing that has been
@@ -44,67 +45,126 @@ fn switching_over_and_over_does_no_harm() {
     assert!(plays.feet().distance(feet) < 0.1);
 }
 
-/// The first switch does the real thing, whatever has been done before it: they are the next one, and whoever they
-/// were stands there, near enough to be seen by somebody who looks level.
+/// Two presses in one breath are two turns, and one is told who one is.
 #[test]
-fn the_first_switch_shows_who_one_was() {
-    let me = |x, z| Side::Pink.own(Side::Pink.lies(x, 0.0, z));
-    let first: [Vec<Step>; 4] = [
-        vec![Step::Wait(0.5)],
-        vec![Step::WalkTo(me(-4.0, 8.2)), Step::Wait(0.5)],
-        vec![Step::WalkTo(me(plan::BASKET[0], plan::BASKET[2] + 1.2))],
-        pink(),
-    ];
-    for (k, steps) in first.into_iter().enumerate() {
-        let mut plays = Plays::new(60.0);
-        plays.play(steps);
-        plays.play(vec![Step::Goggles, Step::Wait(0.3)]);
-        assert_eq!(plays.side(), Side::Green);
-        let view = plays.game.player().view();
-        assert!(
-            (-0.11..0.39).contains(&view.pitch),
-            "{k}: level is {:.2}",
-            view.pitch
-        );
-        let yous = plays.yous.borrow();
-        let robe = yous.robe(Side::Pink).expect("they are there");
-        let chest = Side::Green.own(robe.feet - Side::Pink.down() * 1.1);
-        let way = (chest - view.eye).normalize();
-        let up = way.y.asin() - view.pitch;
-        println!(
-            "{k}: {:.1} m away, {:.0} degrees over the middle",
-            chest.distance(view.eye),
-            up.to_degrees()
-        );
-        assert!(up.abs() < 0.56, "{k}: out of the picture by {up:.2}");
-        let ahead = Vec3::new(-view.yaw.sin(), 0.0, -view.yaw.cos());
-        assert!(
-            way.with_y(0.0).normalize().dot(ahead) > 0.93,
-            "{k}: they look elsewhere"
-        );
+fn no_press_is_lost() {
+    let mut plays = Plays::new(60.0);
+    for side in [Side::Pink, Side::Blue, Side::Green, Side::Pink] {
+        assert_eq!(plays.side(), side);
+        plays.play(vec![Step::Goggles, Step::Goggles, Step::Wait(0.5)]);
+    }
+    assert_eq!(plays.side(), Side::Blue);
+    let says = plays.game.hud().objective;
+    assert!(says.starts_with("Blue again."), "{says}");
+}
+
+/// Whoever holds the switch down begins their own turn again, wherever they are, and what they did before stays if it
+/// was more.
+#[test]
+fn holding_the_switch_begins_ones_own_turn_again() {
+    let mut plays = Plays::new(60.0);
+    plays.play(pink());
+    assert!(plays.yous.borrow().lamps()[0]);
+    plays.play(vec![Step::HoldGoggles(0.7), Step::Wait(0.3)]);
+    assert_eq!(plays.side(), Side::Green, "that was a press");
+    plays.play(vec![Step::HoldGoggles(1.3), Step::Wait(1.0)]);
+    assert_eq!(plays.side(), Side::Green, "that was not");
+    assert_eq!(
+        plays.has(),
+        [true, false, false],
+        "and nobody is left behind"
+    );
+    // In the middle of it all.
+    let me = |x, z| Side::Green.own(Side::Green.lies(x, 0.0, z));
+    plays.play(vec![Step::WalkTo(me(4.0, 4.0)), Step::Wait(1.0)]);
+    let at = plays.feet();
+    plays.play(vec![Step::HoldGoggles(1.3), Step::Wait(0.6)]);
+    assert!(plays.feet().distance(at) > 3.0 && plays.feet().z > plan::SILL);
+    assert_eq!(plays.has(), [true, true, false]);
+    assert!(plays.yous.borrow().seconds() < 1e-3);
+    // Less than that is thrown away, and one hears of it now.
+    plays.play(vec![Step::HoldGoggles(1.3), Step::Wait(0.6)]);
+    plays.play(vec![Step::WalkTo(me(5.6, 8.9)), Step::Wait(0.2)]);
+    let robe = plays.yous.borrow().robes[1].clone();
+    plays.play(vec![Step::HoldGoggles(1.1), Step::Wait(0.2)]);
+    assert!(plays.yous.borrow().robes[1] == robe);
+    assert_eq!(plays.side(), Side::Green);
+}
+
+/// The first picture of a turn is that of its beginning: nothing of the turn before is left, not for a frame.
+#[test]
+fn a_turn_begins_with_everything_as_it_was() {
+    let mut plays = Plays::new(60.0);
+    let fresh = Bath::default();
+    for k in 0..7 {
+        let side = plays.side();
+        plays.play(script_of(side));
+        if plays.open() {
+            break;
+        }
+        plays.tick(&Input {
+            goggles: true,
+            ..Input::default()
+        });
+        for tick in 0..90 {
+            let yous = plays.yous.borrow();
+            if yous.side != side {
+                assert_eq!(yous.bath, fresh, "turn {k}, tick {tick}");
+                assert!(yous.seconds() < 1e-6 && yous.lamps() == [false; 3]);
+                for (index, ball) in fresh.balls.iter().enumerate() {
+                    if index == LIES {
+                        continue;
+                    }
+                    let at = plays.game.item_at(index).expect("there are balls");
+                    let own = yous.side.own(ball.at);
+                    assert!(
+                        at.distance(own) < 1e-3,
+                        "ball {index} at {at:.2}, not {own:.2}"
+                    );
+                }
+            }
+            drop(yous);
+            plays.tick(&Input::default());
+        }
+        assert_ne!(plays.side(), side);
+        plays.wait(2.0);
     }
 }
 
-/// Level, whoever comes after whomever.
+/// Always out of the cabin, and level, wherever somebody looked last. And whoever they were stands there on the wall at
+/// arm's length, their collar at the height of the eyes.
 #[test]
-fn eyes_open_level() {
+fn eyes_open_on_the_room_and_on_who_one_was() {
     let mut plays = Plays::new(60.0);
+    let mut before: Option<Side> = None;
     for side in [Side::Pink, Side::Green, Side::Blue, Side::Pink, Side::Green] {
         assert_eq!(plays.side(), side);
-        let up = side.own(side.lies(0.0, 9.0, 0.0));
+        if let Some(last) = before {
+            let view = plays.game.player().view();
+            assert!(view.yaw.abs() < 1e-3 && view.pitch.abs() < 1e-3, "{side:?}");
+            assert_eq!(plays.yous.borrow().bath, Bath::default());
+            if side != Side::Pink {
+                let robe = plays.yous.borrow().robe(last).expect("they are there");
+                let collar = side.own(robe.feet - last.down() * 1.45);
+                let to = collar - view.eye;
+                let right = to.x.atan2(-to.z).to_degrees();
+                println!(
+                    "{side:?}: {:.2} m, {right:.0} degrees to the right",
+                    to.length()
+                );
+                assert!((0.8..1.6).contains(&to.length()));
+                assert!((10.0..42.0).contains(&right) && to.y.abs() < 0.3);
+            }
+        }
+        // Somewhere else, looking elsewhere.
         plays.play(vec![
-            Step::WalkTo(side.own(side.lies(inside(side), 0.0, 7.9))),
-            Step::LookAt(up),
+            Step::WalkTo(side.own(side.lies(inside(side) - 0.6, 0.0, 7.9))),
+            Step::LookAt(side.own(side.lies(8.0, 9.0, 11.0))),
             Step::Wait(0.3),
             Step::Goggles,
             Step::Wait(0.2),
         ]);
-        let pitch = plays.game.player().view().pitch;
-        assert!(
-            (-0.11..0.39).contains(&pitch),
-            "after {side:?} at {pitch:.2}"
-        );
-        plays.wait(3.6);
+        before = Some(side);
     }
 }
 
@@ -133,7 +193,6 @@ fn the_clock_runs_in_every_turn() {
         ]);
         let gone = plays.yous.borrow().seconds();
         assert!((6.0..9.0).contains(&gone), "{side:?}, turn {turn}: {gone}");
-        // While everything still runs back nobody's own lamp burns.
         plays.play(vec![Step::Goggles, Step::Wait(0.2)]);
         let next = plays.side();
         assert!(!plays.yous.borrow().lamps()[next as usize]);
@@ -266,14 +325,14 @@ fn going_back_into_the_cabin_begins_again() {
     // In the middle of it.
     plays.play(pink()[..9].to_vec());
     plays.play(script::home(Side::Pink));
-    plays.wait(2.4);
+    plays.wait(0.2);
     {
         let yous = plays.yous.borrow();
         assert_eq!((yous.time, yous.side), (Time::Waits, Side::Pink));
-        assert_eq!(yous.bath, super::super::bath::Bath::default());
+        assert_eq!(yous.bath, Bath::default());
     }
     assert_eq!(plays.has(), [true, false, false]);
-    // Out again before everything has run back.
+    // Out again at once.
     plays.play(pink());
     plays.play(script::home(Side::Pink));
     plays.play(vec![Step::WalkTo(out), Step::Wait(1.0)]);
@@ -320,8 +379,7 @@ fn when_time_is_up_the_next_one_comes() {
     );
 }
 
-/// The tap makes everybody's time go four times as fast, and shuts when something happens. As long as there is nobody
-/// to hurry it is only a tap.
+/// The tap makes everybody's time go four times as fast, and shuts when something happens.
 #[test]
 fn the_tap_hurries_everybody() {
     let mut plays = Plays::new(60.0);
@@ -338,8 +396,8 @@ fn the_tap_hurries_everybody() {
     plays.play(vec![Step::Hold(1.0)]);
     let went = plays.yous.borrow().seconds() - from;
     assert!(
-        (0.9..1.2).contains(&went),
-        "there is nobody to hurry: {went}"
+        (2.5..4.4).contains(&went),
+        "alone it hurries as well: {went}"
     );
     plays.play(pink());
     plays.turn();
@@ -363,33 +421,31 @@ fn the_tap_hurries_everybody() {
 fn the_clock_knows_what_is_coming() {
     let mut plays = Plays::new(60.0);
     plays.play(pink());
-    let opens = plays.yous.borrow().opens;
+    let opens = plays.yous.borrow().arcs[0];
     let marked = opens.iter().filter(|on| **on).count();
-    assert!((8..20).contains(&marked), "{opens:?}");
+    assert!((20..36).contains(&marked), "{opens:?}");
     plays.turn();
     {
         let yous = plays.yous.borrow();
-        let off = yous
-            .opens
+        let off = yous.arcs[0]
             .iter()
             .zip(&opens)
             .filter(|(a, b)| a != b)
             .count();
-        assert!(off <= 2, "{opens:?}\n{:?}", yous.opens);
-        assert!(!yous.downs.contains(&true));
+        assert!(off <= 2, "{opens:?}\n{:?}", yous.arcs[0]);
+        assert!(!yous.arcs[1].contains(&true));
     }
     plays.play(green());
-    assert!(plays.yous.borrow().downs.contains(&true));
+    assert!(plays.yous.borrow().arcs[1].contains(&true));
     plays.turn();
     let yous = plays.yous.borrow();
-    let from = yous
-        .downs
+    let from = yous.arcs[1]
         .iter()
         .position(|on| *on)
         .expect("the bridge comes");
     assert!(
-        yous.downs[from..].iter().all(|on| *on),
+        yous.arcs[1][from..].iter().all(|on| *on),
         "and stays: {:?}",
-        yous.downs
+        yous.arcs[1]
     );
 }

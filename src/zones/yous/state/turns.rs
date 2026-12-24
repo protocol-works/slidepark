@@ -3,20 +3,19 @@
 
 use relic::prelude::*;
 
-use super::{LASTS, LOOKS, MOST, Time, Yous};
+use super::{BACK, LASTS, LOOKS, MOST, Time, Yous};
 use crate::echo::{Moment, RATE};
 use crate::interact::film::Acts;
 use crate::zones::yous::bath::Bath;
 use crate::zones::yous::plan::{self, PLATES, SILL, Side};
 use crate::zones::yous::ride::Lift;
 
-/// How high whoever opens their eyes looks, in radians, and how low: level, along their new floor. Only if whoever they
-/// were stands higher than that do they look up a little further, and see them at the upper edge.
-const LEVEL: (f32, f32) = (-0.10, 0.20);
-const EDGE: f32 = 0.44;
-const MOST_UP: f32 = 0.38;
-/// From here up whoever one was is too high to be seen by somebody who looks level.
-const HIGH: f32 = 0.86;
+/// How far to the right of the middle of their cabin whoever opens their eyes stands, by its sill, and how high their eyes
+/// are.
+const EYES: (f32, f32, f32) = (0.7, SILL + 0.08, 1.62);
+/// Where whoever they were stands on the wall to the right of that, by the floor of them both: so high up that their
+/// collar is before the eyes of the other, and so far before the sill.
+const BEFORE: (f32, f32) = (-6.88, SILL - 1.02);
 
 /// How much an attempt is worth: one that did less never takes the place of one that did more.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -75,11 +74,10 @@ impl Yous {
     pub(super) fn rewind(&mut self) {
         self.beats.rewind();
         self.bath = Bath::default();
-        self.past.clear();
-        self.past.push(self.bath);
+        self.ticked = 0;
         self.live.begin(Quat::IDENTITY);
         self.score = Score {
-            known: self.downs.contains(&true),
+            known: self.arcs[1].contains(&true),
             ..Score::default()
         };
         self.clapped = None;
@@ -114,76 +112,47 @@ impl Yous {
         false
     }
 
-    /// The player is back in their cabin: the attempt is over, and there may be another.
+    /// The player is back in their cabin: the attempt is over, and there is another. The lids shut over it, and they
+    /// stand where they stand.
     pub(super) fn home(&mut self, acts: &mut Acts) {
-        let from = self.beats.now().0;
-        let quick = self.score.worth() == Worth::Nothing;
-        if !quick {
-            self.hang();
-        }
-        acts.empties = true;
-        self.hand = None;
-        self.live.begin(Quat::IDENTITY);
-        self.score = Score::default();
-        self.time = Time::Back {
-            from,
-            t: LOOKS,
-            quick,
-        };
-        self.foresee();
+        self.begins(self.side, acts);
+        self.time = Time::Waits;
+        acts.blinks = true;
     }
 
-    /// The next one's turn, whatever has been done in this one.
-    pub(super) fn turn(&mut self, acts: &mut Acts) {
-        let from = self.beats.now().0;
+    /// It is the turn of `side`, whatever has been done in this one: the next one's, or the player's own once more.
+    pub(super) fn turn(&mut self, side: Side, acts: &mut Acts) {
+        self.begins(side, acts);
+        self.lift = Lift::default();
+        let (x, z, _) = EYES;
+        // Always out of the cabin and level, whoever comes and wherever they looked last.
+        self.feet = side.lies(plan::inside(side) + x, 0.0, z);
+        acts.put = Some((side.own(self.feet), 0.0, 0.0));
+    }
+
+    /// Ends the turn that is under way and sets everything back for one of `side`.
+    fn begins(&mut self, side: Side, acts: &mut Acts) {
         let last = self.side;
-        self.dropped = self.hang().then_some(last);
+        // Whoever begins again without having done anything leaves nothing behind.
+        let nothing = side == last && self.score.worth() == Worth::Nothing;
+        self.dropped = (!nothing && self.hang()).then_some(last);
         self.since = 0.0;
-        self.side = last.next();
+        self.side = side;
+        self.again = self.hangs(side);
         // What is held stays with whoever held it.
         acts.empties = true;
         self.hand = None;
-        self.live.begin(Quat::IDENTITY);
-        self.score = Score::default();
-        self.time = Time::Back {
-            from,
-            t: 0.0,
-            quick: false,
-        };
-        self.lift = Lift::default();
-        let (feet, yaw, pitch) = self.opens_eyes(last, from);
-        acts.put = Some((self.side.own(feet), yaw, pitch));
-        self.feet = feet;
         self.foresee();
-    }
-
-    /// Where whoever is next opens their eyes, and which way: along their own floor, at who they were a moment ago.
-    fn opens_eyes(&self, last: Side, from: u32) -> (Vec3, f32, f32) {
-        let feet = self.side.lies(plan::inside(self.side), 0.0, SILL + 0.08);
-        let eye = feet - self.side.down() * 1.62;
-        // They do the last of it once more before everything runs back.
-        let from = from.saturating_sub((LOOKS * RATE * 0.5) as u32);
-        let then = (self.robes[last as usize].between(from, 0.0)).unwrap_or_else(|| idles(last));
-        let way = self.side.way(then.feet - last.down() * 1.1 - eye);
-        let pitch = way.y.atan2(way.x.hypot(way.z));
-        // Somebody on the ceiling, or high up on a wall, is nobody to look at: then it is the room.
-        let yaw = if pitch < HIGH {
-            (-way.x).atan2(-way.z)
-        } else {
-            0.0
-        };
-        let level = pitch.clamp(LEVEL.0, LEVEL.1);
-        let level = if pitch < HIGH {
-            level.max((pitch - EDGE).min(MOST_UP))
-        } else {
-            0.0
-        };
-        (feet, yaw, level)
+        self.rewind();
+        if meets_at(side, last).is_some() {
+            self.time = Time::Back { last, t: 0.0 };
+        }
+        acts.cue("yous-begins", side.own(plan::LAMPS[1]), 0.8);
     }
 
     /// Runs through the time that is to come as it will be if the player does nothing, for the clock.
     fn foresee(&mut self) {
-        (self.opens, self.downs) = ([false; LASTS as usize], [false; LASTS as usize]);
+        self.arcs = [[false; LASTS as usize]; 3];
         let mut bath = Bath::default();
         for beat in 0..(LASTS * RATE) as u32 {
             let all = Side::ALL.map(|side| {
@@ -192,8 +161,9 @@ impl Yous {
             });
             bath.beat(beat, &all, &self.solids);
             let second = (beat / RATE as u32) as usize;
-            self.opens[second] |= bath.up >= 0.8;
-            self.downs[second] |= bath.down >= 1.0;
+            for (arc, on) in self.arcs.iter_mut().zip(bath.serves()) {
+                arc[second] |= on;
+            }
         }
     }
 
@@ -201,16 +171,62 @@ impl Yous {
     pub(super) fn mark(&mut self, beat: u32) {
         let second = (beat / RATE as u32) as usize;
         let ahead = |seconds: f32| (second + seconds as usize + 1).min(LASTS as usize);
+        let [opens, downs, stands] = &mut self.arcs;
         if let Some(open) = self.bath.stays_up()
-            && let Some(marks) = self.opens.get_mut(second..ahead(open))
+            && let Some(marks) = opens.get_mut(second..ahead(open))
         {
             marks.fill(true);
         }
         if let Some(wait) = self.bath.comes_down()
-            && let Some(marks) = self.downs.get_mut(ahead(wait) - 1..)
+            && let Some(marks) = downs.get_mut(ahead(wait) - 1..)
         {
             marks.fill(true);
         }
+        if let (true, Some(mark)) = (self.bath.lamps[2], stands.get_mut(second)) {
+            *mark = true;
+        }
+    }
+}
+
+/// Where whoever the player was is met by who they are now, if the floor of the one is the wall to the right of the
+/// other: in the frame of `last`.
+fn meets_at(side: Side, last: Side) -> Option<Vec3> {
+    (side != last && side == last.next() && side != Side::Pink)
+        .then(|| last.lies(BEFORE.0, 0.0, BEFORE.1))
+}
+
+/// What `last` does `t` seconds after the player has become `side`: they stand before them with a hand held out, and
+/// then they are off to where they begin, which is `start`.
+pub(super) fn meets(side: Side, last: Side, t: f32, start: Moment) -> Moment {
+    let Some(feet) = meets_at(side, last) else {
+        return start;
+    };
+    let (x, z, high) = EYES;
+    let eye = side.lies(plan::inside(side) + x, high, z);
+    let faces = |way: Vec3| {
+        let own = last.way(way);
+        (-own.x).atan2(-own.z)
+    };
+    if t < LOOKS {
+        return Moment {
+            feet,
+            yaw: faces(eye - feet),
+            hand: feet - last.down(),
+            ..start
+        };
+    }
+    let k = ((t - LOOKS) / BACK).clamp(0.0, 1.0);
+    let k = k * k * (3.0 - 2.0 * k);
+    let at = feet.lerp(start.feet, k);
+    Moment {
+        feet: at,
+        yaw: if k < 0.9 {
+            faces(start.feet - feet)
+        } else {
+            start.yaw
+        },
+        hand: at + (start.hand - start.feet),
+        ..start
     }
 }
 

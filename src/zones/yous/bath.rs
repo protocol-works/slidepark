@@ -13,15 +13,15 @@ use super::plan::{
 use crate::echo::{Deed, Moment, RATE};
 
 /// How many balls there are, and how large they are.
-pub const BALLS: usize = 8;
+pub const BALLS: usize = 9;
 pub const ROUND: f32 = 0.2;
-/// How far the wheel is wound for the shutter to be all the way up, in turns, and the seconds it takes to
-/// run down again.
-pub const WOUND: f32 = 2.0;
-pub const RUNS: f32 = 15.0;
-/// How much of its way the shutter goes in the first part of the wheel's: it stays up while most of that
-/// runs down.
-const LIFTS: f32 = 0.3;
+/// How far the wheel can be wound, in turns, and the seconds that each of them keeps the shutter up for.
+pub const WOUND: f32 = 4.0;
+pub const RUNS: f32 = 10.0;
+/// In so many of its last seconds the shutter comes down, slowly; the same part of a turn takes it up.
+pub const COMES: f32 = 5.0;
+/// How far it stays up over whatever stands in its way.
+const HELD: f32 = 0.86;
 /// Seconds the bowl takes to sink, and the bridge to come down.
 const SINKS: f32 = 0.9;
 const FALLS: f32 = 1.6;
@@ -31,13 +31,18 @@ pub const TOGETHER: f32 = 0.8;
 /// The ball that shows what the water is for: the one on top of the basket hops into the pink one's jet, goes up with
 /// it, floats about, and drops back into the basket, until somebody has thrown one themselves. Which one, and when it
 /// does what, in seconds after everybody's time begins.
-pub const SHOWS: usize = BALLS - 1;
+pub const SHOWS: usize = 7;
 const HOPS: f32 = 1.4;
 const RIDES: f32 = 2.2;
 const BOBS: f32 = 3.5;
 const DROPS: f32 = 9.0;
 const HOME: f32 = 10.05;
 const AGAIN: f32 = 12.5;
+
+/// The ball that lies on the pink floor from the start, by the wall that is the floor of the green one: a step from
+/// their cabin, for whom it hangs on the wall.
+pub const LIES: usize = 8;
+const LIES_AT: [f32; 3] = [-7.72, ROUND, 6.7];
 
 /// The time of one beat.
 const DT: f32 = 1.0 / RATE;
@@ -115,8 +120,12 @@ pub struct Bath {
     pub heard: Option<(Heard, Vec3)>,
 }
 
-/// Where ball `index` lies in the basket: four, three, and the last on top.
-fn basket(index: usize) -> Vec3 {
+/// Where ball `index` lies at the start: four in the basket, three on them, one on top, and one that is by itself.
+fn starts(index: usize) -> Vec3 {
+    if index == LIES {
+        let [x, y, z] = LIES_AT;
+        return Side::Pink.lies(x, y, z);
+    }
     let [x, y, z] = BASKET;
     let (k, of, out, high) = match index {
         0..4 => (index, 4.0, 0.29, 0.30),
@@ -140,7 +149,7 @@ fn floats(index: usize, time: f32) -> Vec3 {
 /// in the water.
 fn shows(time: f32) -> (Vec3, bool) {
     let t = time % AGAIN;
-    let nest = basket(SHOWS);
+    let nest = starts(SHOWS);
     let mouth = Side::Pink.lies(0.0, 0.7, 0.0);
     let into = Vec3::NEG_Y * (BALL - 0.5);
     let over = |from: Vec3, to: Vec3, k: f32, high: f32| {
@@ -174,7 +183,7 @@ impl Default for Bath {
     fn default() -> Self {
         Self {
             balls: std::array::from_fn(|index| {
-                let at = basket(index);
+                let at = starts(index);
                 Ball {
                     at,
                     was: at,
@@ -214,20 +223,26 @@ impl Bath {
             self.wound = (self.wound + turned).min(WOUND);
             self.round += turned;
         } else {
-            let runs = (WOUND / RUNS * DT).min(self.wound);
+            let runs = (DT / RUNS).min(self.wound);
             self.wound -= runs;
             self.round -= runs;
         }
         let someone = |at: fn(Vec3) -> bool| all.iter().flatten().any(|moment| at(moment.feet));
-        let to = (self.wound / WOUND / LIFTS).min(1.0);
-        // It comes to rest on whoever stands in it, and whoever wants out lifts it by themselves.
-        let to = if someone(in_door) {
-            to.max(self.up.min(0.86))
+        let to = (self.wound * RUNS / COMES).min(1.0);
+        // It comes to rest on whoever stands in it, or on a ball, and whoever wants out lifts it by themselves.
+        let ball = self
+            .balls
+            .iter()
+            .any(|b| b.has == Has::Air && in_door(b.at));
+        let to = if ball || someone(in_door) {
+            to.max(self.up.min(HELD))
         } else {
             to
         };
         let to = if someone(wants_out) { 1.0 } else { to };
-        self.up = near(self.up, to, 1.4 * DT);
+        // It goes up at a run, and nothing makes it drop.
+        let fast = if to > self.up { 1.4 } else { 0.45 };
+        self.up = near(self.up, to, fast * DT);
 
         self.sunk = near(self.sunk, f32::from(u8::from(self.loaded())), DT / SINKS);
         let to = if self.sunk >= 1.0 { 1.0 } else { 0.0 };
@@ -267,9 +282,27 @@ impl Bath {
 
     /// Seconds the shutter still stays up if nobody touches the wheel again, if it is up.
     pub fn stays_up(&self) -> Option<f32> {
-        let down = 0.8 * LIFTS * WOUND;
-        (self.up >= 0.8 || self.wound > WOUND * LIFTS)
-            .then(|| (self.wound - down).max(0.0) / WOUND * RUNS)
+        let left = self.wound * RUNS;
+        (self.up >= 0.8 || left > COMES).then_some((left - 0.8 * COMES).max(0.0))
+    }
+
+    /// Whole seconds until the shutter is down, if `beat` is the one in which another of them has gone.
+    pub fn ticks(&self, beat: u32) -> Option<u32> {
+        let left = self.wound * RUNS;
+        (self.up > 0.0 && left > 0.0 && beat.is_multiple_of(RATE as u32)).then_some(left as u32)
+    }
+
+    /// What each of the three sees to for the others, and whether it is so: the shutter is up, the bridge is down, the
+    /// blue one is on their plate.
+    pub fn serves(&self) -> [bool; 3] {
+        [self.up >= 0.8, self.down >= 1.0, self.lamps[2]]
+    }
+
+    /// Whether nobody has touched ball `index` yet.
+    pub fn untouched(&self, index: usize) -> bool {
+        self.balls
+            .get(index)
+            .is_some_and(|b| b.has == Has::Air && at_rest(b, index))
     }
 
     /// Seconds until the bridge is down, if there is a ball in the bowl.
@@ -428,9 +461,9 @@ impl Bath {
     }
 }
 
-/// Whether nothing has touched ball `index` since it lay in the basket.
+/// Whether nothing has touched ball `index` yet.
 fn at_rest(ball: &Ball, index: usize) -> bool {
-    ball.at.distance_squared(basket(index)) < 1e-6
+    ball.at.distance_squared(starts(index)) < 1e-6
 }
 
 /// Keeps `ball` out of `block`. Returns how hard they met.

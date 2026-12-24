@@ -25,13 +25,11 @@ pub use turns::Worth;
 pub const LASTS: f32 = 45.0;
 /// Most attempts that are remembered for the end.
 pub const MOST: usize = 24;
-/// Every so many beats it is written down how everything stands, to run back through.
-const KEPT: u32 = 3;
-/// How long the player sees what they did last from where they are now, and how long everything takes to
-/// run back after that. Of three ways to begin a turn (everything stands still, the last seconds go round and
-/// round, this) it is the only one that shows both who that is and that it all begins again.
-pub const LOOKS: f32 = 1.5;
-pub const BACK: f32 = 1.7;
+/// How long whoever the player was a moment ago stands before them at arm's length, with a hand held out, and how long
+/// it takes them to get back to where they began. Nothing else is left of the turn that is over: from the first
+/// picture on the room is as it was at the beginning.
+pub const LOOKS: f32 = 1.9;
+pub const BACK: f32 = 1.1;
 /// Seconds after the end of one's time until the lids shut by themselves.
 pub const LINGERS: f32 = 2.8;
 /// So many seconds before that end it begins to tick.
@@ -55,9 +53,9 @@ pub const IRISES: u32 = 2;
 /// Whose time it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Time {
-    /// Everybody does the last of what they did before the goggles were switched at beat `from`, for `t`
-    /// seconds so far, and looks at the player. Then it runs back.
-    Back { from: u32, t: f32, quick: bool },
+    /// Everything is as it was at the beginning, but for `last`, who the player was until `t` seconds ago: they are to
+    /// be met at arm's length before they go back too.
+    Back { last: Side, t: f32 },
     /// Everything is as it was at the beginning and waits for the player to step out.
     Waits,
     /// It runs. With the tap one can let it do so without having `left` the cabin.
@@ -104,13 +102,13 @@ pub struct Yous {
     worths: [Option<Worth>; 3],
     /// Whose last attempt was worth less than the one before it, which stays, and seconds since the last turn began.
     pub dropped: Option<Side>,
+    /// Whether whoever the player is had a turn before this one.
+    again: bool,
     pub since: f32,
-    /// In which seconds the shutter is up and the bridge is down, as far as one can know: what the clock shows.
-    pub opens: [bool; LASTS as usize],
-    pub downs: [bool; LASTS as usize],
+    /// In which seconds the shutter is up, the bridge is down and the blue one on their plate, as far as one can know:
+    /// what the clock shows, in the colours of whoever sees to it.
+    pub arcs: [[bool; LASTS as usize]; 3],
     pub bath: Bath,
-    /// How everything stood, every so many beats.
-    past: Vec<Bath>,
     /// All the attempts there were.
     pub faint: Vec<Faint>,
     pub attempts: usize,
@@ -154,11 +152,10 @@ impl Default for Yous {
             robes: std::array::from_fn(|_| Track::lasting(LASTS)),
             worths: [None; 3],
             dropped: None,
+            again: false,
             since: 99.0,
-            opens: [false; LASTS as usize],
-            downs: [false; LASTS as usize],
+            arcs: [[false; LASTS as usize]; 3],
             bath: Bath::default(),
-            past: Vec::with_capacity((LASTS * RATE) as usize / KEPT as usize + 2),
             faint: (0..MOST).map(|_| Faint::lasting(LASTS)).collect(),
             attempts: 0,
             year: None,
@@ -190,23 +187,7 @@ impl Default for Yous {
 impl Yous {
     /// The beat it is, and how far off the next one is.
     pub fn now(&self) -> (u32, f32) {
-        match self.time {
-            Time::Back { from, t, quick } => {
-                if t < LOOKS && !quick {
-                    // What they did last, once more.
-                    let left = ((LOOKS - t) * RATE).min(from as f32);
-                    return (from - left as u32, 0.0);
-                }
-                let k = if quick {
-                    1.0
-                } else {
-                    ((t - LOOKS) / BACK).clamp(0.0, 1.0)
-                };
-                let left = from as f32 * (1.0 - k * k * (3.0 - 2.0 * k));
-                (left as u32, left.fract())
-            }
-            _ => self.beats.now(),
-        }
+        self.beats.now()
     }
 
     /// Seconds of the attempt that have gone by.
@@ -215,30 +196,23 @@ impl Yous {
         (beat as f32 + part) / RATE
     }
 
-    /// How everything stands, to be drawn.
-    pub fn shown(&self) -> &Bath {
-        match self.time {
-            Time::Back { .. } => {
-                let index = (self.now().0 / KEPT) as usize;
-                self.past.get(index).unwrap_or(&self.bath)
-            }
-            _ => &self.bath,
-        }
-    }
-
     /// What `side` is doing, if they are in the room and not the player.
     pub fn robe(&self, side: Side) -> Option<Moment> {
         if side == self.side || !self.hangs(side) {
             return None;
         }
         let (beat, part) = self.now();
-        self.robes[side as usize].between(beat, part)
+        let own = self.robes[side as usize].between(beat, part)?;
+        match self.time {
+            Time::Back { last, t } if last == side => Some(turns::meets(self.side, last, t, own)),
+            _ => Some(own),
+        }
     }
 
-    /// Whether `side` has done all they did.
+    /// Whether `side` has done all they did, or stands before the player to be looked at.
     pub fn done(&self, side: Side) -> bool {
         self.now().0 >= self.robes[side as usize].len()
-            || matches!(self.time, Time::Back { quick: false, t, .. } if t < LOOKS)
+            || matches!(self.time, Time::Back { last, t } if last == side && t < LOOKS)
     }
 
     /// Whether `side` has had a turn, of which something is left.
@@ -246,21 +220,9 @@ impl Yous {
         self.worths[side as usize].is_some()
     }
 
-    /// Whether there is anybody but the player, to be waited for.
-    pub fn others(&self) -> bool {
-        Side::ALL
-            .iter()
-            .any(|side| *side != self.side && self.hangs(*side))
-    }
-
-    /// Whose lamps are to be seen burning: whoever has just begun has not come to their plate yet, though everything
-    /// still runs back.
+    /// Whose lamps burn.
     pub fn lamps(&self) -> [bool; 3] {
-        let mut lamps = self.shown().lamps;
-        if matches!(self.time, Time::Back { .. }) {
-            lamps[self.side as usize] = false;
-        }
-        lamps.map(|on| on || self.open())
+        self.bath.lamps.map(|on| on || self.open())
     }
 
     /// How much what `side` has done is worth.
@@ -315,8 +277,7 @@ impl Yous {
 
     /// One tick of an attempt.
     fn run(&mut self, dt: f32, acts: &mut Acts) {
-        let hurries = self.tap == Tap::Pours && self.others();
-        let speed = if hurries { HURRY } else { 1.0 };
+        let speed = if self.pours() { HURRY } else { 1.0 };
         for beat in self.beats.step(dt * speed) {
             let moment = self.moment();
             if !self.live.write(beat, moment) {
@@ -332,9 +293,6 @@ impl Yous {
             });
             let (up, down) = (self.bath.up, self.bath.down);
             self.bath.beat(beat, &all, &self.solids);
-            if beat % KEPT == 0 && self.past.len() < self.past.capacity() {
-                self.past.push(self.bath);
-            }
             if let Some((what, at)) = self.bath.heard {
                 let name = match what {
                     Heard::Splash => "yous-splash",
@@ -360,6 +318,11 @@ impl Yous {
             self.lit = self.lit.max(lamps.iter().filter(|on| **on).count());
             self.mark(beat);
             self.score.sees(&self.bath);
+            // The weight at the cage sinks past its marks, and is heard to do so.
+            if let Some(left) = self.bath.ticks(beat) {
+                let louder = if left < 5 { 1.0 } else { 0.55 };
+                acts.cue("yous-weight", self.side.own(plan::gauge(0.5)), louder);
+            }
             let left = (LASTS * RATE) as u32 - beat;
             if left.is_multiple_of(RATE as u32) && left / RATE as u32 <= TICKS {
                 acts.cue("yous-tick", self.side.own(plan::LAMPS[1]), 1.0);
@@ -372,16 +335,14 @@ impl Yous {
         }
     }
 
-    /// What there is to hear of the tap and of the clock while it runs back or hurries.
+    /// What there is to hear of the tap and of the clock while it hurries.
     fn sounds(&mut self, acts: &mut Acts) {
         if self.tap == Tap::Pours {
             let [x, y, z] = plan::tap(self.side);
             acts.cue("yous-pours", self.side.own(self.side.lies(x, y, z)), 0.9);
         }
         let second = self.now().0 / RATE as u32;
-        let runs =
-            matches!(self.time, Time::Back { quick: false, .. }) || (self.pours() && self.others());
-        if std::mem::replace(&mut self.ticked, second) != second && runs {
+        if std::mem::replace(&mut self.ticked, second) != second && self.pours() {
             acts.cue("yous-tick", self.side.own(plan::LAMPS[1]), 0.7);
         }
     }
@@ -439,6 +400,7 @@ impl Machine for Yous {
                 opens = turned;
             }
         }
+        acts.holds = !self.open();
         if let Some(feet) = facts.feet {
             if self.time != Time::Out {
                 (self.feet, self.eye) = (self.side.room(feet), self.side.room(facts.eye));
@@ -446,8 +408,13 @@ impl Machine for Yous {
                 self.palm = palm(self.side, self.eye, self.look);
             }
             let over = matches!(self.time, Time::Up { t } if t > LINGERS);
-            if (changed || over) && !self.open() {
-                self.turn(acts);
+            if (changed || over || facts.held) && !self.open() {
+                let next = if changed || over {
+                    self.side.next()
+                } else {
+                    self.side
+                };
+                self.turn(next, acts);
                 // Nobody has switched anything: the lids shut by themselves.
                 acts.blinks = !changed;
                 self.offer(acts);
@@ -468,16 +435,15 @@ impl Machine for Yous {
         };
         let inside = in_cabin(self.side, self.feet);
         match &mut self.time {
-            Time::Back { from, t, quick } => {
+            Time::Back { t, .. } => {
+                // Whoever goes out past them is not kept waiting.
                 *t += dt * if inside { 1.0 } else { 3.0 };
-                if *quick || *t >= LOOKS + BACK || *from == 0 {
-                    self.rewind();
-                    // The clock is back at the top.
-                    acts.cue("yous-begins", self.side.own(plan::LAMPS[1]), 0.8);
+                if *t >= LOOKS + BACK {
+                    self.time = Time::Waits;
                 }
             }
             Time::Waits => {
-                if facts.feet.is_some() && (!inside || (self.tap == Tap::Pours && self.others())) {
+                if facts.feet.is_some() && (!inside || self.tap == Tap::Pours) {
                     self.time = Time::Runs { left: !inside };
                 }
             }

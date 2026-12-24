@@ -1,11 +1,13 @@
 //! What happens between the player and those they have been: a wave, and hands that clap.
 
-use super::{Clap, RINGS, Yous};
+use super::{Clap, RINGS, Time, Yous};
 use crate::interact::film::Acts;
 use crate::zones::yous::plan::Side;
 
 /// How near somebody has to come to oneself to clap hands.
 const CLAP: f32 = 1.6;
+/// The same for one who stands and waits for it.
+const TAKES: f32 = 1.2;
 
 impl Yous {
     /// Two of the same person who pass each other clap hands.
@@ -28,7 +30,12 @@ impl Yous {
                 robe.feet - side.down() * 1.2,
             );
             let off = theirs - mine;
-            if off.length() < CLAP && off.normalize_or_zero().dot(self.look) > 0.2 {
+            // Whoever has just been left holds out a hand: it is for the player to take it.
+            let far = match self.time {
+                Time::Back { last, .. } if last == side && self.waved > 0.1 => TAKES,
+                _ => CLAP,
+            };
+            if off.length() < far && off.normalize_or_zero().dot(self.look) > 0.2 {
                 near = Some((side, (mine + theirs) * 0.5));
             }
         }

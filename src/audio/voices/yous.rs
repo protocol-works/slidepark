@@ -21,7 +21,10 @@ pub const VOICES: &[Voice] = &[
     voice(
         "yous-bounce",
         4.0,
-        &[t(0.0, ImpactBall, Used, 0.7).at_rate(1.2), t(0.09, ImpactBall, Used, 0.18).at_rate(1.25)],
+        &[
+            t(0.0, ImpactBall, Used, 0.7).at_rate(1.2),
+            t(0.09, ImpactBall, Used, 0.18).at_rate(1.25),
+        ],
     )
     .spaced(0.1),
     // Into the bowl.
@@ -46,14 +49,16 @@ pub const VOICES: &[Voice] = &[
         ],
     )
     .spaced(0.5),
-    // A plate gives way under somebody's feet, and a lamp of their colour burns: a note for each.
+    // A plate gives way under somebody's feet with a low note, their colour runs along the wall, and when it has come to
+    // the lamp there is the same note, higher: one for each.
     voice(
         "yous-lamp-pink",
         8.0,
         &[
-            t(0.0, ToyClick, Used, 1.0).at_rate(0.6),
-            t(0.06, GlassClink, Used, 0.7).at_rate(0.75),
-            t(0.06, PianoNote, Used, 0.35).at_rate(0.75),
+            t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
+            t(0.02, PianoNote, Used, 0.7).at_rate(0.375),
+            t(0.9, GlassClink, Used, 0.7).at_rate(0.75),
+            t(0.9, PianoNote, Used, 0.35).at_rate(0.75),
         ],
     )
     .spaced(0.3),
@@ -61,9 +66,10 @@ pub const VOICES: &[Voice] = &[
         "yous-lamp-green",
         8.0,
         &[
-            t(0.0, ToyClick, Used, 1.0).at_rate(0.6),
-            t(0.06, GlassClink, Used, 0.7).at_rate(0.945),
-            t(0.06, PianoNote, Used, 0.35).at_rate(0.945),
+            t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
+            t(0.02, PianoNote, Used, 0.7).at_rate(0.4725),
+            t(0.9, GlassClink, Used, 0.7).at_rate(0.945),
+            t(0.9, PianoNote, Used, 0.35).at_rate(0.945),
         ],
     )
     .spaced(0.3),
@@ -71,9 +77,10 @@ pub const VOICES: &[Voice] = &[
         "yous-lamp-blue",
         8.0,
         &[
-            t(0.0, ToyClick, Used, 1.0).at_rate(0.6),
-            t(0.06, GlassClink, Used, 0.7).at_rate(1.124),
-            t(0.06, PianoNote, Used, 0.35).at_rate(1.124),
+            t(0.0, SocketClunk, Used, 0.6).at_rate(0.6),
+            t(0.02, PianoNote, Used, 0.7).at_rate(0.562),
+            t(0.9, GlassClink, Used, 0.7).at_rate(1.124),
+            t(0.9, PianoNote, Used, 0.35).at_rate(1.124),
         ],
     )
     .spaced(0.3),
@@ -98,8 +105,20 @@ pub const VOICES: &[Voice] = &[
         ],
     )
     .spaced(0.5),
-    // It ticks while it hurries, runs back or comes to its end.
-    voice("yous-tick", 8.0, &[t(0.0, ToyClick, Used, 0.7).at_rate(0.8)]).spaced(0.06),
+    // The weight at the cage goes past a mark.
+    voice(
+        "yous-weight",
+        7.0,
+        &[t(0.0, ToyClick, Used, 1.0).at_rate(0.5)],
+    )
+    .spaced(0.05),
+    // It ticks while it hurries or comes to its end.
+    voice(
+        "yous-tick",
+        8.0,
+        &[t(0.0, ToyClick, Used, 0.7).at_rate(0.8)],
+    )
+    .spaced(0.06),
     // The tap runs.
     Voice {
         name: "yous-pours",

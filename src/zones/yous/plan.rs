@@ -457,6 +457,15 @@ pub fn shutter() -> Block {
     )
 }
 
+/// Where the weight at the cage is that says how long the shutter stays up, `up` of its way over the lowest mark: on a
+/// board beside the doorway.
+pub fn gauge(up: f32) -> Vec3 {
+    let (low, high) = GAUGE;
+    Side::Green.lies(DOOR.1 + 0.36, low + (high - low) * up, CAGE.4 + 0.07)
+}
+/// How high the lowest and the highest of its marks are.
+pub const GAUGE: (f32, f32) = (0.55, 2.35);
+
 /// What the bridge fills when it is down.
 pub fn bridge() -> Block {
     Block::of(Side::Blue, [-BRIDGE, -0.12, ISLAND], [BRIDGE, 0.0, MOAT])

@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Other Yous, a room of the last lap: a white bathhouse with a ball of water in the middle, in which
   the player is three people with a floor each, one of them the wall and one the ceiling. Everybody has the same 45
-  seconds; switching the goggles hangs up what one did as a bathrobe, runs everything back and lets the next one step
+  seconds; switching the goggles hangs up what one did as a bathrobe, sets everything back and lets the next one step
   out, while whoever was there before does it all again. It takes a ball thrown into the water by one, taken out by
-  another and falling their way, a shutter one holds up for the other, and three plates stood on at once. At the end
+  another and falling their way, a shutter one holds up for the other, and three plates stood on at once. Holding the
+  switch down begins one's own turn again, and the taps hurry the others. At the end
   every attempt there was goes round the walls hand in hand and down the drain, and the player goes after them.
 - The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
   a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
