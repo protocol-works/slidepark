@@ -140,10 +140,11 @@ impl Manner {
                 }
             }
             Act::Shade => {
-                let eyes = self.crown() + Vec3::new(0.06, 0.02, -0.17);
+                // Flat before the collar and over it, with the elbow well out: where a peak would be.
+                let eyes = Vec3::new(0.05, shoulder.y + 0.17, -0.20);
                 Aim {
                     hands: [eyes, mirrored(Vec3::new(0.262 + self.clear, shoulder.y - 0.585, -0.05))],
-                    roll: FRAC_PI_2,
+                    roll: 0.0,
                     lift: 0.0,
                     rate: REACH,
                 }

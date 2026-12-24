@@ -206,13 +206,20 @@ const DROPS: f32 = 2.2;
 /// What there are pictures of somebody with, column by column of the sheet; the two balls share the last.
 const POSED: [usize; 6] = [PHONES, SHADES, CAP, SKY, BALL, OLD_BALL];
 
+/// When the booth takes picture `k` of the four, in seconds.
+fn click_at(k: usize) -> f32 {
+    0.8 + 1.2 * k as f32
+}
+
 impl Booth {
-    /// How bright the lamp behind the glass is, `0.0..=1.0`: it swells and sinks once, slowly.
+    /// How bright the lamp behind the glass is, `0.0..=1.0`: it swells and sinks with every picture, slowly.
     pub fn glow(self) -> f32 {
         match self {
             Self::Poses(t) => {
-                let k = t / POSES;
-                super::state::ease(k / 0.35) * (1.0 - super::state::ease((k - 0.65) / 0.35))
+                let swell = |k: usize| super::state::ease(1.0 - (t - click_at(k)).abs() / 0.6);
+                // Between them it does not go quite out.
+                let on = super::state::ease(t / 0.8) * (1.0 - super::state::ease((t - click_at(3)) / 1.0));
+                (0..4).map(swell).fold(0.30 * on, f32::max)
             }
             _ => 0.0,
         }

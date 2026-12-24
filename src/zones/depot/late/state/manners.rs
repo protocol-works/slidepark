@@ -3,10 +3,10 @@
 
 use relic::prelude::*;
 
-use super::super::lost;
+use super::super::{lost, stage};
 use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, FIRST, LIFEGUARD, LISTENER};
 use super::super::play::Paper;
-use super::{CAP, Call, HEADS, HELPS, HOLDS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES};
+use super::{CAP, Call, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES};
 use crate::interact::film::Facts;
 use crate::zones::guests::Act;
 
@@ -53,6 +53,10 @@ impl Night {
                             // Thanks, and then he sees what is going on down there.
                             Head::Worn(t) if (0.7..2.7).contains(&t) => {
                                 (Act::Wave, facts.feet.map(|feet| feet + Vec3::Y * 1.5))
+                            }
+                            // They are off, and he stays. He waves until they have gone.
+                            Head::Worn(_) if self.risen() > 2.0 && !self.leaves() => {
+                                (Act::Wave, Some(queue::car(self.lift())))
                             }
                             Head::Worn(_) => {
                                 (Act::Hang, Some(self.queue.all[CONDUCTOR].head()))
@@ -168,6 +172,9 @@ impl Night {
                         Act::Point(NOSE + Vec3::X * -0.2 + Vec3::Z * knock),
                         Some(NOSE),
                     )
+                } else if self.idle > HINTS {
+                    // And where in here there is something that would fit.
+                    (Act::Point(stage::BOARD), Some(stage::BOARD))
                 } else {
                     (Act::Hang, look)
                 }
@@ -176,7 +183,8 @@ impl Night {
             // After you.
             Call::Invites(t) => {
                 let door = Vec3::new(3.0, 1.3, DOOR_Z);
-                if t < 0.3 {
+                // The cap, and then one sweep of the arm.
+                if t < 0.9 {
                     (Act::Tip(0.0), facts.feet.map(|feet| feet + Vec3::Y * 1.5))
                 } else {
                     (Act::Offer(door), Some(door))

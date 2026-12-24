@@ -76,15 +76,15 @@ pub(in crate::zones::guests::model) fn fore(
         });
     }
     cloth::GLOVE.cut(&mut cloths.cotton, |cotton| match grain.finger {
-        Some(corners) => glove(cotton, elbow, palm, side, corners, grain.ball),
+        Some(corners) => glove(cotton, elbow, palm, (side, 0.0), corners, grain.ball),
         None => mitten(cotton, elbow, palm),
     });
 }
 
-/// A glove alone, at the end of an arm that hangs from the origin to `palm`.
-pub(in crate::zones::guests::model) fn hand(cotton: &mut Parts, palm: Vec3, side: f32) {
+/// A glove alone, at the end of an arm that hangs from the origin to `palm`, with its fingers bent by `curl`.
+pub(in crate::zones::guests::model) fn hand(cotton: &mut Parts, palm: Vec3, side: f32, curl: f32) {
     cloth::GLOVE.cut(cotton, |cotton| {
-        glove(cotton, Vec3::ZERO, palm, side, 6, (6, 9));
+        glove(cotton, Vec3::ZERO, palm, (side, curl), 6, (6, 9));
     });
 }
 
@@ -132,7 +132,7 @@ fn mitten(cotton: &mut Parts, elbow: Vec3, palm: Vec3) {
 }
 
 /// A glove at the end of an arm that comes from `elbow`, with its middle at `palm`.
-fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, side: f32, corners: u32, knob: (u32, u32)) {
+fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, (side, curl): (f32, f32), corners: u32, knob: (u32, u32)) {
     let way = (palm - elbow).normalize_or(Vec3::NEG_Y);
     let out = (Vec3::X - way * way.x).normalize_or(Vec3::Z);
     let palmar = out.cross(-way);
@@ -155,8 +155,9 @@ fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, side: f32, corners: u32, k
         let long = [0.062, 0.074, 0.071, 0.054][usize::from(finger)];
         let root = palm + out * x + way * 0.034;
         // A little bent, as a hand is that holds nothing.
-        let knuckle = root + way * long * 0.55 + palmar * 0.006;
-        let tip = knuckle + way * long * 0.45 + palmar * 0.018;
+        let bent = |by: f32| way * (by * curl).cos() + palmar * (by * curl).sin();
+        let knuckle = root + bent(0.75) * long * 0.55 + palmar * 0.006;
+        let tip = knuckle + bent(1.85) * long * 0.45 + palmar * 0.018 * (1.0 - curl);
         cotton
             .rod(root, knuckle, 0.0105, corners)
             .rod(knuckle, tip, 0.0098, corners);
@@ -164,7 +165,7 @@ fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, side: f32, corners: u32, k
         bead(cotton, 0.0098, tip, small);
     }
     let thumb = palm - out * (0.036 * side) - way * 0.008;
-    let end = thumb - out * (0.026 * side) + way * 0.042;
+    let end = thumb - out * (0.026 * side * (1.0 - 1.3 * curl)) + way * 0.042 + palmar * (0.034 * curl);
     cotton.rod(thumb, end, 0.0125, corners);
     bead(cotton, 0.0123, end, small);
     bead(cotton, 0.0132, thumb, small);

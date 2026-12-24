@@ -81,6 +81,8 @@ pub struct Thing {
     pub waits: bool,
     /// Its place shows in 1936 while it lies in today: see [`trace`].
     pub traces: bool,
+    /// It is black and white by itself: out of the film nothing has to keep it grey.
+    pub plain: bool,
 }
 
 impl Thing {
@@ -91,6 +93,7 @@ impl Thing {
             glow,
             waits: false,
             traces: true,
+            plain: false,
         }
     }
 
@@ -101,6 +104,7 @@ impl Thing {
             glow,
             waits: false,
             traces: true,
+            plain: false,
         }
     }
 
@@ -111,6 +115,7 @@ impl Thing {
             glow: GLOW,
             waits: false,
             traces: true,
+            plain: false,
         }
     }
 
@@ -123,6 +128,12 @@ impl Thing {
     /// Of no use in 1936: nothing there shows where it lies.
     pub const fn unmarked(mut self) -> Self {
         self.traces = false;
+        self
+    }
+
+    /// Black and white by itself, so that nothing round it is grey with it out of the film.
+    pub const fn black_and_white(mut self) -> Self {
+        self.plain = true;
         self
     }
 }

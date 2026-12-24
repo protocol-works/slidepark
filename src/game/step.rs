@@ -10,7 +10,7 @@ use crate::interact::Deed;
 use crate::interact::effects::Signals;
 use crate::interact::film::state::Story;
 use crate::links::seam::{End, RUN_ON};
-use crate::links::{LINKS, Rider};
+use crate::links::{LATE_TRAM, LINKS, Rider};
 use crate::player::{self, Footing, Player};
 use crate::title;
 use crate::zones::GREENHOUSE;
@@ -40,11 +40,8 @@ impl Game {
             Stage::Link(_) => usize::MAX,
         };
         if !matches!(self.mode, Mode::Walk { .. }) {
-            if !self
-                .mode
-                .link()
-                .is_some_and(|link| self.route.runs_on(link))
-            {
+            let runs_on = (self.mode.link()).is_some_and(|link| self.route.runs_on(link));
+            if !runs_on && !self.leaves_late() {
                 self.goggles.lose_picture();
             }
             self.play.coast(dt, watching, &self.world);
@@ -54,6 +51,12 @@ impl Game {
         self.tell(now);
         self.narrate(dt);
         event
+    }
+
+    /// Whether the player steps through the door of the late tram, which only leaves in 1988: the shed it leaves from
+    /// is to be seen until it is out of sight.
+    pub(super) fn leaves_late(&self) -> bool {
+        matches!(self.mode, Mode::Enter { link: LATE_TRAM, .. })
     }
 
     /// Moves the end of the second lap on. `stage` is where the player is.

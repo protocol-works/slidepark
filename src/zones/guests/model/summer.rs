@@ -17,12 +17,12 @@ use super::cloth::Piece;
 pub(in crate::zones::guests) use super::cloth::summer::Summer;
 use super::cloth::summer::{self as cloth, BLOUSON as NYLON, HEM, JERSEY};
 use super::tailor::{self, Cloths, Grain};
-use super::{Detail, Style};
+use super::Style;
 use crate::interact::kit::Parts;
 pub(in crate::zones::guests) use below::{hips, shoe, sock, swim_ring, vinyl};
 pub(in crate::zones::guests) use held::{ball, cone, radio, towel};
 pub(in crate::zones::guests) use limbs::{
-    LEG, long_sleeve, shin, short_leg, short_sleeve, thigh, wristband,
+    LEG, long_sleeve, shin, short_leg, short_sleeve, stocking, thigh, wristband,
 };
 pub(in crate::zones::guests) use print::cloth as printed_cloth;
 
@@ -33,13 +33,13 @@ type Ring = (f32, f32, f32);
 const SHIRT: [Ring; 9] = [
     (0.885, 0.206, 0.142),
     (0.98, 0.199, 0.136),
-    (1.10, 0.196, 0.132),
-    (1.24, 0.214, 0.136),
-    (1.325, 0.236, 0.128),
-    (1.382, 0.226, 0.114),
-    (1.423, 0.172, 0.100),
-    (1.450, 0.114, 0.088),
-    (1.466, 0.080, 0.080),
+    (1.10, 0.194, 0.131),
+    (1.24, 0.208, 0.134),
+    (1.325, 0.238, 0.127),
+    (1.382, 0.240, 0.112),
+    (1.421, 0.190, 0.100),
+    (1.447, 0.128, 0.091),
+    (1.462, 0.086, 0.084),
 ];
 /// A blouson: held in by a band at the hips, and full above it.
 const BLOUSON: [Ring; 10] = [
@@ -458,8 +458,7 @@ pub(in crate::zones::guests) fn dress(bearing: Bearing) -> Geometry {
 /// The jacket of the conductor with its tie, and the shirt in it.
 pub(in crate::zones::guests) fn uniform() -> [Geometry; 2] {
     let mut cloths = Cloths::default();
-    let grain = Grain::of(Detail::Fine);
-    tailor::coat(&mut cloths, Style::Short, Bearing::Standing, grain);
+    tailor::coat(&mut cloths, Style::Short, Bearing::Standing, &Grain::CLOSE);
     let mut jacket = cloths.coat;
     super::cloth::KNOB.cut(&mut jacket, |jacket| {
         jacket.add(&cloths.black.mesh(), Mat4::IDENTITY);
@@ -470,7 +469,7 @@ pub(in crate::zones::guests) fn uniform() -> [Geometry; 2] {
             let folds = (v * 17.0 + a * 4.0).sin() + 0.6 * (v * 31.0 - a * 7.0).sin();
             0.0016 + 0.0032 * (0.8 + 0.5 * folds) * a.abs().powf(0.7) * (1.0 - a.abs().powi(4))
         };
-        cotton.sheet(14, 30, |u, v| {
+        cotton.sheet(28, 44, |u, v| {
             let (a, v) = (1.0 - 2.0 * u, 0.02 + 0.94 * v);
             (tailor::front(a, v, slack(a, v)), [u * 0.25, v * 0.4])
         });
@@ -488,9 +487,10 @@ pub(in crate::zones::guests) fn uniform() -> [Geometry; 2] {
     [done(jacket), done(cloths.cotton)]
 }
 
-/// A white glove, for either hand; `1.0` for the right one.
-pub(in crate::zones::guests) fn glove(side: f32) -> Geometry {
+/// A white glove, for either hand; `1.0` for the right one. Its fingers are bent by `curl`: hardly at `0.0`, and
+/// round what they hold at `1.0`.
+pub(in crate::zones::guests) fn glove(side: f32, curl: f32) -> Geometry {
     let mut parts = Parts::new();
-    tailor::hand(&mut parts, Vec3::NEG_Y * super::super::ARM.1, side);
+    tailor::hand(&mut parts, Vec3::NEG_Y * super::super::ARM.1, side, curl);
     done(parts)
 }

@@ -362,6 +362,14 @@ impl Headless {
             .draw(&gpu.device, &gpu.queue, view, size, Draw::Live);
     }
 
+    /// Brings everything of `scene` onto the GPU, the hidden things too, and keeps it there: what the window does before
+    /// play and while the goggles hide a year.
+    pub fn warm(&mut self, slot: usize, scene: &Scene) {
+        let (device, queue) = (&self.gpu.device, &self.gpu.queue);
+        let viewport = self.renderer.viewport(device, slot);
+        let _ = viewport.warm_scene(device, queue, scene, WarmBudget::unlimited());
+    }
+
     /// Waits until the GPU has finished every frame submitted.
     pub fn finish(&self) {
         let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());

@@ -12,18 +12,18 @@ use relic::core::math::hash;
 use relic::prelude::*;
 
 use super::super::super::shell::OCULUS;
+use super::super::state::ease;
 use super::super::super::{DOOR_HALF, DOOR_SPRING, EAVES, HALF_L, HALF_W, RIDGE, TRACKS, WALL_T};
 use super::cut::{self, Triangle};
 use super::flock::{Bound, Flock, Loose};
+use super::walls::Walls;
 
 /// A row of bricks with its joint, and a long one with its joint: 48 rows and 18 long ones to the four metres of
 /// the picture. Two short ones are as long as a long one.
-const HIGH: f32 = 1.0 / 12.0;
-const LONG: f32 = 2.0 / 9.0;
+pub const HIGH: f32 = 1.0 / 12.0;
+pub const LONG: f32 = 2.0 / 9.0;
 /// Where the first joint is in a row of long ones, and in a row of short ones.
-const JOINTS: [f32; 2] = [0.1836, 0.0078];
-/// The picture is four metres wide.
-const PICTURE: f32 = 4.0;
+pub const JOINTS: [f32; 2] = [0.1836, 0.0078];
 /// The rows that can go: from over the whitewashed foot of the wall up to under the roof.
 const ROWS: (i32, i32) = (20, 124);
 /// What of the wall is laid brick by brick, on either side of its middle.
@@ -132,7 +132,7 @@ fn cells() -> impl Iterator<Item = Cell> {
 }
 
 /// Where in the picture `x` and `y` of the wall are.
-fn papered(x: f32, y: f32) -> Vec2 {
+pub fn papered(x: f32, y: f32) -> Vec2 {
     Vec2::new(x + 40.0, 40.0 - y)
 }
 
@@ -145,7 +145,7 @@ fn leaves(cell: &Cell) -> Loose {
     let from = OPENS + 0.55 + (cell.off().max(0.0) + 0.25 * own(1)) / GROWS + 0.5 * own(2);
     let away = Vec3::new(cell.x - cell.door(), cell.y() - DOOR_SPRING, 0.0).normalize_or(Vec3::Y);
     let fate = own(3);
-    let (bound, pace) = if fate < 0.055 {
+    let (bound, pace) = if fate < 0.022 {
         // The wall as it was, drawn apart.
         let out = -(0.25 + 2.6 * own(4) * own(4));
         let spread = away * (0.15 - 0.9 * own(5) * own(5)) + Vec3::new(own(6) - 0.5, own(7) - 0.4, 0.0) * 0.5;
@@ -158,11 +158,20 @@ fn leaves(cell: &Cell) -> Loose {
         let lies = Quat::from_rotation_y(own(7) * TAU) * Quat::from_rotation_z(0.5 * (own(8) - 0.5));
         (Bound::Lies(Vec3::new(x, high, -HALF_L - 0.15 - 1.0 * own(9)), lies), 1.3)
     } else {
-        // Clear of the funnel, which they go round: nothing hangs before that.
-        let out = 6.0 + 66.0 * own(4).powf(1.2);
-        let far = 14.6 + 7.0 * own(5);
-        let turn = away.y.atan2(away.x) + 1.2 * (own(6) - 0.5);
-        let seconds = 150.0 + 90.0 * own(7);
+        // Clear of the funnel, which they go round: nothing hangs before that. Most go in strings, one after the other
+        // along the rails, and only a few by themselves.
+        let turn = away.y.atan2(away.x);
+        let string = (turn / 0.52).round() as i32 * 7 + (own(4) * 7.0) as i32;
+        let of = |salt: i32| hash(string, salt + 300);
+        let along = own(6) - 0.5;
+        let (out, far, turn, seconds) = if own(16) < 0.84 {
+            let out = 8.0 + 58.0 * of(1).powf(1.2) + 13.0 * along;
+            let turn = (turn / 0.52).round() * 0.52 + 0.5 * (of(2) - 0.5) + 0.42 * along;
+            (out, 14.8 + 5.6 * of(3) + 0.9 * own(5), turn, 150.0 + 90.0 * of(4))
+        } else {
+            let turn = turn + 1.2 * along;
+            (6.0 + 66.0 * own(4).powf(1.2), 14.6 + 7.0 * own(5), turn, 150.0 + 90.0 * own(7))
+        };
         (Bound::Rounds { out, far, turn, seconds }, 1.1 + 1.5 * own(9))
     };
     let round = Vec3::new(own(10) - 0.5, own(11) - 0.5, own(12) - 0.5).normalize_or(Vec3::X);
@@ -216,8 +225,21 @@ fn shape(which: usize, short: bool) -> MeshData {
             2 | 3 => (0.08 + 0.84 * u, 0.25 + 0.5 * v),
             _ => (0.15 + 0.5 * u, 0.2 + 0.6 * v),
         };
-        ((from + Vec2::new(long * u, HIGH * v)) / PICTURE).to_array()
+        (from + Vec2::new(long * u, HIGH * v)).to_array()
     })
+}
+
+/// Flock `k` of what a wall was of, in the light of the funnel it goes round: a little of one of its colours, or it
+/// would be black before the brightest thing there is. `own` is the colour of the brick.
+pub fn glows(scene: &mut Scene, node: NodeId, own: [f32; 3], k: usize, t: f32) {
+    const FROM: [[f32; 3]; 3] = [[0.95, 0.85, 1.60], [1.25, 0.75, 1.15], [0.75, 1.10, 1.40]];
+    let grown = ease((t - OPENS - 1.5) / 5.0);
+    let tint = Vec3::ONE.lerp(FROM[k % FROM.len()].into(), 0.75 * grown);
+    if let Some(mesh) = scene.instanced_mesh_mut(node) {
+        mesh.material.color = (Vec3::from(own) * tint).to_array();
+        mesh.material.emissive_map = mesh.material.albedo_map;
+        mesh.material.emissive = 0.035 * grown;
+    }
 }
 
 pub struct Gable {
@@ -227,6 +249,9 @@ pub struct Gable {
     stays: Vec<NodeId>,
     back: Vec<NodeId>,
     bricks: Vec<Flock>,
+    /// The colour of a brick, before any light falls on it.
+    own: [f32; 3],
+    long: Walls,
 }
 
 /// Sorts what the walls are built of: what is always there, and what goes with the bricks.
@@ -331,6 +356,7 @@ impl Gable {
     pub fn new(scene: &mut Scene, (group, built): (NodeId, &[NodeId]), look: StandardMaterial) -> Self {
         let all = built.iter().flat_map(|node| cut::triangles(scene, *node)).collect();
         let (mut stays, goes) = sorted(all);
+        let long = Walls::new(scene, &mut stays, look);
         stays.extend(laid());
         let mut add = |all: &[Triangle], name: &str| -> Vec<NodeId> {
             (cut::meshes(all).into_iter())
@@ -358,22 +384,24 @@ impl Gable {
             })
             .collect();
         cut::gathered(scene, group, built);
-        Self { built: group, stays, back, bricks }
+        Self { built: group, stays, back, bricks, own: look.color, long }
     }
 
     /// Shows it as it is `t` seconds after the car let go, or as it is in the other years if there is no such time.
     pub fn draw(&self, scene: &mut Scene, t: Option<f32>) {
         scene.set_visible(self.built, t.is_none());
+        self.long.draw(scene, t);
         for node in &self.stays {
             scene.set_visible(*node, t.is_some());
         }
         for node in &self.back {
             scene.set_visible(*node, t.is_some_and(|t| t < OPENS));
         }
-        for flock in &self.bricks {
+        for (k, flock) in self.bricks.iter().enumerate() {
             scene.set_visible(flock.node, t.is_some());
             if let Some(t) = t {
                 flock.draw(scene, t);
+                glows(scene, flock.node, self.own, k, t);
             }
         }
     }

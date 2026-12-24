@@ -12,7 +12,8 @@ const fn part(x: f32, y: f32, wide: f32, high: f32) -> [f32; 4] {
     ]
 }
 
-pub const SKY: [f32; 4] = part(0.0, 0.0, 512.0, 160.0);
+/// The ride has this word in its car as well.
+pub(crate) const SKY: [f32; 4] = part(0.0, 0.0, 512.0, 160.0);
 pub const LATE_TRAM: [f32; 4] = part(512.0, 0.0, 512.0, 160.0);
 pub const POSTER: [f32; 4] = part(0.0, 160.0, 320.0, 480.0);
 pub const CALENDAR: [f32; 4] = part(320.0, 160.0, 192.0, 256.0);
@@ -32,5 +33,7 @@ pub const CURTAIN: [f32; 4] = part(896.0, 640.0, 128.0, 192.0);
 /// Enamelled sheet with its screws, in cream and in blue-green.
 pub const CREAM: [f32; 4] = part(512.0, 848.0, 192.0, 176.0);
 pub const TEAL: [f32; 4] = part(704.0, 848.0, 192.0, 176.0);
+/// The sheet beside the curtain, with the bands down it.
+pub const FRONT: [f32; 4] = part(512.0, 160.0, 96.0, 300.0);
 pub const BOOMBOX: [f32; 4] = part(512.0, 640.0, 384.0, 192.0);
 pub const DUST: [f32; 4] = part(0.0, 848.0, 512.0, 128.0);

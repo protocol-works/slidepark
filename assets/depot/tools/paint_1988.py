@@ -209,19 +209,40 @@ def panels(w, seams, seed, paint, gold, how=0.0):
     return a, relief, rough
 
 
+def frames(a, rows):
+    """The window frames of the running car, varnished dark like those of the late ride: from over the sill up to the
+    cant rail, in each of the `rows` of the sheet. The grain stands upright."""
+    high = a.shape[0] // rows
+    top, low = (int((3.3 - y) / 2.8 * high) for y in (2.612, 1.762))
+    rng = np.random.default_rng(88)
+    for row in range(rows):
+        g = np.zeros((low - top, a.shape[1]), np.float32)
+        for wide, long, much in ((3, 60, 0.5), (9, 160, 0.35), (40, 300, 0.3)):
+            n = rng.standard_normal((g.shape[0] // long + 3, g.shape[1] // wide + 3)).astype(np.float32)
+            g += much * np.asarray(Image.fromarray(n).resize((g.shape[1], g.shape[0]), Image.BICUBIC))
+        wood = np.float32((74, 43, 27)) * (1 + 0.20 * g[..., None])
+        wood += np.clip(g, 0, None)[..., None] * np.float32((6, 3.6, 1.8))
+        at = row * high
+        a[at + top : at + low] = np.clip(wood, 14, 150)
+        for k in range(3):
+            a[at + top - 1 - k] *= 0.55 + 0.15 * k
+            a[at + low + k] *= 0.55 + 0.15 * k
+    return a
+
+
 def livery():
     seams = [2048 + 452 * k for k in range(-4, 5) if 0 < 2048 + 452 * k < 4096]
     gold = lettering()
     a, relief, rough = panels(4096, seams, 14, CRIMSON, gold, 0.45)
     fold = lambda m: np.concatenate([m[:, :2048], m[:, 2048:]], axis=0)
-    save("liveryrun88_albedo.jpg", fold(a), 93)
+    save("liveryrun88_albedo.jpg", frames(np.float32(fold(a)), 2), 93)
     save("liveryrun88_height.jpg", fold(relief), 94)
     save("liveryrun88_roughness.jpg", fold(rough)[::2, ::2])
     number = gold[655:762, 1075:1225]
     end = np.zeros((1024, 1024), np.float32)
     end[672:672 + 107, 437:437 + 150] = number
     a, relief, rough = panels(1024, [], 15, CRIMSON, end, 0.45)
-    save("liveryrunend88_albedo.jpg", a, 93)
+    save("liveryrunend88_albedo.jpg", frames(np.float32(a), 1), 93)
     save("liveryrunend88_height.jpg", relief, 94)
     save("liveryrunend88_roughness.jpg", rough[::2, ::2])
 

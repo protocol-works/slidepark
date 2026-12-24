@@ -51,6 +51,8 @@ pub struct Outfit {
     pub bottom: Bottom,
     /// White socks that stand up out of the shoes.
     pub socks: bool,
+    /// White stockings up to the hip, with stripes of this colour.
+    pub stockings: Option<u32>,
     /// A band round each wrist.
     pub bands: Option<u32>,
     /// Cotton gloves of this colour, so that whoever has short sleeves has hands to show things with.
@@ -99,6 +101,7 @@ impl Outfit {
             top,
             bottom,
             socks: false,
+            stockings: None,
             bands: None,
             gloves: None,
             ring: None,
@@ -110,6 +113,12 @@ impl Outfit {
     /// The same with socks.
     pub const fn socks(mut self) -> Self {
         self.socks = true;
+        self
+    }
+
+    /// The same with long stockings that have stripes of this colour.
+    pub const fn stockings(mut self, hex: u32) -> Self {
+        self.stockings = Some(hex);
         self
     }
 
@@ -185,6 +194,8 @@ pub struct Casual {
     /// Where the middle of them is and how they are turned, if something else says so: somebody in the
     /// air.
     flies: Option<(Vec3, Quat)>,
+    /// How far they have got up onto their knees on a bench, `0.0..=1.0`.
+    kneels: f32,
 }
 
 /// Where every part of somebody is for one picture.
@@ -200,6 +211,8 @@ pub(super) struct Pose {
     pub feet: [(Vec3, Quat); 2],
     /// Where what they have with them is.
     pub held: Option<(Held, Vec3, Quat)>,
+    /// Whether the right hand has hold of a hat.
+    pub grips: bool,
     pub size: f32,
     /// How broad they are for that, and how deep.
     pub wide: f32,
@@ -209,6 +222,8 @@ pub(super) struct Pose {
 /// How far a hip goes to the side over the leg that stands, in metres, and how far the shoulders come back
 /// over it, in radians.
 const EASE: (f32, f32) = (0.036, 0.062);
+/// How far under a bench the feet would be of somebody who kneels on it, if they stood.
+const KNEELS: f32 = 0.865 - LEG.0 - 0.055;
 /// The middle of the waist, about which somebody bends.
 const WAIST: Vec3 = Vec3::new(0.0, 0.96, 0.0);
 
@@ -228,6 +243,7 @@ impl Casual {
             toppled: 0.0,
             spun: 0.0,
             flies: None,
+            kneels: 0.0,
         }
     }
 
@@ -294,8 +310,13 @@ impl Casual {
         }
     }
 
-    /// Gets up, and goes to stand at `at` by a window, looking along `yaw`.
-    pub fn look_out(&mut self, at: Vec3, yaw: f32, dt: f32) {
+    /// Gets up, and kneels on a bench that is `bench` high over the floor at `at`, looking along `yaw` out of its
+    /// window.
+    pub fn look_out(&mut self, at: Vec3, bench: f32, yaw: f32, dt: f32) {
+        let near = (self.manner.feet() - at).with_y(0.0).length() < 0.35;
+        self.kneels = (self.kneels + if near { dt / 1.1 } else { -dt / 1.1 }).clamp(0.0, 1.0);
+        // Their hips are as high over the bench as a thigh is long.
+        let at = at + Vec3::Y * (bench - KNEELS * self.manner.size()) * smooth(self.kneels);
         let feet = self.manner.feet();
         let next = feet.lerp(at, 1.0 - (-1.8 * dt).exp()).with_y(at.y);
         let turned = turn_to(self.manner.yaw, yaw, 1.6 * dt);
@@ -467,9 +488,10 @@ impl Casual {
                 0.0,
                 0.01 - 0.45 * sits - 0.115 * idle,
             );
-            // Whoever is upside down holds the legs apart, like a pair of compasses, and a little bent.
+            // Whoever is upside down holds the legs nearly together, one knee a little bent.
             let split = self.toppled() * side;
-            let foot = rest + Vec3::new(0.30 * split, up + 0.36 * split.abs(), ahead);
+            let bent = split.abs() * if side > 0.0 { 0.03 } else { 0.13 };
+            let foot = rest + Vec3::new(-0.035 * split, up + bent, ahead);
             let pitch = Quat::from_rotation_x(toe - heel);
             let out = Quat::from_rotation_y(-side * (0.13 + 0.24 * idle));
             // A foot goes round its heel or its toe, not round its ankle.
@@ -480,7 +502,17 @@ impl Casual {
             };
             let stands = foot + about - pitch * about;
             let ankle = stands + pitch * Vec3::Y * 0.088;
-            let (knee, end) = knee(hip, ankle, sits);
+            let (mut knee, mut end) = knee(hip, ankle, sits);
+            let (mut stands, mut pitch) = (stands, pitch);
+            let kneels = smooth(self.kneels);
+            if kneels > 0.0 {
+                // The thigh goes straight down, the shin back over the bench, and the toes hang over its edge.
+                let on = Vec3::new(side * 0.115 * wide, hip.y - LEG.0 * 0.995, hip.z - 0.03);
+                let back = on + Vec3::new(0.0, 0.012, LEG.1);
+                (knee, end) = (knee.lerp(on, kneels), end.lerp(back, kneels));
+                pitch = Quat::from_rotation_x(-2.85 * kneels) * pitch;
+                stands = stands.lerp(back - pitch * Vec3::Y * 0.088, kneels);
+            }
             thighs[i] = (place(hip), limb(hip, knee));
             shins[i] = (place(knee), limb(knee, end));
             feet[i] = (place(stands), turned * out * pitch);
@@ -500,6 +532,7 @@ impl Casual {
             shins,
             feet,
             held: None,
+            grips: matches!(manner.act, Act::Tip(_) | Act::Wave | Act::Toss),
             size,
             wide,
             deep,

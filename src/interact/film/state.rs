@@ -529,7 +529,7 @@ impl FilmState {
             // The colour runs out of it as fast as it did into the other.
             let grey = match self.year {
                 Year::Film => self.today.get(index).copied().flatten(),
-                _ if self.stays_grey => self.sizes.get(index).copied(),
+                _ if self.stays_grey && !set.thing(index).plain => self.sizes.get(index).copied(),
                 _ => None,
             };
             if let Some(radius) = grey.filter(|r| *r < BULKY && there)

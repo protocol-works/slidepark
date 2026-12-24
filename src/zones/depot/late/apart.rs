@@ -6,9 +6,11 @@
 
 pub mod cut;
 mod flock;
+mod frames;
 mod gable;
 mod roof;
 mod trench;
+mod walls;
 mod wheels;
 
 use relic::prelude::*;
@@ -16,6 +18,7 @@ use relic::prelude::*;
 use super::super::roof::Roof;
 use super::path::Tear;
 use crate::vision::Stuff;
+use frames::Frames;
 use gable::Gable;
 use trench::Trench;
 use wheels::Wheels;
@@ -29,6 +32,8 @@ pub struct Looks {
     pub sheets: StandardMaterial,
     pub timber: StandardMaterial,
     pub steel: StandardMaterial,
+    /// What is left of the bars of the windows.
+    pub iron: StandardMaterial,
 }
 
 /// The nodes under which hangs what is there or not all at once. The engine wants a node to be older than what hangs
@@ -40,6 +45,7 @@ pub struct Groups {
     walls: NodeId,
     roof: NodeId,
     floor: NodeId,
+    bars: NodeId,
 }
 
 impl Groups {
@@ -52,6 +58,7 @@ impl Groups {
             walls: add("late-built-walls"),
             roof: add("late-built-roof"),
             floor: add("late-built-floor"),
+            bars: add("late-built-bars"),
         }
     }
 }
@@ -63,11 +70,15 @@ pub struct Built {
     pub roof: Roof,
     pub floor: Vec<NodeId>,
     pub rails: Vec<NodeId>,
+    /// The bars in the windows, and where those are that have an arch.
+    pub bars: Vec<NodeId>,
+    pub windows: Vec<(f32, f32)>,
 }
 
 pub struct Apart {
     trench: Trench,
     gable: Gable,
+    frames: Frames,
     roof: roof::Lid,
     wheels: Wheels,
 }
@@ -78,9 +89,15 @@ impl Apart {
         Self {
             trench: Trench::new(scene, (built.groups.floor, &built.floor, &built.rails), looks.floor),
             gable: Gable::new(scene, (built.groups.walls, &built.brick), looks.brick),
+            frames: Frames::new(scene, (built.groups.bars, &built.bars), &built.windows, looks.iron),
             roof: roof::Lid::new(scene, (built.groups.roof, built.roof), looks),
             wheels: Wheels::new(scene, stuff),
         }
+    }
+
+    /// What there is of the floor once that is torn.
+    pub fn floor(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.trench.nodes()
     }
 
     /// Draws it `t` seconds after the car let go, when the tear has run so far, at `time`, or as it is in the other
@@ -89,10 +106,14 @@ impl Apart {
         let t = now.map(|(t, _)| t);
         self.trench.draw(scene, now.filter(|(t, _)| *t > 0.0).map(|(_, tear)| tear));
         self.gable.draw(scene, t);
+        self.frames.draw(scene, t);
         self.roof.draw(scene, t);
         self.wheels.draw(scene, t.unwrap_or(0.0), time);
     }
 }
 
-pub use roof::GOES as ROOF_GOES;
+/// When all of it is as it stays: the tunnel is whole and the wheels are down.
+pub const DONE: f32 = if super::tunnel::WHOLE > DOWN { super::tunnel::WHOLE } else { DOWN };
+
 pub use trench::BEFORE;
+pub use wheels::DOWN;
