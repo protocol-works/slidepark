@@ -124,12 +124,13 @@ pub const PACE: &[Pace] = &[
         speed: 5.2,
     },
     Pace {
-        at: at(LONG + 3.0),
-        speed: 6.4,
+        at: at(LONG),
+        speed: 5.4,
     },
+    // Behind the picture there is only the way to the room.
     Pace {
         at: 1.0,
-        speed: 6.4,
+        speed: 6.8,
     },
 ];
 

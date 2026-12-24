@@ -52,9 +52,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // other, the bars between the pictures too, less black.
     let near = smoothstep(8.0, 3.5, far);
     var c = cine(x, y, cell, pixel, 0.0) * min(lit, mix(1.9, 1.15, near)) * how.z;
+    // And right beside whoever lies there, most of all.
+    let beside = smoothstep(3.4, 1.7, far);
     // Lifted, and not cut off: what is dark on a picture keeps its shape.
-    let calm = c + colour_of(cell) * min(lit, 1.1) * how.z * 0.10;
-    c = mix(c, calm / (1.0 + 0.6 * dot(calm, vec3<f32>(0.2126, 0.7152, 0.0722))), near);
+    let calm = c + colour_of(cell) * min(lit, 1.1) * how.z * mix(0.10, 0.26, beside);
+    c = mix(c, calm / (1.0 + mix(0.6, 1.3, beside) * dot(calm, vec3<f32>(0.2126, 0.7152, 0.0722))), near);
     // The gloss of it, and the light that comes up round its edges.
     let view = away / max(far, 0.01);
     let n = normalize(in.world_normal);

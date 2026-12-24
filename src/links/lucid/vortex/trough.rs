@@ -79,13 +79,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 "#;
 
 /// Takes the rims, the painted seams with their bolts, and the dirt away from the open stretch. `place` tells of
-/// anything how high over the middle of the tube it is, and how far off that stretch: below nought in it.
-fn strip_bare(scene: &mut Scene, up: Vec3, place: impl Fn(Vec3) -> (f32, f32)) {
+/// anything how high over the middle of the tube it is, by the tube's own way up, and how far off that stretch: below
+/// nought in it.
+fn strip_bare(scene: &mut Scene, place: impl Fn(Vec3) -> (Vec3, f32)) {
     for node in find_all(scene, |name| name == "tube-lips") {
         scene.set_visible(node, false);
     }
     const CUT: f32 = 0.12;
-    let level = |at: Vec3| place(at).0.abs() < CUT;
+    let level = |at: Vec3| place(at).0.length() < CUT;
     // The rims of the tube at both ends stay, without the leaves on them.
     let within = |at: Vec3| place(at).1 < -0.1;
     let near = |at: Vec3| place(at).1 < 0.8;
@@ -129,7 +130,9 @@ fn strip_bare(scene: &mut Scene, up: Vec3, place: impl Fn(Vec3) -> (f32, f32)) {
                 let at = Vec3::from(vertex.pos);
                 if !dirt && within(at) && level(at) {
                     let high = place(at).0;
-                    vertex.pos = (at - up * (high + CUT)).into();
+                    let up = high.normalize_or(Vec3::Y);
+                    let up = if up.y < 0.0 { -up } else { up };
+                    vertex.pos = (at - high - up * CUT).into();
                 }
             }
             if left.is_empty() {
@@ -161,11 +164,15 @@ pub fn add(
     for node in plastic {
         scene.set_visible(node, false);
     }
-    strip_bare(scene, axis.up, |at| {
+    strip_bare(scene, |at| {
         let on = along(at);
-        // By the way itself: where it begins, it still comes out of the bend.
-        let way = rail.position((from - first + on).clamp(0.0, rail.length()));
-        ((at - way).dot(axis.up), (first - on).max(on - last))
+        // By the way itself: where it begins, it still leans out of the bend.
+        let s = (from - first + on).clamp(0.0, rail.length());
+        let up = rail.frame(s).2;
+        (
+            up * (at - rail.position(s)).dot(up),
+            (first - on).max(on - last),
+        )
     });
     // The stream is clear too.
     for node in find_all(scene, |name| name == "tube-water") {
