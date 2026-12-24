@@ -489,10 +489,10 @@ impl Whale {
         // With every star the drawing gets clearer.
         let all: f32 = self.lit.iter().sum();
         if let Some(lines) = scene.lines_mut(self.lines) {
-            lines.emissive = (0.10 + 0.10 * all) * self.drawn;
+            lines.emissive = (0.08 + 0.26 * all) * self.drawn;
         }
         if let Some(shader) = scene.shader_mut(self.stars) {
-            shader.uniforms[0][0] = self.drawn * (0.40 + 0.25 * all);
+            shader.uniforms[0][0] = self.drawn * (0.36 + 0.40 * all);
         }
         for (k, node) in self.rims.iter().enumerate() {
             if let Some(rim) = scene.lines_mut(*node) {

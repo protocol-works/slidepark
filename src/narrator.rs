@@ -56,6 +56,9 @@ pub enum When {
     Arrived(f32),
     /// This step of the puzzle (from `0`) is the next, and has been for so many seconds.
     Stuck(u8, f32),
+    /// This step of the puzzle (from `0`) is still to be done though others are, in whatever order, and
+    /// nothing has got done for so many seconds.
+    Missing(u8, f32),
     /// Nothing has got done here for so many seconds, whatever it is that has to be.
     Idle(f32),
     /// This step of the puzzle has just been done.
@@ -345,6 +348,9 @@ impl Watch {
             }
             When::Stuck(step, after) => {
                 self.steps.trailing_ones() == u32::from(step) && self.idle >= after
+            }
+            When::Missing(step, after) => {
+                self.steps != 0 && self.steps & (1 << step) == 0 && self.idle >= after
             }
             When::Idle(after) => self.idle >= after,
             When::Did(step) => self.did.get(usize::from(step)).is_some_and(|t| fresh(*t)),

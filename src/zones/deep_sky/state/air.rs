@@ -1,6 +1,7 @@
 //! What the air, the clouds and the water of the Deep Sky do to the player: they weigh a third, a
 //! cloud gives and throws them up again, higher the harder they came, and whoever misses all of them
-//! is rolled along by the great cloud below and thrown back to an island.
+//! is rolled along by the great cloud below and thrown back to an island. While the whale waits for whoever
+//! woke her, every one of these throws leads up onto her back.
 
 use relic::prelude::*;
 
@@ -24,6 +25,10 @@ const OVER: f32 = 4.6;
 const CLEAR: (f32, f32) = (1.12, 1.4);
 /// How fast the great cloud rolls one along at least and at most.
 const ROLLS: (f32, f32) = (4.5, 8.5);
+/// How far beside a roof they are thrown up past it.
+const SPARE: f32 = 0.65;
+/// How far from the middle of her they are thrown up past her.
+const FLANK: f32 = 8.5;
 /// How fast the parasol lets one down, and carries one along; and how much faster down who looks there.
 const DRIFTS: (f32, f32) = (1.0, 5.4);
 const DIVES: f32 = 2.4;
@@ -48,6 +53,8 @@ pub enum Flight {
     Rolled { to: usize },
     /// They fly there.
     Thrown { to: usize },
+    /// They fly from there up onto her back, since so many seconds.
+    Raised { from: Vec3, since: f32 },
 }
 
 /// What there is to know of the player.
@@ -64,6 +71,8 @@ pub struct Walks {
     pub lift: f32,
     /// The beat of the parasol, if they have it.
     pub parasol: Option<f32>,
+    /// Where on her back every throw leads now.
+    pub calls: Option<Vec3>,
 }
 
 /// The height of cloud `index` at `at`, if it is over or under it.
@@ -84,6 +93,55 @@ fn nearest(feet: Vec3) -> usize {
         .unwrap_or(plan::LAWN)
 }
 
+/// Where they come up past island `to` from below, on the side they are on: clear of its rock, and of
+/// what is built out over its edge, also on the way in from there. `Err` is the way round to such a place.
+fn clears(to: usize, feet: Vec3) -> Result<Vec3, Vec3> {
+    let island = ISLANDS[to];
+    let out = (feet - island.at).with_y(0.0).normalize_or(Vec3::Z);
+    let up = island.at + out * (island.radius * CLEAR.0 + CLEAR.1);
+    let lands = Vec2::new(island.at.x, island.at.z) + island.lands;
+    let from = Vec2::new(up.x, up.z);
+    let blocked = plan::ROOFS.iter().any(|roof| {
+        // Over a low one they only have to come up beside it.
+        let past = roof.under < island.at.y + 0.5;
+        roof.over(from, if past { from } else { lands }, SPARE)
+    });
+    if !blocked {
+        return Ok(out);
+    }
+    // Round the island, towards the side they come down on.
+    let round = Vec3::new(-out.z, 0.0, out.x);
+    let side = round.x * island.lands.x + round.z * island.lands.y;
+    Err(round * if side < 0.0 { -1.0 } else { 1.0 })
+}
+
+/// How long it takes from `from` up to `to` on her back.
+fn rises(from: Vec3, to: Vec3) -> f32 {
+    (from.distance(to) / 8.0).clamp(2.6, 4.6)
+}
+
+/// Where somebody is on the way there, `k` of it, and how fast they go, for all of it. They leave
+/// straight up, until they are past the island they come from, go round her flank, and come down on her
+/// from above.
+pub fn raised(from: Vec3, to: Vec3, k: f32) -> (Vec3, Vec3) {
+    /// How much of the way goes straight up.
+    const UP: f32 = 0.16;
+    let side = if from.z < to.z { -1.0 } else { 1.0 };
+    let past = to + Vec3::Z * (side * 15.0);
+    // Along the floor of it: slow at both ends.
+    let t = ((k - UP) / (1.0 - UP)).clamp(0.0, 1.0);
+    let (q, faster) = (t * t * (3.0 - 2.0 * t), 6.0 * t * (1.0 - t) / (1.0 - UP));
+    let flat = from.lerp(past, q).lerp(past.lerp(to, q), q);
+    let pace = ((past - from).lerp(to - past, q)) * (2.0 * faster);
+    // And up.
+    let (a, d) = (from.y, to.y);
+    let (b, c) = (a + (d - a).max(8.0) * 0.75, d + 10.0);
+    let j = 1.0 - k;
+    let high = a * j * j * j + 3.0 * b * j * j * k + 3.0 * c * j * k * k + d * k * k * k;
+    let climb = 3.0 * ((b - a) * j * j + 2.0 * (c - b) * j * k + (d - c) * k * k);
+    (flat.with_y(high), pace.with_y(climb))
+}
+
 /// `from` moved towards `to` at a `rate` per second.
 fn towards(from: f32, to: f32, rate: f32, dt: f32) -> f32 {
     to + (from - to) * (-rate * dt).exp()
@@ -102,6 +160,29 @@ impl Flight {
         if feet.y < CLOUD && velocity.y <= 0.5 && !matches!(self, Self::Rolled { .. }) {
             *self = Self::Rolled { to: nearest(feet) };
         }
+        let sinks = *self;
+        let speed = self.goes(dt, walks, sag, velocity);
+        // Out of a cloud while she calls: up onto her back.
+        if let (
+            Self::Sunk {
+                on: Soft::Puff(_), ..
+            },
+            Self::Own,
+            Some(back),
+        ) = (sinks, *self, walks.calls)
+        {
+            *self = Self::Raised {
+                from: feet,
+                since: 0.0,
+            };
+            return Some(raised(feet, back, 0.0).1 / rises(feet, back));
+        }
+        speed
+    }
+
+    /// [`Self::step`], in the air.
+    fn goes(&mut self, dt: f32, walks: &Walks, sag: &mut [f32], velocity: Vec3) -> Option<Vec3> {
+        let feet = walks.feet;
         match *self {
             Self::Own => {
                 if velocity.y < 0.0
@@ -156,6 +237,14 @@ impl Flight {
                 let out = off.normalize_or(Vec3::Z);
                 let clear = island.radius * CLEAR.0 + CLEAR.1;
                 let short = clear - off.length();
+                let free = clears(to, feet);
+                let mut round = free.err().unwrap_or(Vec3::ZERO) * ROLLS.0;
+                // Out from under her as well, if it is her they go to.
+                let aside = walks.calls.map_or(f32::MAX, |back| feet.z - back.z);
+                let hers = aside.abs() < FLANK;
+                if hers {
+                    round.z += ROLLS.1.copysign(aside);
+                }
                 let mut speed = velocity;
                 // Never so slowly that somebody who walks against it could stay where they are.
                 let pace = if short > 0.0 {
@@ -163,17 +252,46 @@ impl Flight {
                 } else {
                     0.0
                 };
-                speed.x = towards(speed.x, out.x * pace, 14.0, dt);
-                speed.z = towards(speed.z, out.z * pace, 14.0, dt);
+                speed.x = towards(speed.x, out.x * pace + round.x, 14.0, dt);
+                speed.z = towards(speed.z, out.z * pace + round.z, 14.0, dt);
                 // It gives like a feather bed, and brings one up again.
                 let lies = (CLOUD - 1.2 - feet.y) * 2.6;
                 speed.y = towards(speed.y, lies.clamp(-6.0, 9.0), 4.5, dt) + WEIGHT * dt;
-                if short < 0.25 && speed.y > -1.0 {
+                if let Some(back) = walks.calls
+                    && short < 0.25
+                    && free.is_ok()
+                    && !hers
+                    && speed.y > -1.0
+                {
+                    *self = Self::Raised {
+                        from: feet,
+                        since: 0.0,
+                    };
+                    return Some(raised(feet, back, 0.0).1 / rises(feet, back));
+                }
+                if walks.calls.is_none() && short < 0.25 && free.is_ok() && speed.y > -1.0 {
                     let high = (island.at.y + OVER - feet.y).max(3.0);
                     speed.y = (2.0 * WEIGHT * high).sqrt();
                     *self = Self::Thrown { to };
                 }
                 Some(speed)
+            }
+            Self::Raised { from, since } => {
+                let since = since + dt;
+                let Some(back) = walks.calls else {
+                    *self = Self::Own;
+                    return None;
+                };
+                let lasts = rises(from, back);
+                // Down on her, or against something on the way.
+                if since > lasts + 0.8 || since > 0.2 && velocity.y == 0.0 {
+                    *self = Self::Own;
+                    return None;
+                }
+                *self = Self::Raised { from, since };
+                let (at, way) = raised(from, back, (since / lasts).min(1.0));
+                let speed = way / lasts + (at - feet) * 3.0;
+                Some(speed + Vec3::Y * (WEIGHT * dt))
             }
             Self::Thrown { to } => {
                 let island = ISLANDS[to];
@@ -222,7 +340,10 @@ impl Flight {
             (was, Self::Rolled { .. }) if !matches!(was, Self::Rolled { .. }) => {
                 acts.cue("sky-roll", walks.feet, 1.0);
             }
-            (Self::Rolled { .. }, Self::Thrown { .. }) => acts.cue("sky-throw", walks.feet, 1.0),
+            (Self::Rolled { .. }, Self::Thrown { .. })
+            | (Self::Rolled { .. } | Self::Sunk { .. }, Self::Raised { .. }) => {
+                acts.cue("sky-throw", walks.feet, 1.0);
+            }
             _ => {}
         }
     }

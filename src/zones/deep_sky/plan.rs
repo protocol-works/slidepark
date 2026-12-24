@@ -103,6 +103,8 @@ pub const SURFACE: f32 = 41.0;
 /// water, leads back.
 pub const EDGE: f32 = 36.0;
 pub const MIDDLE: Vec3 = Vec3::new(1.0, 0.0, 2.0);
+/// The middle of the lawn, at the height of the eyes.
+pub const LAWN_MIDDLE: Vec3 = Vec3::new(0.0, 1.6, 17.0);
 
 /// The foot of the lamp post on the lawn, and how high the star sits on it.
 pub const LAMP: Vec3 = Vec3::new(-5.4, 0.0, 13.6);
@@ -130,6 +132,53 @@ pub const MOUTH: Vec3 = Vec3::new(-14.0, 1.12, 17.0);
 pub const SET_DOWN: Vec3 = Vec3::new(-2.6, 0.0, 19.4);
 /// Half the width of the jetty.
 pub const JETTY: f32 = 1.3;
+
+/// Something built out over the edge of an island, that whoever is thrown up from below would hit with
+/// their head: its corners, across and along, and how high it is from below.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roof {
+    pub from: Vec2,
+    pub to: Vec2,
+    pub under: f32,
+}
+
+/// The jetty and the diving board.
+pub const ROOFS: [Roof; 2] = [
+    Roof {
+        from: Vec2::new(MOUTH.x, MOUTH.z - JETTY),
+        to: Vec2::new(-5.6, MOUTH.z + JETTY),
+        under: -0.14,
+    },
+    Roof {
+        from: Vec2::new(BOARD.x - BOARD_HALF, BOARD.z),
+        to: Vec2::new(BOARD.x + BOARD_HALF, BOARD_FROM),
+        under: BOARD.y - 0.08,
+    },
+];
+
+impl Roof {
+    /// Whether the way from `a` to `b` leads under it, or within `spare` metres of that.
+    pub fn over(&self, a: Vec2, b: Vec2, spare: f32) -> bool {
+        let (from, to) = (self.from - spare, self.to + spare);
+        let way = b - a;
+        let (mut enters, mut leaves) = (0.0_f32, 1.0_f32);
+        for (a, way, from, to) in [(a.x, way.x, from.x, to.x), (a.y, way.y, from.y, to.y)] {
+            if way.abs() < 1e-5 {
+                if a < from || a > to {
+                    return false;
+                }
+                continue;
+            }
+            let (s, t) = ((from - a) / way, (to - a) / way);
+            (enters, leaves) = (enters.max(s.min(t)), leaves.min(s.max(t)));
+        }
+        enters <= leaves
+    }
+}
+
+/// Where on her back she has whoever she calls come down, on her own scale: well before the beach that
+/// hangs over the rest of it.
+pub const CALLS_TO: f32 = 0.40;
 
 /// Where one arrives.
 pub const ARRIVAL: Vec3 = Vec3::new(0.0, 0.0, 21.0);

@@ -8,6 +8,7 @@ use relic::prelude::*;
 
 use super::plan::{self, BEACH, Berth, PUFFS, SIZE};
 use crate::interact::film::{Acts, Facts, Machine, Story, Year};
+use crate::zones::whale::body;
 
 pub mod air;
 pub mod hull;
@@ -18,7 +19,7 @@ pub mod thing;
 use air::{Flight, Walks};
 use hull::{Hull, Stroke};
 use ride::Ride;
-use show::Show;
+use show::{Aboard, Show};
 pub use thing::SOON;
 use thing::Thing;
 
@@ -254,8 +255,9 @@ impl Machine for Sky {
             }
             if let Some(hole) = self.things[index].hole() {
                 filled[hole] = true;
+                // By star, not by hole: which of them is still to be found is what the narrator goes by.
                 if self.things[index].shines() {
-                    acts.step(hole);
+                    acts.step(index);
                 }
             }
         }
@@ -263,7 +265,12 @@ impl Machine for Sky {
         acts.puzzled = self.things[..STARS].iter().any(|t| t.losses >= LOSSES);
 
         // The whale.
-        self.show.step(dt, self.lit() == STARS, acts);
+        let who = match (self.ride.stands(), self.flight) {
+            (true, _) => Aboard::Stands,
+            (false, Flight::Raised { .. }) => Aboard::Flies,
+            _ => Aboard::No,
+        };
+        self.show.step(dt, self.lit() == STARS, who, acts);
         self.beats(dt);
         let now = self.hull();
         acts.way = Some(self.show.open());
@@ -302,6 +309,7 @@ impl Machine for Sky {
             bounces: hangs,
             lift: self.lift,
             parasol: held.then_some(self.beat),
+            calls: (self.show.calls()).then(|| plan::ROOST.place(body::skin(plan::CALLS_TO, 0.0))),
         };
         // On her back, once she is awake.
         let floor = (!wet && !hangs).then_some((was, now));

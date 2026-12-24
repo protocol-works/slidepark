@@ -116,8 +116,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whale of sixty-two metres drawn in stars. With the diamond on the same place is the sea and she is alive,
   glass with a galaxy in it. In the air one weighs a third, and clouds throw one up; in the water one swims. A
   thing keeps the weight of the world it was last picked up in, and that is the way to put her three missing
-  stars back. The room wakes with every star: it is dark but for a few lamps at first, and brightest at the end,
-  when she becomes a galaxy and swims once round the hill. Whoever jumps down onto her back in time rides along,
+  stars back. The room wakes with every star: it is dark but for the moon and a few lamps at first, her light
+  grows on the cloud, the islands and the lawn from star to star, and with the first of them the lamps of the
+  park overhead come on row by row. At the end she becomes a galaxy and swims once round the hill. She waits a
+  while for whoever filled her to stand on her back, and every cloud throws them up there; they ride along,
   through a wheel of light and over the lawn, to the jetty where she opens her mouth. A leap through a lit hoop
   makes the next cloud throw one higher, and the clouds lead over her tail and along her back to the beach above
   her. Its slides are the star tube, a slow lattice of glass and lamps that dips into the sea under the cloud,

@@ -1,5 +1,5 @@
-//! What the whale does once she has all her stars: she fills with light, sings, comes round and down
-//! to the jetty, and opens her mouth.
+//! What the whale does once she has all her stars: she fills with light, sings, waits a while for whoever
+//! did it to stand on her back, comes round and down to the jetty, and opens her mouth.
 
 use relic::prelude::*;
 
@@ -9,9 +9,20 @@ use crate::zones::whale::body;
 
 /// Seconds until her light has run from her eye to her flukes, and that she is under way.
 pub const WAKES: f32 = 6.0;
+/// The most she waits for somebody to stand on her back before she sets out.
+pub const STAYS: f32 = 25.0;
 pub const COMES: f32 = 32.0;
 /// The last seconds of the way, in which her mouth opens.
 const OPENS: f32 = 4.0;
+
+/// Whether the player is on her.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aboard {
+    No,
+    /// In the air, on the way to her back.
+    Flies,
+    Stands,
+}
 
 /// How far she has come.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +31,8 @@ pub enum Show {
     Hangs,
     /// Light runs through her, for so many seconds.
     Wakes(f32),
+    /// She is awake, and waits at her place for whoever filled her to stand on her, for so many seconds.
+    Stays(f32),
     /// She comes, since so many seconds.
     Comes(f32),
     /// She waits with her mouth open.
@@ -41,7 +54,7 @@ const WAY: [Vec3; 7] = [
 const GATE: Vec3 = Vec3::new(14.0, 14.0, 43.0);
 
 impl Show {
-    pub fn step(&mut self, dt: f32, whole: bool, acts: &mut Acts) {
+    pub fn step(&mut self, dt: f32, whole: bool, who: Aboard, acts: &mut Acts) {
         let throat = self.berth().place(body::skin(0.2, 0.0));
         *self = match *self {
             Self::Hangs if whole => {
@@ -50,9 +63,19 @@ impl Show {
             }
             Self::Wakes(t) if t + dt >= WAKES => {
                 acts.cue("sky-song", throat, 1.0);
-                Self::Comes(0.0)
+                if who == Aboard::Stands {
+                    Self::Comes(0.0)
+                } else {
+                    Self::Stays(0.0)
+                }
             }
             Self::Wakes(t) => Self::Wakes(t + dt),
+            // Not while somebody is in the air on their way to her.
+            Self::Stays(t) if who == Aboard::Stands || t >= STAYS && who == Aboard::No => {
+                acts.cue("sky-song", throat, 0.8);
+                Self::Comes(0.0)
+            }
+            Self::Stays(t) => Self::Stays(t + dt),
             Self::Comes(t) => {
                 for at in [12.0, 24.5] {
                     if t < at && t + dt >= at {
@@ -75,6 +98,11 @@ impl Show {
         self == Self::Waits
     }
 
+    /// Whether whoever is thrown up by a cloud now is thrown up onto her back.
+    pub fn calls(self) -> bool {
+        matches!(self, Self::Wakes(_) | Self::Stays(_))
+    }
+
     /// Whether she is on her way.
     pub fn under_way(self) -> bool {
         matches!(self, Self::Comes(_))
@@ -92,7 +120,7 @@ impl Show {
     /// How far her mouth is open, `0.0..=1.0`.
     pub fn gape(self) -> f32 {
         match self {
-            Self::Hangs | Self::Wakes(_) => 0.0,
+            Self::Hangs | Self::Wakes(_) | Self::Stays(_) => 0.0,
             Self::Comes(t) => ease((t - (COMES - OPENS)) / OPENS),
             Self::Waits => 1.0,
         }
@@ -113,7 +141,7 @@ impl Show {
     /// Where she is.
     pub fn berth(self) -> Berth {
         match self {
-            Self::Hangs | Self::Wakes(_) => ROOST,
+            Self::Hangs | Self::Wakes(_) | Self::Stays(_) => ROOST,
             Self::Waits => plan::moored(),
             Self::Comes(t) => {
                 let (at, way) = along(t);

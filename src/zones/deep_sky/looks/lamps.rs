@@ -1,5 +1,4 @@
-//! What lights the night besides the moon: every lamp the park left burning, the stars, and the whale,
-//! whose light on the islands grows with every star she gets.
+//! What lights the night besides the moon and the whale: every lamp the park left burning, and the stars.
 
 use std::f32::consts::PI;
 
@@ -8,7 +7,7 @@ use relic::prelude::*;
 use super::super::plan::{self, BENCH_LAMP, ISLANDS, JETTY, MOUTH, STAND};
 use super::super::state::Sky;
 use super::super::state::thing::At;
-use super::{ground, hash};
+use super::ground;
 
 /// The colour of a bulb, and of a star.
 const BULB: u32 = 0xffb060;
@@ -16,11 +15,6 @@ const STAR: u32 = 0xffb468;
 
 /// How strong a star is in its place, let go, in a hand, in the sea, and there in its place.
 const STARS: (f32, f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0, 1.3);
-
-/// Her own light: its colour, and how strong it is with none of her stars, for each of them, and once
-/// she is awake.
-pub const HERS: Vec3 = Vec3::new(0.55, 0.42, 1.0);
-const GROWS: (f32, f32, f32) = (26.0, 430.0, 500.0);
 
 /// A lamp: which of the scene's lights it is, and how strong by night and in the sea.
 struct Lamp {
@@ -32,10 +26,6 @@ struct Lamp {
 pub struct Lamps {
     all: Vec<Lamp>,
     stars: [usize; 3],
-    her: usize,
-    /// How much of the light of her stars she has by now, in stars.
-    has: f32,
-    then: f32,
 }
 
 impl Lamps {
@@ -67,27 +57,10 @@ impl Lamps {
         }
         let stars =
             [0; 3].map(|_| scene.add_point_light(PointLight::new(Vec3::ZERO, STAR, 0.0, 17.0)));
-        let mut hers = PointLight::new(plan::ROOST.at, 0xff_ff_ff, 0.0, 64.0);
-        hers.color = HERS.to_array();
-        let her = scene.add_point_light(hers);
-        Self {
-            all,
-            stars,
-            her,
-            has: 0.0,
-            then: 0.0,
-        }
+        Self { all, stars }
     }
 
-    /// Moves her light on. Returns how strong it is on the cloud below, and how far the night has woken,
-    /// `0.0..=1.0`.
-    pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) -> (f32, f32) {
-        let dt = (time - self.then).clamp(0.0, 0.1);
-        self.then = time;
-        let has = sky.lit() as f32;
-        self.has += (has - self.has) * (1.0 - (-dt * 0.9).exp());
-        let galaxy = sky.show.galaxy();
-        let at = sky.berth().at;
+    pub fn show(&self, scene: &mut Scene, sky: &Sky) {
         let lights = scene.point_lights_mut();
         for lamp in &self.all {
             if let Some(light) = lights.get_mut(lamp.light) {
@@ -109,17 +82,5 @@ impl Lamps {
                 (light.position, light.intensity) = (thing.pose.position, much);
             }
         }
-        if let Some(light) = lights.get_mut(self.her) {
-            light.position = at;
-            light.intensity = if sky.wet {
-                0.0
-            } else {
-                // It breathes, more slowly than anybody does.
-                let breath = 1.0 + 0.07 * (time * 0.55 + hash(3, 7)).sin();
-                (GROWS.0 + GROWS.1 * self.has + GROWS.2 * galaxy) * breath
-            };
-        }
-        let woken = 0.26 * self.has + 0.22 * galaxy;
-        (0.32 + 0.85 * self.has + 0.6 * galaxy, woken)
     }
 }

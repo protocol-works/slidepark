@@ -51,6 +51,8 @@ fn happen(when: When, t: f32, now: &mut Moment) {
     match when {
         When::Arrived(_) | When::Idle(_) => {}
         When::Stuck(step, _) => now.steps = (1 << step) - 1,
+        // Whichever of the others.
+        When::Missing(step, _) => now.steps = 1 << ((step + 1) % 3),
         When::Did(step) if ripe => now.steps |= 1 << step,
         When::Opened | When::Lingers(_) => now.open = ripe,
         When::Shows(viewer) if ripe => now.viewer = viewer,
@@ -200,6 +202,30 @@ fn the_first_and_the_last_line() {
     assert_eq!(last.text, "I'm early. Or it's very late.");
 }
 
+/// What helps with the falling star is said whatever was done before it, and not to somebody who has it.
+#[test]
+fn a_missing_step_is_missed_in_any_order() {
+    let line = (lap_four::LINES.iter())
+        .find(|line| line.id == "sky-net")
+        .expect("it is there");
+    for (steps, said) in [
+        (0b000, false),
+        (0b001, true),
+        (0b010, true),
+        (0b011, true),
+        (0b101, false),
+        (0b100, false),
+    ] {
+        let mut now = coming_in(3, line);
+        now.steps = steps;
+        let mut watch = Watch::new(&now);
+        for _ in 0..61 {
+            watch.step(1.0, &now);
+        }
+        assert_eq!(watch.fits(line), said, "{steps:03b}");
+    }
+}
+
 /// The words of `text` in lower case, a contraction being its first half.
 fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric() && c != '\'')
@@ -307,6 +333,9 @@ fn the_lines_as_a_page() {
             let when = match line.when {
                 When::Arrived(t) => format!("{t} s after coming in"),
                 When::Stuck(step, t) => format!("{t} s at step {} of the puzzle", step + 1),
+                When::Missing(step, t) => {
+                    format!("{t} s without step {} of the puzzle, others done", step + 1)
+                }
                 When::Idle(t) => format!("{t} s without getting on"),
                 When::Did(step) => format!("step {} done", step + 1),
                 When::Opened => "the way out opens".to_owned(),

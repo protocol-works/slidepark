@@ -4,7 +4,7 @@
 //! - `water.rs`: the sea; `life.rs`: what lives in it; `bed.rs`: what lies at the bottom.
 //! - `whale.rs`: her, drawn, alive and as a galaxy; `webs.rs`: the neon and the wheel round her.
 //! - `hoops.rs`: what one leaps through; `puffs.rs`: the clouds to bounce on; `sparks.rs`: points of light; `star.rs`: the stars to throw.
-//! - `lamps.rs`: what lights the night besides the moon.
+//! - `hers.rs`: the light she gives; `lamps.rs`: what else lights the night besides the moon.
 //! - `company.rs`: who is here; `parasol.rs`: what one can hang on.
 //! - `ground.rs`: the islands, near and far; `built.rs`: what the park left on them.
 
@@ -18,6 +18,7 @@ pub mod bed;
 pub mod built;
 pub mod company;
 pub mod ground;
+pub mod hers;
 pub mod hoops;
 pub mod lamps;
 pub mod life;
@@ -26,6 +27,7 @@ pub mod puffs;
 pub mod sky;
 pub mod sparks;
 pub mod star;
+pub mod towers;
 pub mod valley;
 pub mod water;
 pub mod webs;
@@ -64,6 +66,7 @@ pub struct Looks {
     webs: webs::Webs,
     hoops: hoops::Hoops,
     lamps: lamps::Lamps,
+    hers: hers::Hers,
     puffs: puffs::Puffs,
     glows: star::Glows,
     company: company::Company,
@@ -84,7 +87,8 @@ impl Looks {
             .collect();
         let heavens = sky::Heavens::under(scene, ctx, MIDDLE.with_y(CLOUD), &hung, &[])?;
         let valley = valley::Valley::new(scene, ctx)?;
-        let dry = ground::add(scene, ctx, colliders)?;
+        let mut dry = ground::add(scene, ctx, colliders)?;
+        dry.extend(towers::add(scene));
         let lamp = built::add(scene, ctx, colliders)?;
         let drowned = bed::add(scene, ctx, colliders)?;
         Ok(Self {
@@ -96,6 +100,7 @@ impl Looks {
             webs: webs::Webs::new(scene),
             hoops: hoops::Hoops::new(scene, ctx)?,
             lamps: lamps::Lamps::new(scene, lamp.0),
+            hers: hers::Hers::new(scene),
             puffs: puffs::Puffs::new(scene, lamp),
             glows: star::Glows::new(scene),
             company: company::Company::new(scene, ctx)?,
@@ -106,17 +111,16 @@ impl Looks {
 
     /// Draws the room as it is `time` seconds after it was built.
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
-        let berth = sky.berth();
-        let (much, woken) = self.lamps.show(scene, time, sky);
-        let glow = (berth.at, lamps::HERS, much);
-        self.heavens.show(scene, sky, glow);
-        self.heavens.wake(scene, sky.wet, woken);
+        self.lamps.show(scene, sky);
+        let (shine, woken) = self.hers.show(scene, time, sky);
+        self.heavens.show(scene, sky);
+        self.heavens.wake(scene, sky, &shine, woken);
         self.valley.show(scene, time, sky);
         self.life.show(scene, time, sky);
         self.whale.show(scene, time, sky);
         self.webs.show(scene, time, sky);
         self.hoops.show(scene, time, sky, woken);
-        self.puffs.show(scene, sky.wet, time, sky.feet, &sky.sag);
+        self.puffs.show(scene, time, sky, &shine);
         self.glows.show(scene, time, sky);
         self.company.show(scene, time, sky);
         for node in self.water.iter().chain(&self.drowned) {

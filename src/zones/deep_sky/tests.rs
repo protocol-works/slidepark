@@ -6,7 +6,7 @@ use super::plan::{self, ISLANDS, PUFFS, ROOST, SIZE};
 use super::state::air::{self, Flight, Walks};
 use super::state::hull::{Hull, Stroke};
 use super::state::ride::Ride;
-use super::state::show::Show;
+use super::state::show::{Aboard, STAYS, Show, WAKES};
 use crate::app::playthrough::{Playthrough, Route};
 use crate::bake::BakeQuality;
 use crate::world::{LoadOptions, World};
@@ -88,7 +88,13 @@ struct Faller {
     walks: Walks,
     flight: Flight,
     sag: [f32; PUFFS.len()],
+    /// How often they have hit their head.
+    bumps: u32,
 }
+
+/// How tall the player is, and how wide from their middle.
+const TALL: f32 = 1.78;
+const WIDE: f32 = 0.3;
 
 impl Faller {
     fn at(feet: Vec3) -> Self {
@@ -102,15 +108,30 @@ impl Faller {
                 bounces: true,
                 lift: 1.0,
                 parasol: None,
+                calls: None,
             },
             flight: Flight::Own,
             sag: [0.0; PUFFS.len()],
+            bumps: 0,
         }
     }
 
     fn tick(&mut self, dt: f32) {
         self.walks.velocity.y -= air::WEIGHT * dt;
         self.walks.feet += self.walks.velocity * dt;
+        // Wood overhead stops them, as it does the player.
+        for roof in plan::ROOFS {
+            let at = Vec2::new(self.walks.feet.x, self.walks.feet.z);
+            let head = self.walks.feet.y + TALL;
+            if roof.over(at, at, WIDE)
+                && (roof.under..roof.under + 0.6).contains(&head)
+                && self.walks.velocity.y > 0.0
+            {
+                self.walks.feet.y = roof.under - TALL;
+                self.walks.velocity.y = 0.0;
+                self.bumps += 1;
+            }
+        }
         if let Some(speed) = self.flight.step(dt, &self.walks, &mut self.sag) {
             self.walks.velocity = speed;
         }
@@ -186,13 +207,25 @@ fn the_beach_can_always_be_reached() {
     panic!("on leg {leg}, at {}", faller.walks.feet);
 }
 
-/// Whoever falls off anywhere is soon back on an island, and is never thrown against its rock.
+/// Whoever falls off anywhere is soon back on an island, and is never thrown against its rock, nor against
+/// the wood of the jetty or of the diving board.
 #[test]
 fn whoever_falls_is_thrown_back_to_an_island() {
-    for k in 0..220 {
+    let wide = (0..220).map(|k| {
         let a = k as f32 * 2.399;
         let far = 1.0 + (k as f32 * 0.137).fract() * 40.0;
-        let from = plan::MIDDLE + Vec3::new(a.cos() * far, -7.0, a.sin() * far);
+        plan::MIDDLE + Vec3::new(a.cos() * far, -7.0, a.sin() * far)
+    });
+    // Off every side of the lawn and of the diving board, right under what is built there too.
+    let round = [plan::LAWN, plan::TOWER].into_iter().flat_map(|index| {
+        (0..90).flat_map(move |k| {
+            let a = k as f32 / 90.0 * std::f32::consts::TAU;
+            [4.0, 8.5, 12.0].map(|far| {
+                ISLANDS[index].at.with_y(-7.0) + Vec3::new(a.cos() * far, 0.0, a.sin() * far)
+            })
+        })
+    });
+    for (k, from) in wide.chain(round).enumerate() {
         let mut faller = Faller::at(from);
         faller.walks.whale = None;
         let mut home = None;
@@ -217,8 +250,90 @@ fn whoever_falls_is_thrown_back_to_an_island() {
                 break;
             }
         }
+        assert_eq!(faller.bumps, 0, "{k}: from {from}, against the wood");
         assert!(home.is_some(), "{k}: from {from}, at {:?}", faller.walks);
     }
+}
+
+/// While she waits, every cloud and the great one throw whoever comes down on them up onto her back, past
+/// every island and not through her.
+#[test]
+fn while_she_waits_every_throw_leads_to_her_back() {
+    use crate::zones::whale::body;
+    let back = ROOST.place(body::skin(plan::CALLS_TO, 0.0));
+    let hull = Hull::still(ROOST);
+    let clouds = PUFFS.iter().map(|puff| puff.at + Vec3::Y * 1.5);
+    let below = (0..120).map(|k| {
+        let a = k as f32 * 2.399;
+        let far = 1.0 + (k as f32 * 0.137).fract() * 38.0;
+        plan::MIDDLE + Vec3::new(a.cos() * far, -7.0, a.sin() * far)
+    });
+    let mut slowest = 0;
+    for from in clouds.chain(below) {
+        let mut faller = Faller::at(from);
+        faller.walks.whale = None;
+        faller.walks.calls = Some(back);
+        let mut there = None;
+        for tick in 0..60 * 14 {
+            faller.tick(TICK);
+            let (feet, velocity) = (faller.walks.feet, faller.walks.velocity);
+            assert!(velocity.length() < 30.0, "{from}: at {velocity}");
+            if velocity.y < 0.0
+                && let Some((high, _)) = hull.back(feet)
+                && (-1.0..0.3).contains(&(feet.y - high))
+            {
+                there = Some(tick);
+                break;
+            }
+            for up in [0.2, 1.6] {
+                assert!(
+                    hull.against(feet + Vec3::Y * up, 0.3).is_none() || feet.y > back.y - 1.0,
+                    "{from}: into her at {feet}"
+                );
+            }
+            for island in &ISLANDS {
+                let off = (feet - island.at).with_y(0.0).length();
+                let beside = off > island.radius + 0.4;
+                let past = feet.y > island.at.y - 0.3 || feet.y + TALL < island.at.y - island.deep;
+                assert!(
+                    beside || past,
+                    "{from}: into the rock at {} at {feet}",
+                    island.at
+                );
+            }
+        }
+        assert_eq!(faller.bumps, 0, "{from}: against the wood");
+        slowest = slowest.max(there.unwrap_or_else(|| panic!("{from}: at {:?}", faller.walks)));
+    }
+    println!("on her back after {:.1} s at most", slowest as f32 * TICK);
+}
+
+/// Once she is awake she waits, for as long as she says and not longer, and goes as soon as somebody
+/// stands on her; not while they are in the air on their way there.
+#[test]
+fn she_waits_for_whoever_woke_her() {
+    let sets_out = |who: &dyn Fn(f32) -> Aboard| {
+        let mut show = Show::Wakes(0.0);
+        let mut acts = crate::interact::film::Acts::default();
+        let mut time = 0.0;
+        while !show.under_way() {
+            show.step(TICK, true, who(time), &mut acts);
+            time += TICK;
+            assert!(time < 60.0, "she never goes");
+        }
+        time
+    };
+    let near = |a: f32, b: f32| assert!((a - b).abs() < 0.1, "{a} and not {b}");
+    near(sets_out(&|_| Aboard::Stands), WAKES);
+    near(sets_out(&|_| Aboard::No), WAKES + STAYS);
+    let lands = |t| if t < 15.0 { Aboard::No } else { Aboard::Stands };
+    near(sets_out(&lands), 15.0);
+    let late = |t| match t {
+        t if t < 29.0 => Aboard::No,
+        t if t < 33.0 => Aboard::Flies,
+        _ => Aboard::Stands,
+    };
+    near(sets_out(&late), 33.0);
 }
 
 /// What the puzzle asks for is where the hints say: the holes over their islands, and nobody can reach
@@ -253,7 +368,7 @@ fn she_comes_round_smoothly_and_takes_the_jetty_into_her_mouth() {
     let mut was = show.berth();
     let mut ticks = 0;
     while !show.open() {
-        show.step(TICK, true, &mut acts);
+        show.step(TICK, true, Aboard::No, &mut acts);
         let now = show.berth();
         assert!(
             now.at.distance(was.at) < 0.5,
@@ -316,7 +431,12 @@ fn her_back_carries_whoever_stands_on_it() {
         let (mut time, mut was, mut stood, mut set_down) = (0.0, hull(show, 0.0), 0, None);
         for tick in 0..60 * 60 {
             let mut acts = Acts::default();
-            show.step(TICK, true, &mut acts);
+            let who = if ride.stands() {
+                Aboard::Stands
+            } else {
+                Aboard::No
+            };
+            show.step(TICK, true, who, &mut acts);
             time += TICK;
             let now = hull(show, time);
             let before = faller.walks.feet;

@@ -5,7 +5,7 @@
 //! said yet.
 
 use super::At::{Ride, Room, Visit};
-use super::When::{Arrived, Did, Holds, Idle, Lingers, Opened, Rode, Shows, Stuck};
+use super::When::{Arrived, Did, Holds, Idle, Lingers, Missing, Opened, Rode, Shows, Stuck};
 use super::{Line, line};
 use crate::goggles::Viewer;
 
@@ -60,7 +60,7 @@ pub const LINES: &[Line] = &[
         "Smaller than advertised."),
     line("sky-rises", Room(DEEP_SKY), Idle(110.0),
         "Some things rise, depending on where you picked them up."),
-    line("sky-net", Room(DEEP_SKY), Stuck(2, 60.0),
+    line("sky-net", Room(DEEP_SKY), Missing(2, 60.0),
         "Under water nobody would call that fast."),
     line("sky-mouth", Room(DEEP_SKY), Opened,
         "The exit is the mouth, it turns out."),

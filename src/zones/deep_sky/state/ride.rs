@@ -48,6 +48,11 @@ impl Ride {
         matches!(self, Self::On { stands: true, .. } | Self::Blown { .. })
     }
 
+    /// Whether they stand on her.
+    pub fn stands(&self) -> bool {
+        matches!(self, Self::On { stands: true, .. })
+    }
+
     /// Moves on by `dt` seconds. `was` and `now` are her a tick ago and now, if her back is a floor, and
     /// `moored` whether she lies at the jetty.
     pub fn step(

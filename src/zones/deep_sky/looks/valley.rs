@@ -1,7 +1,7 @@
 //! What some of the stars overhead are: the lamps of the park. The whole valley hangs upside down over
 //! the night, with its paths, its slides and a tram that still climbs. As long as nothing lights it, it
-//! is a handful of warm stars in rather straight rows, brighter with every star she gets; and when she
-//! wakes her light runs over all of it. Its four buildings are left out: there are none anywhere in this place.
+//! is a handful of faint stars in rather straight rows. With the first star she gets they come on, row by
+//! row, and there are paths under them; and when she wakes her light runs over all of it. Its four buildings are left out: there are none anywhere in this place.
 //!
 //! The hill is the model on the table of the Miniature, a hundred and ten times as large.
 
@@ -35,7 +35,7 @@ const STANDS: f32 = 14.0;
 
 /// Uniform 0 = (its colour, how much it shines by itself), 1 = (where the whale is, how much light she
 /// gives), 2 = (the middle of the valley, `1.0` for leaves, how far it reaches), 3 = (the way to the moon, `1.0` where
-/// the colour comes from the picture).
+/// the colour comes from the picture), 4 = (how far its lamps have come on).
 const HILL_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -75,8 +75,22 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let ragged = out + 0.10 * (noise2(in.world_pos.xz * 0.06) - 0.5);
     let there = smoothstep(1.0, 0.62, ragged);
     // What she does not light is not there, rather than black before the stars.
-    let alpha = there * max(smoothstep(0.03, 0.26, lights), min(own.w * 0.9, 1.0));
+    var alpha = there * max(smoothstep(0.03, 0.26, lights), min(own.w * 0.9, 1.0));
     c += vec3<f32>(0.010, 0.013, 0.030);
+    let far_on = model.custom[4].x;
+    if (far_on > 0.0) {
+        // Under every lamp that is on lies a round of its light.
+        var pools = 0.0;
+        for (var k = 0; k < MANY; k++) {
+            let lamp = LAMPS[k];
+            let off = in.world_pos - lamp.xyz;
+            pools += exp(-dot(off, off) / 34.0) * smoothstep(0.0, 1.0, (far_on - lamp.w) * 14.0);
+        }
+        // On the ground, that is; of what stands in it there is hardly more than a hint.
+        let share = select(0.28, 1.0, model.custom[3].w > 0.5);
+        c += albedo * vec3<f32>(1.0, 0.60, 0.26) * pools * 1.6 * share;
+        alpha = max(alpha, there * min(pools * 1.3, 0.92) * share);
+    }
     if (alpha < 0.004) { discard; }
     return vec4<f32>(c, alpha);
 }
@@ -89,17 +103,25 @@ pub struct Valley {
     tram: NodeId,
     track: Track,
     lit: f32,
-    then: f32,
+    /// How far down their rows its lamps have come on.
+    runs: f32,
+    then: Option<f32>,
 }
+
+/// Seconds they take to that, and how bright they are before.
+const RUNS: f32 = 6.0;
+const FAINT: f32 = 0.07;
+
+/// The paths, from house to house.
+const PATHS: [(Vec2, Vec2); 4] = [
+    (DOME, GLASS),
+    (GLASS, CINEMA),
+    (CINEMA, DEPOT),
+    (DOME, CINEMA),
+];
 
 /// Trees, in clumps: round heads of leaves, none on the paths.
 fn trees() -> MeshData {
-    const PATHS: [(Vec2, Vec2); 4] = [
-        (DOME, GLASS),
-        (GLASS, CINEMA),
-        (CINEMA, DEPOT),
-        (DOME, CINEMA),
-    ];
     let mut crowns = Parts::new();
     for k in 0..150_u32 {
         let roll = |j: u32| hash(k, 950 + j);
@@ -128,6 +150,41 @@ fn trees() -> MeshData {
     crowns.mesh()
 }
 
+/// Its lamps, and when each comes on, `0.0..1.0`: up the line of the tram, and then one path after the
+/// other from house to house.
+fn lamps(track: &Track) -> Vec<(Spark, f32)> {
+    let mut rows: Vec<Vec<(Vec3, f32, f32)>> = Vec::new();
+    let climbs = (0..18).map(|k| {
+        let (at, way) = track.at(track.length() * (k as f32 + 0.5) / 18.0);
+        let side = way.cross(Vec3::Y).normalize_or(Vec3::X);
+        (at + side * 0.05, 1.7, 0.75)
+    });
+    rows.push(climbs.collect());
+    for (from, to) in PATHS {
+        let along = (1..8).map(|k| {
+            let k = k as f32 / 8.0;
+            let bow = (to - from).perp() * 0.10 * (k * PI).sin();
+            (on(from.lerp(to, k) + bow), 1.9, 0.9)
+        });
+        rows.push(along.collect());
+    }
+    let houses = [DOME, GLASS, CINEMA, DEPOT].map(|at| (on(at + Vec2::new(0.0, 0.34)), 2.8, 0.8));
+    rows.push(houses.to_vec());
+    let many = rows.len() as f32;
+    (rows.iter().enumerate())
+        .flat_map(|(row, all)| {
+            (all.iter().enumerate()).map(move |(k, (at, size, warm))| {
+                let spark = Spark {
+                    at: over(*at + Vec3::Y * 0.03),
+                    size: *size,
+                    warm: *warm,
+                };
+                (spark, (row as f32 + k as f32 / all.len() as f32) / many)
+            })
+        })
+        .collect()
+}
+
 /// From the table into the room: upside down.
 fn over(p: Vec3) -> Vec3 {
     root().transform_point3(p)
@@ -148,7 +205,23 @@ impl Valley {
         let place = Transform::from_translation(position)
             .with_rotation(rotation)
             .with_scale(scale);
-        let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{HILL_WGSL}"))
+        let lamps = lamps(&track);
+        let list: String = (lamps.iter())
+            .map(|(spark, turn)| {
+                let at = spark.at;
+                format!(
+                    "vec4<f32>({:.2}, {:.2}, {:.2}, {turn:.4}), ",
+                    at.x, at.y, at.z
+                )
+            })
+            .collect();
+        let many = lamps.len();
+        let list = format!(
+            "const MANY = {many};
+var<private> LAMPS: array<vec4<f32>, {many}> = array<vec4<f32>, {many}>({list});
+"
+        );
+        let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{list}{HILL_WGSL}"))
             .transparent()
             .with_double_sided(true);
         let mut hill = Vec::new();
@@ -195,38 +268,10 @@ impl Valley {
             add(scene, tube.mesh(), colour, None);
         }
 
-        let mut lamps = Vec::new();
-        let mut lamp = |p: Vec3, size: f32, warm: f32| {
-            lamps.push(Spark {
-                at: over(p + Vec3::Y * 0.03),
-                size,
-                warm,
-            });
-        };
-        // Along the line of the tram, and along the paths from house to house.
-        for k in 0..18 {
-            let (at, way) = track.at(track.length() * (k as f32 + 0.5) / 18.0);
-            let side = way.cross(Vec3::Y).normalize_or(Vec3::X);
-            lamp(at + side * 0.05, 1.5, 0.75);
-        }
-        for (from, to) in [
-            (DOME, GLASS),
-            (GLASS, CINEMA),
-            (CINEMA, DEPOT),
-            (DOME, CINEMA),
-        ] {
-            for k in 1..8 {
-                let k = k as f32 / 8.0;
-                let bow = (to - from).perp() * 0.10 * (k * PI).sin();
-                lamp(on(from.lerp(to, k) + bow), 1.7, 0.9);
-            }
-        }
-        for house in [DOME, GLASS, CINEMA, DEPOT] {
-            lamp(on(house + Vec2::new(0.0, 0.34)), 2.6, 0.8);
-        }
-        let lit = |at: &[Spark]| Geometry::custom(sparks::mesh(at));
-        let look = sparks::lit(1.0, 0.22, 0.35);
-        let lamps = scene.add(unseen(lit(&lamps), look.clone(), "valley-lamps"));
+        let look = sparks::lit(1.0, 0.16, 0.35);
+        let all: Vec<Spark> = lamps.iter().map(|(spark, _)| *spark).collect();
+        let rows = Geometry::custom(sparks::in_turn(&all, |k| lamps[k].1));
+        let lamps = scene.add(unseen(rows, look.clone(), "valley-lamps"));
         // Its windows, one behind the other.
         let car: Vec<Spark> = (-2..=2)
             .map(|k| Spark {
@@ -235,20 +280,25 @@ impl Valley {
                 warm: 1.0,
             })
             .collect();
-        let tram = scene.add(unseen(lit(&car), look, "valley-tram"));
+        let tram = scene.add(unseen(
+            Geometry::custom(sparks::mesh(&car)),
+            look,
+            "valley-tram",
+        ));
         Ok(Self {
             hill,
             lamps,
             tram,
             track,
             lit: 0.0,
-            then: 0.0,
+            runs: 0.0,
+            then: None,
         })
     }
 
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
-        let dt = (time - self.then).clamp(0.0, 0.1);
-        self.then = time;
+        let begins = self.then.is_none();
+        let dt = (time - self.then.replace(time).unwrap_or(time)).clamp(0.0, 0.1);
         for node in self.hill.iter().chain([&self.lamps, &self.tram]) {
             scene.set_visible(*node, !sky.wet);
         }
@@ -256,13 +306,21 @@ impl Valley {
         let has = sky.alight().iter().filter(|lit| **lit).count() as f32 / 3.0;
         let whole = sky.show.galaxy();
         self.lit += (whole - self.lit) * (1.0 - (-dt * 0.45).exp());
+        if has > 0.0 {
+            self.runs = (self.runs + dt / RUNS).min(1.1);
+        }
+        if begins {
+            (self.lit, self.runs) = (whole, if has > 0.0 { 1.1 } else { 0.0 });
+        }
         if let Some(shader) = scene.shader_mut(self.lamps) {
-            shader.uniforms[0][0] = 0.7 + 0.6 * has + 0.5 * self.lit;
+            shader.uniforms[0][0] = 1.25 + 0.3 * has + 0.4 * self.lit;
+            shader.uniforms[1] = [self.runs, FAINT, 1.0, 0.0];
         }
         let at = sky.berth().at;
         for node in &self.hill {
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[1] = at.extend(self.lit).to_array();
+                shader.uniforms[4][0] = self.runs;
             }
         }
         let k = (time / (CLIMBS + STANDS)).fract() * (CLIMBS + STANDS) / CLIMBS;

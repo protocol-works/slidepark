@@ -4,6 +4,8 @@
 use relic::prelude::*;
 
 use super::super::plan::{PUFFS, Puff};
+use super::super::state::Sky;
+use super::hers::{HERS_WGSL, Shine};
 use super::sky::MOON;
 use super::{hash, unseen};
 use crate::interact::kit::Parts;
@@ -16,7 +18,9 @@ const HEADS: usize = 9;
 /// it is pressed in, of its width, and by whom: across and along; seconds), 2 = (the way to the moon,
 /// how much light there is), 3 = (a lamp: where, how strong), 4 = (its colour, how far it
 /// has gone); from 5 on the heads:
-/// (where, of its width, how large); 14 = (in how many steps).
+/// (where, of its width, how large); 14 = (in how many steps, how much of the air of
+/// the night lies before it, how thick it is if not as thick as it is wide); 15 = (the nearest of the whale, how much
+/// light she gives).
 const PUFF_WGSL: &str = r#"
 fn hash31(p: vec3<f32>) -> f32 {
     var q = fract(p * 0.1031);
@@ -77,9 +81,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let moon = normalize(model.custom[2].xyz);
     let lamp = (model.custom[3].xyz - model.custom[0].xyz) / wide;
     let steps = i32(model.custom[14].x);
+    let dense = select(wide, model.custom[14].z, model.custom[14].z > 0.0) * 4.4;
     let step = (end - near) / f32(steps);
     let spot = fract(52.9829189 * fract(dot(in.clip_pos.xy, vec2<f32>(0.06711056, 0.00583715))));
     var left = 1.0;
+    let hers = model.custom[15];
+    let her = hers.xyz - model.custom[0].xyz;
+    let to_her = vec4<f32>(her / max(length(her), 0.01), 1.05 * hers.w / (1.0 + dot(her, her) / 620.0));
     var light = vec3<f32>(0.0);
     let toward = max(dot(d, moon), 0.0);
     for (var i = 0; i < steps; i++) {
@@ -95,7 +103,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
             here += vec3<f32>(0.50, 0.58, 0.78) * shade * (0.50 + 1.5 * pow(toward, 6.0)) * model.custom[2].w;
             let off = lamp - p;
             here += vec3<f32>(1.0, 0.56, 0.24) * model.custom[3].w / (1.0 + dot(off, off) * wide * wide * 0.10);
-            let taken = 1.0 - exp(-there * step * wide * 4.4);
+            if (hers.w > 0.0) { here += HERS * to_her.w * (0.30 + 0.70 * clamp(0.5 + 0.8 * dot(p + vec3<f32>(0.0, 0.45, 0.0), to_her.xyz), 0.0, 1.0)); }
+            let taken = 1.0 - exp(-there * step * dense);
             light += left * taken * here;
             left *= 1.0 - taken;
             if (left < 0.02) { break; }
@@ -103,7 +112,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     }
     let alpha = 1.0 - left;
     if (alpha < 0.004) { discard; }
-    return vec4<f32>(light / alpha * model.custom[4].rgb, alpha * (1.0 - model.custom[4].w));
+    let seen = mix(light / alpha, vec3<f32>(0.066, 0.060, 0.128), model.custom[14].y);
+    return vec4<f32>(seen * model.custom[4].rgb, alpha * (1.0 - model.custom[4].w));
 }
 "#;
 
@@ -133,7 +143,7 @@ fn heads(index: u32) -> [[f32; 4]; HEADS] {
 
 /// The material of the vapour of `puff`, as number `index`.
 pub fn vapour(puff: &Puff, index: u32) -> ShaderMaterial {
-    let mut look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{PUFF_WGSL}"))
+    let mut look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{HERS_WGSL}{PUFF_WGSL}"))
         .transparent()
         .with_depth_write(false)
         .with_double_sided(true)
@@ -168,13 +178,14 @@ impl Puffs {
         Self { nodes }
     }
 
-    pub fn show(&self, scene: &mut Scene, wet: bool, time: f32, feet: Vec3, sag: &[f32]) {
-        for ((node, puff), sag) in self.nodes.iter().zip(&PUFFS).zip(sag) {
-            scene.set_visible(*node, !wet);
+    pub fn show(&self, scene: &mut Scene, time: f32, sky: &Sky, shine: &Shine) {
+        for ((node, puff), sag) in self.nodes.iter().zip(&PUFFS).zip(&sky.sag) {
+            scene.set_visible(*node, !sky.wet);
             if let Some(shader) = scene.shader_mut(*node) {
-                let off = (feet - puff.at) / puff.radius;
+                let off = (sky.feet - puff.at) / puff.radius;
                 let off = Vec2::new(off.x, off.z).clamp_length_max(0.9);
                 shader.uniforms[1] = [sag / puff.radius, off.x, off.y, time];
+                shader.uniforms[15] = shine.nearest(puff.at).extend(shine.glow).to_array();
             }
         }
     }
