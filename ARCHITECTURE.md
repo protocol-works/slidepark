@@ -348,9 +348,12 @@ however fast the rider is; in the same way `audio/winding.rs` has what a wheel d
 under the hand. The film sets of 1936 call out what can be heard by a name (`Acts::cue`); what each
 name sounds like is in `audio/voices.rs`, and a test there fails for a name without a sound. The film
 over those rooms and the applause of opening night are in `audio/director/film.rs`, and
-`audio/reels.rs` has the rides between them. Every file is decoded at start-up. Only the windowed
+`audio/reels.rs` has the rides between them. A room says once that something is heard (`Acts::cue`,
+or `Acts::note` for a sound that is played at an exact pitch), or in every tick that something goes on
+(`Acts::keep`): that is over soon after it is not said any more. Every file is decoded at start-up. Only the windowed
 game opens a device; headless runs and tests never do. Most of the sounds were generated with Stable
-Audio 3 Small-SFX, and a few computed by a script ([sources](assets/audio/SOURCES.md)).
+Audio 3 Small-SFX, and some computed by scripts ([sources](assets/audio/SOURCES.md)). For whoever cannot listen, a
+test writes down what a run is heard to do (`audio/tape.rs`) and `assets/audio/tools/listen.py` mixes and measures it.
 
 ## The narrator
 
