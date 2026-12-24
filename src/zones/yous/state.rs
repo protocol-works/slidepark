@@ -18,8 +18,9 @@ mod heard;
 mod meet;
 mod tell;
 mod turns;
+mod words;
 
-use turns::Score;
+use turns::{Kept, Score};
 pub use turns::Worth;
 
 /// Seconds an attempt lasts.
@@ -105,12 +106,16 @@ pub struct Yous {
     worths: [Option<Worth>; 3],
     /// Whose last attempt was worth less than the one before it, which stays, and seconds since the last turn began.
     pub dropped: Option<Side>,
+    /// And why that one stays.
+    kept: Kept,
     /// Whether whoever the player is had a turn before this one.
     again: bool,
     /// Whether it is said now how one begins again, and whether it has been.
     hint: bool,
     told: bool,
     pub since: f32,
+    /// Seconds the player has stood before something that was open and is shut again.
+    barred: f32,
     /// Seconds the player has been in their cabin.
     indoors: f32,
     /// In which seconds the shutter is up, the bridge is down and the blue one on their plate, as far as one can know:
@@ -160,10 +165,12 @@ impl Default for Yous {
             robes: std::array::from_fn(|_| Track::lasting(LASTS)),
             worths: [None; 3],
             dropped: None,
+            kept: Kept::default(),
             again: false,
             hint: false,
             told: false,
             since: 99.0,
+            barred: 0.0,
             indoors: 0.0,
             arcs: [[false; LASTS as usize]; 3],
             bath: Bath::default(),
@@ -500,6 +507,7 @@ impl Machine for Yous {
                 acts.footing = crate::player::Footing::default();
             }
         }
+        self.barred = if self.is_over() { self.barred + dt } else { 0.0 };
         self.heard(was, acts);
         self.offer(acts);
         self.tell(acts);
