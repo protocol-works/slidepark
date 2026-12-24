@@ -57,7 +57,8 @@ use crate::assets::{TexKind, register};
 use crate::interact::things::Stuff;
 use crate::shared::Shared;
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
-use line::{Clock, along};
+use line::Clock;
+pub(super) use line::along;
 use sky::Now;
 
 /// Where the passenger looks, by the second: radians to the left of straight ahead and up. First down
