@@ -127,18 +127,29 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     // Tufts and flowers, thickest where nobody walks.
     let look = m.bush.with_albedo_map(meadow).with_emissive_map(meadow);
     let mut tufts = Parts::new();
-    for k in 0..420 {
-        let near = hash(k, 31).powf(1.4);
-        let at = Vec3::new(
-            1.0 + (hash(k, 32) - 0.5) * 46.0,
+    for k in 0..1300 {
+        // In drifts, and a third of them at the foot of the hedge, where no mower gets.
+        let drift = k / 20;
+        let near = hash(drift, 31).powf(1.4);
+        let foot = drift % 3 == 0;
+        let wide = 0.5 + 1.3 * hash(drift, 36);
+        let middle = Vec3::new(
+            1.0 + (hash(drift, 32) - 0.5) * 46.0,
             0.0,
-            DEEP - 1.0 - 26.0 * near,
+            if foot {
+                DEEP - 1.2
+            } else {
+                DEEP - 2.0 - 25.0 * near
+            },
         );
+        let (along, across) = if foot { (3.4, 0.35) } else { (1.5, 0.8) };
+        let off = Vec2::new(shash(k, 37), shash(k, 38)) * hash(k, 39).sqrt() * wide;
+        let at = middle + Vec3::new(off.x * along, 0.0, off.y * across);
         if taken(at, 0.0) {
             continue;
         }
         // Low grass, daisies, or the tall white ones.
-        let (part, high) = match (hash(k, 33) * 5.0) as u32 {
+        let (part, high) = match ((0.7 * hash(drift, 33) + 0.3 * hash(k, 33)) * 5.0) as u32 {
             0 | 1 => ([0.0, 0.26, 0.248, 0.498], 0.34),
             2 | 3 => ([0.752, 0.13, 1.0, 0.498], 0.55),
             _ => ([0.252, 0.02, 0.498, 0.498], 0.75),

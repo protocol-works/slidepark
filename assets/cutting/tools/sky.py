@@ -1,5 +1,5 @@
 """Paints the sky of the last afternoon, `sky.jpg`: the painted clouds of `assets/links/reel_backdrop.jpg`
-with the blue left in the gaps between them, deeper the higher one looks.
+with the blue of a late hour in the gaps between them, and gold low down.
 
     python3 assets/cutting/tools/sky.py
 """
@@ -10,8 +10,10 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent.parent
-BLUE = np.array([24, 104, 196], dtype=np.float32) / 255
-PALE = np.array([112, 184, 220], dtype=np.float32) / 255
+BLUE = np.array([72, 116, 160], dtype=np.float32) / 255
+PALE = np.array([186, 196, 190], dtype=np.float32) / 255
+
+GOLD = np.array([255, 186, 96], dtype=np.float32) / 255
 
 
 def main() -> None:
@@ -28,6 +30,10 @@ def main() -> None:
     blue = PALE + (BLUE - PALE) * np.clip((high - 0.2) / 0.7, 0, 1)
     blue = blue * (0.75 + 0.45 * light)
     made = sky * (1 - 0.92 * open_) + blue * 0.92 * open_
+    # Towards the horizon all of it is in the light of the sun.
+    low = np.clip((0.64 - high) / 0.48, 0, 1) ** 1.2
+    made = made * (1 - 0.84 * low) + GOLD * (0.62 + 0.46 * light) * 0.84 * low
+    made *= 1 - (1 - np.array([1.04, 0.95, 0.80], dtype=np.float32)) * np.clip(light * 1.4 - 0.7, 0, 1)
     # The lit sides of the clouds stay warm and come forward.
     made = made + 0.10 * np.clip(light - 0.78, 0, 1) * np.array([1.0, 0.8, 0.5], dtype=np.float32)
     Image.fromarray((np.clip(made, 0, 1) * 255).astype(np.uint8)).save(HERE / "sky.jpg", quality=90)

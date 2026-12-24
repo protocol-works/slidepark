@@ -119,7 +119,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             ],
         )
     });
-    let painted = glows(works.scene, map, 0.78).with_roughness(1.0);
+    let painted = glows(works.scene, map, 1.05).with_roughness(1.0);
     let sky = works.trinket(sky, painted, "cutting-sky");
     works.unshaded(sky);
 
@@ -139,7 +139,7 @@ const KINDS: [(f32, f32, f32); 5] = [
 /// poplars in a row, which stand there in the light of the air.
 fn trees(works: &mut Works<'_>) {
     let m = works.m;
-    let (mut limes, mut poplars) = (Parts::new(), Parts::new());
+    let (mut limes, mut poplars) = ([Parts::new(), Parts::new()], Parts::new());
     let tree = |parts: &mut Parts, at: Vec3, kind: usize, grown: f32, id: u32| {
         let (from, to, high) = KINDS[kind.min(KINDS.len() - 1)];
         let high = high * grown;
@@ -147,11 +147,22 @@ fn trees(works: &mut Works<'_>) {
         let across = (at - Vec3::new(1.0, 0.0, -2.0))
             .cross(Vec3::Y)
             .normalize_or(Vec3::X);
-        for turn in [-0.42_f32, 0.42] {
+        // Near ones are of three, and every other one is the other way round.
+        let turns: &[f32] = if at.distance(Vec3::new(1.0, 0.0, -4.0)) < 22.0 {
+            &[-0.85, 0.0, 0.85]
+        } else {
+            &[-0.42, 0.42]
+        };
+        let (from, to) = if hash(id, 18) < 0.5 {
+            (from, to)
+        } else {
+            (to, from)
+        };
+        for turn in turns {
             let face = Quat::from_rotation_y(turn + shash(id, 15) * 0.12) * across;
             parts.card(
                 at + Vec3::Y * (high * 0.5 - 0.15),
-                face * high * 2.0 * (to - from),
+                face * high * 2.0 * (to - from).abs(),
                 Vec3::Y * high,
                 [from, 0.0, to, 1.0],
             );
@@ -167,7 +178,8 @@ fn trees(works: &mut Works<'_>) {
         }
         let at = at.with_y(lawn::rise(at.x, at.z));
         let kind = 3 + (hash(k, 14) > 0.5) as usize;
-        tree(&mut limes, at, kind, 0.72 + 0.4 * hash(k, 13), k);
+        let own = &mut limes[(hash(k, 19) < 0.45) as usize];
+        tree(own, at, kind, 0.72 + 0.4 * hash(k, 13), k);
     }
     // And in two rows along the wall, which hides behind them where it ends.
     for k in 0..18_u32 {
@@ -183,7 +195,8 @@ fn trees(works: &mut Works<'_>) {
         } else {
             3 + k as usize % 2
         };
-        tree(&mut limes, at, kind, 0.95 + 0.35 * hash(k, 43), k + 70);
+        let own = &mut limes[(hash(k, 44) < 0.45) as usize];
+        tree(own, at, kind, 0.95 + 0.35 * hash(k, 43), k + 70);
     }
     // Low ones where the wall begins, or it would stand on the lawn like a slab for all to see.
     for (k, x, z, grown) in [
@@ -192,7 +205,13 @@ fn trees(works: &mut Works<'_>) {
         (2, -15.2, -1.6, 0.90),
     ] {
         let at = Vec3::new(x, lawn::rise(x, z), z);
-        tree(&mut limes, at, 3 + k as usize % 2, grown, k + 110);
+        tree(
+            &mut limes[k as usize % 2],
+            at,
+            3 + k as usize % 2,
+            grown,
+            k + 110,
+        );
     }
     for k in 0..34_u32 {
         let round = PI * (1.03 + 0.94 * k as f32 / 33.0);
@@ -207,8 +226,11 @@ fn trees(works: &mut Works<'_>) {
             k + 60,
         );
     }
-    let limes = works.trinket(limes, m.trees, "cutting-trees");
-    works.unshaded(limes);
+    // Not all of them have the same green.
+    for (limes, tint) in limes.into_iter().zip([0xffe6b8, 0xc3d6b4]) {
+        let limes = works.trinket(limes, m.trees.with_color_hex(tint), "cutting-trees");
+        works.unshaded(limes);
+    }
     let mut airy = m.trees.with_color_hex(0xc4d0c0).with_emissive(0.42);
     airy.emissive = 0.42;
     works.trinket(poplars, airy, "cutting-far-trees");
