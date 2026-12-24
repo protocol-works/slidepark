@@ -343,7 +343,10 @@ pub fn lay(
             points.push(lip + on * (RUN_ON * k as f32 / 4.0));
         }
     }
-    let rail = Rail::from_curve(&CatmullRomCurve::new(points), 0.3);
+    let mut rail = Rail::from_curve(&CatmullRomCurve::new(points), 0.3);
+    if course.is_upright() {
+        rail = rail.upright();
+    }
     let total = rail.length();
     let tail = into.as_ref().map_or(0.0, |(way, _)| way.length() + RUN_ON);
     // The course keeps its place between the two approaches, whatever resampling did.
