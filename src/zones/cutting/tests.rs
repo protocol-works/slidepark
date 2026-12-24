@@ -47,6 +47,7 @@ fn tick(room: &mut Cutting, acts: &mut Acts, turns: f32, feet: Option<Vec3>, yea
     let facts = Facts {
         year,
         feet,
+        velocity: Vec3::ZERO,
         eye: Vec3::ZERO,
         look: Vec3::NEG_Z,
         items: &[],
