@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The hint key (H, or up on the D-pad) answers in words where the labels on things are of no use: in a room of the last
+  lap it says something about just the state that room is in, and with every press something plainer, up to exactly what
+  to do. Somebody who has been there for a minute and has never used the key is told of it, quietly. In every other room
+  it shows the labels, as before.
 - The sound of the fourth lap. Terminus, the Deep Sky, the Other Yous and the sea of the last door have air of their own,
   and so has the water one swims in. The late tram and the seven slides sound like what they go through: the cloud, a whale
   asleep with her heart, a street of film, robes on their way home, a river that falls silent. The two songs of the queue

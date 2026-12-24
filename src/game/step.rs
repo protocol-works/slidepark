@@ -159,6 +159,7 @@ impl Game {
         hud.bare = matches!(self.ending, ending::Ending::Evening { .. });
         if hud.quiet {
             hud.objective = "";
+            hud.hint = None;
         }
     }
 

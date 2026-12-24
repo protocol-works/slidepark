@@ -348,6 +348,11 @@ impl Game {
         &mut self.play
     }
 
+    /// The hint key: returns whether the room answers. If not, the key is for the labels on its things.
+    pub fn ask(&mut self) -> bool {
+        self.play.ask()
+    }
+
     /// Split mutable access to gameplay interaction state and the loaded world.
     pub fn split_mut(&mut self) -> (&mut Play, &mut World) {
         (&mut self.play, &mut self.world)

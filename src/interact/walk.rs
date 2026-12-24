@@ -448,6 +448,8 @@ impl Play {
                 .and_then(|film| film.acts.objective)
                 .unwrap_or_else(|| puzzle.objective(&gameplay.puzzle, stuck)),
         };
+        self.hints.step(dt, (runtime.film.as_ref()).and_then(|film| film.acts.hints));
+        self.hud.hint = self.hints.line();
         self.hud.reticle = true;
         let then = self.signals.then;
         let gives =

@@ -6,7 +6,7 @@
 
 use crate::goggles::{View, Viewer};
 use crate::hud::model::{Device, Overlays, TargetLabel};
-use crate::hud_state::{Chapter, HudState, Phase, Prompt, PuzzleProgress, STOP_COUNT, Turning};
+use crate::hud_state::{Chapter, HintLine, HudState, Phase, Prompt, PuzzleProgress, STOP_COUNT, Turning};
 use crate::narrator;
 use crate::zones::{CISTERN, GREENHOUSE, HALL};
 
@@ -235,6 +235,23 @@ pub fn stages() -> Vec<Stage> {
     let hud = lap_two(GREENHOUSE, "", Chapter::Farewell, Viewer::Then);
     out.push(stage("16-farewell", hud, GREENHOUSE, 0, 2.8));
 
+    // What the hint key says on the last lap: that there is one, and line by line.
+    let hints = [
+        ("hint-0-offer", ""),
+        ("hint-1-nudge", "Hands are shy of the air above their collars. The shelf at the back has a tag for that."),
+        ("hint-2-thing", "The headphones on the lost-property shelf belong to the one with the Walkman."),
+        (
+            "hint-3-plain",
+            "Press V until the shed is empty, take the headphones from the shelf with E, press V until the queue is there, and use them on the one with the Walkman.",
+        ),
+    ];
+    for (k, (name, says)) in hints.into_iter().enumerate() {
+        let mut hud = playing(3, "Catch the late tram.");
+        (hud.chapter, hud.viewer) = (Chapter::Late, Viewer::Now);
+        hud.hint = Some(HintLine { says, more: k < 3 });
+        out.push(stage(name, hud, 3, 0, if k == 0 { 9.0 } else { 1.6 }));
+    }
+
     // The same moments after the game controller was used: its buttons replace the keys.
     let pad = |mut s: Stage| {
         s.overlays.device = Device::Pad;
@@ -388,6 +405,9 @@ mod tests {
         assert!(any(
             &|s| s.hud.subtitle.is_some() && !s.hud.toasts.is_empty()
         ));
+        for says in [false, true] {
+            assert!(any(&|s| s.hud.hint.is_some_and(|line| line.more && line.says.is_empty() != says)));
+        }
         assert!(any(&|s| s.overlays.stats));
         assert!(any(&|s| s.overlays.paused));
         for device in [Device::Pad, Device::Touch] {

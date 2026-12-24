@@ -204,12 +204,13 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
         );
     }
 
-    if in_play && !model.objective.is_empty() && model.fresh {
+    let told = !model.objective.is_empty() || model.hint.is_some();
+    if in_play && told && model.fresh {
         // A shade at the head of the frame: what is new must hold against a bright sky.
         layer = layer.child(
             el().key("head-shade")
                 .pin(Some(0.0), Some(0.0), Some(0.0), None)
-                .h(150.0 + safe_top)
+                .h(if model.hint.is_some() { 190.0 } else { 150.0 } + safe_top)
                 .linear_gradient(
                     0.0,
                     [
@@ -227,6 +228,15 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
             el().key("objective-anchor")
                 .absolute(MARGIN + safe_left, MARGIN - 4.0 + safe_top)
                 .child(field::objective(model.objective, model.fresh)),
+        );
+    }
+    if in_play && let Some(line) = model.hint {
+        // Right under the objective, which is as large as when it was news.
+        let under = if model.objective.is_empty() { 0.0 } else { field::OBJECTIVE_HIGH };
+        layer = layer.child(
+            el().key("hint-anchor")
+                .absolute(MARGIN + safe_left, MARGIN - 4.0 + under + safe_top)
+                .child(field::hint(line, model.overlays.device)),
         );
     }
 

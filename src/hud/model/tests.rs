@@ -125,6 +125,22 @@ fn the_strip_is_up_only_while_there_is_news_on_it() {
 }
 
 #[test]
+fn a_hint_brings_its_objective_back_for_as_long_as_it_is_up() {
+    let (mut tracker, mut model) = (ModelTracker::default(), HudModel::default());
+    let mut hud = playing(0);
+    hud.objective = "Catch the late tram";
+    step(&mut tracker, &mut model, &hud, 0.0);
+    step(&mut tracker, &mut model, &hud, 20.0);
+    assert!(!model.fresh && model.hint.is_none());
+    hud.hint = Some(HintLine { says: "Look at the shelf", more: true });
+    step(&mut tracker, &mut model, &hud, 21.0);
+    assert!(model.fresh && model.hint == hud.hint);
+    hud.hint = None;
+    step(&mut tracker, &mut model, &hud, 35.0);
+    assert!(!model.fresh && model.hint.is_none());
+}
+
+#[test]
 fn toasts_keep_their_identity_while_others_come_and_go() {
     let (mut tracker, mut model) = (ModelTracker::default(), HudModel::default());
     let mut hud = playing(0);

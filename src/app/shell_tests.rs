@@ -125,6 +125,18 @@ fn escape_pauses_with_a_real_panel_and_resume_returns() {
     assert!(rt.find("pause-panel").is_none());
 }
 
+/// Where a room has no hints in words, the key shows the labels on its things, and hides them again.
+#[test]
+fn h_shows_the_labels_of_a_room_without_words() {
+    let mut rt = started();
+    for shown in [true, false] {
+        rt.key(typed("h"));
+        run(&mut rt, 0.2);
+        assert_eq!(rt.state.overlays.hints, shown);
+        assert!(rt.state.hud().hint.is_none());
+    }
+}
+
 #[test]
 fn f1_toggles_the_statistics_plate() {
     let mut rt = started();

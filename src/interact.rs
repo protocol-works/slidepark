@@ -19,6 +19,7 @@ pub mod film;
 mod filming;
 mod float;
 pub mod heard;
+mod hint;
 pub mod kit;
 mod markers;
 pub mod runtime;
@@ -113,6 +114,8 @@ pub struct Play {
     signals_synced: bool,
     /// How long the player has been looking for the next step.
     pondering: Pondering,
+    /// What the hint key has said.
+    hints: hint::Hints,
     vr_mode: bool,
     vr_highlights: Vec<NodeId>,
     vr_holding: Option<(usize, f32)>,
@@ -143,6 +146,7 @@ impl Play {
             signals: Signals::default(),
             signals_synced: false,
             pondering: Pondering::default(),
+            hints: hint::Hints::new(),
             vr_mode: false,
             vr_highlights: Vec::new(),
             vr_holding: None,
@@ -174,6 +178,7 @@ impl Play {
         self.signals = Signals::default();
         self.signals_synced = false;
         self.pondering = Pondering::default();
+        self.hints = hint::Hints::new();
         self.hands = Hands::Empty;
         self.target = Target::None;
         self.vr_highlights.clear();
@@ -192,6 +197,7 @@ impl Play {
                     .map(|l| ZoneRuntime::new(&l.zone.gameplay, &mut l.physics))
             })
             .collect();
+        self.hud.hint = None;
         self.hud.toasts.clear();
         for (index, slot) in self.hud.puzzles.iter_mut().enumerate() {
             *slot = PuzzleProgress {
@@ -406,6 +412,8 @@ impl Play {
         self.hud.prompt = None;
         self.hud.reticle = false;
         self.hud.carrying = None;
+        self.hints.hush();
+        self.hud.hint = None;
         if phase == Phase::Riding {
             self.hud.objective = "";
         }

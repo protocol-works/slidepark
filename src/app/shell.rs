@@ -406,6 +406,14 @@ impl Shell {
         }
     }
 
+    /// The hint key: a room that has something to say about where one is stuck says it, and any other
+    /// shows or hides the labels on its things.
+    pub fn ask(&mut self) {
+        if !self.game_mut().ask() {
+            self.overlays.hints = !self.overlays.hints;
+        }
+    }
+
     /// The state the HUD shows.
     pub fn hud(&self) -> &HudState {
         match &self.staged {

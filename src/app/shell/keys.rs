@@ -65,7 +65,7 @@ impl Shell {
             }
             Key::Text(ref text) if text.eq_ignore_ascii_case("h") && !self.overlays.paused => {
                 if !repeat {
-                    self.overlays.hints = !self.overlays.hints;
+                    self.ask();
                 }
                 shown
             }

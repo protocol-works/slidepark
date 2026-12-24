@@ -312,7 +312,7 @@ pub fn poll(s: &mut Shell, tx: &mut Tx) {
         s.controls.key(GameKey::Goggles, false, false);
     }
     if pressed(PadButton::Up) {
-        s.overlays.hints = !s.overlays.hints;
+        s.ask();
     }
     if pressed(PadButton::Down) {
         s.toggle_mute();

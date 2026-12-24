@@ -11,7 +11,7 @@ use crate::app::touch::TouchButton;
 use crate::goggles::{View, Viewer};
 use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
 use crate::hud::strip::{self, Signs};
-use crate::hud_state::{Chapter, HudState, Narration, Phase, PuzzleProgress, STOP_COUNT, map_stop};
+use crate::hud_state::{Chapter, HintLine, HudState, Narration, Phase, PuzzleProgress, STOP_COUNT, map_stop};
 use crate::narrator::Line;
 use crate::quality::{QualityPreset, TemporalAa};
 use crate::zones::{HOUSE, ZONES};
@@ -88,8 +88,8 @@ pub struct Overlays {
     pub paused: bool,
     /// The render-statistics plate is open.
     pub stats: bool,
-    /// Labels on the puzzle things still waiting for the player are shown (H). Off by default,
-    /// so the puzzles are found by looking; the prompt at the reticle always shows.
+    /// Labels on the puzzle things still waiting for the player are shown (H, in a room that has no
+    /// hints in words). Off by default, so the puzzles are found by looking; the prompt at the reticle always shows.
     pub hints: bool,
     /// What the player wants of the narrator, which decides whether its words are written down.
     pub narration: Narration,
@@ -189,6 +189,8 @@ pub struct HudModel {
     pub zone_name: &'static str,
     /// The objective line, or empty.
     pub objective: &'static str,
+    /// What the hint key has said about it.
+    pub hint: Option<HintLine>,
     /// The prompt beside the reticle.
     pub prompt: Option<PromptView>,
     /// Whether the reticle is drawn.
@@ -444,7 +446,9 @@ impl ModelTracker {
         assign!(zone_name, hud.zone_name);
         assign!(objective, if closing { "" } else { hud.objective });
         assign!(strip, strip);
-        assign!(fresh, now < self.fresh_until);
+        assign!(hint, hud.hint.filter(|_| !closing));
+        // Whoever asks wants to know what it was about as well.
+        assign!(fresh, now < self.fresh_until || hud.hint.is_some());
         assign!(bare, hud.bare || closing);
         assign!(prompt, prompt);
         assign!(reticle, hud.reticle);

@@ -9,7 +9,7 @@ use crate::hud::model::{Device, HudLive, PromptView, ToastView};
 use crate::hud::theme::{
     Halo, body, brass, cap, caption, cream, enamel, ink, pasted, plate, rule, sign, verdigris,
 };
-use crate::hud_state::{Chapter, STOP_COUNT};
+use crate::hud_state::{Chapter, HintLine, STOP_COUNT};
 use crate::zones::{GREENHOUSE, HOUSE, OBSERVATORY, ZONES};
 
 /// Width of the bar that fills while an action's key is held.
@@ -297,6 +297,51 @@ pub fn objective(words: &'static str, fresh: bool) -> El {
                 .enter_delay(0.12),
         ),
     )
+}
+
+/// How much of the height an objective that is news takes up, with the gap under it.
+pub const OBJECTIVE_HIGH: f32 = 54.0;
+/// How wide a hint gets before it goes on in a second line.
+const HINT_WIDE: f32 = 560.0;
+
+/// What the hint key has said, a little fainter than the objective over it, and that it has more to say.
+/// Without words it only says that there is such a key.
+pub fn hint(line: HintLine, device: Device) -> El {
+    let key = match device {
+        Device::Keys => Some("H"),
+        Device::Pad => Some("D-PAD ↑"),
+        // It has none yet.
+        Device::Touch => None,
+    };
+    let mut block = col()
+        .key(format!("hint-{}", line.says))
+        .w(HINT_WIDE)
+        .gap(9.0)
+        .transition(rise(8.0))
+        .transition_motion(DRIFT, GLIDE_EXIT);
+    if !line.says.is_empty() {
+        block = block.child(
+            text(line.says)
+                .key("hint-words")
+                .font(body(16.0, 460.0))
+                .color(cream(0.88))
+                .halo()
+                .w_full()
+                .wrap(),
+        );
+    }
+    if let Some(key) = key.filter(|_| line.more) {
+        let what = if line.says.is_empty() { "A hint, if you want one" } else { "Say it more plainly" };
+        block = block.child(
+            row()
+                .key("hint-more")
+                .items_center()
+                .gap(9.0)
+                .child(cap(key, device))
+                .child(text(what).font(body(13.0, 420.0)).color(cream(0.78)).halo()),
+        );
+    }
+    block
 }
 
 /// What the card says where the story has moved on.

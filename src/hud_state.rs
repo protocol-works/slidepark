@@ -155,6 +155,15 @@ pub struct Toast {
     pub ttl: f32,
 }
 
+/// What the hint key has said last, or that there is such a key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HintLine {
+    /// The line, or `""` if all there is to say is that one can ask.
+    pub says: &'static str,
+    /// Whether the key has something plainer to say.
+    pub more: bool,
+}
+
 /// Everything the HUD shows.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HudState {
@@ -179,6 +188,8 @@ pub struct HudState {
     pub zone_name: &'static str,
     /// The current objective, one short sentence; `""` when there is none.
     pub objective: &'static str,
+    /// What the hint key has said about it, while that is up.
+    pub hint: Option<HintLine>,
     /// What the interact key would do with the thing under the reticle, if anything.
     pub prompt: Option<Prompt>,
     /// Whether the reticle should be drawn (on foot, in control).
