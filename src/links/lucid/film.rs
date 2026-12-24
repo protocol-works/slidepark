@@ -27,11 +27,19 @@ fn rounded(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
 }
 // How far a pixel is over the film, as a share of its width, and how blurred a picture `wide` of it is then.
 fn blur_of(pixel: f32, wide: f32) -> f32 { return clamp(log2(max(pixel * 400.0 / wide, 1e-4)) - 0.35, 0.0, 7.0); }
-const HOLE: vec3<f32> = vec3<f32>(0.62, 0.33, 0.125);
-const BASE: vec3<f32> = vec3<f32>(0.022, 0.012, 0.007);
+fn colour_of(cell: f32) -> vec3<f32> { return COLOURS[i32(cell + 0.5)]; }
+// What is on a picture as a lamp behind it shows it: weak and cold as things are now, and with `then` as it was
+// on the day in August 1988.
+fn day(seen: vec3<f32>, then: f32) -> vec3<f32> {
+    let grey = vec3<f32>(dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    let now = mix(grey, seen, 0.60) * vec3<f32>(0.84, 0.96, 1.20) * 0.55;
+    let full = max(mix(grey, seen, 1.25), vec3<f32>(0.0)) * 1.9;
+    // What is white on it anyway does not get twice as bright.
+    return mix(now, full / (1.0 + 0.35 * grey), then);
+}
 // One picture with the film round it. `q.y` is up; a picture is 0.94 by 0.705, and the holes are over it and
-// under it.
-fn frame(q: vec2<f32>, cell: f32, pixel: f32, more: f32) -> vec3<f32> {
+// under it. `then` is as for `day`.
+fn frame(q: vec2<f32>, cell: f32, pixel: f32, more: f32, then: f32) -> vec3<f32> {
     let soft = max(pixel, 0.0015);
     var c = BASE;
     let p = vec2<f32>(q.x, -q.y);
@@ -39,10 +47,12 @@ fn frame(q: vec2<f32>, cell: f32, pixel: f32, more: f32) -> vec3<f32> {
     if (inside > 0.0) {
         let lamp = 0.80 + 0.45 * exp(-dot(q, q) * 4.0);
         let seen = picture(cell, vec2<f32>(p.x / 0.94, p.y / 0.705) + 0.5, max(blur_of(pixel, 0.94), more));
-        c = mix(c, seen * lamp, inside);
+        c = mix(c, day(seen, then) * lamp, inside);
     }
+    // The lamp shines through its holes too: hardly now, and then in the colour of the picture.
+    let hole = mix(HOLE, colour_of(cell) * 1.5, then);
     let along = vec2<f32>((fract(q.x * 8.0) - 0.5) / 8.0, abs(q.y) - 0.408);
-    c = mix(c, HOLE, smoothstep(soft, -soft, rounded(along, vec2<f32>(0.030, 0.034), 0.010)) * smoothstep(0.030, 0.004, pixel));
+    c = mix(c, hole, smoothstep(soft, -soft, rounded(along, vec2<f32>(0.030, 0.034), 0.010)) * smoothstep(0.030, 0.004, pixel));
     return c;
 }
 // The same as a projector has it: one picture over the other, with the holes at the sides. `x` is a share of
@@ -73,9 +83,73 @@ fn vs_main(v: VertIn) -> VertOut {
 }
 "#;
 
+/// What the film itself is like, and the light in its holes.
+#[derive(Clone, Copy, Debug)]
+pub enum Stock {
+    /// Brown, as old film is, before a warm lamp.
+    Amber,
+    /// Nearly black, before a cold one.
+    Cool,
+}
+
+impl Stock {
+    fn wgsl(self) -> &'static str {
+        match self {
+            Self::Amber => {
+                "const HOLE: vec3<f32> = vec3<f32>(0.62, 0.33, 0.125);\nconst BASE: vec3<f32> = vec3<f32>(0.022, 0.012, 0.007);\n"
+            }
+            Self::Cool => {
+                "const HOLE: vec3<f32> = vec3<f32>(0.150, 0.160, 0.215);\nconst BASE: vec3<f32> = vec3<f32>(0.010, 0.010, 0.016);\n"
+            }
+        }
+    }
+}
+
+/// The colour of the light behind each picture of the sheet, all equally bright: `colours` of
+/// `assets/links/late/tools/vortex.py` prints them.
+const COLOURS: [[f32; 3]; 30] = [
+    [0.93, 0.41, 0.08],
+    [0.76, 0.46, 0.15],
+    [0.82, 0.44, 0.19],
+    [0.84, 0.42, 0.28],
+    [0.80, 0.44, 0.18],
+    [0.76, 0.44, 0.30],
+    [0.79, 0.45, 0.16],
+    [0.75, 0.46, 0.21],
+    [0.65, 0.49, 0.18],
+    [0.53, 0.51, 0.34],
+    [0.71, 0.46, 0.29],
+    [0.39, 0.54, 0.48],
+    [0.67, 0.48, 0.19],
+    [0.51, 0.51, 0.33],
+    [0.12, 0.59, 0.69],
+    [0.22, 0.57, 0.68],
+    [0.62, 0.48, 0.37],
+    [1.02, 0.38, 0.17],
+    [0.52, 0.52, 0.26],
+    [0.34, 0.53, 0.68],
+    [0.48, 0.51, 0.41],
+    [0.68, 0.48, 0.20],
+    [0.36, 0.50, 0.95],
+    [0.23, 0.34, 1.30],
+    [0.14, 0.38, 1.30],
+    [0.03, 0.53, 1.30],
+    [0.57, 0.50, 0.27],
+    [0.51, 0.49, 0.56],
+    [1.30, 0.22, 0.04],
+    [0.57, 0.49, 0.42],
+];
+
 /// A module with all that a shader of film needs, and `own` after it.
-pub fn module(own: &[&str]) -> String {
-    [MODULE_WGSL, COMMON_WGSL, FILM_WGSL]
+pub fn module(stock: Stock, own: &[&str]) -> String {
+    let many = COLOURS.len();
+    let colours: String = (COLOURS.iter())
+        .map(|[r, g, b]| format!("vec3<f32>({r:.2}, {g:.2}, {b:.2}), "))
+        .collect();
+    let colours = format!(
+        "var<private> COLOURS: array<vec3<f32>, {many}> = array<vec3<f32>, {many}>({colours});\n"
+    );
+    [MODULE_WGSL, COMMON_WGSL, stock.wgsl(), &colours, FILM_WGSL]
         .into_iter()
         .chain(own.iter().copied())
         .collect()
@@ -85,9 +159,25 @@ pub fn module(own: &[&str]) -> String {
 /// in it reaches, how bright, how much of it there is).
 ///
 /// Nothing on it may flicker for whoever slides past, a metre away at five metres a second: its pictures are so
-/// long that no more than three go by in a second, and close by neither the bars between them nor the holes
-/// stand out.
+/// long that no more than three go by in a second, and neither the holes nor, close by, the bars between them
+/// stand out: six holes go by in the time of one picture, so that they are a band of light but for far ahead. And
+/// close by a picture is drawn out along the way, as the eye draws out whatever goes past it: each is only its
+/// colours across the film, and goes over into the next.
 const LINING_WGSL: &str = r#"
+fn drawn_out(x: f32, y: f32, strip: f32) -> vec3<f32> {
+    let i = floor(y);
+    let across = x / (2.0 * CINE.x) + 0.5;
+    let a = floor(hash21(vec2<f32>(i, strip + 3.0)) * 25.99);
+    let b = floor(hash21(vec2<f32>(i + 1.0, strip + 3.0)) * 25.99);
+    var one = vec3<f32>(0.0);
+    var next = vec3<f32>(0.0);
+    for (var k = 0; k < 4; k++) {
+        let at = vec2<f32>(across, 0.2 + 0.2 * f32(k));
+        one += 0.25 * picture(a, at, 2.0);
+        next += 0.25 * picture(b, at, 2.0);
+    }
+    return mix(one, next, smoothstep(0.1, 0.9, y - i));
+}
 @vertex
 fn vs_main(v: VertIn) -> VertOut { return shown(v.pos, unpacked(v.normal_oct), v.uv); }
 @fragment
@@ -100,13 +190,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let pixel = max(fwidth(in.uv.x), fwidth(in.uv.y) / PICTURE * CINE_PITCH);
     let cell = floor(hash21(vec2<f32>(floor(y + 0.5), strip + 3.0)) * 25.99);
     let far = distance(in.world_pos, scene.camera_pos.xyz);
-    let near = smoothstep(2.0, 0.95, far);
+    let near = smoothstep(3.6, 1.4, far);
     var c = cine(x, y, cell, min(pixel, 0.2), 0.0);
     let wide = smoothstep(0.004, -0.004, abs(x) - CINE.x);
-    let run = picture(cell, vec2<f32>(x, -(y - floor(y + 0.5)) * CINE_PITCH) / (2.0 * CINE) + 0.5, 3.5);
-    c = mix(c, run, near * wide);
+    c = mix(c, drawn_out(x, y, strip), near * wide);
     let edge = smoothstep(0.004, -0.004, abs(abs(x) - 0.452) - 0.024);
-    c = mix(c, HOLE, mix(smoothstep(0.003, -0.003, cine_hole(x, y)), 0.36 * edge, max(near, smoothstep(0.02, 0.05, pixel))));
+    c = mix(c, HOLE, mix(smoothstep(0.003, -0.003, cine_hole(x, y)), 0.36 * edge, smoothstep(9.0, 6.0, far)));
     let much = pow(clamp(1.0 - in.uv.y / how.y, 0.0, 1.0), 1.7);
     return vec4<f32>(c * how.z * (0.35 + 0.9 * much) * mix(1.0, 0.5, smoothstep(2.4, 0.9, far)), smoothstep(0.0, 0.35, much) * how.w);
 }
@@ -122,7 +211,7 @@ const BORE: f32 = 0.828;
 pub fn add_lining(
     scene: &mut Scene,
     rail: &Rail,
-    sheet: TextureId,
+    (sheet, stock): (TextureId, Stock),
     from: f32,
     way: f32,
     reach: f32,
@@ -140,7 +229,7 @@ pub fn add_lining(
             (at, [u * STRIPS, off])
         });
     }
-    let look = ShaderMaterial::new(module(&[&picture, LINING_WGSL]))
+    let look = ShaderMaterial::new(module(stock, &[&picture, LINING_WGSL]))
         .transparent()
         .with_depth_write(false)
         .with_double_sided(true)

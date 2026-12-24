@@ -2,9 +2,10 @@
 //! straight and level through the middle of three hundred slides, each with a lamp behind it, that wind
 //! round it to a point far ahead: every one a picture of a room one has been in, in the order one has been
 //! there. A hand held out turns one over, and it has the same room on its back as it was in August 1988;
-//! three in a row, and they all turn over, one after the other, down to the end. Three times film hangs
-//! across the way, and is drawn on just in time (`vortex/gates.rs`). The last slides show this slide with
-//! somebody on it; and in the end there is one that one slides into.
+//! three in a row, and they all turn over, one after the other, down to the end: a wave of light runs away from
+//! one, and behind it the lamps are bright and the dark is blue. Three times film comes down across the way, and
+//! is drawn on just in time (`vortex/gates.rs`). The last slides show this slide with somebody on it; and at
+//! the end, there from the start, is the one that one slides into.
 //!
 //! `vortex/slides.rs`: the slides; `vortex/trough.rs`: the glass one lies in.
 
@@ -21,7 +22,7 @@ use super::super::cord::Aboard;
 use super::super::meshkit::{hash1, smooth, tint};
 use super::super::rail::{Pace, Rail};
 use super::super::slides::course::Course;
-use super::film::{add_lining, show_lining};
+use super::film::{Stock, add_lining, show_lining};
 use super::kit::{Metals, RIDER, along};
 use super::strike::{IN_A_ROW, Strikes};
 use crate::assets::{TexKind, register};
@@ -116,9 +117,9 @@ pub const PACE: &[Pace] = &[
 pub const MARKS: &[(f32, &str)] = &[
     (at(-9.0), "pictures-on-the-wall"),
     (at(1.5), "the-vortex"),
-    (at(9.0), "what-one-has-seen"),
-    (at(17.0), "a-frame-ahead"),
-    (at(23.0), "it-is-drawn-on"),
+    (at(10.5), "one-turns-over"),
+    (at(19.0), "they-all-turn-over"),
+    (at(22.5), "the-wave"),
     (at(28.5), "somebody-in-it"),
     (at(34.0), "through-the-frame"),
     (at(44.0), "close"),
@@ -126,7 +127,7 @@ pub const MARKS: &[(f32, &str)] = &[
     (at(63.0), "the-next-frame"),
     (at(72.0), "wide-open"),
     (at(80.0), "they-float"),
-    (at(88.0), "they-all-turn-over"),
+    (at(88.0), "in-the-widest-place"),
     (at(97.0), "the-third-frame"),
     (at(109.0), "somebody-on-this-slide"),
     (at(118.0), "the-bright-one"),
@@ -135,7 +136,7 @@ pub const MARKS: &[(f32, &str)] = &[
     (at(LONG + 2.0), "in-the-picture"),
 ];
 /// Where the scripted player holds a hand out.
-pub const TOUCHES: &[f32] = &[at(5.0), at(20.0), at(74.0), at(79.0), at(84.0)];
+pub const TOUCHES: &[f32] = &[at(8.0), at(12.0), at(16.0)];
 
 /// The straight line that everything here winds round, and the two ways across it.
 #[derive(Clone, Copy, Debug)]
@@ -175,7 +176,7 @@ impl Axis {
     fn wgsl(&self) -> String {
         let vector = |v: Vec3| format!("vec3<f32>({:.6}, {:.6}, {:.6})", v.x, v.y, v.z);
         format!(
-            "const ORIGIN = {};\nconst ON = {};\nconst RIGHT = {};\nconst UP = {};\n",
+            "const ORIGIN = {};\nconst ON = {};\nconst RIGHT = {};\nconst UP = {};\nconst LONG = {LONG:.1};\n",
             vector(self.origin),
             vector(self.on),
             vector(self.right),
@@ -261,6 +262,46 @@ impl Touched {
     }
 }
 
+/// The wave of light that turns everything over: where it began, metres along the vortex, and how long ago.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wave {
+    from: f32,
+    age: f32,
+}
+
+impl Wave {
+    /// How fast it runs, metres a second: more than twice as fast as whoever rides, and slowly enough to
+    /// look after it.
+    const FAST: f32 = 9.0;
+    /// Where it begins by itself: when the third frame has come to stand.
+    const AT_LAST: f32 = GATES[2] - 11.0;
+
+    /// The wave after `dt` more seconds, with the rider at `x`; `called` is whether three in a row were turned
+    /// over.
+    fn step(wave: Option<Self>, dt: f32, x: f32, called: bool) -> Option<Self> {
+        match wave {
+            // Another ride.
+            Some(_) if x < -4.0 => None,
+            Some(wave) => Some(Self {
+                age: wave.age + dt,
+                ..wave
+            }),
+            None if (0.0..LONG).contains(&x) && (called || x > Self::AT_LAST) => {
+                Some(Self { from: x, age: 0.0 })
+            }
+            None => None,
+        }
+    }
+
+    /// From where to where it has been.
+    fn over(wave: Option<Self>) -> (f32, f32) {
+        wave.map_or((-60.0, -40.0), |Self { from, age }| {
+            let far = Self::FAST * age;
+            (from - 3.0 - far, from + 4.0 + far)
+        })
+    }
+}
+
 pub fn dress(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -272,18 +313,19 @@ pub fn dress(
     let axis = Axis::new(rail);
     let sheet = (ctx.assets).texture("links/late/vortex.jpg", TexKind::Color)?;
     let sheet = register(scene, &sheet);
+    let room = (ctx.assets).texture("links/late/room.jpg", TexKind::Color)?;
+    let room = register(scene, &room);
     let metals = Metals::new(scene, ctx)?;
     let slides = Slides::new(scene, axis, sheet);
-    let gates = Gates::new(scene, axis, sheet, metals.gilt);
+    let gates = Gates::new(scene, axis, (sheet, room), metals.gilt);
     let trough = trough::add(scene, &axis, rail, sheet, (from, from + LONG));
     // Their light in the tubes at both ends.
+    let film = (sheet, Stock::Cool);
     let linings = [
-        add_lining(scene, rail, sheet, from - 0.05, -1.0, 15.0),
-        add_lining(scene, rail, sheet, from + LONG + 0.05, 1.0, 13.0),
+        add_lining(scene, rail, film, from - 0.05, -1.0, 15.0),
+        add_lining(scene, rail, film, from + LONG + 0.05, 1.0, 13.0),
     ];
 
-    // It is never quite dark behind all that.
-    scene.background = tint(0x0a0604, 1.0);
     // Dust in the light.
     let dust: Vec<Spark> = (0..420)
         .map(|k| {
@@ -292,7 +334,7 @@ pub fn dress(
             Spark {
                 at: axis.at(x, far, TAU * hash1(k, 33)),
                 size: 0.018 + 0.03 * hash1(k, 34).powi(3),
-                warm: 0.8,
+                warm: 0.45,
             }
         })
         .collect();
@@ -320,6 +362,7 @@ pub fn dress(
     let mut strikes = Strikes::new(aboard.clone());
     let aboard = aboard.clone();
     let mut touched = Touched::default();
+    let mut wave = None;
     let rail = rail.clone();
     let (mut s, mut then) = (0.0, 0.0);
     Ok(Some(Box::new(move |scene: &mut Scene, time: f32| {
@@ -335,22 +378,24 @@ pub fn dress(
         touched.step(dt, aboard.borrow().pulls, reached);
         strikes.step(time, reached);
         // Three more later on do not turn them back.
-        let answered = strikes.first_answered();
-        let over = answered.map_or((0.0, -20.0), |age| {
-            (x - 6.0 - 11.0 * age, x + 4.0 + 13.0 * age)
-        });
-        let kept = answered.map_or(0.0, |age| smooth(0.4, 5.0, age));
+        let called = strikes.first_answered().is_some();
+        wave = Wave::step(wave, dt, x, called);
+        let over = Wave::over(wave);
+        let kept = wave.map_or(0.0, |wave| smooth(0.4, 5.0, wave.age));
+        // It is never quite dark behind all that: nearly black at first, and then the blue of dusk.
+        let (dark, blue) = (tint(0x05070f, 1.0), tint(0x131735, 1.0));
+        scene.background = std::array::from_fn(|k| dark[k] + (blue[k] - dark[k]) * kept);
         // Before the first, three of them show themselves one after the other.
         let answer = std::array::from_fn(|k| {
             let shows = strikes.beckon(time, k as u32) * smooth(-2.0, 2.0, x);
-            if answered.is_some() || k as u32 >= IN_A_ROW {
+            if called || k as u32 >= IN_A_ROW {
                 return Vec4::ZERO;
             }
             slides
                 .reached(x + 3.0 * k as f32, spin, k as u32)
                 .extend(0.9 * shows)
         });
-        let bright = 1.16 + 0.22 * kept;
+        let bright = 1.16;
         slides.show(
             scene,
             &Now {
@@ -363,8 +408,10 @@ pub fn dress(
                 close: (0.16, 0.30),
             },
         );
-        gates.show(scene, x, bright, time);
-        trough::show(scene, &trough, spin, bright);
+        gates.show(scene, x, bright, time, |at| {
+            smooth(over.1, over.1 - 7.0, at) * smooth(over.0, over.0 + 3.0, at)
+        });
+        trough::show(scene, &trough, spin, bright, over);
         // What is behind the last picture is not seen before one is nearly in it.
         show_lining(scene, linings[0], time, smooth(3.0, 0.0, x), bright);
         show_lining(
@@ -404,7 +451,8 @@ pub fn dress(
 
         if let Some(light) = scene.point_lights_mut().get_mut(near) {
             let much = 5.0 * smooth(-12.0, 0.0, x) * smooth(LONG + 9.0, LONG, x);
-            *light = PointLight::new(axis.at(x + 2.6, 1.5, 0.5 * PI), 0xffc890, much, 9.0);
+            let place = axis.at(x + 2.6, 1.5, 0.5 * PI);
+            *light = PointLight::new(place, 0xcfd2f0, much * (0.7 + 0.8 * kept), 9.0);
         }
         if let Some(light) = scene.point_lights_mut().get_mut(there) {
             // With whoever is next: in the film, or in the air.
@@ -445,6 +493,34 @@ mod tests {
             let off = on.distance(axis.at(x, 0.0, 0.0) - axis.up * OVER);
             assert!(off < 0.25, "{off} at {x}");
         }
+    }
+
+    #[test]
+    fn the_wave_runs_on_to_the_end_and_comes_by_itself_if_nobody_calls_it() {
+        let ride = |called_at: f32| {
+            let (mut wave, mut x, mut seconds, mut last) = (None, -6.0f32, 0.0, -100.0);
+            while x < LONG {
+                x += 4.2 / 60.0;
+                wave = Wave::step(wave, 1.0 / 60.0, x, x > called_at);
+                let (from, to) = Wave::over(wave);
+                assert!(
+                    wave.is_none() || (to >= last && from <= x),
+                    "it never goes back"
+                );
+                last = if wave.is_some() { to } else { last };
+                // How long one sees it run ahead.
+                if wave.is_some() && to < LONG {
+                    assert!(to > x + 3.0, "nobody catches up with it");
+                    seconds += 1.0 / 60.0;
+                }
+            }
+            assert!(last > LONG + 8.0, "it comes to the end: {last}");
+            // And the next ride begins as this one did.
+            assert_eq!(Wave::step(wave, 0.1, -10.0, false), None);
+            seconds
+        };
+        assert!(ride(16.0) > 4.0);
+        assert!(ride(1e9) > 3.5);
     }
 
     #[test]

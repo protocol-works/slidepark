@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::film::{PLACED_WGSL, module};
+use super::super::film::{PLACED_WGSL, Stock, module};
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
 
@@ -37,9 +37,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let a = band(in.uv, 0.42, 0.34, 3.0, t);
     let b = band(in.uv, -0.75, 0.56, 8.0, t);
     let smoke = noise2(in.uv * vec2<f32>(2.2, 3.1) + vec2<f32>(t * 0.02, 0.0)) * 0.6 + noise2(in.uv * vec2<f32>(5.1, 6.7) - vec2<f32>(t * 0.03, 1.0)) * 0.4;
-    var c = vec3<f32>(0.011, 0.007, 0.006) + vec3<f32>(0.060, 0.030, 0.014) * smoke * smoke;
-    c = mix(c, a.rgb * 0.105 + c * 0.5, a.a);
-    c = mix(c, b.rgb * 0.16 + c * 0.25, b.a);
+    var c = vec3<f32>(0.004, 0.003, 0.004) + vec3<f32>(0.018, 0.010, 0.006) * smoke * smoke;
+    c = mix(c, a.rgb * 0.038 + c * 0.5, a.a);
+    c = mix(c, b.rgb * 0.062 + c * 0.25, b.a);
     // The poles of it are not to be looked at.
     c *= smoothstep(1.45, 0.75, abs(in.uv.y)) * (0.35 + 0.95 * smoke) * how.y;
     return vec4<f32>(c, 1.0);
@@ -55,7 +55,7 @@ pub fn add(scene: &mut Scene, middle: Vec3, sheet: TextureId) -> NodeId {
         let out = Vec3::new(a.cos() * b.cos(), b.sin(), a.sin() * b.cos());
         (middle + out * FAR, [a, b])
     });
-    let look = ShaderMaterial::new(module(&[PLACED_WGSL, FAR_WGSL]))
+    let look = ShaderMaterial::new(module(Stock::Amber, &[PLACED_WGSL, FAR_WGSL]))
         .with_double_sided(true)
         .with_texture(0, sheet)
         .with_uniform(0, [0.0, 1.0, 0.0, 0.0]);

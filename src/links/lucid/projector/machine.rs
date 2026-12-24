@@ -7,7 +7,7 @@ use relic::prelude::*;
 
 use super::super::super::meshkit::{Batch, add_batch};
 use super::super::super::rail::Rail;
-use super::super::film::{PLACED_WGSL, module};
+use super::super::film::{PLACED_WGSL, Stock, module};
 use super::super::kit::Metals;
 use super::Way;
 use super::strips::{PITCH, RUNS, UNDER};
@@ -110,7 +110,7 @@ impl Machine {
             .with_metallic(0.55)
             .with_roughness(0.30);
         let lamps: Vec<Geometry> = (lamps.finish().into_iter()).map(Geometry::custom).collect();
-        let burning = ShaderMaterial::new(module(&[PLACED_WGSL, LAMP_WGSL]));
+        let burning = ShaderMaterial::new(module(Stock::Amber, &[PLACED_WGSL, LAMP_WGSL]));
         let shapes = [(steel, metals.iron), (gilt, gold)].map(|(batch, look)| {
             let shapes: Vec<Geometry> =
                 (batch.finish().into_iter()).map(Geometry::custom).collect();
@@ -309,10 +309,10 @@ impl Machine {
                 }
             }
         }
-        let shine = ShaderMaterial::new(module(&[PLACED_WGSL, HOT_WGSL]))
+        let shine = ShaderMaterial::new(module(Stock::Amber, &[PLACED_WGSL, HOT_WGSL]))
             .with_double_sided(true)
             .with_uniform(0, [1.0, 0.0, 0.0, 0.0]);
-        let run = ShaderMaterial::new(module(&[PLACED_WGSL, CHANNEL_WGSL]))
+        let run = ShaderMaterial::new(module(Stock::Amber, &[PLACED_WGSL, CHANNEL_WGSL]))
             .with_double_sided(true)
             .with_texture(0, sheet);
         let hot = [
@@ -365,7 +365,7 @@ impl Machine {
                         [-c * (1.0 - v), s * (1.0 - v)],
                     )
                 });
-                let look = ShaderMaterial::new(module(&[PLACED_WGSL, GLASS_WGSL]))
+                let look = ShaderMaterial::new(module(Stock::Amber, &[PLACED_WGSL, GLASS_WGSL]))
                     .transparent()
                     .with_depth_write(false)
                     .with_double_sided(true)

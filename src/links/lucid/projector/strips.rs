@@ -8,7 +8,7 @@ use relic::glam::Mat3;
 use relic::prelude::*;
 
 use super::super::super::rail::Rail;
-use super::super::film::{PLACED_WGSL, module};
+use super::super::film::{PLACED_WGSL, Stock, module};
 use super::Way;
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
@@ -100,7 +100,7 @@ impl Strips {
             "const RUNS = {RUNS:.4};\nconst PITCH = {PITCH:.5};\nconst HOME = {CUTTING:.1};\nconst HAZE = vec3<f32>(0.020, 0.012, 0.008);\n"
         );
         let look = |own: &str| {
-            ShaderMaterial::new(module(&[&consts, PLACED_WGSL, own]))
+            ShaderMaterial::new(module(Stock::Amber, &[&consts, PLACED_WGSL, own]))
                 .with_double_sided(true)
                 .with_texture(0, sheet)
         };

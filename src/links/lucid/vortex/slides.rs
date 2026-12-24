@@ -7,7 +7,7 @@ use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::super::super::meshkit::{Batch, hash1, smooth};
-use super::super::film::module;
+use super::super::film::{Stock, module};
 use super::super::strike::STRUCK_WGSL;
 use super::{Axis, LONG};
 use crate::zones::deep_sky::looks::sparks::quads;
@@ -99,11 +99,20 @@ impl Slide {
     }
 }
 
+/// How far the wave has come that turns everything over ([`super::Wave`]), and what the dark is like where it
+/// has been. Needs the axis; uniform 1 = (from where, to where).
+pub const SWEPT_WGSL: &str = r#"
+fn swept(x: f32) -> f32 {
+    return smoothstep(model.custom[1].y, model.custom[1].y - 7.0, x) * smoothstep(model.custom[1].x, model.custom[1].x + 3.0, x);
+}
+fn dusk(x: f32) -> vec3<f32> { return mix(vec3<f32>(0.0045, 0.0052, 0.0105), vec3<f32>(0.011, 0.018, 0.058), swept(x)); }
+"#;
+
 /// Where a slide is, for the slides and for the light behind them. A vertex is (how far along, how far
 /// out, at what angle) and (across the slide and 4 for every pair of pictures, up).
 ///
-/// Uniform 0 = (how far the vortex has turned, how far along the rider is, how bright, `then` everywhere from
-/// 1.x to 1.y), 2 to 7 = (where a hand has turned them over, how far about it), 8 to 14 = what glows
+/// Uniform 0 = (how far the vortex has turned, how far along the rider is, how bright), 1 = (from where to
+/// where all of it is as it was then), 2 to 7 = (where a hand has turned them over, how far about it), 8 to 14 = what glows
 /// ([`STRUCK_WGSL`]).
 const HUNG_WGSL: &str = r#"
 struct Hung {
@@ -113,9 +122,10 @@ struct Hung {
     @location(2) glow: f32,
     @location(3) world_pos: vec3<f32>,
     @location(4) slant: f32,
+    @location(5) then: f32,
 };
 fn turned_over(base: vec3<f32>, x: f32) -> f32 {
-    var k = smoothstep(model.custom[1].y, model.custom[1].y - 7.0, x) * step(model.custom[1].x, x);
+    var k = swept(x);
     for (var i = 2; i < 8; i++) {
         let place = model.custom[i];
         if (place.w > 0.01) { k = max(k, smoothstep(place.w, place.w - 1.6, distance(base, place.xyz))); }
@@ -154,6 +164,7 @@ fn hang(v: VertIn, grown: f32, back: f32) -> Hung {
     out.q = q * grown;
     out.cell = pair * 2.0 + step(0.5, k);
     out.glow = struck(base) + 0.9 * sin(3.14159265 * k);
+    out.then = smoothstep(0.45, 1.0, k);
     out.world_pos = p;
     out.slant = abs(cos(turn));
     return out;
@@ -168,8 +179,12 @@ fn fs_main(in: Hung) -> @location(0) vec4<f32> {
     let q = vec2<f32>(in.q.x, in.q.y * HIGH) * 0.5;
     let pixel = max(fwidth(q.x) + abs(dpdy(q.x)), fwidth(q.y)) * 0.7;
     let far = distance(in.world_pos, scene.camera_pos.xyz);
-    var c = frame(q, in.cell, pixel, 0.0) * model.custom[0].z * (1.0 + 0.9 * in.glow);
-    c = mix(c, vec3<f32>(0.050, 0.026, 0.013), 1.0 - exp(-far * 0.006));
+    var c = frame(q, in.cell, pixel, 0.0, in.then) * model.custom[0].z * (1.0 + 0.9 * in.glow);
+    // The room at the end shines on whatever hangs near it, and most on its edges.
+    let x = dot(in.world_pos - ORIGIN, ON);
+    let edge = max(abs(in.q.x), abs(in.q.y));
+    c += vec3<f32>(1.0, 0.52, 0.26) * smoothstep(LONG - 34.0, LONG, x) * (0.05 + 0.40 * pow(edge, 10.0));
+    c = mix(c, dusk(x), 1.0 - exp(-far * 0.006));
     return vec4<f32>(c, 1.0);
 }
 "#;
@@ -184,12 +199,12 @@ fn fs_main(in: Hung) -> @location(0) vec4<f32> {
     let off = max(rounded(q, vec2<f32>(0.47, 0.43), 0.06), 0.0);
     let far = distance(in.world_pos, scene.camera_pos.xyz);
     let much = (exp(-off * 11.0) * 0.55 + exp(-off * 60.0) * 0.5) * smoothstep(0.56, 0.0, off);
-    let tint = picture(in.cell, vec2<f32>(0.5), 7.0) + vec3<f32>(0.10, 0.055, 0.025);
-    return vec4<f32>(tint * much * in.slant * model.custom[0].z * (0.55 + 1.2 * in.glow) * exp(-far * 0.012) * smoothstep(1.2, 3.5, far), 1.0);
+    let tint = mix(vec3<f32>(0.13, 0.15, 0.22), colour_of(in.cell) * 1.15, in.then);
+    return vec4<f32>(tint * much * in.slant * model.custom[0].z * (1.0 + 1.2 * in.glow) * exp(-far * 0.012) * smoothstep(1.2, 3.5, far), 1.0);
 }
 "#;
 
-/// Brass with all that light round it.
+/// Steel with all that light round it.
 const ROD_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -202,17 +217,18 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Lit from the middle, where all the pictures look, and with one bright line along it.
     let lit = 0.10 + 0.42 * pow(0.5 + 0.5 * dot(n, inward), 2.0);
     let line = pow(max(dot(r, normalize(inward - ON * 0.4)), 0.0), 14.0);
-    let c = vec3<f32>(0.62, 0.36, 0.14) * lit + vec3<f32>(1.0, 0.72, 0.40) * line * 0.6;
+    let c = vec3<f32>(0.16, 0.17, 0.24) * lit + vec3<f32>(0.80, 0.84, 1.0) * line * 0.45;
     return vec4<f32>(c * exp(-far * 0.012), 1.0);
 }
 "#;
 
 /// The film behind them. A vertex is (how far along, how far out, at what angle) and (pictures along the
-/// film, across it).
+/// film, across it). Uniform 0 = (how far the vortex has turned, how far that takes it, how bright, how far
+/// out of focus), 1 as for the slides.
 const BAND_WGSL: &str = r#"
 @vertex
 fn vs_main(v: VertIn) -> VertOut {
-    let a = v.pos.z - 0.6 * model.custom[0].x;
+    let a = v.pos.z + model.custom[0].y * model.custom[0].x;
     let p = ORIGIN + ON * v.pos.x + (RIGHT * cos(a) + UP * sin(a)) * v.pos.y;
     return shown(p, -ON, v.uv);
 }
@@ -223,9 +239,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let pixel = max(fwidth(in.uv.x), fwidth(q.y));
     let cell = floor(hash21(vec2<f32>(i, 4.0)) * 25.99);
     let far = distance(in.world_pos, scene.camera_pos.xyz);
-    // Out of focus, as what is behind is.
-    var c = frame(q, cell, min(max(pixel, 0.006), 0.2), 3.2) * 0.34 * model.custom[0].z;
-    c = mix(c, vec3<f32>(0.030, 0.016, 0.009), 1.0 - exp(-far * 0.010));
+    let x = dot(in.world_pos - ORIGIN, ON);
+    let then = swept(x);
+    // A little out of focus, as what is behind is, and dim.
+    var c = frame(q, cell, min(max(pixel, 0.004), 0.2), model.custom[0].w, then) * model.custom[0].z;
+    c = mix(c, dusk(x), 1.0 - exp(-far * 0.010));
     return vec4<f32>(c, 1.0);
 }
 "#;
@@ -242,7 +260,6 @@ pub fn mirror_wgsl() -> String {
         r#"
 const APART = {APART:.5};
 const ROUND = {ROUND:.1};
-const LONG = {LONG:.1};
 var<private> OUT: array<vec2<f32>, {many}> = array<vec2<f32>, {many}>({keys});
 fn out_at(x: f32) -> f32 {{
     var wide = OUT[0].y;
@@ -268,8 +285,9 @@ fn mirrored(p: vec3<f32>, d: vec3<f32>, spin: f32) -> vec3<f32> {{
     let h = hash21(vec2<f32>(i, 2.0));
     let pair = floor(clamp(at.x / LONG * 12.0 + 3.4 * (h - 0.5), 0.0, 12.9));
     let there = step(abs(q.x), 0.5) * step(abs(q.y), 0.4675);
-    let glow = vec3<f32>(0.10, 0.055, 0.026);
-    return mix(glow, frame(q, pair * 2.0, 0.02, 2.0), there) * exp(-t * 0.02);
+    let then = swept(at.x);
+    let glow = mix(vec3<f32>(0.020, 0.022, 0.036), colour_of(pair * 2.0 + 1.0) * 0.16, then);
+    return mix(glow, frame(q, pair * 2.0 + step(0.5, then), 0.02, 2.0, then), there) * exp(-t * 0.02);
 }}
 "#
     )
@@ -279,7 +297,7 @@ fn mirrored(p: vec3<f32>, d: vec3<f32>, spin: f32) -> vec3<f32> {{
 pub struct Slides {
     all: Vec<Slide>,
     nodes: [NodeId; 2],
-    bands: Vec<NodeId>,
+    bands: Vec<(NodeId, Layer)>,
     rails: Vec<NodeId>,
     axis: Axis,
 }
@@ -303,7 +321,7 @@ impl Slides {
     pub fn new(scene: &mut Scene, axis: Axis, sheet: TextureId) -> Self {
         let all: Vec<Slide> = (0..SLIDES).map(Slide::new).collect();
         let consts = format!(
-            "{}const WIDE = {WIDE:.4};\nconst HIGH = {HIGH:.4};\n",
+            "{}const WIDE = {WIDE:.4};\nconst HIGH = {HIGH:.4};\n{SWEPT_WGSL}",
             axis.wgsl()
         );
         // Four strips to a slide, for the curl that film has.
@@ -326,7 +344,7 @@ impl Slides {
             )
         });
         let look = |own: &str| {
-            ShaderMaterial::new(module(&[&consts, STRUCK_WGSL, HUNG_WGSL, own]))
+            ShaderMaterial::new(module(Stock::Cool, &[&consts, STRUCK_WGSL, HUNG_WGSL, own]))
                 .with_double_sided(true)
                 .with_texture(0, sheet)
         };
@@ -335,13 +353,14 @@ impl Slides {
             scene.add(unseen(Geometry::custom(mesh), look(SLIDE_WGSL), "slides")),
             scene.add(unseen(Geometry::custom(halo), light, "slides-light")),
         ];
-        let look = ShaderMaterial::new(module(&[&consts, BAND_WGSL]))
+        let look = ShaderMaterial::new(module(Stock::Cool, &[&consts, BAND_WGSL]))
             .with_double_sided(true)
             .with_texture(0, sheet);
-        let bands = (0..2)
-            .map(|k| {
-                let mesh = unseen(Geometry::custom(band(k)), look.clone(), "film-band");
-                scene.add(mesh)
+        let bands = (LAYERS.iter())
+            .flat_map(|layer| [0.0, PI].map(|from| (layer, from)))
+            .map(|(layer, from)| {
+                let mesh = Geometry::custom(band(layer, from));
+                (scene.add(unseen(mesh, look.clone(), "film-band")), *layer)
             })
             .collect();
         // What they all hang on: two rods that wind along behind them.
@@ -374,16 +393,16 @@ impl Slides {
         }
     }
 
-    /// The slide that a hand held out at `x` metres reaches when the vortex has turned by `spin`: a little
-    /// ahead, on the right and then on the left, and never one that is nearly past. Where it was before the
-    /// vortex turned.
+    /// The slide that a hand held out at `x` metres reaches when the vortex has turned by `spin`: where one
+    /// looks, ahead and up, on the right and then on the left. Where it was before the vortex turned.
     pub fn reached(&self, x: f32, spin: f32, pull: u32) -> Vec3 {
+        const HIGH: f32 = 0.80;
         let wanted = if pull.is_multiple_of(2) {
-            0.25
+            HIGH
         } else {
-            PI - 0.25
+            PI - HIGH
         };
-        let ahead = x + (1.25 * out(x + 4.0)).max(4.5);
+        let ahead = x + (2.1 * out(x + 8.0)).clamp(8.0, 17.0);
         let off = |slide: &Slide| {
             let turned = (slide.angle + spin - wanted + PI).rem_euclid(TAU) - PI;
             (slide.x - ahead).abs() * 0.35 + turned.abs() * 3.0
@@ -402,9 +421,10 @@ impl Slides {
             }
             super::super::strike::glow(scene, node, now.glows, now.close);
         }
-        for node in &self.bands {
+        for (node, layer) in &self.bands {
             if let Some(shader) = scene.shader_mut(*node) {
-                shader.uniforms[0] = [now.spin, now.x, now.bright, 0.0];
+                shader.uniforms[0] = [now.spin, layer.spins, now.bright * layer.bright, layer.soft];
+                shader.uniforms[1] = [now.over.0, now.over.1, 0.0, 0.0];
             }
         }
         let turn = Quat::from_axis_angle(-self.axis.on, now.spin);
@@ -416,15 +436,50 @@ impl Slides {
     }
 }
 
-/// One of two lengths of film that wind round everything the other way.
-fn band(which: usize) -> MeshData {
+/// Film that winds round everything behind the slides, two lengths of it, half a turn apart.
+#[derive(Clone, Copy, Debug)]
+struct Layer {
+    /// How far out it is for how far out the slides are: so much, and so many times as much.
+    out: (f32, f32),
+    /// How often it goes round, and how fast it turns for how fast the vortex does; less than nothing is the
+    /// other way.
+    turns: f32,
+    spins: f32,
+    /// How bright it is, and how far out of focus.
+    bright: f32,
+    soft: f32,
+}
+
+const LAYERS: [Layer; 2] = [
+    Layer {
+        out: (4.2, 1.18),
+        turns: -6.5,
+        spins: -0.6,
+        bright: 0.24,
+        soft: 1.1,
+    },
+    // Where there was nothing but the dark.
+    Layer {
+        out: (10.0, 2.1),
+        turns: 5.0,
+        spins: 0.35,
+        bright: 0.21,
+        soft: 1.8,
+    },
+];
+
+/// One length of `layer` that begins at the angle `from`.
+fn band(layer: &Layer, from: f32) -> MeshData {
     const STEPS: usize = 760;
-    const TURNS: f32 = 6.5;
+    let turns = layer.turns;
     let point = |k: usize| {
         let share = k as f32 / STEPS as f32;
         let x = -4.0 + (FAR + 2.0) * share;
-        let angle = PI * which as f32 - TAU * TURNS * share;
-        (x, 4.2 + 1.18 * out(x), angle)
+        (
+            x,
+            layer.out.0 + layer.out.1 * out(x),
+            from + TAU * turns * share,
+        )
     };
     // How many pictures there are from its start to each of the steps.
     let mut along = vec![0.0];
@@ -439,7 +494,7 @@ fn band(which: usize) -> MeshData {
         for side in [-1.0f32, 1.0] {
             // Nearly across the way, as wide as its pictures ask for.
             let half = 0.5 * 0.62 * r * HIGH;
-            let slope = TAU * TURNS / (FAR + 2.0) * r;
+            let slope = -TAU * turns / (FAR + 2.0) * r;
             let long = (1.0 + slope * slope).sqrt();
             let at = [
                 x + side * half * slope / long,

@@ -21,11 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Wheels that run freely and floors that come and go are there for any room.
 - The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
   like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
-  place in August 1988. Three in a row, and the whole vortex turns over. Four strips of film come down across the way,
-  one with somebody waving in the hole that one slides through, and the last picture is the Cutting Room, until it
-  ripples and is a way in. And back, on the film itself: a ribbon without sides over sprocket wheels eight metres high,
-  past the strip that the Cutting Room is one picture of, through the gate and the lens of a projector as large as a
-  house, and then on nothing but its beam, towards one's own shadow on a screen that shows Terminus.
+  place in August 1988. Three in a row, and a wave of light runs off to the far end: behind it every picture is that
+  summer, with a bright lamp behind it, and the dark is blue. Strips of film come down across the way with somebody
+  waving in the hole that one slides through, and the red picture at the end, in sight from the start, is the
+  Cutting Room, until it ripples and is a way in. And back, on the film itself: a ribbon without sides over sprocket wheels eight metres high,
+  past the strip that the Cutting Room is one picture of, always in sight of the beam of a projector as large as a
+  house; in by its gate, out through its lens, and then on nothing but that beam, towards one's own shadow on a
+  screen thirty metres wide that shows Terminus.
 - Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
   Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
   into a hall of iron and leaded glass that the two of them build together. The tram has caught

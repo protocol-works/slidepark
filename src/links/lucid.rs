@@ -429,7 +429,7 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
 pub(super) fn terminus_to_cutting(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
         middle: vortex::course,
-        color: 0x7c4a34,
+        color: 0x5b5682,
         marks: vortex::MARKS,
         open: Some(vortex::OPEN),
         bare: None,

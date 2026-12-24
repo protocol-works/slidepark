@@ -9,14 +9,14 @@ use relic::prelude::*;
 
 use super::super::super::meshkit::{hash1, smooth};
 use super::super::super::rail::Rail;
-use super::super::film::{PLACED_WGSL, module};
+use super::super::film::{PLACED_WGSL, Stock, module};
 use super::Way;
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::sparks::quads;
 use crate::zones::deep_sky::looks::unseen;
 
 /// Half of the picture on the screen, and how far its middle is over the way's.
-pub const HALF: Vec2 = Vec2::new(8.4, 6.3);
+pub const HALF: Vec2 = Vec2::new(14.8, 11.1);
 pub const OVER: f32 = 0.55;
 /// How far behind the last glass all of its light comes from.
 const BEHIND: f32 = 3.4;
@@ -55,41 +55,46 @@ fn somebody(p0: vec2<f32>, up: f32, t: f32) -> f32 {
 "#;
 
 /// The skins of the beam, one in the other: every ray has the colour of the place on the screen that it
-/// falls on. `uv` = that place on the picture. Uniform 0 = (seconds, how bright, which picture, how far the
-/// hands of the shadow are up), 1 = (how many times as large as life the shadow is, how much of it there is,
-/// how far in the beam the rider is, how far under its middle).
+/// falls on. `uv` = that place on the picture. Uniform 0 = (seconds, how bright, which picture, how far whoever
+/// looks at it is in it: there it is its walls that shine, where one looks along them, and from outside it is
+/// thickest in the middle).
 const SKIN_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let how = model.custom[0];
     let far = distance(in.world_pos, scene.camera_pos.xyz);
     let along = dot(in.world_pos - LENS_AT, ON);
-    let ray = in.uv * vec2<f32>(26.0, 20.0);
-    let smoke = noise2(vec2<f32>(along * 0.32 - how.x * 0.5, in.uv.x * 7.0 + in.uv.y * 9.0)) * 0.6 + noise2(vec2<f32>(along * 1.1 - how.x * 0.9, in.uv.y * 21.0 + in.uv.x * 13.0)) * 0.4;
-    let streak = 0.45 + 0.9 * pow(noise2(ray + 3.0), 2.0);
-    let tint = picture(how.z, in.uv, 3.5);
-    let c = (tint * 0.85 + vec3<f32>(0.20, 0.13, 0.07)) * streak * (0.35 + 1.0 * smoke);
-    // Whoever is in the way of it throws a shaft of shadow all the way to the screen.
-    let shade = model.custom[1];
-    let p = vec2<f32>((2.0 * in.uv.x - 1.0) * HALF.x, (1.0 - 2.0 * in.uv.y) * HALF.y + shade.w);
-    let d = somebody(p / shade.x, how.w, how.x) * shade.x;
-    let dark = 1.0 - 0.94 * shade.y * smoothstep(0.12, -0.12, d) * smoothstep(shade.z + 0.5, shade.z + 3.0, along);
-    let fade = dark * smoothstep(0.4, 4.0, far) * exp(-max(along, 0.0) * 0.016) * smoothstep(-0.2, 0.6, along);
-    return vec4<f32>(c * 0.125 * fade * how.y, 1.0);
+    let view = normalize(scene.camera_pos.xyz - in.world_pos);
+    let facing = abs(dot(normalize(in.world_normal), view));
+    // Rays, each by itself, with the dark between them: they go by the angle about the middle.
+    let q = 2.0 * in.uv - 1.0;
+    let round = atan2(q.y, q.x);
+    let n = noise2(vec2<f32>(round * 9.0 + 40.0, how.x * 0.05)) * 0.65 + noise2(vec2<f32>(round * 27.0 + 90.0, how.x * 0.08)) * 0.35;
+    let streak = 0.15 + 1.6 * n * n * n * 2.2;
+    let smoke = noise2(vec2<f32>(along * 0.22 - how.x * 0.35, round * 2.5)) * 0.6 + noise2(vec2<f32>(along * 0.7 - how.x * 0.6, round * 6.0 + 7.0)) * 0.4;
+    let tint = picture(how.z, in.uv, 5.0);
+    let c = (tint * 0.60 + vec3<f32>(0.42, 0.33, 0.24)) * streak * (0.55 + 0.75 * smoke);
+    let weight = mix(6.0 * pow(facing, 1.5), pow(1.0 - facing, 2.0), how.w);
+    // It ends before the cloth does: what is on that is white.
+    let fade = mix(1.0, smoothstep(3.0, 14.0, far), how.w) * exp(-max(along, 0.0) * 0.016) * smoothstep(-0.2, 0.6, along) * smoothstep(THROW, THROW - mix(1.5, 10.0, how.w), along);
+    return vec4<f32>(c * GAIN * weight * fade * how.y, 1.0);
 }
 "#;
 
-/// What one lies on in it: light that runs along like water. `uv` = (across, metres along).
+/// What one lies on in it: its lowest rays, straight from the lens. `uv` = (across, metres along).
 const FLOOR_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let how = model.custom[0];
     let far = distance(in.world_pos, scene.camera_pos.xyz);
     let x = in.uv.x;
-    let threads = net(vec2<f32>(x * 2.1, in.uv.y * 0.20 - how.x * 0.9), how.x * 0.7);
+    // Which ray it is: they part from where all of the light comes from.
+    let ray = x * 1.25 / (in.uv.y + BEHIND);
+    let n = noise2(vec2<f32>(ray * 64.0 + 20.0, in.uv.y * 0.05 - how.x * 0.11)) * 0.6 + noise2(vec2<f32>(ray * 170.0 + 60.0, in.uv.y * 0.05 - how.x * 0.17)) * 0.4;
     let soft = pow(max(1.0 - x * x, 0.0), 1.5);
-    let c = vec3<f32>(1.0, 0.72, 0.42) * (0.10 + 0.95 * pow(threads, 1.5)) * soft;
-    return vec4<f32>(c * how.y * 0.52 * exp(-far * 0.03) * smoothstep(0.0, 3.0, in.uv.y), 1.0);
+    let c = vec3<f32>(1.0, 0.82, 0.60) * (0.14 + 2.6 * n * n * n) * soft;
+    let ends = smoothstep(0.0, 3.0, in.uv.y) * smoothstep(THROW, THROW - 8.0, in.uv.y);
+    return vec4<f32>(c * how.y * 0.20 * exp(-far * 0.03) * ends, 1.0);
 }
 "#;
 
@@ -175,7 +180,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The grain of the film, larger than the threads of the cloth.
     let grain = noise2(p * 46.0 + floor(how.x * 12.0) * 7.3) - 0.5;
     var c = seen * lamp * (1.0 + 0.16 * grain * smoothstep(0.03, 0.008, pixel));
-    c = mix(c, vec3<f32>(1.15, 0.86, 0.56) * (0.35 + 0.65 * dot(seen, vec3<f32>(0.33))) * lamp, model.custom[2].w);
+    c = mix(c, vec3<f32>(1.16, 1.02, 0.84) * (0.75 + 0.25 * dot(seen, vec3<f32>(0.33))) * lamp, model.custom[2].w);
     // A shadow has no colour, and it is softer the further whoever throws it is from the screen.
     let d = somebody((p - out_at) / shade.x, how.w, how.x) * shade.x;
     c *= 1.0 - 0.93 * shade.z * smoothstep(shade.y, -shade.y, d);
@@ -187,9 +192,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let weave = 0.95 + 0.05 * sin(in.uv.x * 220.0) * sin(in.uv.y * 220.0) * smoothstep(0.010, 0.003, pixel);
     c = c * weave * how.y + vec3<f32>(0.010, 0.007, 0.005);
     let edge = max(abs(q.x), abs(q.y));
-    c = mix(c, vec3<f32>(0.006, 0.005, 0.005), smoothstep(0.985, 0.995, edge));
+    // Black cloth round it, and a thin frame of brass.
+    let masked = smoothstep(0.985, 0.992, edge);
     let far = distance(in.world_pos, scene.camera_pos.xyz);
-    return vec4<f32>(c + vec3<f32>(0.05, 0.03, 0.016) * (1.0 - exp(-far * 0.02)), 1.0);
+    c += vec3<f32>(0.05, 0.03, 0.016) * (1.0 - exp(-far * 0.02));
+    c = mix(c, vec3<f32>(0.004, 0.0035, 0.0035), masked);
+    let over = max(abs(p.x) - HALF.x, abs(p.y) - HALF.y);
+    c = mix(c, vec3<f32>(0.50, 0.30, 0.12) * (0.35 + 0.65 * smoothstep(1.20, 1.08, over)), smoothstep(1.02, 1.05, over));
+    return vec4<f32>(c, 1.0);
 }
 "#;
 
@@ -219,19 +229,27 @@ impl Beam {
         };
         let first = BEHIND / long;
         let consts = format!(
-            "const LENS_AT = vec3<f32>({:.4}, {:.4}, {:.4});\nconst ON = vec3<f32>({:.6}, {:.6}, {:.6});\nconst HALF = vec2<f32>({:.3}, {:.3});\n",
-            a.x, a.y, a.z, on.x, on.y, on.z, HALF.x, HALF.y
+            "const LENS_AT = vec3<f32>({:.4}, {:.4}, {:.4});\nconst ON = vec3<f32>({:.6}, {:.6}, {:.6});\nconst HALF = vec2<f32>({:.3}, {:.3});\nconst THROW = {:.3};\nconst BEHIND = {BEHIND:.3};\nconst GAIN = 0.34;\n",
+            a.x,
+            a.y,
+            a.z,
+            on.x,
+            on.y,
+            on.z,
+            HALF.x,
+            HALF.y,
+            falls - way.lens
         );
         let glow = |own: &str, placed: &str| {
-            ShaderMaterial::new(module(&[&consts, placed, own]))
+            ShaderMaterial::new(module(Stock::Amber, &[&consts, placed, own]))
                 .additive()
                 .with_depth_write(false)
                 .with_double_sided(true)
                 .with_texture(0, sheet)
         };
         let mut skins = Parts::new();
-        for part in [0.30, 0.52, 0.76, 1.0] {
-            skins.sheet(64, 24, |u, v| {
+        for part in [0.55, 1.0] {
+            skins.sheet(96, 24, |u, v| {
                 // Round like the glass where it begins, and as the picture is where it ends.
                 let share = first + (0.985 - first) * v;
                 let (s, c) = (u * TAU).sin_cos();
@@ -252,7 +270,6 @@ impl Beam {
                 (at, [x, off])
             });
         }
-        let skinned = format!("{PLACED_WGSL}{SOMEBODY_WGSL}");
         const GRAINS: usize = 1500;
         let dust = quads(GRAINS, |k, [x, y]| {
             let k = k as u32;
@@ -268,7 +285,7 @@ impl Beam {
         let light = vec![
             scene.add(unseen(
                 Geometry::custom(skins.mesh()),
-                glow(SKIN_WGSL, &skinned),
+                glow(SKIN_WGSL, PLACED_WGSL),
                 "beam",
             )),
             scene.add(unseen(
@@ -284,17 +301,18 @@ impl Beam {
         ];
 
         let mut cloth = Parts::new();
-        let (wide, high) = (HALF.x + 0.7, HALF.y + 0.7);
-        cloth.sheet(24, 18, |u, v| {
+        let (wide, high) = (HALF.x + 1.2, HALF.y + 1.2);
+        cloth.sheet(1, 1, |u, v| {
             let (x, y) = ((2.0 * u - 1.0) * wide, (2.0 * v - 1.0) * high);
-            // Hollow towards the lamp, as a large one is, and flat where one goes through it.
-            let bow = -0.9 * (x / wide).powi(4);
-            (Vec3::new(x, y, bow), [x, y])
+            (Vec3::new(x, y, 0.0), [x, y])
         });
-        let look = ShaderMaterial::new(module(&[&consts, PLACED_WGSL, SOMEBODY_WGSL, SCREEN_WGSL]))
-            .with_double_sided(true)
-            .with_texture(0, sheet)
-            .with_uniform(2, [0.0, -OVER, 0.0, 0.0]);
+        let look = ShaderMaterial::new(module(
+            Stock::Amber,
+            &[&consts, PLACED_WGSL, SOMEBODY_WGSL, SCREEN_WGSL],
+        ))
+        .with_double_sided(true)
+        .with_texture(0, sheet)
+        .with_uniform(2, [0.0, -OVER, 0.0, 0.0]);
         let screen = scene.add(
             unseen(Geometry::custom(cloth.mesh()), look, "beam-screen")
                 .with_position(middle - on * FRONT)
@@ -316,28 +334,26 @@ impl Beam {
 
     /// The rider is `s` metres along the ride, with their hands so far `up`.
     pub fn show(&self, scene: &mut Scene, (s, time): (f32, f32), up: f32, lit: f32) {
-        let there = smooth(self.falls - 100.0, self.falls - 84.0, s);
         let grown = self.grown(s);
         let inside = smooth(self.source, self.source + 3.0, s);
         for node in &self.light {
-            scene.set_visible(*node, there > 0.0);
             if let Some(shader) = scene.shader_mut(*node) {
-                shader.uniforms[0] = [time, 1.0 + 0.3 * lit, super::SCREEN, up];
-                shader.uniforms[1] = [grown, inside, s - self.source - BEHIND, OVER];
+                shader.uniforms[0] = [time, 1.0 + 0.3 * lit, super::SCREEN, inside];
             }
         }
         if let Some(shader) = scene.shader_mut(self.screen) {
             // Out of focus until one is under way, so that there is nothing but light and one's own shadow.
-            let off = smooth(self.falls - 21.0, self.falls - 37.0, s);
+            // From outside one sees what it is, only softly.
+            let off = smooth(self.falls - 21.0, self.falls - 37.0, s) * (0.22 + 0.78 * inside);
             // It opens just before one is there: until then it is the shadow that one sees.
             let hole = 0.846 * smooth(self.falls - OPENS, self.falls - 7.0, s);
             shader.uniforms[0] = [time, 1.45 + 0.12 * lit, super::SCREEN, up];
             shader.uniforms[1] = [grown, 0.012 + 0.03 * (grown - 1.0), inside, hole];
-            shader.uniforms[2] = [0.0, -OVER, off, 0.5 * off];
+            shader.uniforms[2] = [0.0, -OVER, off, 0.5 * off * inside];
             // They come up from below once the picture is sharp, wave, and go again.
             let leans = smooth(self.falls - 27.0, self.falls - 22.0, s)
                 * smooth(self.falls - 7.0, self.falls - 11.0, s);
-            shader.uniforms[3] = [-4.7, -10.2 + 7.4 * leans, 4.6, 0.0];
+            shader.uniforms[3] = [-8.3, -18.0 + 13.0 * leans, 8.1, 0.0];
         }
     }
 }

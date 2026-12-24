@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use super::super::super::rail::Rail;
-use super::super::film::module;
+use super::super::film::{Stock, module};
 use super::{Axis, slides};
 use crate::interact::kit::{Parts, find_all};
 use crate::zones::deep_sky::looks::unseen;
@@ -15,7 +15,7 @@ const FACE: f32 = 0.846;
 /// How long one piece of it is.
 const PIECE: f32 = 6.0;
 
-/// Uniform 0 = (how far the vortex has turned, how bright).
+/// Uniform 0 = (how far the vortex has turned, how bright), 1 as for the slides.
 const GLASS_WGSL: &str = r#"
 @vertex
 fn vs_main(v: VertIn) -> VertOut { return shown(v.pos, unpacked(v.normal_oct), v.uv); }
@@ -33,13 +33,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let cos = max(dot(n, view), 0.0);
     let f = 0.05 + 0.95 * pow(1.0 - cos, 5.0);
     let seen = mirrored(in.world_pos, reflect(-view, n), model.custom[0].x) * model.custom[0].y;
-    // Greenish where one looks along it, and drops that the stream has thrown on it.
+    // Bluish where one looks along it, and drops that the stream has thrown on it.
     let thick = pow(1.0 - cos, 2.0);
     let cell = floor(in.uv / 0.045);
     let h = hash22(cell);
     let spot = (fract(in.uv / 0.045) - 0.25 - 0.5 * h) * 0.045;
     let drop = step(0.86, fract(h.x * 17.0 + h.y)) * smoothstep(0.006, 0.003, length(spot)) * smoothstep(5.0, 2.0, far);
-    let c = seen * (f * 1.5 + drop * 0.5) + vec3<f32>(0.030, 0.050, 0.040) * thick + drop * vec3<f32>(0.10, 0.08, 0.06);
+    let c = seen * (f * 1.5 + drop * 0.5) + vec3<f32>(0.020, 0.028, 0.050) * thick + drop * vec3<f32>(0.07, 0.08, 0.10);
     let alpha = clamp(f * 0.9 + 0.05 + 0.22 * thick + 0.35 * drop, 0.0, 0.92);
     return vec4<f32>(c / max(alpha, 0.05), alpha);
 }
@@ -78,11 +78,19 @@ pub fn add(
             shader.wgsl = format!("{}{own}", axis.wgsl()).into();
         }
     }
-    let look = ShaderMaterial::new(module(&[&axis.wgsl(), &slides::mirror_wgsl(), GLASS_WGSL]))
-        .transparent()
-        .with_depth_write(false)
-        .with_double_sided(true)
-        .with_texture(0, sheet);
+    let look = ShaderMaterial::new(module(
+        Stock::Cool,
+        &[
+            &axis.wgsl(),
+            slides::SWEPT_WGSL,
+            &slides::mirror_wgsl(),
+            GLASS_WGSL,
+        ],
+    ))
+    .transparent()
+    .with_depth_write(false)
+    .with_double_sided(true)
+    .with_texture(0, sheet);
     let pieces = ((to - from) / PIECE).ceil();
     (0..pieces as u32)
         .map(|piece| {
@@ -100,10 +108,11 @@ pub fn add(
         .collect()
 }
 
-pub fn show(scene: &mut Scene, nodes: &[NodeId], spin: f32, bright: f32) {
+pub fn show(scene: &mut Scene, nodes: &[NodeId], spin: f32, bright: f32, over: (f32, f32)) {
     for node in nodes {
         if let Some(shader) = scene.shader_mut(*node) {
             shader.uniforms[0] = [spin, bright, 0.0, 0.0];
+            shader.uniforms[1] = [over.0, over.1, 0.0, 0.0];
         }
     }
 }
