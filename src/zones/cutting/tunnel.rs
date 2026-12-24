@@ -33,9 +33,13 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeI
     ring.sheet(56, 2, |u, v| {
         let (s, c) = (u * TAU).sin_cos();
         // It bends in a little at both edges, as film does.
-        let r = BORE - 0.035 - 0.012 * (2.0 * v - 1.0).powi(2);
+        let r = BORE - 0.018 - 0.008 * (2.0 * v - 1.0).powi(2);
         // Eight pictures round, of one of the four strips on the sheet.
-        (Vec3::new(c * r, s * r, -WIDE * v), [u * 2.0, 0.25 * v])
+        // It lies about its own middle, so that it keeps to the bend and under the water.
+        (
+            Vec3::new(c * r, s * r, WIDE * (0.5 - v)),
+            [u * 2.0, 0.25 * v],
+        )
     });
     let look = glows(works.scene, map, 1.0).with_roughness(0.3);
     Ok(works.scene.add_instanced_mesh(
@@ -63,7 +67,7 @@ pub fn draw(node: NodeId, scene: &mut Scene, room: &Cutting) {
             }
             continue;
         }
-        let (at, side, up) = bore((0.10 + APART * slot as f32) / LONG);
+        let (at, side, up) = bore((0.10 + 0.5 * WIDE + APART * slot as f32) / LONG);
         let turn = Quat::from_mat3(&Mat3::from_cols(side, up, side.cross(up)));
         let way = if slot % 2 == 0 { 1.0 } else { -1.0 };
         let round = Quat::from_rotation_z(way * TAU * since / ROUND + 0.9 * slot as f32);

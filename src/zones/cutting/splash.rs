@@ -39,8 +39,9 @@ fn water(thick: f32) -> StandardMaterial {
     let mut look = StandardMaterial::refractive_glass(0xf2fbfa, 1.33, 0.03)
         .with_thickness(thick)
         .with_clearcoat(1.0, 0.03)
-        .with_rim(0.18);
-    look.attenuation_color = [0.47, 0.86, 0.85];
+        .with_rim(0.32);
+    // Pale: before the orange wall any more of the colour of the pool would make mud of it.
+    look.attenuation_color = [0.80, 0.95, 0.94];
     look.attenuation_distance = 0.55;
     look
 }

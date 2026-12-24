@@ -72,9 +72,10 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     // The sky goes on in front of it, down to the hedge.
     let sky = ctx.texture(works.scene, "sky.jpg", TexKind::Color)?;
     let mut goes_on = Parts::new();
+    // Farther than the wall itself: its end would stand against the lawn like a slab.
     for (from, to, z) in [
-        (-34.0, left, -0.25),
-        (right, 36.0, -0.25),
+        (-68.0, left, -0.25),
+        (right, 70.0, -0.25),
         (left - 0.01, right + 0.01, -2.43),
     ] {
         goes_on.sheet(30, 40, |u, v| {
