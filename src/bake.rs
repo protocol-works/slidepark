@@ -34,6 +34,7 @@
 mod cache;
 mod film;
 mod mirror;
+mod model;
 mod shown;
 
 use std::path::Path;
@@ -49,6 +50,7 @@ use crate::files::Files;
 use crate::zone::{BakeSpec, BakedLights, BuildResult};
 
 pub use film::SecondLight;
+pub(crate) use model::light_model;
 pub use shown::FilmLight;
 
 /// How much time the bake may spend.
@@ -460,26 +462,31 @@ fn probe_faces(volume: &IrradianceVolume) -> Vec<[[f32; 3]; 6]> {
 /// Gives the scene its lightmaps and irradiance volume.
 fn apply(scene: &mut Scene, light: &BakedLight) {
     if let Some(texture) = atlas(scene, light) {
-        let nodes: Vec<NodeId> = scene.meshes().iter().map(|m| m.node).collect();
-        for (index, scale, offset) in &light.placements {
-            let Some(node) = nodes.get(*index as usize) else {
-                continue;
-            };
-            if let Some(mesh) = scene.mesh_mut(*node) {
-                mesh.lightmap = Some(
-                    Lightmap::new(texture)
-                        .with_uv_transform(*scale, *offset)
-                        .with_intensity(light.intensity)
-                        .with_filter(if light.bicubic {
-                            LightmapFilter::Bicubic
-                        } else {
-                            LightmapFilter::Texture
-                        }),
-                );
-            }
-        }
+        wear(scene, light, texture);
     }
     scene.irradiance_volume = Some(volume(light));
+}
+
+/// Hangs `texture`, the atlas of `light`, on the meshes that were baked.
+fn wear(scene: &mut Scene, light: &BakedLight, texture: TextureId) {
+    let nodes: Vec<NodeId> = scene.meshes().iter().map(|m| m.node).collect();
+    for (index, scale, offset) in &light.placements {
+        let Some(node) = nodes.get(*index as usize) else {
+            continue;
+        };
+        if let Some(mesh) = scene.mesh_mut(*node) {
+            mesh.lightmap = Some(
+                Lightmap::new(texture)
+                    .with_uv_transform(*scale, *offset)
+                    .with_intensity(light.intensity)
+                    .with_filter(if light.bicubic {
+                        LightmapFilter::Bicubic
+                    } else {
+                        LightmapFilter::Texture
+                    }),
+            );
+        }
+    }
 }
 
 /// Adds the lightmap atlas of `light`, if it has one, to the textures of `scene`.

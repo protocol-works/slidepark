@@ -206,6 +206,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     );
     zone.bake.film_lamps = BAKED;
     zone.bake.film_beyond = Some(on_the_set());
+    zone.bake.film_model = Some(board::model);
     zone.post = look::with_shafts(look::base().with_exposure(1.1), 0.10, 0.002);
     // A loft full of daylight: hard film.
     zone.film_contrast = 1.5;

@@ -178,7 +178,7 @@ fn bake_or_load(
             Some(known) => known,
             None => {
                 let began = Stopwatch::start();
-                let light = on_top((day, daylight), lit, settings);
+                let light = on_top((day, daylight), lit, settings, 0.0);
                 eprintln!("  {name}: lamps traced ({:.1}s)", began.seconds());
                 cache::store(store.cache_dir, name, label, &path, &light)?;
                 light
@@ -207,7 +207,7 @@ fn write_mirror(path: &Path, map: &EnvironmentMap) -> BuildResult<()> {
 }
 
 /// Leaves nothing in `scene` that gives light but the lamps. Returns the share of today's light.
-fn only(scene: &mut Scene, lamps: fn(&mut Scene) -> f32) -> f32 {
+pub(super) fn only(scene: &mut Scene, lamps: fn(&mut Scene) -> f32) -> f32 {
     let daylight = lamps(scene).clamp(0.01, 1.0);
     scene.set_environment(None);
     scene.ambient_light.intensity = 0.0;
@@ -223,8 +223,9 @@ fn only(scene: &mut Scene, lamps: fn(&mut Scene) -> f32) -> f32 {
 }
 
 /// The scenes whose lights together are those of the lamps in `lit`: one for each spot light that
-/// throws a shadow, and one for the rest, which shines through everything here as in the game.
-fn parts(lit: &Scene) -> Vec<Scene> {
+/// throws a shadow, and one for the rest, which shines through everything here as in the game. The
+/// shadows are those of its shadow map, but for lamps that reach no further than `near`.
+fn parts(lit: &Scene, near: f32) -> Vec<Scene> {
     let throws = |lamp: &SpotLight| lamp.cast_shadow && lamp.intensity > 0.0;
     let mut parts = Vec::new();
     for (at, lamp) in lit.spot_lights().iter().enumerate() {
@@ -236,7 +237,9 @@ fn parts(lit: &Scene) -> Vec<Scene> {
             for lamp in scene.point_lights_mut() {
                 lamp.intensity = 0.0;
             }
-            as_in_the_shadow_map(&mut scene, lamp);
+            if lamp.range > near {
+                as_in_the_shadow_map(&mut scene, lamp);
+            }
             parts.push(scene);
         }
     }
@@ -306,8 +309,13 @@ fn as_in_the_shadow_map(scene: &mut Scene, lamp: &SpotLight) {
 }
 
 /// The given share of the light `day` with that of the lamps in `lit` added to it, as the game would draw it: without
-/// what they throw back from the walls.
-fn on_top((day, daylight): (&BakedLight, f32), lit: &Scene, settings: &BakeSettings) -> BakedLight {
+/// what they throw back from the walls. What `near` means is said at [`parts`].
+pub(super) fn on_top(
+    (day, daylight): (&BakedLight, f32),
+    lit: &Scene,
+    settings: &BakeSettings,
+    near: f32,
+) -> BakedLight {
     let mut light = day.clone();
     let settings = settings.clone().with_bounces(0);
     let mut texels = decode(day);
@@ -318,7 +326,7 @@ fn on_top((day, daylight): (&BakedLight, f32), lit: &Scene, settings: &BakeSetti
         *value *= daylight;
     }
     let bounds = [day.volume_min, day.volume_max].map(Vec3::from);
-    for lit in parts(lit) {
+    for lit in parts(lit, near) {
         let maps = bake_lightmaps(&lit, &settings);
         if [maps.width(), maps.height()] != [day.width, day.height] {
             eprintln!("bake: the lamps of 1936 are laid out differently and are left out");
@@ -342,21 +350,31 @@ fn on_top((day, daylight): (&BakedLight, f32), lit: &Scene, settings: &BakeSetti
 /// The `light` of the lamps in `lit` and so much `daylight`, laid out by `settings`, without what comes from the picture that
 /// the room `built` reflects in it; and that picture.
 fn with_mirror(
-    mut light: BakedLight,
+    light: BakedLight,
     built: &Scene,
     (lit, daylight): (&Scene, f32),
     settings: &BakeSettings,
 ) -> (BakedLight, EnvironmentMap) {
-    let settings = settings.clone().with_bounces(0);
     let mirror = Mirror::of(built, lit, &light, daylight);
+    (without(light, &mirror, lit, settings), mirror.map)
+}
+
+/// The `light` of `lit`, laid out by `settings`, less the even light of `mirror`.
+pub(super) fn without(
+    mut light: BakedLight,
+    mirror: &Mirror,
+    lit: &Scene,
+    settings: &BakeSettings,
+) -> BakedLight {
+    let settings = settings.clone().with_bounces(0);
     let mut texels = decode(&light);
     mirror.take_from(lit, &settings, &mut texels, &mut light.probes);
     (light.rgba, light.intensity) = super::encode(&texels, BRIGHTEST);
-    (light, mirror.map)
+    light
 }
 
 /// The texels of `light`.
-fn decode(light: &BakedLight) -> Vec<[f32; 3]> {
+pub(super) fn decode(light: &BakedLight) -> Vec<[f32; 3]> {
     let linear = |code: u8| relic::core::color::srgb_channel_to_linear(f32::from(code) / 255.0);
     (light.rgba.as_chunks::<4>().0.iter())
         .map(|t| [t[0], t[1], t[2]].map(|code| linear(code) * light.intensity))
@@ -535,7 +553,7 @@ mod tests {
             let mut lamp = SpotLight::new(Vec3::Y * 28.0, Vec3::NEG_Y, 0xffffff, 900.0, 60.0, 0.3);
             lamp.cast_shadow = true;
             scene.add_spot_light(lamp);
-            let parts = parts(&scene);
+            let parts = parts(&scene, 0.0);
             assert_eq!(parts.len(), 2);
             let settings = BakeSettings::default()
                 .with_samples(4)

@@ -3,6 +3,7 @@
 
 use std::f32::consts::{PI, TAU};
 
+use relic::core::{MeshEntry, SceneNode};
 use relic::glam::Vec4;
 use relic::prelude::*;
 
@@ -21,6 +22,7 @@ use super::state::{POURS_AT, PUFFS, Stage, TREE, Tram, Tree};
 use super::tram;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::things::unshadowed;
+use crate::zone::FilmModel;
 use crate::zones::cinema::hash;
 
 /// What there is of the table at one size.
@@ -63,6 +65,35 @@ pub fn put(
         .with_name(name)
         .with_cast_shadow(!glass);
     scene.add_mesh_to(group, mesh)
+}
+
+/// What stands still on the table of 1936, for a light of its own. The tram, the fallen tree, the
+/// reels and all that comes with a puzzle are not in it: they would leave their shadows behind.
+pub fn model(scene: &Scene) -> FilmModel {
+    let graph = scene.graph();
+    let here = |node: NodeId, names: &[&str]| {
+        let known = |n: &SceneNode| names.contains(&n.name.as_str());
+        let board = graph.node(node).filter(|n| known(n)).and_then(|n| n.parent);
+        board.is_some_and(|board| {
+            graph.node(board).is_some_and(|n| n.name == "board")
+                && graph.world_matrix(board).x_axis.length() < 2.0
+        })
+    };
+    let wears = |m: &&MeshEntry| {
+        here(m.node, &["ground", "edge", "park"]) && m.material.blend_mode == BlendMode::Opaque
+    };
+    let wears: Vec<NodeId> = (scene.meshes().iter().filter(wears))
+        .map(|m| m.node)
+        .collect();
+    FilmModel {
+        // [`park::Pile::finish`] puts it last.
+        painted: wears.last().map(|node| (*node, Swatch::Dark.field())),
+        wears,
+        stands: (scene.instanced_meshes().iter().map(|m| m.node))
+            .filter(|node| here(*node, &["sponge"]))
+            .collect(),
+        fine: TIMES,
+    }
 }
 
 /// The two boards, whose meshes are the same.

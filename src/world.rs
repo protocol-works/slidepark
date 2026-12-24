@@ -7,7 +7,8 @@ use relic::prelude::*;
 
 use crate::assets::Assets;
 use crate::bake::{
-    BakeQuality, BakedLight, FilmLight, LightStore, SecondLight, light_scene_with_predecoded,
+    BakeQuality, BakedLight, FilmLight, LightStore, SecondLight, light_model,
+    light_scene_with_predecoded,
 };
 use crate::clock::Stopwatch;
 use crate::files::Files;
@@ -323,7 +324,7 @@ pub(crate) fn build_zone_single(
         second: &options.second_light,
         ..LightStore::new(&options.cache_dir, &options.files)
     };
-    let (report, film_light) = light_scene_with_predecoded(
+    let (report, mut film_light) = light_scene_with_predecoded(
         def.name,
         &mut zone.scene,
         &zone.baked,
@@ -340,6 +341,18 @@ pub(crate) fn build_zone_single(
     // Puzzle props are added after the bake too: they move, and the bake cache stays
     // valid whatever the puzzle looks like.
     crate::interact::install(&mut zone);
+    if let Some(light) = &mut film_light {
+        let how = (&zone.baked, &zone.bake);
+        light_model(
+            def.name,
+            &mut zone.scene,
+            how,
+            light,
+            options.quality,
+            &store,
+        )
+        .map_err(|e| format!("zone '{}': {e}", def.name))?;
+    }
     meshes::settle(&mut zone.scene, SceneMark::default());
     let physics = collision_world(&zone.colliders);
     println!(

@@ -22,7 +22,8 @@ struct Row {
 pub fn list(scene: &Scene, camera: &Camera) -> String {
     let frustum = Frustum::from_camera(camera);
     let mut rows: BTreeMap<String, Row> = BTreeMap::new();
-    let mut add = |node: NodeId, triangles: usize, casts: bool| {
+    // Of instances with coarser shapes, only those in the picture count, each in its own shape.
+    let mut add = |node: NodeId, (triangles, all): (usize, usize), casts: bool| {
         if triangles == 0 || !scene.graph().world_visible(node) {
             return;
         }
@@ -36,20 +37,24 @@ pub fn list(scene: &Scene, camera: &Camera) -> String {
         }
         if casts {
             row.casters += 1;
-            row.shades += triangles;
+            row.shades += all;
         }
     };
     for mesh in scene.meshes() {
-        add(mesh.node, triangles(&mesh.geometry), mesh.cast_shadow);
+        let all = triangles(&mesh.geometry);
+        add(mesh.node, (all, all), mesh.cast_shadow);
     }
     for mesh in scene.instanced_meshes() {
         let one = triangles(mesh.mesh.geometry());
         let all = one * mesh.mesh.instance_count();
-        add(mesh.node, all, mesh.mesh.cast_shadow);
+        let world = scene.world_matrix(mesh.node);
+        let near = levels(&mesh.mesh, world, (&frustum, camera.eye));
+        let near = near.iter().map(|(_, count, one)| count * one).sum();
+        add(mesh.node, (near, all), mesh.mesh.cast_shadow);
     }
     for skin in scene.skinned_meshes() {
         let count = skin.base_mesh.triangle_count();
-        add(skin.node, count, skin.cast_shadow);
+        add(skin.node, (count, count), skin.cast_shadow);
     }
     let mut rows: Vec<_> = rows.into_iter().collect();
     rows.sort_by_key(|(_, row)| std::cmp::Reverse(row.triangles + row.shades));
@@ -67,6 +72,21 @@ pub fn list(scene: &Scene, camera: &Camera) -> String {
             "  {name:<30} {:>3} {:>8}   casts {:>3} {:>8}",
             row.seen, row.triangles, row.casters, row.shades
         );
+    }
+    for mesh in scene.instanced_meshes() {
+        if mesh.mesh.lod_levels().is_empty() || !scene.graph().world_visible(mesh.node) {
+            continue;
+        }
+        let name = (scene.graph().node(mesh.node)).map_or("?", |n| n.name.as_str());
+        let world = scene.world_matrix(mesh.node);
+        let levels = levels(&mesh.mesh, world, (&frustum, camera.eye));
+        if levels.iter().map(|level| level.1 * level.2).sum::<usize>() > 0 {
+            let _ = write!(text, "  levels of {name}:");
+            for (from, count, one) in levels {
+                let _ = write!(text, "  {from:.0} m {count} x {one}");
+            }
+            text.push('\n');
+        }
     }
     let sun = scene.directional_light;
     let _ = writeln!(
@@ -95,6 +115,38 @@ pub fn list(scene: &Scene, camera: &Camera) -> String {
     text
 }
 
+/// How `mesh`, which hangs at `world`, is drawn from `eye`: for each of its shapes from where on it is
+/// drawn, how many instances have it, and its triangles. Those outside `frustum` do not count if the
+/// mesh is culled one by one.
+fn levels(
+    mesh: &InstancedMesh,
+    world: Mat4,
+    (frustum, eye): (&Frustum, Vec3),
+) -> Vec<(f32, usize, usize)> {
+    let mut levels = vec![(0.0, 0, triangles(mesh.geometry()))];
+    let others = mesh.lod_levels().iter();
+    levels.extend(others.map(|level| (level.threshold.value(), 0, triangles(&level.geometry))));
+    let radius = match mesh.geometry() {
+        Geometry::Custom(shape) => (shape.vertices.iter())
+            .map(|v| Vec3::from(v.pos).length())
+            .fold(0.0, f32::max),
+        _ => 1.0,
+    };
+    for own in mesh.matrices() {
+        let whole = world * *own;
+        let at = whole.w_axis.truncate();
+        let grown = radius * whole.x_axis.truncate().length();
+        if mesh.frustum_culled && !frustum.intersects_sphere(at, grown) {
+            continue;
+        }
+        let far = at.distance(eye);
+        if let Some(level) = levels.iter_mut().rev().find(|(from, ..)| far >= *from) {
+            level.1 += 1;
+        }
+    }
+    levels
+}
+
 fn triangles(geometry: &Geometry) -> usize {
     match geometry {
         Geometry::Custom(mesh) => mesh.triangle_count(),
@@ -114,7 +166,11 @@ pub fn memory(scene: &Scene) -> String {
             let (width, height) = (picture.width(), picture.height());
             let packed = (picture.compressed()).map(|c| c.format().level_byte_len(width, height));
             let one = packed.unwrap_or((width * height * 4) as usize);
-            let whole = if picture.mip_level_count() > 1 { one * 4 / 3 } else { one };
+            let whole = if picture.mip_level_count() > 1 {
+                one * 4 / 3
+            } else {
+                one
+            };
             let kind = if packed.is_some() { "packed" } else { "plain" };
             let said = format!("{at:>4} {width:>5} x {height:<5} {kind}");
             (whole, picture.rgba().len(), said)

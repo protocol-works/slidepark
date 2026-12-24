@@ -51,7 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On the headset the lamps of 1936 are baked into a second light that takes the place of today's when
   the goggles go on, with reflections of its own, so that hardly a lamp has to be worked out for
   every pixel. That goes for the lamp over the model and for the picture house with its lamps down,
-  too, whose ceiling stays as dark as it is on the desktop.
+  too, whose ceiling stays as dark as it is on the desktop. The park on the table keeps the shadows
+  of its buildings, tubes and trees.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.

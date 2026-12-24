@@ -395,6 +395,23 @@ pub struct BakeSpec {
     /// Where things stand in front of the volume, beyond its smallest `Z`, that those lamps shine on.
     /// Out there everything has the light of one place, this one.
     pub film_beyond: Option<Vec3>,
+    /// Finds what stands still on something small that the game puts up in 1936, to be baked by
+    /// itself and finer than the room (see `src/bake/model.rs`).
+    pub film_model: Option<fn(&Scene) -> FilmModel>,
+}
+
+/// Something small that gets the light of 1936 by itself.
+#[derive(Clone, Debug, Default)]
+pub struct FilmModel {
+    /// What of it wears the light, and throws shadows on the rest.
+    pub wears: Vec<NodeId>,
+    /// Instanced meshes that only throw shadows.
+    pub stands: Vec<NodeId>,
+    /// How many times as fine as the room it is baked.
+    pub fine: f32,
+    /// The mesh of those that has the paint for deep shadow, and the corners of that paint on its
+    /// sheet.
+    pub painted: Option<(NodeId, [Vec2; 2])>,
 }
 
 impl Default for BakeSpec {
@@ -408,6 +425,7 @@ impl Default for BakeSpec {
             fog_takes_probe_light: true,
             film_lamps: &[],
             film_beyond: None,
+            film_model: None,
         }
     }
 }

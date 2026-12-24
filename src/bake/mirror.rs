@@ -75,6 +75,13 @@ impl Mirror {
         sum.max(Vec3::ZERO)
     }
 
+    /// The even light on each texel of the room `lit`, laid out by `settings`.
+    pub(super) fn over(&self, lit: &Scene, settings: &BakeSettings) -> Vec<Vec3> {
+        let ways = facing(lit, settings).into_iter();
+        ways.map(|n| if n == Vec3::ZERO { n } else { self.on(n) })
+            .collect()
+    }
+
     /// Takes the even light out of the `texels` of the room `lit`, laid out by `settings`, and out
     /// of its `probes`.
     pub(super) fn take_from(

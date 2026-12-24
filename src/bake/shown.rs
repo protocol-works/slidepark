@@ -3,6 +3,9 @@
 
 use relic::prelude::*;
 
+use super::BakedLight;
+use super::mirror::Mirror;
+
 /// How much brighter than it was baked a lamp must burn before the rest is added to the scene.
 const MARGIN: f32 = 1.05;
 /// How much of what was baked of it a lamp must burn with for the light it is in to be shown.
@@ -89,6 +92,8 @@ pub(super) struct Look {
     points: Vec<Option<Lamp>>,
     /// Something small that wears the light, for [`FilmLight::hidden`].
     sample: Scene,
+    /// The light of the model of the room, and how bright it is.
+    model: Option<(TextureId, f32)>,
 }
 
 /// A scene with something small that wears `texture` of `scene` and reflects `mirror`.
@@ -124,6 +129,7 @@ impl Look {
             probes: None,
             mirror: (scene.environment().cloned(), scene.environment_intensity),
             sample: sample(scene, map.texture, scene.environment().cloned()),
+            model: None,
             spots: Vec::new(),
             points: Vec::new(),
         }
@@ -148,6 +154,7 @@ impl Look {
             daylight,
             probes: Some(probes),
             sample: sample(scene, texture, Some(map.clone())),
+            model: None,
             mirror: (Some(map), FAINT),
             spots: (lit.spot_lights().iter())
                 .map(|l| Lamp::new(l.position, l.intensity))
@@ -182,6 +189,8 @@ pub struct FilmLight {
     shown: usize,
     /// One of the meshes that wear it.
     worn_by: Option<NodeId>,
+    /// The meshes of the model of the room, which wear a light of their own in 1936.
+    model: Vec<NodeId>,
     /// How bright the room has its walls and its probes.
     walls: Level,
     air: Level,
@@ -201,9 +210,39 @@ impl FilmLight {
             looks: std::iter::once(today).chain(others).collect(),
             shown: 0,
             worn_by: Some(worn_by),
+            model: Vec::new(),
             given: 1.0,
             eases: 1.0,
         }
+    }
+
+    /// What there is to reflect in the light number `at`.
+    pub(super) fn mirror(&self, at: usize) -> Option<Mirror> {
+        let map = self.looks.get(at)?.mirror.0.as_ref()?;
+        Some(Mirror::new((*map.map).clone()))
+    }
+
+    /// Lets the meshes `nodes` of `scene` wear `lights`, one for each light of 1936. Nobody sees them
+    /// today.
+    pub(super) fn wear(
+        &mut self,
+        scene: &mut Scene,
+        nodes: impl Iterator<Item = NodeId>,
+        lights: &[BakedLight],
+    ) {
+        for (at, (look, light)) in self.looks.iter_mut().skip(1).zip(lights).enumerate() {
+            let Some(texture) = super::atlas(scene, light) else {
+                continue;
+            };
+            if at == 0 {
+                super::wear(scene, light, texture);
+            }
+            look.model = Some((texture, light.intensity));
+            if let Some(atlas) = scene.texture(texture) {
+                look.sample.add_texture(atlas.clone());
+            }
+        }
+        self.model = nodes.collect();
     }
 
     /// Shows the light of 1936 in `scene`, or today's. Call it before each frame, after the room has
@@ -271,6 +310,13 @@ impl FilmLight {
             let node = mesh.node;
             if let Some(map) = scene.mesh_mut(node).and_then(|m| m.lightmap.as_mut()) {
                 (map.texture, map.intensity) = (texture, bright);
+            }
+        }
+        if let Some((texture, full)) = to.model {
+            for node in &self.model {
+                if let Some(map) = scene.mesh_mut(*node).and_then(|m| m.lightmap.as_mut()) {
+                    (map.texture, map.intensity) = (texture, full * air);
+                }
             }
         }
         if let Some(probes) = &mut scene.irradiance_volume {
@@ -343,6 +389,7 @@ impl FilmLight {
             looks: vec![today, lit],
             shown: 1,
             worn_by: None,
+            model: Vec::new(),
             walls: Level::new(1.0),
             air: Level::new(1.0),
             given: 1.0,

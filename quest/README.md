@@ -125,6 +125,11 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   comes with it is taken out of the bake again. It is one picture for the whole room, so the broad
   sheen of a lamp close by is missing. The giant set outside the miniature's window has the light of
   one more layer of probes.
+  The model on the miniature's table has a finer light of its own (`src/bake/model.rs`,
+  `quest/light/miniature-1936-model*`), with the shadows of its buildings, tubes and trees on the
+  hill. Only what stands still throws one: nothing that a puzzle moves leaves its shadow behind.
+  What lies in deep shadow there, or is painted as one, is a mesh of its own with dull paint, since
+  the picture that everything reflects does not know that the model is in its own way.
   When the shape or the lamps of such a room change, bake it again (about a minute):
   `cargo run --release --manifest-path quest/Cargo.toml --example film_light -- hotel`, from the root
   (several rooms can be named).
