@@ -233,8 +233,8 @@ impl Game {
                     None => self.player.stand(Footing::default()),
                 }
                 let blinks = self.play.film(zone).is_some_and(|film| film.acts.blinks);
-                if blinks && self.goggles.shows() == Some(View::Beside) && self.goggles.on() {
-                    self.goggles = Goggles::put_on(View::Beside);
+                if blinks {
+                    self.goggles.blinks();
                 }
                 if curtain >= 1.0 && self.route.summer() {
                     self.lights_up(zone);

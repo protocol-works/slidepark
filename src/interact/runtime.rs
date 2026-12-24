@@ -241,6 +241,7 @@ impl ZoneRuntime {
             .with_velocity(linear)
             .with_angular_velocity(angular);
         state.pose = pose;
+        state.went = linear;
         state.still = 0.0;
         state.water = None;
         state.place = Place::Loose(self.props.add_body(body));

@@ -150,6 +150,7 @@ mod tests {
             reels: 3,
             struck: None,
             used: None,
+            waves: false,
             stuck: 0.0,
         }
     }

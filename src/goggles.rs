@@ -157,6 +157,21 @@ impl Goggles {
         true
     }
 
+    /// Shuts the diamond's lids and opens them again on whatever there is, whether they are on or off.
+    pub fn blinks(&mut self) {
+        match self {
+            Self::On {
+                shows: View::Beside,
+                since,
+            } => *since = 0.0,
+            Self::Off {
+                was: View::Beside,
+                since,
+            } if *since >= FALLEN => *since = FALLEN,
+            _ => {}
+        }
+    }
+
     /// Takes them off for good: the picture goes first, as when they are switched off, and then they are gone.
     pub fn lay_down(&mut self) {
         match *self {

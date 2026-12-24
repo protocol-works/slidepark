@@ -89,6 +89,8 @@ pub struct ItemState {
     pub pose: Pose3,
     /// What holds it there.
     pub place: Place,
+    /// How fast it was when the player last let go of it.
+    pub went: Vec3,
     /// Seconds it has been left alone, for the slow bob of what floats.
     pub(super) still: f32,
     /// The water it is in.
@@ -144,6 +146,7 @@ impl ItemState {
         Self {
             pose: item.home,
             place,
+            went: Vec3::ZERO,
             still: float::SETTLED,
             water: None,
             fall: None,

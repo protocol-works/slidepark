@@ -366,6 +366,8 @@ pub struct Facts<'a> {
     pub struck: Option<usize>,
     /// The toy that was used since the last tick.
     pub used: Option<usize>,
+    /// Whether the player reached out with an empty hand and there was nothing there to take: a wave.
+    pub waves: bool,
     /// Seconds since the player last got any further.
     pub stuck: f32,
 }
@@ -399,6 +401,8 @@ impl Facts<'_> {
 pub enum Drive {
     /// Moves it: nobody can take it, and nothing pushes it.
     To(Pose3),
+    /// Moves it, whichever year is on show, and a hand can take it all the same.
+    Offer(Pose3),
     /// Lets it go at that speed.
     Free(Vec3),
     /// Puts it back where it starts.
@@ -516,6 +520,9 @@ pub struct Acts {
     /// How high something holds the player's feet that moves and has no solid of its own, for this tick
     /// only and after [`Self::carry`]: they stand there as on any floor.
     pub stands: Option<f32>,
+    /// Whether whatever the player holds is taken out of their hands, in this tick only. It is the
+    /// machine's from there on.
+    pub empties: bool,
     /// Whether the diamond's lids shut and open once more on the same picture: whatever is done to the player
     /// in that tick happens behind them, as when the goggles are switched.
     pub blinks: bool,
@@ -541,6 +548,7 @@ impl Acts {
         self.speed = None;
         self.stands = None;
         self.blinks = false;
+        self.empties = false;
         self.carry = Vec3::ZERO;
         self.onward = false;
         self.shut = None;
