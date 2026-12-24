@@ -286,4 +286,66 @@ mod tests {
         println!("{faces} faces");
         assert!(faces < 6_000_000, "{faces}");
     }
+
+    /// What of it there is to draw at one moment and the next, in the picture or for the shadows in it.
+    #[test]
+    fn nothing_is_drawn_that_nobody_sees() {
+        let mut assets = crate::assets::Assets::new().with_max_texels(Some(8));
+        let mut ctx = BuildCtx {
+            assets: &mut assets,
+            dir: "links",
+        };
+        let mut link = build(&mut ctx).expect("it stands");
+        let way = way();
+        let mut animate = link.animate.take().expect("it moves");
+        let rider = link.carriage.expect("somebody rides");
+        let mut looks = [4.0, 24.0, 36.0, 47.0, 60.0, 78.0, 92.0, 105.0]
+            .into_iter()
+            .peekable();
+        for step in 0..530 {
+            let time = step as f32 * 0.2;
+            let s = (0..1100).find(|s| way.when(*s as f32) >= time);
+            if let Some(t) = link.scene.transform_mut(rider) {
+                t.position = way.rail.position(s.unwrap_or(1100) as f32);
+            }
+            animate(&mut link.scene, time);
+            if looks.next_if(|at| time >= *at).is_none() {
+                continue;
+            }
+            let scene = &link.scene;
+            let mut all = std::collections::BTreeMap::<String, [usize; 3]>::new();
+            let mut count = |node: NodeId, faces: usize, casts: bool| {
+                if scene.world_visible(node) {
+                    let name = scene.graph().node(node).map(|n| n.name.to_string());
+                    let sum = all.entry(name.unwrap_or_default()).or_default();
+                    sum[0] += faces;
+                    sum[1] += if casts { faces } else { 0 };
+                    sum[2] += 1;
+                }
+            };
+            for entry in scene.meshes() {
+                let faces = entry.geometry.to_mesh_data().triangle_count();
+                count(entry.node, faces, entry.cast_shadow);
+            }
+            for entry in scene.instanced_meshes() {
+                let mesh = &entry.mesh;
+                let faces = mesh.geometry().to_mesh_data().triangle_count();
+                count(entry.node, faces * mesh.instance_count(), mesh.cast_shadow);
+            }
+            let mut all: Vec<_> = all.into_iter().collect();
+            all.sort_by_key(|(_, sum)| std::cmp::Reverse(sum[0] + 4 * sum[1]));
+            let whole = |k: usize| all.iter().map(|(_, sum)| sum[k]).sum::<usize>();
+            println!(
+                "at {time:.0} s: {} faces, {} of them throw shadows, {} draws",
+                whole(0),
+                whole(1),
+                whole(2)
+            );
+            for (name, [faces, casts, draws]) in all.iter().take(14) {
+                println!("{faces:>9} {casts:>9} {draws:>4} {name}");
+            }
+            assert!(whole(0) < 1_300_000, "at {time} s");
+        }
+        assert!(looks.next().is_none());
+    }
 }
