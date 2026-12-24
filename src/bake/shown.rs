@@ -103,14 +103,19 @@ fn sample(scene: &Scene, texture: TextureId, mirror: Option<EnvironmentConfig>) 
     let mut sample = Scene::new();
     sample.set_environment(mirror);
     if let Some(atlas) = scene.texture(texture) {
-        let map = Lightmap::new(sample.add_texture(atlas.clone()));
-        let look = StandardMaterial::from_hex(0x808080);
-        let node = sample.add(Mesh::new(PlaneGeometry::new(0.01, 0.01), look));
-        if let Some(mesh) = sample.mesh_mut(node) {
-            mesh.lightmap = Some(map);
-        }
+        put_on(&mut sample, atlas.clone());
     }
     sample
+}
+
+/// Adds something small to `sample` that wears `atlas`: only what is drawn gets to the GPU.
+fn put_on(sample: &mut Scene, atlas: Texture2D) {
+    let map = Lightmap::new(sample.add_texture(atlas));
+    let look = StandardMaterial::from_hex(0x808080);
+    let node = sample.add(Mesh::new(PlaneGeometry::new(0.01, 0.01), look));
+    if let Some(mesh) = sample.mesh_mut(node) {
+        mesh.lightmap = Some(map);
+    }
 }
 
 /// How bright it is at `eye` with `probes`, before their intensity.
@@ -244,7 +249,7 @@ impl FilmLight {
             }
             look.model = Some((texture, light.intensity));
             if let Some(atlas) = scene.texture(texture) {
-                look.sample.add_texture(atlas.clone());
+                put_on(&mut look.sample, atlas.clone());
             }
         }
         self.model = nodes.collect();
@@ -551,5 +556,42 @@ mod tests {
             .content_id();
         assert_eq!(same, content);
         assert!(hidden[0].environment().is_some());
+    }
+
+    /// Only what something wears gets to the GPU before it is seen.
+    #[test]
+    fn the_light_of_the_model_is_worn_before_it_is_seen() {
+        let mut scene = lamps(2.0, 1.0);
+        let model = scene.add(Mesh::new(
+            PlaneGeometry::new(1.0, 1.0),
+            StandardMaterial::from_hex(0x808080),
+        ));
+        let index = scene.meshes().len() as u32 - 1;
+        let mut light = FilmLight::with_lamps_of(&scene);
+        light
+            .looks
+            .push(FilmLight::with_lamps_of(&scene).looks.remove(1));
+        let lights = [40_u8, 90].map(|grey| BakedLight {
+            width: 2,
+            height: 2,
+            rgba: vec![grey; 16],
+            intensity: 1.0,
+            bicubic: false,
+            placements: vec![(index, [1.0; 2], [0.0; 2])],
+            volume_min: [0.0; 3],
+            volume_max: [1.0; 3],
+            volume_counts: [2; 3],
+            probes: Vec::new(),
+        });
+        light.wear(&mut scene, std::iter::once(model), &lights);
+        light.shown = 0;
+        let hidden: Vec<&Scene> = light.hidden().collect();
+        assert_eq!(hidden.len(), 2);
+        for (hidden, light) in hidden.into_iter().zip(&lights) {
+            let worn = (hidden.meshes().iter())
+                .filter_map(|mesh| hidden.texture(mesh.lightmap?.texture))
+                .any(|texture| texture.rgba() == light.rgba);
+            assert!(worn, "nothing wears it");
+        }
     }
 }
