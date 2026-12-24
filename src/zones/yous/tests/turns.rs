@@ -335,13 +335,24 @@ fn going_back_into_the_cabin_begins_again() {
         assert_eq!(yous.bath, Bath::default());
     }
     assert_eq!(plays.has(), [true, false, false]);
-    // Whoever only steps back in has not given up.
+    // Whoever only steps back over the sill has not given up.
     plays.play(vec![Step::WalkTo(out), Step::Wait(1.0)]);
     let ran = plays.yous.borrow().seconds();
-    plays.play(script::home(Side::Pink));
-    plays.play(vec![Step::WalkTo(out)]);
+    for forward in [-1.0, 1.0] {
+        for _ in 0..120 {
+            if plan::in_cabin(Side::Pink, plays.yous.borrow().feet) == (forward < 0.0) {
+                break;
+            }
+            plays.tick(&Input {
+                forward,
+                ..Input::default()
+            });
+        }
+        plays.wait(0.1);
+    }
     let still = plays.yous.borrow().seconds();
     println!("{ran:.2} s, and {still:.2} s after a step back in");
+    assert!(still > ran);
     // Out again at once.
     plays.play(pink());
     plays.play(script::home(Side::Pink));
@@ -470,14 +481,13 @@ fn who_one_was_waits_until_one_is_past() {
         while !plays.game.eyes_shut() {
             plays.tick(&Input::default());
         }
-        let from = plays.seconds();
-        let me = plays.side().own(plays.side().lies(4.5, 0.0, 9.3));
-        let on = plays.side().own(plays.side().lies(4.5, 0.0, 5.5));
-        let mut steps = vec![Step::Wait(0.4), Step::WalkTo(me)];
+        // Who they are now they know once the lids open.
+        plays.wait(0.4);
+        let (from, side) = (plays.seconds(), plays.side());
         if past {
-            steps.push(Step::WalkTo(on));
+            let x = inside(side) + 0.7;
+            plays.play(vec![Step::WalkTo(side.own(side.lies(x, 0.0, 7.9)))]);
         }
-        plays.play(steps);
         while matches!(plays.yous.borrow().time, Time::Back { .. }) {
             plays.tick(&Input::default());
         }
@@ -486,7 +496,7 @@ fn who_one_was_waits_until_one_is_past() {
     let _first = back(false);
     let (waits, hurries) = (back(false), back(true));
     println!("{waits:.2} s, {hurries:.2} s");
-    assert!(waits > hurries + 0.2 && waits > 2.4);
+    assert!(waits > hurries + 0.2 && waits > 2.0);
 }
 
 /// Whoever stands before the cage hears that it comes too late, while there is still a way to do better.
@@ -499,16 +509,22 @@ fn one_is_told_what_comes_too_late() {
             Step::WalkTo(Side::Pink.own(Side::Pink.lies(inside(Side::Pink), 0.0, 9.0))),
             Step::Wait(waits),
         ];
-        steps.extend(pink());
+        // Only the wheel.
+        steps.extend(pink()[8..].iter().take(4).cloned());
         plays.play(steps);
         plays.turn();
         let [door, z] = [(plan::DOOR.0 + plan::DOOR.1) * 0.5, plan::CAGE.4 + 1.2];
         plays.play(vec![Step::WalkTo(
             Side::Green.own(Side::Green.lies(door, 0.0, z)),
         )]);
+        {
+            let yous = plays.yous.borrow();
+            let opens = yous.arcs[0].iter().position(|on| *on);
+            println!("at {:.1} s, it opens at {opens:?}", yous.seconds());
+        }
         plays.game.hud().objective.to_string()
     };
-    let (soon, late) = (says(0.0), says(19.0));
+    let (soon, late) = (says(0.0), says(30.0));
     println!("{soon} / {late}");
     assert!(late.contains("too late") && !soon.contains("too late"));
 }

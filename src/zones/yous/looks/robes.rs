@@ -200,23 +200,12 @@ impl Hangs {
 const WHITE: u32 = 0xf4_f0_e6;
 /// The soft dark spot under somebody: how large it is, how dark in its middle, and how far over the floor it lies.
 const SPOT: Vec2 = Vec2::new(0.86, 0.72);
-const DARK: f32 = 0.55;
+const DARK: f32 = 0.85;
 const OVER: f32 = 0.008;
 
 /// One such spot, darkest in its middle and gone at its edge.
 fn spot(works: &mut super::Works<'_>) -> NodeId {
-    const TEXELS: u32 = 64;
-    let texels = (0..TEXELS * TEXELS)
-        .flat_map(|i| {
-            let to = |k: u32| (k as f32 + 0.5) / TEXELS as f32 * 2.0 - 1.0;
-            let off = Vec2::new(to(i % TEXELS), to(i / TEXELS)).length().min(1.0);
-            let soft = (1.0 - off * off).powi(2);
-            [255, 255, 255, (soft * 255.0) as u8]
-        })
-        .collect::<Vec<u8>>();
-    let map = works
-        .scene
-        .add_texture(Texture2D::from_rgba8(TEXELS, TEXELS, texels));
+    let map = (works.scene).add_texture(Texture2D::radial_glow(64, 0xff_ff_ff, 1.0));
     let mut card = Parts::new();
     card.card(
         Vec3::ZERO,
@@ -228,7 +217,7 @@ fn spot(works: &mut super::Works<'_>) -> NodeId {
         .with_albedo_map(map)
         .with_opacity(DARK)
         .with_blend_mode(BlendMode::Alpha)
-        .with_rim(0.0);
+        .with_depth_write(false);
     let mesh = InstancedMesh::new(Geometry::custom(card.mesh()), dark, MOST)
         .with_name("robe-spot")
         .with_pickable(false)
