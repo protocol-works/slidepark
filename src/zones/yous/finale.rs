@@ -109,10 +109,18 @@ impl Path {
             let (from, part) = (i / FINE, (i % FINE) as f32 / FINE as f32);
             let corner = |k: usize| corners[k.min(last)].0;
             let at = bend(
-                [corner(from.saturating_sub(1)), corner(from), corner(from + 1), corner(from + 2)],
+                [
+                    corner(from.saturating_sub(1)),
+                    corner(from),
+                    corner(from + 1),
+                    corner(from + 2),
+                ],
                 part,
             );
-            let up = corners[from].1.lerp(corners[(from + 1).min(last)].1, part).normalize_or(Vec3::Y);
+            let up = corners[from]
+                .1
+                .lerp(corners[(from + 1).min(last)].1, part)
+                .normalize_or(Vec3::Y);
             spots.push((at, up));
         }
         // Whoever goes beside others takes the same bends.
@@ -142,7 +150,8 @@ impl Path {
         }
         let next = self.along.partition_point(|a| *a <= far).max(1);
         let ((a, up), (b, to)) = (*self.spots.get(next - 1)?, *self.spots.get(next)?);
-        let part = (far - self.along[next - 1]) / (self.along[next] - self.along[next - 1]).max(1e-5);
+        let part =
+            (far - self.along[next - 1]) / (self.along[next] - self.along[next - 1]).max(1e-5);
         let up = up.lerp(to, part).normalize_or(Vec3::Y);
         let ahead = (b - a).normalize_or(Vec3::Z);
         Some(Stands {
@@ -156,7 +165,10 @@ impl Path {
 /// A smooth curve through four places, `k` of the way from the second to the third.
 fn bend([a, b, c, d]: [Vec3; 4], k: f32) -> Vec3 {
     let (k2, k3) = (k * k, k * k * k);
-    (b * 2.0 + (c - a) * k + (a * 2.0 - b * 5.0 + c * 4.0 - d) * k2 + (b * 3.0 - a - c * 3.0 + d) * k3)
+    (b * 2.0
+        + (c - a) * k
+        + (a * 2.0 - b * 5.0 + c * 4.0 - d) * k2
+        + (b * 3.0 - a - c * 3.0 + d) * k3)
         * 0.5
 }
 

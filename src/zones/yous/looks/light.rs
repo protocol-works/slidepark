@@ -32,7 +32,14 @@ pub struct Lights {
 fn sun(side: Side) -> SpotLight {
     let from = SUN.normalize_or(Vec3::X) * FAR;
     let wide = 0.5 * (HALF.y * HALF.y + HALF.z * HALF.z).sqrt() / (FAR * 0.5 - 6.0);
-    SpotLight::new(side.own(from), side.way(-from), 0xff_ee_d2, BRIGHT * FAR * FAR, FAR * 1.7, wide.atan() * 1.05)
+    SpotLight::new(
+        side.own(from),
+        side.way(-from),
+        0xff_ee_d2,
+        BRIGHT * FAR * FAR,
+        FAR * 1.7,
+        wide.atan() * 1.05,
+    )
 }
 
 /// What is to be seen from the sun of `side`: six round windows with their bars, and nothing else.
@@ -55,7 +62,11 @@ fn windows(side: Side) -> Texture2D {
                     // Eight bars from the inner ring out.
                     let eighth = off.y.atan2(off.x) / (FRAC_PI_2 * 0.5);
                     let bar = (eighth - eighth.round()).abs() * FRAC_PI_2 * 0.5 * r;
-                    let bars = if r > 0.55 { ((bar - 0.02) / 0.05).clamp(0.12, 1.0) } else { 1.0 };
+                    let bars = if r > 0.55 {
+                        ((bar - 0.02) / 0.05).clamp(0.12, 1.0)
+                    } else {
+                        1.0
+                    };
                     let ring = (((r - 0.55).abs() - 0.02) / 0.05).clamp(0.12, 1.0);
                     edge * bars * ring
                 })
@@ -92,12 +103,19 @@ impl Lights {
             ));
         }
         // What the ball sends back of it.
-        baked
-            .points
-            .push(PointLight::new(Side::Pink.own(Vec3::ZERO), 0x9f_e6_ee, 7.0, 24.0));
+        baked.points.push(PointLight::new(
+            Side::Pink.own(Vec3::ZERO),
+            0x9f_e6_ee,
+            7.0,
+            24.0,
+        ));
         // A bulb under the roof of every cabin.
         for side in Side::ALL {
-            let at = Side::Pink.own(side.lies(plan::inside(side), plan::LINTEL - 0.32, plan::SILL + 0.9));
+            let at = Side::Pink.own(side.lies(
+                plan::inside(side),
+                plan::LINTEL - 0.32,
+                plan::SILL + 0.9,
+            ));
             baked.points.push(PointLight::new(at, 0xff_cf_96, 2.6, 7.0));
         }
         let lights = Self {
@@ -121,12 +139,23 @@ impl Lights {
                 side.own(Side::Pink.room(air.min())),
                 side.own(Side::Pink.room(air.max())),
             );
-            let counts = if side == Side::Green { [ny, nx, nz] } else { [nx, ny, nz] };
+            let counts = if side == Side::Green {
+                [ny, nx, nz]
+            } else {
+                [nx, ny, nz]
+            };
             let turned = IrradianceVolume::from_fn(a.min(b), a.max(b), counts, |at| {
                 let there = Side::Pink.own(side.room(at));
                 AmbientCube::new(
-                    [Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z]
-                        .map(|way| air.sample(there, Side::Pink.way(side.back(way)))),
+                    [
+                        Vec3::X,
+                        Vec3::NEG_X,
+                        Vec3::Y,
+                        Vec3::NEG_Y,
+                        Vec3::Z,
+                        Vec3::NEG_Z,
+                    ]
+                    .map(|way| air.sample(there, Side::Pink.way(side.back(way)))),
                 )
             });
             Some(turned.with_intensity(air.intensity))
@@ -154,7 +183,8 @@ impl Lights {
             // The net drifts as the ball turns, and breathes.
             let across = way.any_orthonormal_vector();
             let up = way.cross(across);
-            let lean = across * (0.10 * (time * 0.23 + k).sin()) + up * (0.10 * (time * 0.19 + k * 1.7).cos());
+            let lean = across * (0.10 * (time * 0.23 + k).sin())
+                + up * (0.10 * (time * 0.19 + k * 1.7).cos());
             if let Some(lamp) = scene.spot_lights_mut().get_mut(*index) {
                 lamp.position = side.own(way * 0.6);
                 lamp.direction = side.way((way + lean).normalize_or(way));

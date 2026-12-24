@@ -18,8 +18,8 @@ mod meet;
 mod tell;
 mod turns;
 
-pub use turns::Worth;
 use turns::Score;
+pub use turns::Worth;
 
 /// Seconds an attempt lasts.
 pub const LASTS: f32 = 45.0;
@@ -38,6 +38,8 @@ pub const LINGERS: f32 = 2.8;
 const TICKS: u32 = 5;
 /// How many times as fast time goes while the tap runs.
 const HURRY: f32 = 4.0;
+/// More of a wheel's states than any hand turns in one tick.
+const FASTEST: f32 = 2.0;
 /// Seconds a wave takes, and the ring of light of two hands.
 pub const WAVES: f32 = 1.8;
 pub const RINGS: f32 = 1.2;
@@ -246,7 +248,9 @@ impl Yous {
 
     /// Whether there is anybody but the player, to be waited for.
     pub fn others(&self) -> bool {
-        Side::ALL.iter().any(|side| *side != self.side && self.hangs(*side))
+        Side::ALL
+            .iter()
+            .any(|side| *side != self.side && self.hangs(*side))
     }
 
     /// Whose lamps are to be seen burning: whoever has just begun has not come to their plate yet, though everything
@@ -272,7 +276,11 @@ impl Yous {
 
     /// Where the player's own hand is, with what is in it.
     pub fn hand_at(&self) -> Vec3 {
-        if self.hand.is_some() { self.grip } else { self.palm }
+        if self.hand.is_some() {
+            self.grip
+        } else {
+            self.palm
+        }
     }
 
     /// Whether the room is open for good.
@@ -299,7 +307,10 @@ impl Yous {
     fn turns(&mut self, facts: &Facts<'_>, index: usize) -> f32 {
         let now = facts.toys.get(index).map_or(0.0, |toy| toy.turns());
         let was = std::mem::replace(&mut self.turned[index], now);
-        (now - was).max(0.0)
+        // Whichever way round: a hand that turns it the other way winds it as well.
+        let by = (now - was).abs();
+        // A room that was made anew counts from nothing again: no hand turns that far in a tick.
+        if by < FASTEST { by } else { 0.0 }
     }
 
     /// One tick of an attempt.
@@ -368,7 +379,8 @@ impl Yous {
             acts.cue("yous-pours", self.side.own(self.side.lies(x, y, z)), 0.9);
         }
         let second = self.now().0 / RATE as u32;
-        let runs = matches!(self.time, Time::Back { quick: false, .. }) || (self.pours() && self.others());
+        let runs =
+            matches!(self.time, Time::Back { quick: false, .. }) || (self.pours() && self.others());
         if std::mem::replace(&mut self.ticked, second) != second && runs {
             acts.cue("yous-tick", self.side.own(plan::LAMPS[1]), 0.7);
         }
@@ -414,7 +426,10 @@ impl Machine for Yous {
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         // Both pictures the goggles have here are the same room.
         acts.follows = u32::MAX;
-        let changed = self.year.replace(facts.year).is_some_and(|y| y != facts.year);
+        let changed = self
+            .year
+            .replace(facts.year)
+            .is_some_and(|y| y != facts.year);
         self.wound += self.turns(facts, WHEEL) * super::WHEEL_STATE;
         let own_tap = TAPS + self.side as usize;
         let mut opens = 0.0;

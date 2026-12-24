@@ -15,9 +15,15 @@ impl Yous {
     /// Where the balls are for the player: something to take, or nothing but a sight.
     pub(super) fn offer(&self, acts: &mut Acts) {
         let bath = self.shown();
-        let runs = matches!(self.time, Time::Runs { .. } | Time::Open { .. } | Time::Waits);
+        let runs = matches!(
+            self.time,
+            Time::Runs { .. } | Time::Open { .. } | Time::Waits
+        );
         for (index, ball) in bath.balls.iter().enumerate() {
-            let pose = Pose3::new(self.side.own(self.ball_at(index)), self.side.turn() * ball.turn);
+            let pose = Pose3::new(
+                self.side.own(self.ball_at(index)),
+                self.side.turn() * ball.turn,
+            );
             let drive = match ball.has {
                 Has::Hand(side) if side == self.side && runs => {
                     // The player's own, and this tick it is on its way into or out of the hand.
@@ -34,7 +40,8 @@ impl Yous {
     /// Where ball `index` is to be drawn, in the room.
     pub fn ball_at(&self, index: usize) -> Vec3 {
         let part = self.now().1;
-        (self.shown().balls.get(index)).map_or(Vec3::Y * HALF.y, |ball| ball.was.lerp(ball.at, part))
+        (self.shown().balls.get(index))
+            .map_or(Vec3::Y * HALF.y, |ball| ball.was.lerp(ball.at, part))
     }
 
     /// What there is to be said, and how the solid things stand.
@@ -80,7 +87,10 @@ impl Yous {
             };
         }
         // At the water's edge or in it, and there is no way over.
-        if self.side == Side::Blue && self.bath.down < 1.0 && own.x.abs().max(own.z.abs()) < MOAT + 1.2 {
+        if self.side == Side::Blue
+            && self.bath.down < 1.0
+            && own.x.abs().max(own.z.abs()) < MOAT + 1.2
+        {
             return "Whoever has the bowl has the bridge.";
         }
         if matches!(self.time, Time::Runs { .. }) && self.lit < 3 {

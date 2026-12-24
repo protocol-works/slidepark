@@ -31,7 +31,10 @@ impl Rooms {
             if k == 1 {
                 // Behind the arches under the sky.
                 let over = Vec3::X * (HALF.x * 2.0 + GAP);
-                all.push(Mat4::from_rotation_translation(Quat::from_rotation_z(PI), over));
+                all.push(Mat4::from_rotation_translation(
+                    Quat::from_rotation_z(PI),
+                    over,
+                ));
             }
         }
         Self { all }
@@ -54,10 +57,12 @@ impl Rooms {
         let shapes: Vec<(Mesh, bool)> = (scene.meshes().iter())
             .filter(|mesh| still.contains(&mesh.node))
             .map(|mesh| {
-                let mut twin = Mesh::new(mesh.geometry.clone(), mesh.material).with_name("yous-again");
+                let mut twin =
+                    Mesh::new(mesh.geometry.clone(), mesh.material).with_name("yous-again");
                 twin.lightmap = mesh.lightmap;
                 (twin.cast_shadow, twin.pickable) = (false, false);
-                let fine = mesh.lightmap.is_none() && mesh.geometry.to_mesh_data().triangle_count() > FINE;
+                let fine =
+                    mesh.lightmap.is_none() && mesh.geometry.to_mesh_data().triangle_count() > FINE;
                 (twin, fine)
             })
             .collect();

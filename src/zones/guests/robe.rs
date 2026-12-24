@@ -176,7 +176,10 @@ fn sewn(grain: Grain) -> Robe {
             let a = TAU * (1.0 - u);
             let bulge = 0.013 + 0.010 * (v * std::f32::consts::PI).sin();
             let y = 1.008 + 0.052 * v + 0.010 * (a + 0.6).cos();
-            (round(a, y, 0.199 + bulge, 0.143 + bulge), [0.045 + 0.02 * v, (a * 0.07) % 0.44])
+            (
+                round(a, y, 0.199 + bulge, 0.143 + bulge),
+                [0.045 + 0.02 * v, (a * 0.07) % 0.44],
+            )
         });
     };
     robe_cloth::EDGE.cut(&mut trim, |cloth| belt(cloth, grain.body.0 / 2 + 4));
@@ -221,16 +224,24 @@ fn sewn(grain: Grain) -> Robe {
         robe_cloth::KNOB.cut(&mut parts, |cloth| {
             cloth.add(&sphere_mesh(1.0, grain.ball.0, grain.ball.1), at);
         });
-        let piece = if lower { robe_cloth::LOWER } else { robe_cloth::UPPER };
+        let piece = if lower {
+            robe_cloth::LOWER
+        } else {
+            robe_cloth::UPPER
+        };
         piece.cut(&mut parts, |cloth| {
             cloth.sheet(grain.sleeve.0, grain.sleeve.1, |u, v| {
                 let turn = u * TAU;
                 let near = if lower { 1.0 - v } else { v };
                 let deep = 0.0022 + 0.0068 * near * near;
-                let crease = deep * (v * 26.0 + (turn * 2.0).sin() * 1.7 + (turn + 1.0).cos()).sin();
+                let crease =
+                    deep * (v * 26.0 + (turn * 2.0).sin() * 1.7 + (turn + 1.0).cos()).sin();
                 let r = ra + (rb - ra) * v + crease;
                 let flat = 1.0 - 0.06 * (turn * 2.0).cos();
-                (Vec3::new(r * turn.cos() * flat, v, r * turn.sin()), [turn * ra, v * 0.42])
+                (
+                    Vec3::new(r * turn.cos() * flat, v, r * turn.sin()),
+                    [turn * ra, v * 0.42],
+                )
             });
         });
         if lower {
@@ -240,7 +251,10 @@ fn sewn(grain: Grain) -> Robe {
                     let turn = -u * TAU;
                     let r = rb - 0.007;
                     let y = 1.0 - 0.7 * v;
-                    (Vec3::new(r * turn.cos(), y, r * turn.sin()), [turn.abs() * rb, 1.0 - 0.9 * v])
+                    (
+                        Vec3::new(r * turn.cos(), y, r * turn.sin()),
+                        [turn.abs() * rb, 1.0 - 0.9 * v],
+                    )
                 });
             });
         }
@@ -258,9 +272,17 @@ fn sewn(grain: Grain) -> Robe {
             let (r, y) = if bend < 0.0 {
                 (0.087, bend * 0.10)
             } else {
-                (0.0885 + 0.013 * (bend * std::f32::consts::PI).sin().max(0.0) + 0.013 * (1.0 - bend), -0.075 * bend)
+                (
+                    0.0885
+                        + 0.013 * (bend * std::f32::consts::PI).sin().max(0.0)
+                        + 0.013 * (1.0 - bend),
+                    -0.075 * bend,
+                )
             };
-            (Vec3::new(r * turn.cos(), y + 0.012, r * turn.sin()), [0.05 * v, (turn * 0.07) % 0.44])
+            (
+                Vec3::new(r * turn.cos(), y + 0.012, r * turn.sin()),
+                [0.05 * v, (turn * 0.07) % 0.44],
+            )
         });
     });
 
@@ -278,7 +300,14 @@ fn sewn(grain: Grain) -> Robe {
                 let r = (1.0 - (1.0 - k * 1.1).powi(2)).max(0.0).sqrt();
                 let skin = if inside { 0.93 } else { 1.0 };
                 let z = -0.166 + 0.24 * k;
-                (Vec3::new(-0.055 * r * a.cos() * skin, 0.012 + 0.062 * r * a.sin() * skin, z), [u * 0.1, v * 0.2])
+                (
+                    Vec3::new(
+                        -0.055 * r * a.cos() * skin,
+                        0.012 + 0.062 * r * a.sin() * skin,
+                        z,
+                    ),
+                    [u * 0.1, v * 0.2],
+                )
             });
         }
     });
@@ -306,7 +335,10 @@ mod tests {
             let Some(slipper) = robe.slipper.local_aabb() else {
                 panic!("a robe without slippers")
             };
-            assert!(slipper.min.y > -0.005 && slipper.max.y < 0.12, "{slipper:?}");
+            assert!(
+                slipper.min.y > -0.005 && slipper.max.y < 0.12,
+                "{slipper:?}"
+            );
         }
     }
 

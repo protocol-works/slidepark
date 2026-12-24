@@ -155,7 +155,11 @@ pub fn solve() -> Vec<Step> {
 
 /// Down the drain to the mouth of the slide.
 pub fn walk(exit: &Exit) -> Vec<Step> {
-    vec![Step::Wait(0.4), Step::Shot("the-drain"), Step::WalkTo(exit.trigger_center)]
+    vec![
+        Step::Wait(0.4),
+        Step::Shot("the-drain"),
+        Step::WalkTo(exit.trigger_center),
+    ]
 }
 
 #[cfg(test)]

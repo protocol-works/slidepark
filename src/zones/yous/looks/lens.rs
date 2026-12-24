@@ -61,7 +61,8 @@ impl Lens {
                 Some((nearer, larger)) => {
                     let size = nearer * larger;
                     let place = yous.side.own(yous.eye + (at - yous.eye) * nearer);
-                    Transform::from_translation(place - yous.side.own(at) * size).with_scale(Vec3::splat(size))
+                    Transform::from_translation(place - yous.side.own(at) * size)
+                        .with_scale(Vec3::splat(size))
                 }
                 None => Transform::IDENTITY,
             };
@@ -89,12 +90,20 @@ mod tests {
     #[test]
     fn what_is_in_the_water_is_seen_before_it_in_the_same_place() {
         let eye = Vec3::new(3.0, -6.9, 8.0);
-        for at in [Vec3::ZERO, Vec3::new(1.5, -1.0, 0.4), Vec3::new(0.0, -BALL + 0.05, 0.0), Vec3::new(-2.0, 0.6, 0.8)] {
+        for at in [
+            Vec3::ZERO,
+            Vec3::new(1.5, -1.0, 0.4),
+            Vec3::new(0.0, -BALL + 0.05, 0.0),
+            Vec3::new(-2.0, 0.6, 0.8),
+        ] {
             let (nearer, larger) = seen(eye, at, ROUND).expect("it is in the water");
             let there = eye + (at - eye) * nearer;
             // As large as before or a little larger, and nothing of it is in the water.
             assert!((1.0..1.3).contains(&larger));
-            assert!(there.length() - ROUND * nearer * larger > BALL, "{there:.2}");
+            assert!(
+                there.length() - ROUND * nearer * larger > BALL,
+                "{there:.2}"
+            );
         }
         assert!(seen(eye, Vec3::NEG_Y * (BALL + 0.1), ROUND).is_none());
         assert!(seen(Vec3::X, Vec3::ZERO, ROUND).is_none());

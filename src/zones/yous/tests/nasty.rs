@@ -17,9 +17,33 @@ fn the_wheel_leaves_the_other_hand_alone() {
         Step::Wait(0.5),
     ]);
     let yous = plays.yous.borrow();
-    assert!(yous.bath.up >= 0.8, "wound from two metres away: {:?}", yous.bath.wound);
+    assert!(
+        yous.bath.up >= 0.8,
+        "wound from two metres away: {:?}",
+        yous.bath.wound
+    );
     assert!(plays.game.hud().carrying.is_some(), "the ball is gone");
     assert!(yous.bath.holds(Side::Pink).is_some());
+}
+
+/// Nobody says which way round it goes, so both ways wind the shutter up.
+#[test]
+fn the_wheel_winds_whichever_way_it_is_turned() {
+    let me = |x, y, z| Side::Pink.own(Side::Pink.lies(x, y, z));
+    let [x, y, z] = plan::WHEEL;
+    for turns in [2.0, -2.0] {
+        let mut plays = Plays::new(60.0);
+        plays.play(vec![
+            Step::WalkTo(me(x + 0.05, 0.0, z + 1.9)),
+            Step::LookAt(me(x, y, z)),
+            Step::Wind {
+                turns,
+                seconds: 4.0,
+            },
+        ]);
+        let wound = plays.yous.borrow().bath.wound;
+        assert!(wound > 0.5, "{turns} times round winds only {wound}");
+    }
 }
 
 /// A ball is found again wherever it has rolled, in the corners as well.
@@ -42,7 +66,12 @@ fn a_ball_in_the_corner_can_be_picked_up() {
             Step::Interact,
             Step::Wait(0.3),
         ]);
-        let index = plays.yous.borrow().bath.holds(Side::Pink).expect("one is in the hand");
+        let index = plays
+            .yous
+            .borrow()
+            .bath
+            .holds(Side::Pink)
+            .expect("one is in the hand");
         plays.play(vec![
             Step::WalkTo(me(from.0, 0.0, from.1)),
             Step::LookAt(to),
@@ -66,7 +95,11 @@ fn a_ball_in_the_corner_can_be_picked_up() {
             Step::Interact,
             Step::Wait(0.3),
         ]);
-        assert!(plays.game.hud().carrying.is_some(), "{at:.2} is out of reach from {:.2}", plays.feet());
+        assert!(
+            plays.game.hud().carrying.is_some(),
+            "{at:.2} is out of reach from {:.2}",
+            plays.feet()
+        );
     }
     assert!(found >= 3, "{found}");
 }
@@ -115,7 +148,11 @@ fn every_order_ends_well() {
             }
         }
         plays.wait(1.0);
-        assert!(plays.open(), "{order:?}: {:?}", plays.yous.borrow().bath.lamps);
+        assert!(
+            plays.open(),
+            "{order:?}: {:?}",
+            plays.yous.borrow().bath.lamps
+        );
     }
 }
 
@@ -188,7 +225,10 @@ fn a_ball_thrown_away_is_not_the_last() {
             .collect();
         assert!(!gone.is_empty(), "none has bent into another's air");
         for ball in &yous.bath.balls {
-            assert!(ball.at.abs().cmple(HALF + 1.0).all(), "out of the room: {ball:?}");
+            assert!(
+                ball.at.abs().cmple(HALF + 1.0).all(),
+                "out of the room: {ball:?}"
+            );
         }
     }
     // Back into the cabin, and again as it should be.
@@ -227,19 +267,32 @@ fn the_shutter_waits_for_whoever_stands_under_it() {
     let door = (plan::DOOR.0 + plan::DOOR.1) * 0.5;
     plays.play(vec![Step::WalkTo(me(door, plan::CAGE.4 + 0.9))]);
     while plays.yous.borrow().bath.up < 1.0 {
-        assert!(!matches!(plays.yous.borrow().time, Time::Up { .. }), "the shutter never rose");
+        assert!(
+            !matches!(plays.yous.borrow().time, Time::Up { .. }),
+            "the shutter never rose"
+        );
         plays.tick(&Input::default());
     }
     plays.play(vec![Step::WalkTo(me(door, plan::CAGE.4)), Step::Wait(0.5)]);
     let feet = plays.feet();
     plays.wait(20.0);
-    assert!(plays.feet().distance(feet) < 0.05, "it pushed: {:.2}", plays.feet());
+    assert!(
+        plays.feet().distance(feet) < 0.05,
+        "it pushed: {:.2}",
+        plays.feet()
+    );
     let up = plays.yous.borrow().bath.up;
     assert!(up > 0.75, "it came down to {up}");
     // Inside, with the shutter down behind them. It lifts for whoever wants out.
-    plays.play(vec![Step::WalkTo(me(door, plan::CAGE.4 - 2.0)), Step::Wait(3.0)]);
+    plays.play(vec![
+        Step::WalkTo(me(door, plan::CAGE.4 - 2.0)),
+        Step::Wait(3.0),
+    ]);
     assert!(plays.yous.borrow().bath.up < 0.1);
-    plays.play(vec![Step::WalkTo(me(door, plan::CAGE.4 + 1.0)), Step::Wait(2.0)]);
+    plays.play(vec![
+        Step::WalkTo(me(door, plan::CAGE.4 + 1.0)),
+        Step::Wait(2.0),
+    ]);
     assert!(plays.yous.borrow().bath.up < 0.1);
     plays.play(vec![Step::LookAt(me(door, -9.0)), Step::Stride(1.5)]);
     assert!(plays.feet().z > plan::CAGE.4, "in through a shut shutter");
@@ -257,10 +310,17 @@ fn the_bridge_hurts_nobody() {
             plays.turn();
         }
         let me = |x, z| Side::Blue.own(Side::Blue.lies(x, 0.0, z));
-        plays.play(vec![Step::WalkTo(me(0.0, 7.6)), Step::WalkTo(me(x, z)), Step::Wait(1.0)]);
+        plays.play(vec![
+            Step::WalkTo(me(0.0, 7.6)),
+            Step::WalkTo(me(x, z)),
+            Step::Wait(1.0),
+        ]);
         let mut feet = plays.feet();
         while plays.yous.borrow().bath.down < 1.0 {
-            assert!(!matches!(plays.yous.borrow().time, Time::Up { .. }), "the bridge never came");
+            assert!(
+                !matches!(plays.yous.borrow().time, Time::Up { .. }),
+                "the bridge never came"
+            );
             plays.tick(&Input::default());
             assert!(plays.feet().distance(feet) < 0.06, "it pushed");
             feet = plays.feet();
@@ -283,24 +343,35 @@ fn the_water_shows_what_it_is_for() {
     use super::super::bath::{Has, SHOWS};
     let mut plays = Plays::new(60.0);
     let nest = plays.yous.borrow().bath.balls[SHOWS].at;
-    plays.play(vec![Step::WalkTo(Side::Pink.own(Side::Pink.lies(-4.1, 0.0, 8.8)))]);
+    plays.play(vec![Step::WalkTo(
+        Side::Pink.own(Side::Pink.lies(-4.1, 0.0, 8.8)),
+    )]);
     let (mut wet, mut home, mut was) = (0, 0, Has::Air);
     for _ in 0..27 * 60 {
         plays.tick(&Input::default());
         let ball = plays.yous.borrow().bath.balls[SHOWS];
         wet += u32::from(ball.has == Has::Water && was != Has::Water);
         home += u32::from(ball.has == Has::Air && ball.at.distance(nest) < 0.01);
-        assert!(ball.at.distance(ball.was) < 0.35, "it jumps at {:.1}", ball.at);
+        assert!(
+            ball.at.distance(ball.was) < 0.35,
+            "it jumps at {:.1}",
+            ball.at
+        );
         was = ball.has;
     }
-    assert!(wet >= 2 && home > 60, "{wet} times in the water, {home} beats in the basket");
+    assert!(
+        wet >= 2 && home > 60,
+        "{wet} times in the water, {home} beats in the basket"
+    );
     plays.play(script::home(Side::Pink));
     plays.wait(3.0);
     plays.play(pink());
     plays.turn();
     plays.play(green()[..4].to_vec());
     let yous = plays.yous.borrow();
-    let near = (yous.bath.balls.iter()).filter(|ball| ball.has == Has::Water && ball.at.x < -0.2).count();
+    let near = (yous.bath.balls.iter())
+        .filter(|ball| ball.has == Has::Water && ball.at.x < -0.2)
+        .count();
     assert!(near >= 2, "{near} balls float on the side of the green one");
 }
 
@@ -346,7 +417,10 @@ fn nobody_jumps_over_the_moat() {
     }
     let me = |x, y, z| Side::Blue.own(Side::Blue.lies(x, y, z));
     for beside in [-0.4, 0.8, 3.6] {
-        plays.play(vec![Step::WalkTo(me(beside, 0.0, 9.6)), Step::LookAt(me(beside, 1.6, 0.0))]);
+        plays.play(vec![
+            Step::WalkTo(me(beside, 0.0, 9.6)),
+            Step::LookAt(me(beside, 1.6, 0.0)),
+        ]);
         for _ in 0..240 {
             let edge = plays.feet().z < 7.15;
             plays.tick(&Input {
@@ -355,7 +429,11 @@ fn nobody_jumps_over_the_moat() {
                 jump: edge,
                 ..Input::default()
             });
-            assert!(plays.feet().y < -0.2 || plays.feet().z > 3.2, "on the island: {:.2}", plays.feet());
+            assert!(
+                plays.feet().y < -0.2 || plays.feet().z > 3.2,
+                "on the island: {:.2}",
+                plays.feet()
+            );
         }
         plays.play(out_of_the_moat());
     }
@@ -371,7 +449,10 @@ fn one_can_clap_hands_with_who_one_was() {
         let me = plays.side();
         // And waves to them from the cabin: that is reaching for nothing.
         assert!(plays.yous.borrow().waved > 1.0);
-        plays.play(vec![Step::LookAt(me.own(me.lies(-4.0, 6.0, 0.0))), Step::Interact]);
+        plays.play(vec![
+            Step::LookAt(me.own(me.lies(-4.0, 6.0, 0.0))),
+            Step::Interact,
+        ]);
         assert!(plays.yous.borrow().waved < 1.0);
         let there = me.lies(7.4, 0.0, 7.4);
         let mut claps = false;
@@ -413,7 +494,8 @@ fn everybody_gets_out_through_the_iris() {
                 // All but the way to their plate, which is the last thing they do.
                 let plate = side.own(plan::plate(side));
                 steps.truncate(
-                    (steps.iter().position(|step| *step == Step::WalkTo(plate))).expect("they go there"),
+                    (steps.iter().position(|step| *step == Step::WalkTo(plate)))
+                        .expect("they go there"),
                 );
             }
             plays.play(steps);
@@ -430,10 +512,19 @@ fn everybody_gets_out_through_the_iris() {
                 break;
             }
         }
-        assert!(plays.open(), "{last:?}: {:?}", plays.yous.borrow().bath.lamps);
+        assert!(
+            plays.open(),
+            "{last:?}: {:?}",
+            plays.yous.borrow().bath.lamps
+        );
         plays.play(vec![Step::WalkTo(last.own(last.lies(0.2, 0.0, 0.5)))]);
         plays.wait(9.0);
-        assert_eq!(plays.yous.borrow().time, Time::Out, "{last:?} at {:.2}", plays.feet());
+        assert_eq!(
+            plays.yous.borrow().time,
+            Time::Out,
+            "{last:?} at {:.2}",
+            plays.feet()
+        );
         plays.play(vec![Step::Wait(0.5), Step::Stride(1.0)]);
     }
 }

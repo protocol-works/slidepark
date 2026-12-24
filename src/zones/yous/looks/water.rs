@@ -52,7 +52,10 @@ fn ball_mesh() -> MeshData {
     };
     for j in 0..=stacks {
         for i in 0..=slices {
-            let (v, u) = (f32::from(j) / f32::from(stacks), f32::from(i) / f32::from(slices));
+            let (v, u) = (
+                f32::from(j) / f32::from(stacks),
+                f32::from(i) / f32::from(slices),
+            );
             let p = at(v, u);
             let e = 0.004;
             let inner = v.clamp(0.01, 0.99);
@@ -60,7 +63,11 @@ fn ball_mesh() -> MeshData {
             let du = at(inner, u + e) - at(inner, u - e);
             let normal = dv.cross(du).normalize_or(p.normalize_or(Vec3::Y));
             let normal = if normal.dot(p) < 0.0 { -normal } else { normal };
-            mesh.vertices.push(Vertex::new(p.to_array(), normal.to_array(), [u * 8.0, v * 4.0]));
+            mesh.vertices.push(Vertex::new(
+                p.to_array(),
+                normal.to_array(),
+                [u * 8.0, v * 4.0],
+            ));
         }
     }
     for j in 0..stacks {
@@ -80,14 +87,24 @@ fn tube(long: f32, from: f32, to: f32, rounds: f32) -> MeshData {
         let a = -u * TAU;
         // Where it has got to after the same times, not after the same ways.
         let r = from + (to - from) * v.sqrt() + ((1.0 - v) * 9.0 + a * 3.0).sin() * 0.02;
-        (Vec3::new(r * a.cos(), long * v, r * a.sin()), [u * rounds, long * v / STRAND])
+        (
+            Vec3::new(r * a.cos(), long * v, r * a.sin()),
+            [u * rounds, long * v / STRAND],
+        )
     });
     parts.mesh()
 }
 
 impl Fall {
     /// One that comes out at `at` and falls along `way` for `long` metres, as wide as `wide` at both ends.
-    fn new(works: &mut Works<'_>, strands: &[StandardMaterial; 2], at: Vec3, way: Vec3, long: f32, wide: (f32, f32)) -> Self {
+    fn new(
+        works: &mut Works<'_>,
+        strands: &[StandardMaterial; 2],
+        at: Vec3,
+        way: Vec3,
+        long: f32,
+        wide: (f32, f32),
+    ) -> Self {
         let turn = Quat::from_rotation_arc(Vec3::Y, way);
         let mut one = |share: f32, rounds: f32, strand: StandardMaterial| {
             let mesh = tube(long, wide.0 * share, wide.1 * share, rounds);
@@ -172,8 +189,14 @@ impl Waters {
                     )
                     .with_surface(
                         WaterSurface::lake()
-                            .with_layer(0, WaveLayer::new(Vec2::new(1.0, 0.4), 2.6, 0.12).with_strength(0.35))
-                            .with_layer(1, WaveLayer::new(Vec2::new(-0.5, 1.0), 1.1, 0.09).with_strength(0.25))
+                            .with_layer(
+                                0,
+                                WaveLayer::new(Vec2::new(1.0, 0.4), 2.6, 0.12).with_strength(0.35),
+                            )
+                            .with_layer(
+                                1,
+                                WaveLayer::new(Vec2::new(-0.5, 1.0), 1.1, 0.09).with_strength(0.25),
+                            )
                             .with_distortion(0.6)
                             .with_colors_hex(0x9a_e8_de, 0x0f_6a_72)
                             .with_clarity(3.4)
@@ -191,8 +214,14 @@ impl Waters {
                 .with_position(Vec3::Y * 0.004)
                 .with_surface(
                     WaterSurface::lake()
-                        .with_layer(0, WaveLayer::new(Vec2::new(1.0, 0.3), 1.9, 0.05).with_strength(0.10))
-                        .with_layer(1, WaveLayer::new(Vec2::new(-0.4, 1.0), 0.8, 0.04).with_strength(0.07))
+                        .with_layer(
+                            0,
+                            WaveLayer::new(Vec2::new(1.0, 0.3), 1.9, 0.05).with_strength(0.10),
+                        )
+                        .with_layer(
+                            1,
+                            WaveLayer::new(Vec2::new(-0.4, 1.0), 0.8, 0.04).with_strength(0.07),
+                        )
                         .with_distortion(0.35)
                         .with_colors_hex(0xe8_f6_f4, 0x5a_90_98)
                         .with_clarity(6.0)
@@ -228,7 +257,8 @@ impl Waters {
             // What fell out of the iris goes back up through it in the end.
             fall.show(scene, &self.strands, gone, k != 3 || !open);
         }
-        self.stream.show(scene, &self.strands, time * FALLS * 1.6, open);
+        self.stream
+            .show(scene, &self.strands, time * FALLS * 1.6, open);
         let floor = side.middle() - Vec3::Y * HALF.y;
         super::put(scene, self.film, floor + Vec3::Y * 0.004, Quat::IDENTITY);
         scene.set_visible(self.film, side != Side::Blue);

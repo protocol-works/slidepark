@@ -52,14 +52,27 @@ impl Lift {
     pub fn next(self, side: Side, open: bool, feet: Vec3, rests: bool) -> Self {
         let up = -side.down();
         let chest = feet + up * CHEST;
-        let deep = chest.length() < if self == Self::Swims { BALL + 0.15 } else { BALL };
+        let deep = chest.length()
+            < if self == Self::Swims {
+                BALL + 0.15
+            } else {
+                BALL
+            };
         let beside = chest.with_y(0.0).length();
-        if open && beside < IRIS && chest.y > 0.0 && side != Side::Blue && (deep || chest.y > BALL - 0.6)
+        if open
+            && beside < IRIS
+            && chest.y > 0.0
+            && side != Side::Blue
+            && (deep || chest.y > BALL - 0.6)
         {
             return Self::Streams;
         }
         if deep {
-            return if open && side != Side::Blue { Self::Streams } else { Self::Swims };
+            return if open && side != Side::Blue {
+                Self::Streams
+            } else {
+                Self::Swims
+            };
         }
         let own = side.way(feet) + Vec3::Y * HALF.y;
         let from = Vec2::new(own.x, own.z);
@@ -100,8 +113,7 @@ impl Lift {
             Self::Streams => (Footing::water(), Some(towards(TO_IRIS, STREAM))),
         };
         let chest = feet + up * CHEST;
-        let through =
-            open && chest.y > HALF.y + THROUGH && chest.with_y(0.0).length() < IRIS + 0.6;
+        let through = open && chest.y > HALF.y + THROUGH && chest.with_y(0.0).length() < IRIS + 0.6;
         Rides {
             footing,
             speed: speed.map(|speed| side.way(speed)),

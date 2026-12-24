@@ -292,10 +292,10 @@ pub const MOUTH: Vec3 = Vec3::new(GUTTER.x, 0.95, -4.6);
 /// middle, and from what height to what height.
 pub const LIP: (f32, f32, f32) = (0.65, 0.25, 1.8);
 
-/// The bench on the floor of `side`: from `x` and `z` to `x` and `z`.
+/// The bench on the floor of `side`: from `x` and `z` to `x` and `z`. Too near the wall for anybody to get behind it.
 pub const fn bench(side: Side) -> ([f32; 2], [f32; 2]) {
     match side {
-        Side::Pink => ([0.4, 10.9], [2.6, 11.4]),
+        Side::Pink => ([0.4, 11.2], [2.6, 11.7]),
         Side::Green | Side::Blue => ([-3.4, 11.2], [-1.2, 11.7]),
     }
 }
@@ -307,7 +307,11 @@ pub fn steps() -> impl Iterator<Item = Block> {
         let k = step as f32;
         let back = MOAT - k * tread;
         STEPS.map(move |(from, to)| {
-            Block::of(Side::Blue, [from, -DEEP, back - tread], [to, -k * rise, back])
+            Block::of(
+                Side::Blue,
+                [from, -DEEP, back - tread],
+                [to, -k * rise, back],
+            )
         })
     })
 }
@@ -322,7 +326,10 @@ pub fn solids() -> Vec<(Block, Stuff)> {
     let pink = |a, b| Block::of(Side::Pink, a, b);
     // The wheel's stand, the basket, and a plain bench to rest one's eyes on.
     let [x, _, z] = WHEEL;
-    all.push((pink([x - 0.15, 0.0, z - 0.5], [x + 0.15, 1.35, z - 0.2]), Stuff::Wood));
+    all.push((
+        pink([x - 0.15, 0.0, z - 0.5], [x + 0.15, 1.35, z - 0.2]),
+        Stuff::Wood,
+    ));
     for side in Side::ALL {
         let ([a, c], [b, d]) = bench(side);
         all.push((Block::of(side, [a, 0.0, c], [b, 0.44, d]), Stuff::Wood));
@@ -338,9 +345,18 @@ fn shell(all: &mut Vec<(Block, Stuff)>) {
     let t = 2.0 * THICK;
     let mut wall = |a: Vec3, b: Vec3| all.push((Block::between(a, b), Stuff::Tiles));
     // Floor, both side walls and both ends.
-    wall(Vec3::new(-h.x - t, -h.y - t, -h.z - t), Vec3::new(h.x + t, -h.y, h.z + t));
-    wall(Vec3::new(-h.x - t, -h.y, -h.z - t), Vec3::new(-h.x, h.y, h.z + t));
-    wall(Vec3::new(h.x, -h.y, -h.z - t), Vec3::new(h.x + t, h.y, h.z + t));
+    wall(
+        Vec3::new(-h.x - t, -h.y - t, -h.z - t),
+        Vec3::new(h.x + t, -h.y, h.z + t),
+    );
+    wall(
+        Vec3::new(-h.x - t, -h.y, -h.z - t),
+        Vec3::new(-h.x, h.y, h.z + t),
+    );
+    wall(
+        Vec3::new(h.x, -h.y, -h.z - t),
+        Vec3::new(h.x + t, h.y, h.z + t),
+    );
     wall(Vec3::new(-h.x, -h.y, -h.z - t), Vec3::new(h.x, h.y, -h.z));
     // The one behind the cabins has a hole where the slide comes in.
     let (wide, low, high) = (LIP.0, LIP.1 - h.y, LIP.2 - h.y);
@@ -384,11 +400,21 @@ fn cubicle(side: Side, all: &mut Vec<(Block, Stuff)>) {
     let (a, b) = cabin(side);
     let t = 0.1;
     for (x, to) in [(a - t, a), (b, b + t)] {
-        all.push((Block::of(side, [x, 0.0, SILL], [to, LINTEL + t, HALF.z]), Stuff::Wood));
+        all.push((
+            Block::of(side, [x, 0.0, SILL], [to, LINTEL + t, HALF.z]),
+            Stuff::Wood,
+        ));
     }
-    all.push((Block::of(side, [a, LINTEL, SILL], [b, LINTEL + t, HALF.z]), Stuff::Wood));
+    all.push((
+        Block::of(side, [a, LINTEL, SILL], [b, LINTEL + t, HALF.z]),
+        Stuff::Wood,
+    ));
     let [x, y, z] = tap(side);
-    let post = Block::of(side, [x - 0.24, 0.0, z - 0.42], [x + 0.24, y - 0.35, z + 0.1]);
+    let post = Block::of(
+        side,
+        [x - 0.24, 0.0, z - 0.42],
+        [x + 0.24, y - 0.35, z + 0.1],
+    );
     all.push((post, Stuff::Tiles));
 }
 
@@ -424,7 +450,11 @@ fn cage(all: &mut Vec<(Block, Stuff)>) {
 pub fn shutter() -> Block {
     let (left, right, lintel) = DOOR;
     let front = CAGE.4;
-    Block::of(Side::Green, [left, 0.0, front - 0.1], [right, lintel, front - 0.02])
+    Block::of(
+        Side::Green,
+        [left, 0.0, front - 0.1],
+        [right, lintel, front - 0.02],
+    )
 }
 
 /// What the bridge fills when it is down.

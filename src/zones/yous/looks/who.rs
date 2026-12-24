@@ -38,7 +38,8 @@ impl Looks {
                 }
                 own.0 = moment.feet;
                 let steps = (own.1, own.2);
-                self.figures.push(robe(yous, side, &moment, steps, waves, time));
+                self.figures
+                    .push(robe(yous, side, &moment, steps, waves, time));
             } else if yous.hangs(side) && ended.is_none() {
                 self.figures.push(hung(side));
             }
@@ -59,7 +60,9 @@ impl Looks {
             // Everybody there was, and then again: the rooms go on for ever, and so do they.
             let faint = if k < been { yous.faint.get(k) } else { None };
             let again = yous.faint.get(k % been.max(1)).filter(|_| been > 2);
-            let side = faint.or(again).map_or(Side::ALL[k % 3], |f| Side::ALL[usize::from(f.of).min(2)]);
+            let side = faint
+                .or(again)
+                .map_or(Side::ALL[k % 3], |f| Side::ALL[usize::from(f.of).min(2)]);
             let place = out[side as usize];
             out[side as usize] += 1;
             if t < RETURNS {
@@ -98,7 +101,11 @@ impl Looks {
 /// The frame in the room of somebody of `side` who goes along `way`.
 fn facing(side: Side, way: Vec3) -> Quat {
     let own = side.way(way);
-    let yaw = if own.with_y(0.0).length() > 1e-3 { (-own.x).atan2(-own.z) } else { 0.0 };
+    let yaw = if own.with_y(0.0).length() > 1e-3 {
+        (-own.x).atan2(-own.z)
+    } else {
+        0.0
+    };
     side.turn().inverse() * Quat::from_rotation_y(yaw)
 }
 
@@ -109,7 +116,14 @@ fn collar(figure: &Figure, at: Vec3, most: f32) -> f32 {
 }
 
 /// One of the others, in what they did in `moment`.
-fn robe(yous: &Yous, side: Side, moment: &Moment, steps: (f32, f32), waves: bool, time: f32) -> Figure {
+fn robe(
+    yous: &Yous,
+    side: Side,
+    moment: &Moment,
+    steps: (f32, f32),
+    waves: bool,
+    time: f32,
+) -> Figure {
     let turn = side.turn().inverse() * Quat::from_rotation_y(moment.yaw);
     let mut figure = Figure::new(moment.feet, turn, side.colour());
     (figure.walked, figure.walks) = steps;

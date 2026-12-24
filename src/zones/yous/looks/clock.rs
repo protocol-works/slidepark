@@ -48,7 +48,8 @@ fn top(k: usize, side: Side) -> f32 {
 /// of a round.
 fn face(k: usize, round: f32) -> Mat4 {
     let (turn, z) = if k == 0 { (0.0, -HALF.z) } else { (PI, HALF.z) };
-    Mat4::from_rotation_translation(Quat::from_rotation_y(turn), Vec3::Z * z) * Mat4::from_rotation_z(-round * TAU)
+    Mat4::from_rotation_translation(Quat::from_rotation_y(turn), Vec3::Z * z)
+        * Mat4::from_rotation_z(-round * TAU)
 }
 
 /// A piece of a ring: from `from` to `to` metres out, over the angle `wide`, with its front at `z`.
@@ -62,13 +63,19 @@ fn arc(from: f32, to: f32, wide: f32, z: f32) -> MeshData {
     for (r, flip) in [(to, false), (from, true)] {
         parts.sheet(4, 1, |u, v| {
             let u = if flip { 1.0 - u } else { u };
-            (at(r, (u - 0.5) * wide, z * (1.0 - v)), [u * wide * r, z * v])
+            (
+                at(r, (u - 0.5) * wide, z * (1.0 - v)),
+                [u * wide * r, z * v],
+            )
         });
     }
     for side in [-0.5_f32, 0.5] {
         parts.sheet(1, 1, |u, v| {
             let u = if side < 0.0 { 1.0 - u } else { u };
-            (at(from + (to - from) * u, side * wide, z * v), [u * (to - from), z * v])
+            (
+                at(from + (to - from) * u, side * wide, z * v),
+                [u * (to - from), z * v],
+            )
         });
     }
     parts.mesh()
@@ -79,18 +86,27 @@ const SECOND: f32 = TAU / STONES as f32;
 
 impl Clock {
     pub fn new(works: &mut Works<'_>, m: &Mats) -> Self {
-        let enamel = StandardMaterial::new([1.0; 3], 0.0, 0.16).with_clearcoat(0.6, 0.06).with_rim(0.0);
+        let enamel = StandardMaterial::new([1.0; 3], 0.0, 0.16)
+            .with_clearcoat(0.6, 0.06)
+            .with_rim(0.0);
         let stone = arc(ARCH + 0.08, ARCH + 0.62, SECOND - 0.006, 0.06);
         let mut mesh = InstancedMesh::new(Geometry::custom(stone), enamel, STONES * 2)
             .with_name("yous-clock")
             .with_pickable(false);
         for i in 0..STONES * 2 {
-            mesh.set_matrix_at(i, face(i / STONES, ((i % STONES) as f32 + 0.5) / STONES as f32));
+            mesh.set_matrix_at(
+                i,
+                face(i / STONES, ((i % STONES) as f32 + 0.5) / STONES as f32),
+            );
         }
         let stones = works.crowd(mesh);
         // Bands stay out of sight until there is something to say.
         let mut band = Parts::new();
-        band.cuboid(Vec3::new(BAND_WIDE, 0.22, 0.05), Vec3::Z * 0.03, Quat::IDENTITY);
+        band.cuboid(
+            Vec3::new(BAND_WIDE, 0.22, 0.05),
+            Vec3::Z * 0.03,
+            Quat::IDENTITY,
+        );
         let mesh = InstancedMesh::new(Geometry::custom(band.mesh()), enamel, STONES * 4)
             .with_name("yous-bands")
             .with_pickable(false)
@@ -104,7 +120,12 @@ impl Clock {
         for k in 0..12 {
             let way = Quat::from_rotation_z(k as f32 * TAU / 12.0) * Vec3::Y;
             let from = if k % 3 == 0 { 0.62 } else { ARCH - 0.80 };
-            frame.rod(way * from + Vec3::Z * 0.02, way * ARCH + Vec3::Z * 0.02, 0.026, 8);
+            frame.rod(
+                way * from + Vec3::Z * 0.02,
+                way * ARCH + Vec3::Z * 0.02,
+                0.026,
+                8,
+            );
         }
         frame.cone(Vec3::ZERO, Vec3::Z * 0.10, 0.62, 0.50, 40);
         let frame = frame.mesh();
@@ -115,14 +136,24 @@ impl Clock {
                 let u = if front { u } else { 1.0 - u };
                 let y = -1.1 + (ARCH + 0.02) * v + 1.1 * v;
                 let half = 0.17 - 0.115 * v;
-                (Vec3::new((u - 0.5) * 2.0 * half, y, if front { 0.17 } else { 0.14 }), [u * half * 2.0, y])
+                (
+                    Vec3::new((u - 0.5) * 2.0 * half, y, if front { 0.17 } else { 0.14 }),
+                    [u * half * 2.0, y],
+                )
             });
         }
         hand.cone(Vec3::Z * 0.09, Vec3::Z * 0.24, 0.30, 0.16, 32);
-        hand.egg(Vec3::new(0.28, 0.28, 0.05), Vec3::new(0.0, -1.1, 0.155), Quat::IDENTITY);
+        hand.egg(
+            Vec3::new(0.28, 0.28, 0.05),
+            Vec3::new(0.0, -1.1, 0.155),
+            Quat::IDENTITY,
+        );
         hand.ring(Vec3::new(0.0, ARCH - 1.15, 0.155), Vec3::Z, 0.26, 0.035);
         let hand = hand.mesh();
-        let red = plain(0xc8_2f_2a, 0.28, 0.0).with_clearcoat(0.7, 0.07).with_double_sided(true).with_rim(0.0);
+        let red = plain(0xc8_2f_2a, 0.28, 0.0)
+            .with_clearcoat(0.7, 0.07)
+            .with_double_sided(true)
+            .with_rim(0.0);
         let hands = [0, 1].map(|k| {
             let node = works.mover(frame.clone(), m.brass, "yous-face");
             let (_, turn, at) = face(k, 0.0).to_scale_rotation_translation();
@@ -161,7 +192,14 @@ impl Clock {
         if let Some(mesh) = scene.instanced_mesh_mut(self.stones) {
             for i in 0..STONES * 2 {
                 let gone = (place(i) - top(i / STONES, side)).rem_euclid(1.0) * STONES as f32;
-                mesh.set_color_at(i, if gone + 0.01 < told.gone as f32 { lit } else { plain });
+                mesh.set_color_at(
+                    i,
+                    if gone + 0.01 < told.gone as f32 {
+                        lit
+                    } else {
+                        plain
+                    },
+                );
             }
         }
         let colours = [Side::Pink, Side::Green].map(|side| srgb_to_linear(hex_rgb(side.colour())));
@@ -173,8 +211,16 @@ impl Clock {
                 let end = (i / STONES) % 2;
                 let round = (second as f32 + 0.5) / STONES as f32 + top(end, side);
                 // A band is made for no radius in particular: it is as wide as it is far out.
-                let wide = if there { BANDS[kind] * (SECOND * 0.5).tan() * 2.0 / BAND_WIDE } else { 0.0 };
-                let size = if there { Vec3::new(wide, 1.0, 1.0) } else { Vec3::splat(1e-4) };
+                let wide = if there {
+                    BANDS[kind] * (SECOND * 0.5).tan() * 2.0 / BAND_WIDE
+                } else {
+                    0.0
+                };
+                let size = if there {
+                    Vec3::new(wide, 1.0, 1.0)
+                } else {
+                    Vec3::splat(1e-4)
+                };
                 let at = face(end, round) * Mat4::from_translation(out) * Mat4::from_scale(size);
                 mesh.set_matrix_at(i, at);
                 mesh.set_color_at(i, colours[kind]);

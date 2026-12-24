@@ -45,7 +45,9 @@ struct Plays {
 impl Plays {
     fn new(rate: f32) -> Self {
         let game = Game::start_in_zone(world(), YOUS).expect("starts");
-        let yous = LAST.with(|last| last.borrow_mut().take()).expect("it was built here");
+        let yous = LAST
+            .with(|last| last.borrow_mut().take())
+            .expect("it was built here");
         let eye = game.player().eye();
         Self {
             game,
@@ -155,7 +157,11 @@ fn the_other_yous_can_be_played_through() {
         let tick = run.advance().expect("it does not get stuck");
         ticks += 1;
         if let Some(shot) = &tick.shot {
-            println!("{:7.2} s {shot}: {:.2}", ticks as f32 / 60.0, run.game.player().feet);
+            println!(
+                "{:7.2} s {shot}: {:.2}",
+                ticks as f32 / 60.0,
+                run.game.player().feet
+            );
         }
         if tick.done {
             break;
@@ -173,7 +179,10 @@ fn three_attempts_do_it_at_any_rate() {
         for side in Side::ALL {
             assert_eq!(plays.side(), side);
             let took = plays.play(script_of(side));
-            println!("{rate}: {side:?} took {took:.1} s, the clock says {:.1}", plays.yous.borrow().seconds());
+            println!(
+                "{rate}: {side:?} took {took:.1} s, the clock says {:.1}",
+                plays.yous.borrow().seconds()
+            );
             if side != Side::Blue {
                 assert!(!plays.open());
                 plays.turn();

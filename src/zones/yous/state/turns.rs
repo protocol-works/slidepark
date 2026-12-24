@@ -56,7 +56,11 @@ impl Score {
 
     pub fn worth(self) -> Worth {
         match self {
-            Self { worked: true, lit: true, .. } => Worth::All,
+            Self {
+                worked: true,
+                lit: true,
+                ..
+            } => Worth::All,
             Self { worked: true, .. } => Worth::Worked,
             Self { lit: true, .. } => Worth::Lit,
             Self { did: true, .. } => Worth::Did,
@@ -163,9 +167,17 @@ impl Yous {
         let way = self.side.way(then.feet - last.down() * 1.1 - eye);
         let pitch = way.y.atan2(way.x.hypot(way.z));
         // Somebody on the ceiling, or high up on a wall, is nobody to look at: then it is the room.
-        let yaw = if pitch < HIGH { (-way.x).atan2(-way.z) } else { 0.0 };
+        let yaw = if pitch < HIGH {
+            (-way.x).atan2(-way.z)
+        } else {
+            0.0
+        };
         let level = pitch.clamp(LEVEL.0, LEVEL.1);
-        let level = if pitch < HIGH { level.max((pitch - EDGE).min(MOST_UP)) } else { 0.0 };
+        let level = if pitch < HIGH {
+            level.max((pitch - EDGE).min(MOST_UP))
+        } else {
+            0.0
+        };
         (feet, yaw, level)
     }
 

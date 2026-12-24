@@ -154,7 +154,11 @@ fn a_faint_track_goes_the_same_way_and_asks_for_no_more_memory() {
         faint.recall(2, &track);
     }
     assert_eq!((faint.of, faint.feet.capacity()), (2, room));
-    assert!((faint.seconds() - 44.75).abs() < 0.01, "{}", faint.seconds());
+    assert!(
+        (faint.seconds() - 44.75).abs() < 0.01,
+        "{}",
+        faint.seconds()
+    );
     for tenth in 0..440 {
         let time = tenth as f32 * 0.1;
         let there = faint.at(time).expect("it was somewhere");

@@ -7,7 +7,9 @@
 
 use relic::prelude::*;
 
-use super::plan::{self, BALL, BASKET, BOWL, BOWL_WIDE, Block, CAGE, DOOR, HALF, JET, Side, on_plate};
+use super::plan::{
+    self, BALL, BASKET, BOWL, BOWL_WIDE, Block, CAGE, DOOR, HALF, JET, Side, on_plate,
+};
 use crate::echo::{Deed, Moment, RATE};
 
 /// How many balls there are, and how large they are.
@@ -155,7 +157,11 @@ fn shows(time: f32) -> (Vec3, bool) {
             // Up through the water, a round, and down again on the side of the basket.
             let k = k(BOBS, DROPS);
             let ease = k * k * (3.0 - 2.0 * k);
-            let round = Vec3::new((k * 5.0).sin() * 1.3, (k * std::f32::consts::PI).sin() * 3.0, (k * 4.0).sin() * 0.9);
+            let round = Vec3::new(
+                (k * 5.0).sin() * 1.3,
+                (k * std::f32::consts::PI).sin() * 3.0,
+                (k * 4.0).sin() * 0.9,
+            );
             into.lerp(leaves, ease) + round * (k * std::f32::consts::PI).sin()
         }
         t if t < HOME => leaves.lerp(nest, k(DROPS, HOME).powi(2)),
@@ -215,7 +221,11 @@ impl Bath {
         let someone = |at: fn(Vec3) -> bool| all.iter().flatten().any(|moment| at(moment.feet));
         let to = (self.wound / WOUND / LIFTS).min(1.0);
         // It comes to rest on whoever stands in it, and whoever wants out lifts it by themselves.
-        let to = if someone(in_door) { to.max(self.up.min(0.86)) } else { to };
+        let to = if someone(in_door) {
+            to.max(self.up.min(0.86))
+        } else {
+            to
+        };
         let to = if someone(wants_out) { 1.0 } else { to };
         self.up = near(self.up, to, 1.4 * DT);
 
@@ -258,12 +268,13 @@ impl Bath {
     /// Seconds the shutter still stays up if nobody touches the wheel again, if it is up.
     pub fn stays_up(&self) -> Option<f32> {
         let down = 0.8 * LIFTS * WOUND;
-        (self.up >= 0.8 || self.wound > WOUND * LIFTS).then(|| (self.wound - down).max(0.0) / WOUND * RUNS)
+        (self.up >= 0.8 || self.wound > WOUND * LIFTS)
+            .then(|| (self.wound - down).max(0.0) / WOUND * RUNS)
     }
 
     /// Seconds until the bridge is down, if there is a ball in the bowl.
     pub fn comes_down(&self) -> Option<f32> {
-        (self.sunk > 0.0).then(|| (1.0 - self.sunk) * SINKS + (1.0 - self.down) * FALLS)
+        (self.sunk > 0.0).then_some((1.0 - self.sunk) * SINKS + (1.0 - self.down) * FALLS)
     }
 
     /// Lets the ball go round that shows what the water is for, `time` seconds after everybody's time began.
@@ -283,7 +294,9 @@ impl Bath {
         ball.speed = (ball.at - ball.was) / DT;
         (ball.way, ball.air) = (Side::Pink, Side::Pink);
         let axis = Vec3::new(0.6, 0.2, 0.75).normalize();
-        ball.turn = (Quat::from_axis_angle(axis, ball.speed.length().min(3.0) * 0.8 * DT) * ball.turn).normalize();
+        ball.turn = (Quat::from_axis_angle(axis, ball.speed.length().min(3.0) * 0.8 * DT)
+            * ball.turn)
+            .normalize();
     }
 
     /// The ball in the hand of `side`.

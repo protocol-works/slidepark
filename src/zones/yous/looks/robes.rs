@@ -115,11 +115,16 @@ fn elbow(shoulder: Vec3, hand: Vec3) -> Vec3 {
 impl Hangs {
     fn of(figure: &Figure) -> Self {
         let step = figure.walked * 4.2;
-        let (swing, bob) = (step.sin() * 0.035 * figure.walks, (step * 2.0).cos().abs() * 0.03 * figure.walks);
+        let (swing, bob) = (
+            step.sin() * 0.035 * figure.walks,
+            (step * 2.0).cos().abs() * 0.03 * figure.walks,
+        );
         // Cloth leans back a little when its wearer hurries.
         let lean = Quat::from_rotation_y(figure.looks)
-            * Quat::from_rotation_z(swing) * Quat::from_rotation_x(-0.05 * figure.walks);
-        let stands = Mat4::from_scale_rotation_translation(Vec3::splat(figure.size), figure.turn, figure.at);
+            * Quat::from_rotation_z(swing)
+            * Quat::from_rotation_x(-0.05 * figure.walks);
+        let stands =
+            Mat4::from_scale_rotation_translation(Vec3::splat(figure.size), figure.turn, figure.at);
         let mut body = stands * Mat4::from_rotation_translation(lean, Vec3::Y * bob);
         if figure.limp {
             body *= Mat4::from_scale(Vec3::new(0.62, 1.0, 0.42));
@@ -150,7 +155,11 @@ impl Hangs {
                 body * along(shoulder, elbow),
                 body * along(elbow, hand),
                 body * Mat4::from_rotation_translation(turn, hand),
-                if figure.limp { NOWHERE } else { stands * Mat4::from_rotation_translation(toes, slipper) },
+                if figure.limp {
+                    NOWHERE
+                } else {
+                    stands * Mat4::from_rotation_translation(toes, slipper)
+                },
             ]
         });
         Self {
@@ -167,10 +176,14 @@ impl Robes {
     pub fn new(works: &mut super::Works<'_>, cloth: StandardMaterial) -> Self {
         let cuts = robe::robes();
         let mut add = |of: fn(&robe::Robe) -> &Geometry, hex: u32, each: usize, name: &str| {
-            let mut mesh = InstancedMesh::new(of(&cuts[0]).clone(), cloth.with_color_hex(hex), ALL * each + 1)
-                .with_name(name)
-                .with_pickable(false)
-                .with_frustum_culled(true);
+            let mut mesh = InstancedMesh::new(
+                of(&cuts[0]).clone(),
+                cloth.with_color_hex(hex),
+                ALL * each + 1,
+            )
+            .with_name(name)
+            .with_pickable(false)
+            .with_frustum_culled(true);
             for (cut, far) in cuts[1..].iter().zip(FAR) {
                 mesh.push_lod_level(far, of(cut).clone());
             }
@@ -191,7 +204,13 @@ impl Robes {
     }
 
     /// Draws `all` in every one of `rooms`, and the player's own sleeve from elbow to hand.
-    pub fn show(&mut self, scene: &mut Scene, all: &[Figure], (sleeve, hex): ([Vec3; 2], u32), rooms: &Rooms) {
+    pub fn show(
+        &mut self,
+        scene: &mut Scene,
+        all: &[Figure],
+        (sleeve, hex): ([Vec3; 2], u32),
+        rooms: &Rooms,
+    ) {
         self.hang.clear();
         self.hang.extend(all.iter().take(MOST).map(Hangs::of));
         let hang = &self.hang;
@@ -228,7 +247,10 @@ impl Robes {
                         1 => along(sleeve[0], sleeve[1]),
                         2 => {
                             let way = (sleeve[1] - sleeve[0]).normalize_or(Vec3::Z);
-                            Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Y, way), sleeve[1])
+                            Mat4::from_rotation_translation(
+                                Quat::from_rotation_arc(Vec3::Y, way),
+                                sleeve[1],
+                            )
                         }
                         _ => NOWHERE,
                     },

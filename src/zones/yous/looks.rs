@@ -46,7 +46,13 @@ impl Works<'_> {
     }
 
     /// The same on something else that moves.
-    fn mover_on(&mut self, on: NodeId, mesh: MeshData, material: StandardMaterial, name: &str) -> NodeId {
+    fn mover_on(
+        &mut self,
+        on: NodeId,
+        mesh: MeshData,
+        material: StandardMaterial,
+        name: &str,
+    ) -> NodeId {
         let mut mesh = Mesh::new(Geometry::custom(mesh), material).with_name(name);
         mesh.pickable = false;
         let node = self.scene.add_mesh_to(on, mesh);
@@ -110,7 +116,8 @@ pub struct Built {
 impl Looks {
     pub fn build(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Built> {
         let mats = Mats::load(ctx, scene)?;
-        let place = Transform::from_translation(Side::Pink.middle()).with_rotation(Side::Pink.turn());
+        let place =
+            Transform::from_translation(Side::Pink.middle()).with_rotation(Side::Pink.turn());
         let room = scene.add_group("yous-room", place);
         let out = scene.add_group("yous-out", Transform::IDENTITY);
         let mut works = Works {
@@ -134,7 +141,12 @@ impl Looks {
         let lens = Lens::new(works.scene);
         let loose = works.loose;
         let (lights, baked) = Lights::new(scene, &mats);
-        scene.add_point_light(PointLight::new(GUTTER + Vec3::new(0.0, 2.3, 0.6), 0xff_f2_dc, 9.0, 9.0));
+        scene.add_point_light(PointLight::new(
+            GUTTER + Vec3::new(0.0, 2.3, 0.6),
+            0xff_f2_dc,
+            9.0,
+            9.0,
+        ));
         let handles = fittings.handles;
         let looks = Self {
             room,
@@ -167,7 +179,8 @@ impl Looks {
 
     /// The balls, which are there only now.
     pub fn balls(&self, scene: &mut Scene, items: &[Item]) {
-        self.lens.takes(scene, items.iter().map(|item| item.parts.as_slice()));
+        self.lens
+            .takes(scene, items.iter().map(|item| item.parts.as_slice()));
     }
 
     /// Brings everything to where `yous` has it.
@@ -187,8 +200,12 @@ impl Looks {
         let right = yous.look.cross(up).normalize_or(Vec3::Z);
         let hand = yous.hand_at();
         let elbow = yous.eye + right * 0.42 - up * 0.74 + yous.look * 0.05;
-        self.robes
-            .show(scene, &self.figures, ([elbow, hand], side.colour()), &self.rooms);
+        self.robes.show(
+            scene,
+            &self.figures,
+            ([elbow, hand], side.colour()),
+            &self.rooms,
+        );
     }
 }
 
@@ -197,7 +214,10 @@ fn gutter() -> Vec<plan::Block> {
     let mut solids = Vec::new();
     let (wide, high, back, end) = (1.5, 2.9, 3.0, MOUTH.z);
     let mut add = |a: [f32; 3], b: [f32; 3]| {
-        solids.push(plan::Block::between(GUTTER + Vec3::from_array(a), GUTTER + Vec3::from_array(b)));
+        solids.push(plan::Block::between(
+            GUTTER + Vec3::from_array(a),
+            GUTTER + Vec3::from_array(b),
+        ));
     };
     add([-wide - 0.3, -0.3, end], [wide + 0.3, 0.0, back]);
     add([-wide - 0.3, high, end], [wide + 0.3, high + 0.3, back]);

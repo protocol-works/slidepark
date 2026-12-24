@@ -1,0 +1,311 @@
+//! What stands in the bathhouse: cabins, benches, the cage, pipes, railings and basins.
+
+use super::*;
+
+/// A bathing cabin of painted boards, white and in the colour of whoever it belongs to, with an awning.
+pub(super) fn cabin(s: &mut Shapes, side: Side) {
+    let (a, b) = plan::cabin(side);
+    let own = Of::Painted(side);
+    let deep = HALF.z - SILL;
+    const BOARDS: usize = 10;
+    let wide = deep / BOARDS as f32;
+    for (x, to) in [(a - 0.1, a), (b, b + 0.1)] {
+        for k in 0..BOARDS {
+            let z = SILL + k as f32 * wide;
+            let of = if k % 2 == 0 { own } else { Of::White };
+            s.board(
+                of,
+                side,
+                [x + 0.02, 0.10, z + 0.003],
+                [to - 0.02, LINTEL, z + wide - 0.003],
+            );
+        }
+        // What holds them: a sill, and a post in front.
+        s.board(Of::White, side, [x, 0.0, SILL], [to, 0.10, HALF.z]);
+        s.board(
+            Of::White,
+            side,
+            [x - 0.015, 0.0, SILL - 0.03],
+            [to + 0.015, LINTEL + 0.02, SILL + 0.09],
+        );
+    }
+    let across = (b - a + 0.2) / 16.0;
+    for k in 0..16 {
+        let x = a - 0.1 + k as f32 * across;
+        let of = if k % 2 == 0 { own } else { Of::White };
+        s.board(
+            of,
+            side,
+            [x + 0.003, LINTEL + 0.02, SILL - 0.10],
+            [x + across - 0.003, LINTEL + 0.10, HALF.z],
+        );
+        // The awning hangs from its front edge, in scallops.
+        let (from, to) = (x, x + across);
+        let front = SILL - 0.11;
+        for back in [false, true] {
+            s.of(of).sheet(8, 3, |u, v| {
+                let u = if back { 1.0 - u } else { u };
+                let x = from + (to - from) * u;
+                let drop = 0.16 + 0.085 * (u * PI).sin().max(0.0).sqrt();
+                let z = front - 0.03 * v + if back { 0.004 } else { 0.0 };
+                (side.lies(x, LINTEL + 0.09 - drop * v, z), [x, drop * v])
+            });
+        }
+    }
+    // A shelf to sit on, and the hook for the robe.
+    for k in 0..3 {
+        let z = HALF.z - 0.42 + k as f32 * 0.13;
+        s.board(
+            Of::Wood,
+            side,
+            [b - 1.15, 0.42, z],
+            [b - 0.005, 0.455, z + 0.115],
+        );
+    }
+    s.board(
+        Of::White,
+        side,
+        [b - 1.12, 0.0, HALF.z - 0.34],
+        [b - 1.07, 0.42, HALF.z - 0.06],
+    );
+    s.board(
+        Of::White,
+        side,
+        [a + 0.05, 1.70, HALF.z - 0.03],
+        [b - 0.05, 1.82, HALF.z - 0.002],
+    );
+    for x in [plan::hook(side), b - 0.45] {
+        let root = side.lies(x, 1.76, HALF.z - 0.03);
+        let tip = side.lies(x, 1.80, HALF.z - 0.16);
+        s.of(Of::Brass)
+            .bent(&[root, side.lies(x, 1.73, HALF.z - 0.11), tip], 0.012, 8);
+        s.of(Of::Brass).bead(0.02, tip, Quat::IDENTITY);
+    }
+}
+
+/// A plain wooden bench: the one level thing in every picture.
+pub(super) fn bench(s: &mut Shapes, side: Side) {
+    let (from, to) = plan::bench(side);
+    let [x0, z0] = from;
+    let [x1, z1] = to;
+    let deep = (z1 - z0) / 4.0;
+    for k in 0..4 {
+        let z = z0 + k as f32 * deep;
+        s.board(
+            Of::Wood,
+            side,
+            [x0, 0.40, z + 0.008],
+            [x1, 0.44, z + deep - 0.008],
+        );
+    }
+    for x in [x0 + 0.18, x1 - 0.24] {
+        for z in [z0 + 0.03, z1 - 0.09] {
+            s.board(Of::Wood, side, [x, 0.0, z], [x + 0.06, 0.36, z + 0.06]);
+        }
+        s.board(
+            Of::Wood,
+            side,
+            [x, 0.35, z0 + 0.02],
+            [x + 0.06, 0.40, z1 - 0.02],
+        );
+        s.board(
+            Of::Wood,
+            side,
+            [x + 0.015, 0.12, z0 + 0.05],
+            [x + 0.045, 0.16, z1 - 0.05],
+        );
+    }
+}
+
+/// Round where the water leaves a floor.
+pub(super) fn jets(s: &mut Shapes) {
+    for side in [Side::Pink, Side::Green] {
+        let turn = side.turn().inverse();
+        let at = side.lies(0.0, 0.0, 0.0);
+        let r = JET + 0.12;
+        s.of(Of::Brass).turned(
+            &[
+                (r + 0.10, 0.0),
+                (r + 0.08, 0.035),
+                (r, 0.045),
+                (r - 0.05, 0.02),
+                (r - 0.05, 0.004),
+            ],
+            48,
+            at,
+            turn,
+        );
+        s.of(Of::Dark)
+            .turned(&[(r, 0.004), (0.0, 0.004)], 48, at, turn);
+        // A grate one can stand on.
+        for k in -4_i32..=4 {
+            let x = k as f32 * 0.2;
+            let z = ((r - 0.03).powi(2) - x * x).max(0.0).sqrt();
+            s.of(Of::Brass).cuboid(
+                Vec3::new(0.035, 0.02, z * 2.0),
+                at + turn * Vec3::new(x, 0.02, 0.0),
+                turn,
+            );
+        }
+    }
+}
+
+/// The cage on the green floor, of painted iron.
+pub(super) fn cage(s: &mut Shapes) {
+    let (a, b, high, back, front) = CAGE;
+    let (left, right, lintel) = DOOR;
+    let green = |x: f32, y: f32, z: f32| Side::Green.lies(x, y, z);
+    let iron = s.of(Of::Iron);
+    let mut bar = |x: f32, z: f32, from: f32, to: f32| {
+        iron.rod(green(x, from, z), green(x, to, z), 0.016, 8);
+        iron.egg(Vec3::splat(0.028), green(x, 1.0, z), Quat::IDENTITY);
+    };
+    let step = |from: f32, to: f32| {
+        let count = ((to - from) / 0.17).round().max(1.0);
+        (0..=count as u32).map(move |k| from + (to - from) * k as f32 / count)
+    };
+    for x in step(a, b) {
+        if x > left && x < right {
+            bar(x, front, lintel, high);
+        } else {
+            bar(x, front, 0.0, high);
+        }
+    }
+    for x in [a, b] {
+        for z in step(back + 0.12, front) {
+            bar(x, z, 0.0, high);
+        }
+    }
+    // The rails, below, in the middle and above, and the lid.
+    for y in [0.09, high - 0.35, high] {
+        for x in [a, b] {
+            iron.rod(green(x, y, back), green(x, y, front), 0.026, 8);
+        }
+        if y > lintel {
+            iron.rod(green(a, y, front), green(b, y, front), 0.026, 8);
+        } else {
+            iron.rod(green(a, y, front), green(left, y, front), 0.026, 8);
+            iron.rod(green(right, y, front), green(b, y, front), 0.026, 8);
+        }
+    }
+    for x in step(a, b) {
+        iron.rod(green(x, high, front), green(x, high, back), 0.012, 6);
+    }
+    for x in [left, right] {
+        iron.rod(green(x, 0.0, front), green(x, high, front), 0.045, 10);
+    }
+    iron.rod(
+        green(left, lintel, front),
+        green(right, lintel, front),
+        0.045,
+        10,
+    );
+    // What the bowl hangs from.
+    iron.rod(
+        green(BOWL[0], high, front),
+        green(BOWL[0], high, back),
+        0.03,
+        8,
+    );
+}
+
+/// What leads from one thing to another: brass pipes along the floors, with a band of enamel in the colour of whoever
+/// works it at every length.
+pub(super) fn pipes(s: &mut Shapes) {
+    let door = (DOOR.0 + DOOR.1) * 0.5;
+    let edge = 0.10;
+    let pink = [
+        Side::Pink.lies(WHEEL[0], 0.03, WHEEL[2] - 0.35),
+        Side::Pink.lies(edge - HALF.x, 0.03, WHEEL[2] - 0.35),
+        Side::Green.lies(door, 0.03, WHEEL[2] - 0.35),
+        Side::Green.lies(door, 0.03, CAGE.4 + 0.75),
+    ];
+    let [x, _, z] = BOWL;
+    let green = [
+        Side::Green.lies(x, 0.03, z),
+        Side::Green.lies(HALF.y - edge, 0.03, z),
+        Side::Blue.lies(HALF.x - 0.7, 0.03, z),
+        Side::Blue.lies(HALF.x - 0.7, 0.03, MOAT + 0.6),
+        Side::Blue.lies(BRIDGE + 0.3, 0.03, MOAT + 0.6),
+    ];
+    for (points, side) in [(&pink[..], Side::Pink), (&green[..], Side::Green)] {
+        for pair in points.windows(2) {
+            let (from, to) = (pair[0], pair[1]);
+            let long = from.distance(to);
+            s.of(Of::Brass).rod(from, to, 0.042, 12);
+            s.of(Of::Brass).bead(0.062, to, Quat::IDENTITY);
+            let way = (to - from) / long.max(1e-3);
+            let count = (long / 1.3).max(1.0) as u32;
+            for k in 0..count {
+                let at = from + way * (long * (k as f32 + 0.5) / count as f32);
+                s.of(Of::Painted(side))
+                    .rod(at - way * 0.14, at + way * 0.14, 0.052, 14);
+                for end in [-0.15, 0.15] {
+                    s.of(Of::Brass).rod(
+                        at + way * (end - 0.014),
+                        at + way * (end + 0.014),
+                        0.058,
+                        14,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The railing round the island: posts with a bead on each, a rail on top and two thinner ones.
+pub(super) fn rails(s: &mut Shapes) {
+    let brass = s.of(Of::Brass);
+    let at = |x: f32, y: f32, z: f32| Side::Blue.lies(x, y, z);
+    let (i, gap) = (ISLAND - 0.04, BRIDGE + 0.10);
+    for pair in [
+        [(-gap, i), (-i, i)],
+        [(-i, i), (-i, -i)],
+        [(-i, -i), (i, -i)],
+        [(i, -i), (i, i)],
+        [(i, i), (gap, i)],
+    ] {
+        let [(ax, az), (bx, bz)] = pair;
+        for (y, wide) in [(plan::RAIL, 0.034), (0.70, 0.015), (0.38, 0.015)] {
+            brass.rod(at(ax, y, az), at(bx, y, bz), wide, 10);
+        }
+        let long = (bx - ax).hypot(bz - az);
+        let count = (long / 0.95).round().max(1.0) as u32;
+        for k in 0..=count {
+            let k = k as f32 / count as f32;
+            let (x, z) = (ax + (bx - ax) * k, az + (bz - az) * k);
+            brass.rod(at(x, 0.0, z), at(x, plan::RAIL, z), 0.026, 10);
+            brass.bead(0.05, at(x, plan::RAIL + 0.03, z), Quat::IDENTITY);
+        }
+    }
+}
+
+/// A tiled post with a small white basin on it, under each tap.
+pub(super) fn basins(s: &mut Shapes) {
+    for side in Side::ALL {
+        let [x, y, z] = plan::tap(side);
+        s.board(
+            Of::Tile,
+            side,
+            [x - 0.13, 0.0, z - 0.05],
+            [x + 0.13, y + 0.14, z + 0.10],
+        );
+        let turn = side.turn().inverse();
+        let bowl = [
+            (0.05, 0.0),
+            (0.07, 0.42),
+            (0.13, 0.52),
+            (0.25, 0.60),
+            (0.30, 0.74),
+            (0.31, 0.76),
+            (0.285, 0.765),
+            (0.23, 0.64),
+            (0.10, 0.60),
+            (0.0, 0.595),
+        ];
+        s.of(Of::White)
+            .turned(&bowl, 32, side.lies(x, 0.0, z - 0.24), turn);
+        s.of(Of::Brass)
+            .ring(side.lies(x, 0.765, z - 0.24), side.down(), 0.298, 0.012);
+    }
+}

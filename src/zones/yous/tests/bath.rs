@@ -53,7 +53,10 @@ fn a_ball_falls_the_way_of_whoever_had_it() {
             bath.beat(beat, &all, &solids);
         }
         let own = side.way(bath.balls[6].at) + Vec3::Y * HALF.y;
-        assert!((own.y - super::super::bath::ROUND).abs() < 0.02, "{side:?}: {own}");
+        assert!(
+            (own.y - super::super::bath::ROUND).abs() < 0.02,
+            "{side:?}: {own}"
+        );
         assert_eq!(bath.balls[6].way, side);
     }
 }
@@ -65,7 +68,11 @@ fn the_jets_carry_balls_and_the_water_keeps_them() {
     let mut bath = Bath::default();
     let start = bath.balls[6].at;
     let roll = |beat: u32| Moment {
-        hand: if beat == 0 { start } else { Side::Pink.lies(0.3, 0.6, 3.0) },
+        hand: if beat == 0 {
+            start
+        } else {
+            Side::Pink.lies(0.3, 0.6, 3.0)
+        },
         deed: match beat {
             0 => Some(Deed::Took(6)),
             5 => Some(Deed::Let(Vec3::new(0.0, 0.0, -2.0))),
@@ -83,7 +90,11 @@ fn the_jets_carry_balls_and_the_water_keeps_them() {
         ..Moment::default()
     };
     bath.beat(500, &[None, Some(reach), None], &solids);
-    assert_eq!(bath.holds(Side::Green), Some(6), "ball 2 is still in the basket");
+    assert_eq!(
+        bath.holds(Side::Green),
+        Some(6),
+        "ball 2 is still in the basket"
+    );
 }
 
 /// The same attempts always come to the same thing, and no ball ever leaves the room.
@@ -144,7 +155,11 @@ fn the_last_round_stays_on_the_walls() {
                 continue;
             };
             let off = HALF - stands.at.abs();
-            assert!(off.min_element() < 0.9, "{side:?} in the air at {:.1}", stands.at);
+            assert!(
+                off.min_element() < 0.9,
+                "{side:?} in the air at {:.1}",
+                stands.at
+            );
             assert!((stands.up.dot(stands.ahead)).abs() < 1e-3);
             if let Some(before) = before {
                 assert!(before.distance(stands.at) < 0.2);

@@ -164,7 +164,9 @@ impl Goggles {
                 shows: View::Beside,
                 since,
             } => *since = 0.0,
-            Self::Off { was, since } if *since >= COOL_DOWN || (*was == View::Beside && *since >= FALLEN) => {
+            Self::Off { was, since }
+                if *since >= COOL_DOWN || (*was == View::Beside && *since >= FALLEN) =>
+            {
                 (*was, *since) = (View::Beside, FALLEN);
             }
             _ => {}
@@ -175,7 +177,10 @@ impl Goggles {
     #[cfg(test)]
     pub fn shut(self) -> bool {
         let next_door = matches!(self.glass(), Some(View::Beside));
-        next_door && self.blink().is_some_and(|sweep| sweep.high < LINE_HIGH + 0.02)
+        next_door
+            && self
+                .blink()
+                .is_some_and(|sweep| sweep.high < LINE_HIGH + 0.02)
     }
 
     /// Takes them off for good: the picture goes first, as when they are switched off, and then they are gone.

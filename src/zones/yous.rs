@@ -51,9 +51,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     let mut scene = blank_scene(HAZE);
     scene.set_environment(Some(
-        EnvironmentConfig::new(EnvironmentMap::sunset_sky(256, 128, Vec3::new(0.4, 0.6, 0.3)))
-            .with_intensity(0.10)
-            .with_skybox(false),
+        EnvironmentConfig::new(EnvironmentMap::sunset_sky(
+            256,
+            128,
+            Vec3::new(0.4, 0.6, 0.3),
+        ))
+        .with_intensity(0.10)
+        .with_skybox(false),
     ));
     scene.fog = Some(Fog::new(HAZE, 24.0, 250.0));
     let stuff = Stuff::new(ctx, &mut scene);
@@ -66,7 +70,10 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     } = Looks::build(ctx, &mut scene)?;
     let looks = Shared::new(looks);
 
-    let arrival = Pose::new(Side::Pink.own(Side::Pink.lies(inside(Side::Pink), 0.0, 11.1)), 0.0);
+    let arrival = Pose::new(
+        Side::Pink.own(Side::Pink.lies(inside(Side::Pink), 0.0, 11.1)),
+        0.0,
+    );
     let exit = Exit::new(MOUTH, Vec3::NEG_Z, GUTTER.y);
     let mut zone = Zone::new(scene, arrival, exit);
     let solids = plan::solids();
@@ -109,12 +116,21 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
 fn shots() -> Vec<Shot> {
     let pink = |x, y, z| Side::Pink.own(Side::Pink.lies(x, y, z));
     vec![
-        Shot::new("arrival", pink(inside(Side::Pink), 1.62, 11.1), pink(0.0, 4.0, 0.0)),
+        Shot::new(
+            "arrival",
+            pink(inside(Side::Pink), 1.62, 11.1),
+            pink(0.0, 4.0, 0.0),
+        ),
         Shot::new("room", pink(6.5, 2.4, 9.0), pink(-3.0, 9.0, -6.0)),
     ]
 }
 
-fn furnish(scene: &mut Scene, stuff: &Stuff, yous: &Shared<Yous>, handles: [NodeId; 4]) -> Gameplay {
+fn furnish(
+    scene: &mut Scene,
+    stuff: &Stuff,
+    yous: &Shared<Yous>,
+    handles: [NodeId; 4],
+) -> Gameplay {
     let start = bath::Bath::default();
     let items: Vec<Item> = (0..BALLS)
         .map(|index| {
@@ -172,7 +188,10 @@ fn furnish(scene: &mut Scene, stuff: &Stuff, yous: &Shared<Yous>, handles: [Node
         exit_name: "drain",
         film: Some(FilmSet {
             // Where they lie the room says, not physics: they are brought in the first tick.
-            things: items.iter().map(|_| Thing::of(Year::Today).waiting()).collect(),
+            things: items
+                .iter()
+                .map(|_| Thing::of(Year::Today).waiting())
+                .collect(),
             machine: Some(run_by(yous)),
             barriers,
             apart: true,
