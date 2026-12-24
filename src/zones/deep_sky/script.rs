@@ -188,12 +188,11 @@ pub fn solve() -> Vec<Step> {
         Step::LookAtItem(PARASOL),
         Step::Interact,
         Step::Wait(0.3),
-        Step::WalkTo(beach + Vec3::new(4.8, 0.0, -0.6)),
-        Step::LookAt(Vec3::new(7.0, 18.0, -14.0)),
+        Step::SprintTo(beach + Vec3::new(5.8, 0.0, -0.6)),
+        Step::LookAt(Vec3::new(60.0, 12.0, -13.0)),
         Step::Shot("parasol"),
-        Step::Wait(1.4),
         Step::Drop,
-        Step::Wait(1.0),
+        Step::Wait(2.4),
         Step::ShotFrom {
             name: "she-wakes",
             eye: board + EYES + Vec3::Z * 2.7,
@@ -231,8 +230,8 @@ fn ride() -> Vec<Step> {
         Step::Wait(1.5),
         Step::ShotFrom {
             name: "over-the-lawn",
-            eye: ARRIVAL + EYES + Vec3::new(1.5, 0.0, -2.0),
-            target: Vec3::new(-28.0, 12.0, 44.0),
+            eye: ARRIVAL + EYES + Vec3::new(2.5, 0.0, -6.0),
+            target: Vec3::new(-9.0, 12.5, 44.0),
         },
         // The park over the park, in her light.
         Step::ShotFrom {

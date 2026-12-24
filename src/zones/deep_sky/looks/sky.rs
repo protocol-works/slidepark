@@ -352,10 +352,12 @@ impl Heavens {
             .with_depth_write(false);
         let dome = scene.add(unseen(dome(), sky, "night"));
         let shade = shade_wgsl(hung) + &groove_wgsl(ways);
-        let top = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{VEIL_WGSL}{shade}{CLOUD_WGSL}"))
-            .with_uniform(0, middle.extend(0.0).to_array())
-            .with_uniform(1, MOON.extend(0.0).to_array())
-            .with_double_sided(true);
+        let top = ShaderMaterial::new(format!(
+            "{MODULE_WGSL}{COMMON_WGSL}{VEIL_WGSL}{shade}{CLOUD_WGSL}"
+        ))
+        .with_uniform(0, middle.extend(0.0).to_array())
+        .with_uniform(1, MOON.extend(0.0).to_array())
+        .with_double_sided(true);
         let cloud = scene.add(unseen(Geometry::custom(sheet()), top, "great-cloud"));
         let mut all = Self {
             dome,

@@ -30,14 +30,22 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let to_eye = scene.camera_pos.xyz - in.world_pos;
     let far = length(to_eye);
     let view = to_eye / max(far, 0.01);
-    let n = normalize(in.world_normal);
+    let smoothed = normalize(in.world_normal);
+    // Bone under the gilt: pores and long grain, for whoever stands on her back.
+    let close = smoothstep(26.0, 5.0, far);
+    let q = vec2<f32>(in.uv.y * 9.0 + in.uv.x * 2.0, smoothed.y * 2.3 + smoothed.x * 1.7 + in.uv.x * 1.3);
+    let e = 0.09;
+    let pores = noise2(q * vec2<f32>(5.0, 3.0)) * 0.6 + noise2(q * 13.0) * 0.4;
+    let slope = vec2<f32>(noise2((q + vec2<f32>(e, 0.0)) * vec2<f32>(5.0, 3.0)) * 0.6 + noise2((q + vec2<f32>(e, 0.0)) * 13.0) * 0.4, noise2((q + vec2<f32>(0.0, e)) * vec2<f32>(5.0, 3.0)) * 0.6 + noise2((q + vec2<f32>(0.0, e)) * 13.0) * 0.4) - pores;
+    let side = normalize(cross(smoothed, vec3<f32>(0.31, 0.90, 0.29)));
+    let n = normalize(smoothed + (side * slope.x + cross(smoothed, side) * slope.y) * 0.85 * close);
     let wet = model.custom[5].x;
     let g = model.custom[0].z;
     let front = mix(-8.6, 11.5, g);
     if (wet < 0.5 && in.uv.x > front) { discard; }
     let r = reflect(-view, n);
     let gold = vec3<f32>(1.0, 0.58, 0.20);
-    let worn = 0.75 + 0.25 * noise2(vec2<f32>(in.uv.x * 9.0, in.uv.y * 14.0));
+    let worn = (0.75 + 0.25 * noise2(vec2<f32>(in.uv.x * 9.0, in.uv.y * 14.0))) * mix(1.0, 0.55 + 0.75 * pores, close);
     // The light above her, the lamp of stars that she is, and what stands in the metal.
     var c = gold * worn * (0.10 + 0.55 * clamp(n.y * 0.6 + 0.4, 0.0, 1.0));
     c += gold * pow(max(r.y, 0.0), 3.0) * 1.1 + vec3<f32>(1.0, 0.85, 0.60) * pow(max(dot(r, normalize(vec3<f32>(0.25, 0.93, -0.26))), 0.0), 24.0) * 1.6;
@@ -52,7 +60,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
 /// The ribs and the spine, in her own space.
 pub fn bones() -> MeshData {
-    const PIECES: u32 = 30;
+    const PIECES: u32 = 42;
     let mut parts = Parts::new();
     for k in 0..PAIRS {
         let s = FIRST + APART * k as f32;
@@ -70,8 +78,17 @@ pub fn bones() -> MeshData {
                     p.with_x(p.x.abs() * side)
                 })
                 .collect();
-            let thick = |t: f32| stout * (1.0 - 0.72 * t.powf(1.5)) * (1.0 + 0.12 * (t * PI).sin());
-            parts.add(&horn(&line, 9, thick), Mat4::IDENTITY);
+            // Slimmer where it goes into the spine, and round at the tip.
+            let thick = |t: f32| {
+                let ends = (t * 48.0).min((1.0 - t) * 24.0).min(1.0);
+                let neck = 0.66 + 0.34 * (t / 0.13).min(1.0).powi(2);
+                stout
+                    * (1.0 - 0.72 * t.powf(1.5))
+                    * (1.0 + 0.12 * (t * PI).sin())
+                    * neck
+                    * (1.0 - (1.0 - ends).powi(2)).sqrt()
+            };
+            parts.add(&horn(&line, 14, thick), Mat4::IDENTITY);
         }
     }
     // One bone to every half rib, each with a wing up and one to either side.
@@ -83,11 +100,38 @@ pub fn bones() -> MeshData {
         let way = (body::skin(s + 0.01, 0.0) - body::skin(s - 0.01, 0.0)).normalize_or(Vec3::Z);
         let turn = Quat::from_rotation_arc(Vec3::Y, way);
         let size = 0.105 * small;
-        let neck = [(1.0, -0.90), (0.72, -0.30), (0.72, 0.35), (1.0, 0.90)]
-            .map(|(r, y)| (r * size, y * size));
-        parts.turned(&neck, 12, at, turn);
+        // Drawn in at the waist, with a rounded brim where one meets the next.
+        let neck = [
+            (0.0, -0.93),
+            (0.86, -0.92),
+            (0.99, -0.86),
+            (1.0, -0.76),
+            (0.86, -0.58),
+            (0.74, -0.30),
+            (0.71, 0.0),
+            (0.74, 0.30),
+            (0.86, 0.58),
+            (1.0, 0.76),
+            (0.99, 0.86),
+            (0.86, 0.92),
+            (0.0, 0.93),
+        ]
+        .map(|(r, y)| (r * size, y * size));
+        parts.turned(&neck, 20, at, turn);
+        // The wings lean back as they go out, and end in a knob.
         for (out, long) in [(Vec3::X, 2.6), (Vec3::NEG_X, 2.6), (Vec3::Y, 1.5)] {
-            parts.cone(at, at + out * size * long, size * 0.42, size * 0.14, 7);
+            let wing: Vec<Vec3> = (0..=8)
+                .map(|i| {
+                    let t = i as f32 / 8.0;
+                    at + out * size * (0.45 + (long - 0.45) * t) + Vec3::Z * size * 0.55 * t * t
+                })
+                .collect();
+            let thick = |t: f32| {
+                let ends = ((1.0 - t) * 6.0).min(1.0);
+                size * (0.46 - 0.34 * t.powf(0.7) + 0.08 * t.powi(5))
+                    * (1.0 - (1.0 - ends).powi(2)).sqrt()
+            };
+            parts.add(&horn(&wing, 10, thick), Mat4::IDENTITY);
         }
     }
     parts.mesh()

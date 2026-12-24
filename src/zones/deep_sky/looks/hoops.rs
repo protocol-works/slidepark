@@ -49,7 +49,7 @@ pub struct Hoops {
 impl Hoops {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let iron = (ctx.assets.material(scene, "links", "tram_paint", 0.8)?)
-            .with_color_hex(0x2b333d)
+            .with_color_hex(0x181e26)
             .with_normal_scale(0.14)
             .with_rim(0.0);
         // The poles have stood in the sea, or will.

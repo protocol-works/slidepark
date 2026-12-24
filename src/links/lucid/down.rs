@@ -19,10 +19,11 @@ use super::super::meshkit::smooth;
 use super::super::rail::Rail;
 use super::kit::{RIDER, along, round};
 use super::strike::{IN_A_ROW, Strikes, glow};
-use crate::interact::kit::Parts;
+use crate::interact::kit::{Parts, find_all};
 use crate::shared::Shared;
 use crate::zone::{Animator, BuildCtx, BuildResult};
 use crate::zones::deep_sky::looks::life::shoals::{BLUE, SILVER, School, Shoal};
+use crate::zones::deep_sky::looks::sky::VEIL_WGSL;
 use crate::zones::deep_sky::looks::water::sunken;
 use crate::zones::deep_sky::looks::{puffs, sky, unseen, water};
 use crate::zones::deep_sky::plan::Puff;
@@ -150,7 +151,7 @@ impl Dives {
 
 /// The vapour at the three places where the trough goes through the top of the cloud.
 struct Vapour {
-    puffs: [Vec<NodeId>; 3],
+    puffs: Vec<NodeId>,
 }
 
 impl Vapour {
@@ -203,33 +204,24 @@ impl Vapour {
                         (5.4, 2.4, 0.9, 3.8),
                     ],
                 ),
-            ],
+            ]
+            .concat(),
         }
     }
 
-    /// The rider is at `s`, `deep` from the top of the sea, and sees it by `lamp`.
-    fn show(&self, scene: &mut Scene, dives: &Dives, (s, deep): (f32, f32), lamp: Vec3, time: f32) {
-        // Grey in the air and green in the sea; and it is that before one is quite through.
+    /// The rider is `deep` from the top of the sea, and sees it by `lamp`. In it the vapour of the scene
+    /// is as thick, and hides everything alike; what these are would only cut off what stands in them.
+    fn show(&self, scene: &mut Scene, deep: f32, lamp: Vec3, time: f32) {
+        // Green before one is quite through.
         let green = smooth(-2.6, 0.8, deep);
-        let sea = Vec3::new(0.16, 1.05, 0.90);
-        let tint = Vec3::ONE.lerp(sea, green);
-        // From the sea it thins out within a few metres.
-        let gone = if deep > 0.0 {
-            smooth(3.2, 7.5, deep)
-        } else {
-            0.0
-        };
-        for (nodes, cross) in self.puffs.iter().zip([dives.under, dives.up, dives.down]) {
-            let near = (s - cross).abs();
-            // From under the cloud only those one has just come through, or is coming to.
-            let there = if deep > 0.0 { near < 9.0 } else { near < 45.0 };
-            for node in nodes {
-                scene.set_visible(*node, there && gone < 0.99);
-                if let Some(shader) = scene.shader_mut(*node) {
-                    shader.uniforms[1][3] = time;
-                    shader.uniforms[3] = lamp.extend(0.10).to_array();
-                    shader.uniforms[4] = tint.extend(gone).to_array();
-                }
+        let tint = Vec3::ONE.lerp(Vec3::new(0.16, 1.05, 0.90), green);
+        let gone = smooth(-4.5, -1.2, deep);
+        for node in &self.puffs {
+            scene.set_visible(*node, gone < 0.99);
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[1][3] = time;
+                shader.uniforms[3] = lamp.extend(0.10).to_array();
+                shader.uniforms[4] = tint.extend(gone).to_array();
             }
         }
     }
@@ -276,6 +268,26 @@ fn far_shoals(scene: &mut Scene, school: &School, middle: Vec3) -> Vec<NodeId> {
         .collect()
 }
 
+/// The rings of the trough are lit by a shader that knows of no vapour: seen through it they stood in
+/// the air alone.
+fn veil_the_rings(scene: &mut Scene) {
+    let rings = find_all(scene, |name| {
+        matches!(
+            name,
+            "tube-ribs" | "tube-trim" | "tube-heads" | "tube-couplings"
+        )
+    });
+    for node in rings {
+        if let Some(shader) = scene.shader_mut(node) {
+            let veiled = shader.wgsl.replace(
+                "return vec4<f32>(color, 1.0);",
+                "return vec4<f32>(veiled(color, distance(scene.camera_pos.xyz, in.world_pos)), 1.0);",
+            );
+            shader.wgsl = format!("{VEIL_WGSL}{veiled}").into();
+        }
+    }
+}
+
 pub fn dress(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -284,6 +296,7 @@ pub fn dress(
 ) -> BuildResult<Option<Animator>> {
     let length = rail.length();
     let (from, to) = (OPEN.0 * length + 0.6, OPEN.1 * length - 0.6);
+    veil_the_rings(scene);
     let lit = lattice(scene, ctx, rail, (from, to))?;
     let dives = Dives::new(rail);
 
@@ -392,7 +405,7 @@ pub fn dress(
             *light = PointLight::new(lamp, 0xffc48a, much, 6.5);
         }
         heavens.lamp(scene, lamp, Vec3::new(1.0, 0.70, 0.46), (0.07, 0.10));
-        vapour.show(scene, &dives, (s, deep), lamp, time);
+        vapour.show(scene, deep, lamp, time);
 
         // What rings; and after three in a row a length of the lattice lights up all the way round,
         // and runs on ahead. Before the first, three rods beckon one after the other.

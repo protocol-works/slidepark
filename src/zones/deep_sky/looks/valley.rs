@@ -26,12 +26,15 @@ const HIGH: f32 = 118.0;
 const LEVEL: f32 = 0.80;
 const OVER: Vec2 = Vec2::new(-0.30, -0.35);
 
+/// The colour of the trees.
+const LEAVES: [f32; 4] = [0.20, 0.34, 0.10, 0.0];
+
 /// Seconds the tram takes to the dome, and how long it stands there.
 const CLIMBS: f32 = 95.0;
 const STANDS: f32 = 14.0;
 
 /// Uniform 0 = (its colour, how much it shines by itself), 1 = (where the whale is, how much light she
-/// gives), 2 = (the middle of the valley, how far it reaches), 3 = (the way to the moon, `1.0` where
+/// gives), 2 = (the middle of the valley, `1.0` for leaves, how far it reaches), 3 = (the way to the moon, `1.0` where
 /// the colour comes from the picture).
 const HILL_WGSL: &str = r#"
 @fragment
@@ -50,6 +53,15 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         // Two swells across each other, or one sees the squares the noise is made of.
         let r = vec2<f32>(q.x * 0.80 - q.y * 0.60, q.x * 0.60 + q.y * 0.80);
         bend = vec3<f32>(noise2(r * 0.31 + 0.5) - noise2(r * 0.31 - 0.5), 0.0, noise2(q * 0.23 + 9.5) - noise2(q * 0.23 + 8.5));
+    }
+    if (model.custom[2].z > 0.5) {
+        // Leaves: light and dark ones, and no round edge to a crown.
+        let p = in.world_pos;
+        let leaf = (noise2(p.xz * 5.3) * 0.5 + noise2(p.xz * 13.0 + p.y * 3.0) * 0.5) * 0.5 + (noise2(p.xy * 5.7 + 9.0) * 0.5 + noise2(p.zy * 12.0 + p.x * 3.0) * 0.5) * 0.5;
+        let rim = abs(dot(n, normalize(scene.camera_pos.xyz - p)));
+        if (rim < 0.16 + 0.75 * (leaf - 0.35)) { discard; }
+        albedo *= 0.25 + 1.7 * leaf * leaf * 1.5;
+        bend = vec3<f32>(noise2(p.yz * 7.1) - 0.5, noise2(p.xz * 6.7) - 0.5, noise2(p.xy * 7.3) - 0.5) * 2.2;
     }
     n = normalize(n + bend * 0.9);
     let to = whale.xyz - in.world_pos;
@@ -106,6 +118,8 @@ fn trees() -> MeshData {
             (Vec3::Y, 1.0),
             (Vec3::new(0.7, 0.7, 0.3), 0.7),
             (Vec3::new(-0.5, 0.6, -0.6), 0.75),
+            (Vec3::new(0.1, 1.6, 0.4), 0.7),
+            (Vec3::new(-0.8, 1.0, 0.5), 0.6),
         ] {
             let turn = Quat::from_rotation_y(roll(6) * 6.0);
             crowns.bead(r * size, on(at) + turn * off * r, turn);
@@ -136,14 +150,14 @@ impl Valley {
             .with_scale(scale);
         let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{HILL_WGSL}"))
             .transparent()
-            .with_double_sided(true)
-            .with_uniform(2, [0.0, 0.0, 0.0, 175.0]);
+            .with_double_sided(true);
         let mut hill = Vec::new();
         let mut add =
             |scene: &mut Scene, mesh: MeshData, colour: [f32; 4], map: Option<TextureId>| {
                 let from = f32::from(u8::from(map.is_some()));
                 let mut look = (look.clone())
                     .with_uniform(0, colour)
+                    .with_uniform(2, [0.0, 0.0, f32::from(u8::from(colour == LEAVES)), 175.0])
                     .with_uniform(3, MOON.extend(from).to_array());
                 if let Some(map) = map {
                     look = look.with_texture(0, map);
@@ -153,7 +167,7 @@ impl Valley {
                 hill.push(scene.add(mesh));
             };
         add(scene, ground::mesh(), [0.85, 0.95, 0.85, 0.0], Some(grass));
-        add(scene, trees(), [0.17, 0.26, 0.15, 0.0], None);
+        add(scene, trees(), LEAVES, None);
         // The line of the tram, and the three slides from one lamp-lit yard to the next.
         let mut line = Parts::new();
         let ways: Vec<(Vec3, Vec3)> = (0..=70)

@@ -132,7 +132,8 @@ fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parasol: NodeId)
             ..FilmSet::default()
         }),
         items,
-        bounds: Some((-far.with_y(BED.abs() + 8.0), far)),
+        // She carries whoever is on her back a good way round behind the jetty.
+        bounds: Some((Vec3::new(-150.0, -BED.abs() - 8.0, -far.z), far)),
         puzzle: puzzle(),
         solve: script::solve(),
         ..Gameplay::default()

@@ -28,7 +28,7 @@ fn world() -> World {
 #[test]
 fn the_deep_sky_can_be_played_through() {
     let mut run = Playthrough::new(world(), Route::Zone(DEEP_SKY)).expect("starts");
-    let mut ticks = 0;
+    let (mut ticks, mut last) = (0, Vec3::ZERO);
     loop {
         let tick = run.advance().expect("it does not get stuck");
         ticks += 1;
@@ -42,10 +42,17 @@ fn the_deep_sky_can_be_played_through() {
                 weigh(&run);
             }
         }
-        // The way on her back, second by second.
-        if ticks % 60 == 0 && (11_000..17_500).contains(&ticks) {
-            println!("{:7.2} s {:.2}", ticks as f32 * TICK, run.game.player().feet);
+        // Nobody is put back to where they came in: on her back one goes a long way round.
+        let feet = run.game.player().feet;
+        if (600..17_000).contains(&ticks) {
+            let step = feet.distance(last);
+            assert!(
+                step < 1.5,
+                "{step:.1} m in one step at {:.1} s, to {feet:.1}",
+                ticks as f32 * TICK
+            );
         }
+        last = feet;
         if tick.done {
             break;
         }
@@ -287,7 +294,14 @@ fn she_comes_round_smoothly_and_takes_the_jetty_into_her_mouth() {
 #[test]
 fn her_back_carries_whoever_stands_on_it() {
     use crate::interact::film::Acts;
-    for (s, x) in [(0.24, 0.0), (0.36, 0.5), (0.55, 0.0), (0.72, -0.2)] {
+    for (s, x) in [
+        (0.227, 0.2),
+        (0.227, -0.2),
+        (0.24, 0.0),
+        (0.36, 0.5),
+        (0.55, 0.0),
+        (0.72, -0.2),
+    ] {
         let (mut show, mut ride) = (Show::Wakes(0.0), Ride::default());
         let hull = |show: Show, time: f32| Hull {
             berth: show.berth(),
@@ -310,7 +324,13 @@ fn her_back_carries_whoever_stands_on_it() {
                 faller.walks.velocity.y -= air::WEIGHT * TICK;
                 faller.walks.feet += faller.walks.velocity * TICK;
             }
-            ride.step(TICK, Some((was, now)), show.open(), &faller.walks, &mut acts);
+            ride.step(
+                TICK,
+                Some((was, now)),
+                show.open(),
+                &faller.walks,
+                &mut acts,
+            );
             if let Some(speed) = acts.speed {
                 faller.walks.velocity = speed;
             }

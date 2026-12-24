@@ -185,10 +185,17 @@ impl Escort {
         let way = way_wgsl(rail, &dives);
         let (body, light) = school.shapes();
         let text = |last: &[&str]| {
-            [MODULE_WGSL, COMMON_WGSL, VEIL_WGSL, SEA_WGSL, &way, ALONG_WGSL]
-                .into_iter()
-                .chain(last.iter().copied())
-                .collect::<String>()
+            [
+                MODULE_WGSL,
+                COMMON_WGSL,
+                VEIL_WGSL,
+                SEA_WGSL,
+                &way,
+                ALONG_WGSL,
+            ]
+            .into_iter()
+            .chain(last.iter().copied())
+            .collect::<String>()
         };
         let scales = ShaderMaterial::new(text(&[SCALES_WGSL, FISH_WGSL])).with_double_sided(true);
         let streak = ShaderMaterial::new(text(&[STAR_WGSL]))

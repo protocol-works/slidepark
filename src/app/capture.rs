@@ -41,7 +41,8 @@ pub fn playthrough(
             count += 1;
             let mut view = run.game.view(headless.aspect()).ok_or("nothing to draw")?;
             if let Some((eye, target)) = tick.from {
-                view.camera = shot_camera(&crate::zone::Shot::new("", eye, target), headless.aspect());
+                view.camera =
+                    shot_camera(&crate::zone::Shot::new("", eye, target), headless.aspect());
             }
             let path = out.join(format!("{count:02}-{name}.png"));
             // A mirror that is drawn every second frame would show the picture before this one.
