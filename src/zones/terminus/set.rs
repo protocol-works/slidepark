@@ -91,7 +91,11 @@ impl Skins {
                 .with_rim(0.0),
             stone: from(ctx, scene, "observatory", "dressed", 1.6)?,
             ashlar: from(ctx, scene, "observatory", "ashlar", 2.6)?,
-            kerb: from(ctx, scene, "links", "stone_wall", 3.0)?,
+            kerb: {
+                let mut kerb = from(ctx, scene, "observatory", "dressed", 1.6)?;
+                kerb.color = [1.3; 3];
+                kerb
+            },
             iron: (paint.with_color_hex(0x35584a).with_roughness(0.5)).with_normal_scale(0.45),
             black: (paint.with_color_hex(0x2c3a36).with_roughness(0.62)).with_normal_scale(0.4),
             zinc: (paint.with_color_hex(0xd2dcd8).with_roughness(0.42))

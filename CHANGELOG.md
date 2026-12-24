@@ -688,6 +688,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The kerb of the landing the late tram stops at is one dressed stone after another, on the ride as in Terminus.
 - In Terminus one could no longer finish the third visit after letting go of the plant without the diamond, nor the second or
   the last one if a step or the ball came to lie on a roof. All of that goes back to where it was.
 - The last way out of Terminus took whoever walked at the clock while that was shut, and the stair of the second night could be

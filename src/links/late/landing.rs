@@ -160,7 +160,9 @@ impl Stage {
         let wet = StandardMaterial::new([0.55, 0.52, 0.56], 0.0, 0.34)
             .with_albedo_map(setts)
             .with_clearcoat(0.35, 0.22);
-        let stone = ctx.material(scene, "stone_wall", 3.0)?;
+        // One dressed stone each, as in `crate::zones::terminus`, and as pale as the walls are.
+        let mut stone = ctx.assets.material(scene, "observatory", "dressed", 1.6)?;
+        stone.color = [1.3; 3];
         let dark = ctx
             .material(scene, "tram_paint", 1.4)?
             .with_color_hex(0x2c3a36);
