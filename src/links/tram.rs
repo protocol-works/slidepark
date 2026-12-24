@@ -259,20 +259,31 @@ fn shots() -> Vec<Shot> {
 }
 
 /// The hill as it is seen from the tram, with the slides and the line up the east flank.
-pub(super) fn landscape(ctx: &mut BuildCtx<'_>) -> BuildResult<Scene> {
-    let views: Vec<(Vec3, Vec3)> = shots().iter().map(|s| (s.eye, s.target)).collect();
-    let tubes: Vec<&[Vec3]> = slides::rails().iter().map(Rail::points).collect();
-    let mut scene = hill::hillside_scene(
-        ctx,
-        &GOLDEN,
-        &KeepClear {
-            tubes: &tubes,
-            views: &views,
-        },
-    )?;
+fn landscape(ctx: &mut BuildCtx<'_>) -> BuildResult<Scene> {
+    Ok(landscape_along(ctx, &[], &[])?.0)
+}
+
+/// The same for somebody who goes another `way` over it and looks at `sights` from there, each from
+/// where to what: it is planted for them. Returns the lanterns of its lamp posts as well.
+pub(super) fn landscape_along(
+    ctx: &mut BuildCtx<'_>,
+    way: &[Vec3],
+    sights: &[(Vec3, Vec3)],
+) -> BuildResult<(Scene, Vec<Vec3>)> {
+    let views: Vec<(Vec3, Vec3)> = (shots().iter().map(|s| (s.eye, s.target)))
+        .chain(sights.iter().copied())
+        .collect();
+    let tubes: Vec<&[Vec3]> = (slides::rails().iter().map(Rail::points))
+        .chain((!way.is_empty()).then_some(way))
+        .collect();
+    let clear = KeepClear {
+        tubes: &tubes,
+        views: &views,
+    };
+    let mut scene = hill::hillside_scene(ctx, &GOLDEN, &clear)?;
     add_track(&mut scene, ctx)?;
     slides::add_slides_from_outside(&mut scene, ctx, None)?;
-    Ok(scene)
+    Ok((scene, hill::lanterns(&clear)))
 }
 
 /// Builds the tram link.

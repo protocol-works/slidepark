@@ -1,6 +1,7 @@
 //! The way of the last tram, and its clock.
 //!
-//! It leaves the shed on the rails of the first lap. Behind the yard the ground falls away under it:
+//! It leaves the shed in the direction of the first lap, but not from the ground: the shed hangs among the
+//! stars by then, and where the tunnel lets go of the car (`passage.rs`) the valley is far below. So it goes
 //! round to the left over the edge of the valley, past the greenhouse and the observatory, which both
 //! lie on the passenger's side, into the cloud over the summit and on along the top of it.
 //!
@@ -20,19 +21,20 @@ use crate::links::tram;
 /// Metres per second, once it goes.
 pub(super) const CRUISE: f32 = 10.0;
 
-/// Metres on the rails of the first lap, before the line leaves them.
-pub(super) const ON_THE_GROUND: f32 = 25.0;
+/// Metres straight on, as on the first lap.
+const STRAIGHT: f32 = 25.0;
+
+/// Where there are rails again: where the mouth of the tunnel stays behind.
+pub(super) const RAILS: f32 = 116.0;
 
 /// How high the rails are over the yard after so many metres, joined by straight grades that
 /// [`eased`] rounds off.
-const HEIGHTS: [(f32, f32); 13] = [
-    (0.0, 0.0),
-    (24.0, 0.0),
-    (44.0, 2.9),
-    (70.0, 9.4),
-    (110.0, 20.5),
-    (150.0, 34.0),
-    (190.0, 49.5),
+const HEIGHTS: [(f32, f32); 11] = [
+    (0.0, 28.0),
+    (70.0, 28.0),
+    (110.0, 30.0),
+    (150.0, 37.5),
+    (190.0, 50.5),
     (230.0, 65.0),
     (262.0, 71.0),
     (290.0, 73.5),
@@ -45,7 +47,7 @@ const HEIGHTS: [(f32, f32); 13] = [
 const TOP: f32 = 107.0;
 
 /// Its whole length, metres.
-const LONG: f32 = 838.0;
+const LONG: f32 = 936.0;
 
 /// The height `s` metres on, with grades that change over some forty metres.
 fn eased(s: f32) -> f32 {
@@ -73,7 +75,7 @@ fn eased(s: f32) -> f32 {
 fn track() -> Vec<Vec3> {
     let start = tram::rail().position(0.0) - Vec3::Z * tram::SEAT;
     let plan = Course::start(start, 0.0)
-        .straight(ON_THE_GROUND, 0.0)
+        .straight(STRAIGHT, 0.0)
         // Out over the edge of the valley and back round it, first gently, then more.
         .arc(60.0, -20.0, 0.0)
         .arc(46.0, -110.0, 0.0)
@@ -220,10 +222,10 @@ mod tests {
     }
 
     #[test]
-    fn it_starts_on_the_rails_of_the_first_lap_and_is_level_at_both_ends() {
+    fn it_starts_over_the_rails_of_the_first_lap_and_is_level_at_both_ends() {
         let (new, old) = (seat(), tram::rail());
         for s in [0.0, 5.0, 12.0] {
-            let off = new.position(s).distance(old.position(s));
+            let off = (new.position(s) - old.position(s)).with_y(0.0).length();
             assert!(off < 0.06, "{off} m off after {s} m");
         }
         assert!(new.tangent(2.0).y.abs() < 1e-3);
@@ -246,9 +248,9 @@ mod tests {
     }
 
     #[test]
-    fn it_lasts_about_ninety_seconds_and_the_clock_runs_both_ways() {
+    fn it_lasts_about_a_hundred_seconds_and_the_clock_runs_both_ways() {
         let clock = clock();
-        assert!((86.0..97.0).contains(&clock.lasts()), "{}", clock.lasts());
+        assert!((95.0..105.0).contains(&clock.lasts()), "{}", clock.lasts());
         for t in [0.0, 3.1, 20.0, 47.3, 80.0] {
             let back = clock.seconds(clock.progress(t));
             assert!((back - t).abs() < 0.02, "{t} came back as {back}");

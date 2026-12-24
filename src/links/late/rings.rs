@@ -15,7 +15,7 @@ const PACE: f32 = 2.7;
 /// Seconds between two rings, at least.
 const APART: f32 = 2.4;
 /// How far a ring gets before it has faded.
-const FAR: f32 = 19.0;
+const FAR: f32 = 30.0;
 /// The colours of one ring after the other, on [`wheel`].
 const HUES: [f32; 3] = [0.333, 0.667, 0.0];
 /// Seconds it takes to come up.

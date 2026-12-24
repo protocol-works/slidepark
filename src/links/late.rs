@@ -1,6 +1,6 @@
-//! The last tram: "Tram 14 does not stop". Out of the depot as ever, up over the valley as the ground
-//! falls away, past the stop at the observatory, through the cloud and on along the top of it into
-//! the night, to Terminus. It is the car of the first lap (`tram.rs`) and is boarded and left by the
+//! The last tram: "Tram 14 does not stop". Out of the night of the depot through a tunnel of its windows
+//! into the evening, up over the valley as the ground falls away, past the stop at the observatory, through
+//! the cloud and on along the top of it into the night, to Terminus. It is the car of the first lap (`tram.rs`) and is boarded and left by the
 //! same door.
 //!
 //! Everything on the way is a function of the seconds since the car began to move, which its
@@ -9,23 +9,34 @@
 //!
 //! | Seconds | |
 //! | --- | --- |
-//! | 0 to 24 | the yard, the valley, the greenhouse below |
+//! | 0 to 12 | the tunnel, night between its panes and evening at its end (`late/passage.rs`) |
+//! | 12 to 24 | the valley, the greenhouse below, while the sun goes (`late/evening.rs`) |
 //! | 24 to 37 | the bell, the stop, the dome that turns after the tram (`late/stop.rs`) |
-//! | 37 to 46 | the cloud, and dusk over it (`late/sky.rs`) |
-//! | 42 to 60 | the whale (`late/whale.rs`) |
-//! | 50 to 85 | water, kelp and the ball (`late/water.rs`, `late/passengers.rs`) |
-//! | 53 to 86 | webs, spirals and lattices of neon, and a tunnel of it (`late/lights.rs`) |
-//! | 64 to 87 | the car opens onto the same car (`late/train.rs`) |
-//! | 80 to 91 | the lantern and the platform (`late/landing.rs`) |
+//! | 37 to 46 | the cloud with another tram in it, and dusk over it (`late/mist.rs`, `late/sky.rs`) |
+//! | 42 to 64 | the whale (`late/whale.rs`) |
+//! | 59 to 81 | water and kelp, and then the ball (`late/water.rs`, `late/passengers.rs`) |
+//! | 67 to 81 | a funnel, a cobweb and a tunnel of petals (`late/lights.rs`) |
+//! | 80 to 95 | the car opens onto the same car (`late/train.rs`) |
+//! | 86 to 101 | the lantern and the platform (`late/landing.rs`) |
+//!
+//! Never more than one thing that cannot be begins at a time, and the last of them has gone when the car
+//! begins to repeat itself.
 //!
 //! The bell cord (`late/rings.rs`) can be pulled all the way.
 
+mod evening;
+mod green;
 mod landing;
+
 mod lights;
 mod line;
+mod mist;
+
+mod passage;
 mod passengers;
 mod rails;
 mod rings;
+mod sign;
 mod sky;
 pub(crate) mod station;
 mod stop;
@@ -38,7 +49,7 @@ mod whale;
 use relic::prelude::*;
 
 use super::cord::{Aboard, Cord};
-use super::hill::{self, GOLDEN, OBSERVATORY};
+use super::hill::{self, GOLDEN, GREENHOUSE, OBSERVATORY};
 use super::rail::{Gaze, RideSpec};
 use super::{Link, RideMark, tram};
 use crate::assets::{TexKind, register};
@@ -48,60 +59,80 @@ use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 use line::{Clock, along};
 use sky::Now;
 
-/// Where the passenger looks, by the second: radians to the left of straight ahead and up. First
-/// about the car, then down out of their own window at the valley, the greenhouse, the stop and the
-/// dome, then ahead into the cloud, across the aisle to the whale, down the car, and at last to the
-/// lantern. Sixteen are as many as there may be.
+/// Where the passenger looks, by the second: radians to the left of straight ahead and up. First down
+/// the car into the tunnel, then out of their own window at that and the valley, the greenhouse, the stop and the dome, then ahead into the
+/// cloud, across the aisle to the whale and after her, down the car, and at last to the lantern.
+/// Sixteen are as many as there may be.
 const LOOKS: [(f32, f32, f32); 16] = [
-    (0.0, 0.12, 0.0),
-    (7.5, 0.20, 0.0),
-    (13.0, -1.05, -0.18),
-    (22.6, -0.78, -0.26),
+    (3.4, 0.10, 0.03),
+    (8.0, -0.72, 0.06),
+    (13.4, -1.22, 0.0),
+    (22.6, -0.96, -0.12),
     (26.8, -0.26, -0.02),
-    (29.6, -0.46, -0.08),
-    (31.4, -0.98, -0.28),
-    (33.3, -1.66, -0.40),
-    (35.8, -2.02, -0.34),
+    (29.6, -0.52, -0.08),
+    (33.3, -1.40, -0.25),
+    (35.8, -2.02, -0.16),
     (40.0, -0.30, 0.04),
     (44.6, 0.85, 0.06),
-    (49.0, 1.50, 0.02),
-    (53.2, 1.50, 0.02),
-    (57.0, 0.22, -0.10),
-    (78.0, 0.12, -0.02),
-    (87.0, 0.62, 0.02),
+    (49.0, 1.24, 0.02),
+    (53.8, 1.26, 0.02),
+    (58.8, 0.82, -0.12),
+    (63.5, 0.20, -0.12),
+    (95.0, 0.62, 0.02),
+    (100.0, 1.42, 0.05),
 ];
 
 /// The pictures of the playthrough, by the second.
-const MARKS: [(f32, &str); 13] = [
-    (6.0, "leaving-the-depot"),
-    (15.0, "the-ground-falls-away"),
+const MARKS: [(f32, &str); 17] = [
+    (4.0, "leaving-the-depot"),
+    (8.5, "the-glass-gets-warm"),
+    (11.8, "out-of-the-mouth"),
+    (16.0, "the-ground-falls-away"),
     (22.5, "over-the-greenhouse"),
     (29.0, "waved-on"),
     (34.7, "the-dome-turns"),
-    (45.5, "over-the-cloud"),
+    (39.0, "in-the-cloud"),
+    (44.5, "over-the-cloud"),
     (51.0, "an-eye-at-the-window"),
-    (58.0, "water-and-kelp"),
-    (63.5, "the-ball"),
-    (70.0, "the-same-car"),
-    (77.0, "and-the-same"),
-    (84.0, "one-lantern"),
-    (90.5, "quiet"),
+    (58.0, "she-draws-ahead"),
+    (65.5, "water-and-kelp"),
+    (70.5, "the-ball"),
+    (75.5, "petals"),
+    (87.0, "the-same-car-and-the-same"),
+    (94.0, "one-lantern"),
+    (99.5, "quiet"),
 ];
+
+/// How deep the grain of the varnish is. Lit along by a low sun or by neon it would sparkle, so on the way
+/// it is worn smooth; at both ends the wood is that of the places there.
+const GRAIN: [(f32, f32); 4] = [(4.0, 1.0), (9.0, 0.25), (93.0, 0.25), (97.0, 1.0)];
 
 /// When the scripted passenger pulls the cord: for the stop, in the water, and down the train.
-const PULLS: [f32; 4] = [23.6, 59.0, 72.5, 75.5];
+const PULLS: [f32; 4] = [23.6, 64.5, 74.0, 85.0];
 
-/// How bright the lamps of the car are: brighter as it gets dark, and low at last.
-const LAMPS: [(f32, f32); 6] = [
-    (0.0, 1.0),
+/// How bright the lamps of the car are: as in the depot at first, brighter as it gets dark, low while the whale looks in, and low
+/// at last.
+const LAMPS: [(f32, f32); 10] = [
+    (5.0, 1.9),
+    (13.0, 1.0),
     (37.0, 1.0),
-    (43.0, 2.0),
-    (60.0, 2.6),
-    (79.0, 2.6),
-    (87.0, 0.75),
+    (43.0, 1.9),
+    (46.2, 1.9),
+    (49.4, 1.15),
+    (55.0, 1.15),
+    (60.0, 2.3),
+    (91.0, 2.3),
+    (96.5, 0.75),
 ];
 /// How much of the sun is left in the car.
-const SUN: [(f32, f32); 4] = [(37.5, 1.0), (41.0, 0.22), (56.0, 0.10), (68.0, 0.0)];
+const SUN: [(f32, f32); 6] = [
+    (6.0, 1.0),
+    (20.0, 0.6),
+    (34.0, 0.12),
+    (41.0, 0.22),
+    (47.0, 0.22),
+    (49.5, 0.0),
+];
 
 /// How the passenger rides, but for where they look.
 fn spec() -> RideSpec {
@@ -129,10 +160,16 @@ struct Show {
     carriage: NodeId,
     /// The bell cord's rings, and when each part was last told.
     rings: rings::Rings,
+    passage: passage::Passage,
     sky: sky::Sky,
+    evening: evening::Evening,
+    mist: mist::Mist,
+
     stop: stop::Stop,
     whale: whale::Whale,
     train: train::Train,
+    /// The woodwork, and how deep its grain is where the ride begins.
+    wood: Vec<(NodeId, f32)>,
     lights: lights::Lights,
     water: water::Water,
     rope: rings::Rope,
@@ -165,30 +202,47 @@ impl Show {
         let turn = Quat::from_rotation_arc(Vec3::NEG_Z, way);
         let body = Mat4::from_rotation_translation(turn, at);
         self.rings.step(ride, pulls);
-        let (lamps, sun) = (along(&LAMPS, ride), along(&SUN, ride));
+        let inside = passage::inside(ride);
+        let (lamps, sun) = (along(&LAMPS, ride), along(&SUN, ride) * (1.0 - inside));
         let drawn = train::Drawn::at(ride, time);
 
+        self.passage.show(scene, &now);
         self.sky.show(scene, &now);
+        (self.evening).show(scene, ride, now.s, sky::Sky::cloud(ride));
+        self.mist.show(scene, &now);
         self.stop.show(scene, &self.clock, (ride, time));
         self.whale.show(scene, &now, lamps * 0.4);
         let wet = (water::Water::stands(ride) / 0.16).clamp(0.0, 1.0);
         self.train.draw(scene, &drawn, body, (lamps, sun, wet));
+        for (node, deep) in &self.wood {
+            let deep = deep * along(&GRAIN, ride);
+            if let Some(mesh) = scene.mesh_mut(*node) {
+                mesh.material.normal_scale = deep;
+            }
+            if let Some(row) = scene.instanced_mesh_mut(*node) {
+                row.material.normal_scale = deep;
+            }
+        }
         let (dusk, night) = sky::Sky::hours(ride);
         let mix = |hours: [Vec3; 3]| {
             let [day, late, dark] = hours;
-            day.lerp(late, dusk).lerp(dark, night).to_array()
+            (day.lerp(late, dusk).lerp(dark, night))
+                .lerp(dark, inside)
+                .to_array()
         };
-        let [left, right] = lights::Lights::thrown(ride, time);
+        self.lights.show(scene, &now, &drawn, &self.rings);
+        let [left, right] = self.lights.thrown(scene, body);
         let thrown = (left + right) * 0.5;
+        self.sky.lit_by(scene, self.lights.on_the_cloud(scene));
         let lit = water::Lit {
             lamps,
             air: mix([
-                Vec3::new(0.42, 0.30, 0.20),
+                Vec3::new(0.42, 0.30, 0.20).lerp(Vec3::new(0.10, 0.11, 0.18), evening::gone(ride)),
                 Vec3::new(0.13, 0.085, 0.13),
                 Vec3::new(0.012, 0.012, 0.028),
             ]),
             outside: mix([
-                Vec3::new(1.0, 0.72, 0.48),
+                Vec3::new(1.0, 0.72, 0.48).lerp(Vec3::new(0.20, 0.22, 0.35), evening::gone(ride)),
                 Vec3::new(0.40, 0.20, 0.25),
                 Vec3::new(0.014, 0.013, 0.040),
             ]),
@@ -198,47 +252,62 @@ impl Show {
         let (_, wet) = passengers::ball(ride);
         (self.water).show(scene, (ride, time), &drawn, &self.rings, &lit, wet);
         self.rope.draw(scene, body, &self.rings, time);
-        (self.lights).show(scene, &now, body, &drawn, &self.rings);
+
         let sight = stop::Stop::sight(ride)
             .map(|at| body.inverse().transform_point3(at))
             .or_else(|| whale::Whale::eye(ride).filter(|eye| eye.length() < 60.0));
         (self.passengers).show(scene, (ride, time), &drawn, &self.rings, sight);
-        (self.landing).show(scene, ride, at + Vec3::Y * 1.76);
+        (self.landing).show(scene, (ride, time), at + Vec3::Y * 1.76);
     }
 }
 
-/// The review cameras: the parts of the way that can be looked at while the car is elsewhere.
-fn shots(clock: &Clock) -> Vec<Shot> {
-    let at = |seconds: f32| line::car(clock.progress(seconds)).0;
+/// The review cameras. The car stands where it starts for them, within the tunnel, and so do they; what
+/// comes later is in the pictures of the playthrough.
+fn shots() -> Vec<Shot> {
+    let (middle, way) = line::car(0.0);
+    let right = way.cross(Vec3::Y);
+    let at = |x: f32, y: f32, z: f32| middle + right * x + Vec3::Y * y + way * z;
     vec![
         Shot::new(
-            "the-line-leaves-the-ground",
-            at(9.0) + Vec3::new(-16.0, 1.5, 13.0),
-            at(12.0) + Vec3::Y * 1.0,
+            "down-the-car-into-the-tunnel",
+            at(-0.25, 2.05, -3.2),
+            at(-0.1, 1.9, 6.0),
         )
-        .with_fov(58.0),
+        .with_fov(62.0),
         Shot::new(
-            "the-stop",
-            at(28.0) + Vec3::new(0.0, 2.2, 0.0),
-            at(30.5) + Vec3::new(3.0, 0.5, 0.0),
+            "the-tunnel-from-the-seat",
+            at(tram::SEAT - 0.3, 1.8, -0.6),
+            at(6.0, 2.3, 3.2),
         )
-        .with_fov(58.0),
-        Shot::new(
-            "the-dome-from-the-line",
-            at(32.6) + Vec3::Y * 1.8,
-            OBSERVATORY + Vec3::Y * 10.0,
-        )
-        .with_fov(58.0),
+        .with_fov(62.0),
     ]
+}
+
+/// What is looked at on the way: no tree may stand before it, and the hill is planted finely along the
+/// way between.
+fn sights(clock: &Clock) -> Vec<(Vec3, Vec3)> {
+    let rail = line::seat();
+    [
+        (13.5, GREENHOUSE),
+        (18.0, GREENHOUSE),
+        (22.5, GREENHOUSE),
+        (29.0, OBSERVATORY),
+    ]
+    .map(|(at, sight)| (rail.position(clock.progress(at) * rail.length()), sight))
+    .to_vec()
 }
 
 /// Builds the link.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let rail = line::seat().clone();
     let clock = Clock::of(&rail, &spec());
-    let mut scene = tram::landscape(ctx)?;
+    let (mut scene, posts) = tram::landscape_along(ctx, rail.points(), &sights(&clock))?;
     rails::clear(&mut scene);
+    green::closer(&mut scene);
+    let evening = evening::Evening::new(&mut scene, ctx, &posts)?;
     let sky = sky::Sky::new(&mut scene);
+    let passage = passage::Passage::new(&mut scene, ctx)?;
+    let mist = mist::Mist::new(&mut scene);
     let stuff = Stuff::new(ctx, &mut scene);
     let stop = stop::Stop::new(&mut scene, ctx, &clock)?;
     rails::lay(&mut scene, ctx)?;
@@ -254,7 +323,16 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             (node.name == "tram-varnish").then_some(node.parent)?
         })
         .ok_or("the tram car has no body")?;
+    sign::hang(&mut scene, ctx, body)?;
     let train = train::Train::new(&mut scene, body, lights);
+    let varnished = |name: &str| ["tram-varnish", "tram-benches", "late-arch"].contains(&name);
+    let wood: Vec<(NodeId, f32)> = (scene.meshes().iter())
+        .map(|mesh| (mesh.node, mesh.material.normal_scale))
+        .chain(
+            (scene.instanced_meshes().iter()).map(|row| (row.node, row.mesh.material.normal_scale)),
+        )
+        .filter(|(node, _)| (scene.graph().node(*node)).is_some_and(|node| varnished(&node.name)))
+        .collect();
     let leaves = ctx
         .assets
         .texture("links/first_kelp.webp", TexKind::Color)?;
@@ -268,9 +346,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let passengers = passengers::Passengers::new(&mut scene, &stuff, body);
     let landing = landing::Landing::new(&mut scene, ctx)?;
     let (_, onward) = line::car(clock.progress(70.0));
-    let lights = lights::Lights::new(&mut scene, body, onward);
+    let lights = lights::Lights::new(&mut scene, ctx, body, onward)?;
 
-    let mut post = hill::outdoor_look(1.06, 1.0);
+    let mut post = crate::vision::without_ghosts(hill::outdoor_look(1.06, 1.0));
     post.ssao.enabled = true;
     post.ssao.radius = 0.4;
 
@@ -282,7 +360,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let cord = Cord {
         verb: "Pull",
         object: "bell cord",
-        within: (clock.progress(5.0), clock.progress(84.0)),
+        within: (clock.progress(5.0), clock.progress(93.0)),
         scripted,
         aboard: aboard.clone(),
     };
@@ -293,17 +371,21 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             name,
         })
         .collect();
-    let shots = shots(&clock);
+    let shots = shots();
     let ride = ride(&clock);
     let mut show = Show {
         clock,
         aboard,
         carriage,
         rings: rings::Rings::default(),
+        passage,
         sky,
+        evening,
+        mist,
         stop,
         whale,
         train,
+        wood,
         lights,
         water,
         rope,

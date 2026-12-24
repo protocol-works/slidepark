@@ -1,5 +1,9 @@
 //! The whale (`crate::links::whale`), as large as she is up here: out of the top of the cloud, up
-//! beside the car, and with one eye before the window across the aisle.
+//! beside the car until there is nothing else in its windows, and with one eye before the one across
+//! the aisle. Then she draws ahead and goes down into the cloud, with the night in her.
+
+mod eye;
+mod looks;
 
 use relic::prelude::*;
 
@@ -7,40 +11,55 @@ use super::line::along;
 use super::sky::Now;
 use crate::assets::{TexKind, register};
 use crate::links::whale::shape::{Held, Weave};
-use crate::links::whale::skin::{self, Look, SKIN_WGSL, SPINE_WGSL, SWIM_WGSL, dressed};
+use crate::links::whale::skin::{self, GAZE, Look, SKIN_WGSL, SPINE_WGSL, SWIM_WGSL, dressed};
 use crate::links::whale::{self, Make};
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::whale::body;
+use looks::{LIT_WGSL, OLD_WGSL, PLACE_WGSL};
 
 /// How many times as long as in the sea.
-const SIZE: f32 = 8.0;
+const SIZE: f32 = 7.0;
 
 /// Where her eye is: metres ahead of the passenger, to the left of the middle of the car and over the
-/// rails, second by second.
-const AHEAD: [(f32, f32); 5] = [
-    (41.5, 165.0),
-    (47.6, 5.0),
-    (50.0, 0.6),
-    (53.2, -0.6),
-    (62.0, -96.0),
-];
+/// rails, second by second. While she looks in, it stays within one pane.
+const AHEAD: [(f32, f32); 4] = [(41.5, 165.0), (49.2, 3.7), (53.6, 2.5), (64.0, 84.0)];
 const ASIDE: [(f32, f32); 5] = [
     (41.5, 74.0),
-    (46.8, 9.5),
-    (49.4, 4.3),
-    (52.8, 4.4),
-    (60.0, 26.0),
+    (46.8, 13.0),
+    (49.4, 7.8),
+    (53.6, 7.9),
+    (62.0, 17.0),
 ];
 const OVER: [(f32, f32); 5] = [
     (41.5, 1.0),
     (45.0, 7.0),
-    (49.4, 1.9),
-    (53.0, 1.8),
-    (61.0, -19.0),
+    (49.4, 2.1),
+    (53.4, 2.0),
+    (61.0, -17.0),
 ];
+/// How she is turned: her nose from the car, and her back from it.
+const SLANT: [(f32, f32); 4] = [(41.5, -0.30), (48.6, -0.03), (53.6, 0.0), (62.0, 0.10)];
+const LEAN: [(f32, f32); 4] = [(41.5, -0.25), (49.0, 0.06), (53.6, 0.08), (61.0, -0.10)];
 /// When she can be seen at all.
-const THERE: (f32, f32) = (41.5, 62.0);
+const THERE: (f32, f32) = (41.5, 64.0);
+/// How far her eye has come round to the passenger, and how far it is shut: once, and slowly.
+const LOOKS: [(f32, f32); 4] = [(45.0, 0.0), (48.8, 1.0), (54.5, 1.0), (57.0, 0.0)];
+const BLINK: [(f32, f32); 4] = [(51.8, 0.0), (52.7, 1.0), (52.9, 1.0), (54.0, 0.0)];
+/// How much of the sky she takes from the car.
+const COVERS: [(f32, f32); 4] = [(46.0, 0.0), (49.0, 1.0), (55.0, 1.0), (59.0, 0.0)];
+/// How far one sees into her.
+const INSIDE: [(f32, f32); 2] = [(54.5, 0.0), (60.0, 1.0)];
+
+/// See [`COVERS`].
+pub(super) fn covers(ride: f32) -> f32 {
+    along(&COVERS, ride)
+}
+
+/// How she is turned when the car goes to `heading`.
+fn turned(ride: f32, heading: f32) -> Quat {
+    Quat::from_rotation_y(heading + along(&SLANT, ride)) * Quat::from_rotation_z(along(&LEAN, ride))
+}
 
 /// What she is made of, the same as beside the first slide of the second lap, whose mesh this is.
 const MAKE: Make<'static> = Make {
@@ -64,62 +83,6 @@ const MAKE: Make<'static> = Make {
     one_side: true,
 };
 
-/// Uniform 0 = (towards the last light, how much of the night there is), 1 = (where the lamps of the
-/// car are, how bright), 2 = how far her eye has come round.
-const PLACE_WGSL: &str = r#"
-fn seconds() -> f32 { return scene.time.x; }
-fn placed(q: vec3<f32>) -> vec3<f32> { return (model.world * vec4<f32>(q, 1.0)).xyz; }
-fn turned(d: vec3<f32>) -> vec3<f32> { return normalize((model.world * vec4<f32>(d, 0.0)).xyz); }
-fn homeward(d: vec3<f32>) -> vec3<f32> { return normalize((transpose(model.world) * vec4<f32>(d, 0.0)).xyz); }
-fn looks() -> f32 { return model.custom[2].x; }
-"#;
-
-const LIT_WGSL: &str = r#"
-@fragment
-fn fs_main(in: Swum) -> @location(0) vec4<f32> {
-    let to_eye = scene.camera_pos.xyz - in.world_pos;
-    let far = length(to_eye);
-    let view = to_eye / max(far, 0.01);
-    let hide = hide_of(in, view);
-    // As large as this, the folds of the lids are too coarse to shade: round the eye the light falls
-    // as on the head they lie on.
-    let lids = (1.0 - hide.eye) * smoothstep(EYE_WIDE, EYE_WIDE * 0.72, length(in.own - EYE_AT));
-    let n = normalize(mix(hide.n, turned(EYE_OUT), lids * 0.75));
-    let skin = min(hide.albedo, vec3<f32>(mix(1.0, 0.085, lids))) * mix(1.0, 0.72, lids);
-    let last = normalize(model.custom[0].xyz);
-    let left = 1.0 - model.custom[0].w;
-    // The cloud below throws the dusk back up at her.
-    let above = vec3<f32>(0.13, 0.12, 0.30);
-    let below = vec3<f32>(0.30, 0.17, 0.24);
-    var light = mix(below, above, n.y * 0.5 + 0.5) * (0.25 + 0.95 * left);
-    light += vec3<f32>(1.25, 0.50, 0.28) * max(dot(n, last) * 0.8 + 0.2, 0.0) * 1.5 * left;
-    // The windows of the car go along her flank.
-    let lamp = model.custom[1];
-    let off = lamp.xyz - in.world_pos;
-    let d = dot(off, off);
-    light += vec3<f32>(1.0, 0.60, 0.30) * lamp.w * max(dot(n, off / sqrt(max(d, 0.01))) * 0.7 + 0.3, 0.0) / (1.0 + d * 0.030);
-    var color = skin * light * 1.35;
-    let r = reflect(-view, n);
-    let edge = pow(1.0 - max(dot(n, view), 0.0), 4.0) * (1.0 - lids);
-    color += mix(below, above, r.y * 0.5 + 0.5) * (0.03 + 0.45 * edge) * hide.wet * (0.3 + left);
-    color += vec3<f32>(1.0, 0.45, 0.25) * pow(max(dot(r, last), 0.0), 26.0) * hide.wet * 0.5 * left;
-    if (hide.eye > 0.5) {
-        // The row of windows stands in the wet of it.
-        let right = normalize(cross(view, vec3<f32>(0.0, 1.0, 0.0)));
-        let g = vec2<f32>(dot(r, right), r.y);
-        let pane = smoothstep(0.06, 0.13, abs(fract(g.x * 6.0) - 0.5)) * (1.0 - 0.8 * g.x * g.x);
-        let row = smoothstep(0.62, 0.42, abs(g.x)) * smoothstep(0.115, 0.055, abs(g.y - 0.15 - 0.10 * g.x * g.x)) * pane;
-        color = color * 1.2 + vec3<f32>(1.0, 0.56, 0.24) * row * (1.0 - hide.lid) * 0.26 * (0.4 + lamp.w);
-        let gleam = smoothstep(0.965, 0.99, dot(r, normalize(view * 0.9 + vec3<f32>(0.0, 1.0, 0.0))));
-        color += vec3<f32>(0.85, 0.75, 0.95) * gleam * (1.0 - hide.lid) * 0.8;
-    }
-    // Far off she is as blue as everything is.
-    let haze = mix(scene.fog_color.rgb, vec3<f32>(0.21, 0.12, 0.23), 0.4) * (0.4 + 0.6 * left);
-    color = mix(color, haze, clamp(1.0 - exp(-max(far - 12.0, 0.0) / 210.0), 0.0, 0.85));
-    return vec4<f32>(color, 1.0);
-}
-"#;
-
 /// The whale.
 pub(super) struct Whale {
     node: NodeId,
@@ -135,28 +98,17 @@ impl Whale {
             map("links/first_skin_height.jpg", TexKind::Data)?,
         );
         let stroke = skin::stroke();
-        let (at, out) = body::eye(1.0);
-        let place = format!(
-            "const EYE_AT = vec3<f32>({:.4}, {:.4}, {:.4});
-const EYE_OUT = vec3<f32>({:.4}, {:.4}, {:.4});
-const EYE_WIDE: f32 = {:.4};
-{PLACE_WGSL}",
-            at.x,
-            at.y,
-            at.z,
-            out.x,
-            out.y,
-            out.z,
-            0.25 * body::GROWN,
-        );
+        let numbers = looks::measures();
         let module = [
             MODULE_WGSL,
             COMMON_WGSL,
             &stroke,
-            &place,
+            &numbers,
+            PLACE_WGSL,
             SPINE_WGSL,
             SWIM_WGSL,
             SKIN_WGSL,
+            OLD_WGSL,
             LIT_WGSL,
         ];
         let look = Look {
@@ -166,9 +118,15 @@ const EYE_WIDE: f32 = {:.4};
             wet: 0.7,
             straps: &[],
         };
-        let shader = dressed(ShaderMaterial::new(module.concat()), hide, look);
+        let (at, out) = body::eye(1.0);
+        let ball = at - out * eye::DEEP;
+        let shader = dressed(ShaderMaterial::new(module.concat()), hide, look)
+            .with_uniform(11, [ball.x, ball.y, ball.z, 0.0]);
+        let mut whole = whale::eyeless(&MAKE);
+        whole.add(&eye::lids(), Mat4::IDENTITY);
+        whole.add(&eye::ball(), Mat4::IDENTITY);
         let node = scene.add(
-            Mesh::from_shader(Geometry::custom(whale::whole(&MAKE)), shader)
+            Mesh::from_shader(Geometry::custom(whole.mesh()), shader)
                 .with_name("late-whale")
                 .with_pickable(false)
                 .with_frustum_culled(false)
@@ -199,17 +157,7 @@ const EYE_WIDE: f32 = {:.4};
         };
         let right = now.way.cross(Vec3::Y);
         let world = now.at + right * at.x + Vec3::Y * at.y - now.way * at.z;
-        // She comes in from ahead at a slant and leaves at another.
-        let slant = along(
-            &[(41.5, -0.30), (48.6, -0.03), (52.5, 0.0), (60.0, 0.30)],
-            now.ride,
-        );
-        let lean = along(
-            &[(41.5, -0.25), (49.0, 0.06), (53.0, 0.08), (60.0, 0.30)],
-            now.ride,
-        );
-        let heading = (-now.way.x).atan2(-now.way.z);
-        let turn = Quat::from_rotation_y(heading + slant) * Quat::from_rotation_z(lean);
+        let turn = turned(now.ride, (-now.way.x).atan2(-now.way.z));
         let (own, _) = body::eye(1.0);
         if let Some(transform) = scene.transform_mut(self.node) {
             transform.rotation = turn;
@@ -221,11 +169,9 @@ const EYE_WIDE: f32 = {:.4};
             let last = crate::links::hill::GOLDEN.sun_dir.with_y(0.12).normalize();
             shader.uniforms[0] = last.extend(night).to_array();
             shader.uniforms[1] = (now.at + Vec3::Y * 2.0).extend(0.55 * lamps).to_array();
-            let looks = along(
-                &[(45.0, 0.0), (48.5, 1.0), (54.5, 1.0), (58.0, 0.0)],
-                now.ride,
-            );
-            shader.uniforms[2] = [looks, 0.0, 0.0, 0.0];
+            shader.uniforms[2] = [along(&LOOKS, now.ride), along(&INSIDE, now.ride), 0.0, 0.0];
+            shader.uniforms[3] = now.way.extend(1.0).to_array();
+            shader.uniforms[GAZE][3] = along(&BLINK, now.ride);
         }
     }
 }
@@ -236,34 +182,44 @@ mod tests {
     use crate::links::tram::car::HALF_WIDTH;
     use crate::links::whale::shape;
 
-    /// She looks in at the window and touches nothing of the car.
+    /// She looks in at the window and touches nothing of the car, not with her flukes either.
     #[test]
     fn her_eye_is_at_the_window_and_her_flank_clear_of_the_car() {
         let (own, _) = body::eye(1.0);
         let hull = shape::hull(&MAKE.weave, &[]);
+        let flukes = shape::flukes(&MAKE.weave);
         let mut beside = 0;
-        for tick in 0..205 {
+        for tick in 0..225 {
             let ride = 41.5 + tick as f32 * 0.1;
             let Some(eye) = Whale::eye(ride) else {
                 continue;
             };
-            if eye.z.abs() < 1.6 && eye.x > -5.0 {
+            if (1.0..5.0).contains(&-eye.z) && eye.x > -9.0 {
                 beside += 1;
             }
-            let slant = along(
-                &[(41.5, -0.30), (48.6, -0.03), (52.5, 0.0), (60.0, 0.30)],
-                ride,
-            );
-            let turn = Quat::from_rotation_y(slant);
-            for v in &hull.vertices {
-                let p = eye + turn * ((Vec3::from(v.pos) - own) * SIZE);
-                if p.z.abs() < 5.6 && (-0.4..3.6).contains(&p.y) {
-                    let off = -HALF_WIDTH - 0.2 - p.x;
-                    assert!(off > 0.25, "{off} m off the car at {ride} s, {p}");
+            let turn = turned(ride, 0.0);
+            // Her stroke lifts her flukes and hardly moves the rest.
+            for (mesh, swings) in [(&hull, 0.4), (&flukes, 7.0)] {
+                for v in &mesh.vertices {
+                    let p = eye + turn * ((Vec3::from(v.pos) - own) * SIZE);
+                    if p.z.abs() < 5.6 && (-0.4 - swings..3.6 + swings).contains(&p.y) {
+                        let off = -HALF_WIDTH - 0.2 - p.x;
+                        assert!(off > 0.5, "{off} m off the car at {ride} s, {p}");
+                    }
                 }
             }
         }
         // For long enough to look back at her.
-        assert!(beside >= 38, "{beside}");
+        assert!(beside >= 42, "{beside}");
+    }
+
+    /// The car gets dark behind her as it does behind a hill, and she blinks as the old do.
+    #[test]
+    fn nothing_of_her_is_sudden() {
+        for (keys, least) in [(&COVERS[..], 2.9), (&BLINK[..], 0.85), (&INSIDE[..], 5.0)] {
+            for pair in keys.windows(2).filter(|pair| pair[0].1 != pair[1].1) {
+                assert!(pair[1].0 - pair[0].0 >= least);
+            }
+        }
     }
 }

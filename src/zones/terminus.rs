@@ -20,6 +20,7 @@ mod clock;
 mod clouds;
 mod crane;
 mod depths;
+mod distant;
 mod double;
 mod first;
 mod ground;
@@ -59,6 +60,7 @@ use crate::links::station;
 use crate::shared::Shared;
 use crate::zone::{BakeSpec, BuildCtx, BuildResult, Zone, blank_scene};
 
+pub(crate) use distant::Distant;
 use set::Set;
 use state::Terminus;
 

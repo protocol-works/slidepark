@@ -50,6 +50,29 @@ fn recoded(mut mesh: MeshData, to: impl Fn([f32; 2]) -> [f32; 2]) -> MeshData {
 /// All of her that is drawn. Her right eye is a ball about its own middle, which her shader puts
 /// in its place and turns.
 pub(crate) fn whole(make: &Make<'_>) -> MeshData {
+    let mut all = eyeless(make);
+    let mut add = |mesh: &MeshData| {
+        all.add(mesh, Mat4::IDENTITY);
+    };
+    let sides: &[f32] = if make.one_side { &[1.0] } else { &[1.0, -1.0] };
+    for side in sides {
+        add(&body::lids(*side));
+    }
+    let mut ball = Parts::new();
+    ball.egg(
+        Vec3::new(0.070, 0.062, 0.048) * GROWN,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
+    add(&recoded(ball.mesh(), |[u, v]| [EYE + u, v]));
+    for at in make.straps {
+        add(&straps::strap(*at, make.straps));
+    }
+    all.mesh()
+}
+
+/// All of her but her eyes, their lids and what she wears.
+pub(crate) fn eyeless(make: &Make<'_>) -> Parts {
     let mut all = Parts::new();
     let mut add = |mesh: &MeshData| {
         all.add(mesh, Mat4::IDENTITY);
@@ -67,25 +90,11 @@ pub(crate) fn whole(make: &Make<'_>) -> MeshData {
             add(&knob);
         }
     }
-    let sides: &[f32] = if make.one_side { &[1.0] } else { &[1.0, -1.0] };
-    for side in sides {
-        add(&body::lids(*side));
-    }
     for plates in body::baleen() {
         let right = plates.vertices.first().is_some_and(|v| v.pos[0] > 0.0);
         if right || !make.one_side {
             add(&recoded(plates, |[u, v]| [PLATES + 0.25 * u, v]));
         }
     }
-    let mut ball = Parts::new();
-    ball.egg(
-        Vec3::new(0.070, 0.062, 0.048) * GROWN,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-    );
-    add(&recoded(ball.mesh(), |[u, v]| [EYE + u, v]));
-    for at in make.straps {
-        add(&straps::strap(*at, make.straps));
-    }
-    all.mesh()
+    all
 }

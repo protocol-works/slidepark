@@ -57,11 +57,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shed hangs among the stars. Whoever is aboard sees that before the car goes.
 - The cars, the ironwork and the wreck of the depot show wear at arm's length: brush strokes, chips and road dirt in
   1988, and rust with a grain today.
-- The late tram of the fourth lap does not stop: it leaves the ground over the valley, passes the observatory, whose
-  dome turns after it, and goes on through the cloud, by the eye of the whale and into the night. There
-  the floor is under water, kelp hangs from the straps, a tunnel of neon turns round the car, and its
-  front opens onto the same car. The bell cord sends a hoop of light down the train, and the guests lift a hand to
-  it.
+- The late tram of the fourth lap does not stop. It leaves the night of the depot through a turning tunnel of the arched
+  windows of the shed, leaded, with leaves of glass and neon round them and stars between the panes; the glass gets warm
+  towards its end, and there is the last sun, with the valley far below. From there the
+  evening goes on into the blue hour: the lamps in the park come on, then the glasshouse, the cinema and the
+  observatory, whose dome turns after it. Another tram goes by within the cloud. Over the cloud an old whale draws alongside,
+  so close that she takes the light, and holds her eye to one window. Then the floor is under water and kelp
+  hangs from the straps, a funnel, a cobweb and a tunnel of petals in neon turn round the car and light it, and when they are
+  gone its front opens onto the same car, again and again, each a second or two behind the one before it. The line ends at one
+  lantern, and Terminus comes out of the dark behind that. The bell cord sends a hoop of light down the train, and
+  the guests lift a hand to it.
 - Neon in the scenery for the rooms and rides of the last lap (`src/neon.rs`): glowing lattices, cages, cobwebs,
   tunnels and spirals that turn slowly.
 - A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its
