@@ -627,6 +627,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
   version was started for the first time. `--pace` now times the frames after every such change one by one, and
   says how much of the slowest was the game's own work.
+- Shapes that were missing a strip because one corner was not a number are whole: the slats of the
+  Picture House's fire shutter, one eave of the tram's roof, one side of the Pier's boat, the cages of
+  the Cistern's lamps, its net floats, and the lamp outside its slide. A test looks for such corners
+  in every room and on every ride.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the
