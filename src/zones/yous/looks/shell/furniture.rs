@@ -7,7 +7,8 @@ pub(super) fn cabin(s: &mut Shapes, side: Side) {
     let (a, b) = plan::cabin(side);
     let own = Of::Painted(side);
     let deep = HALF.z - SILL;
-    const BOARDS: usize = 10;
+    // Wide ones: whoever arrives by the slide goes past all of them in a third of a second, and narrow ones flicker.
+    const BOARDS: usize = 6;
     let wide = deep / BOARDS as f32;
     for (x, to) in [(a - 0.1, a), (b, b + 0.1)] {
         for k in 0..BOARDS {
