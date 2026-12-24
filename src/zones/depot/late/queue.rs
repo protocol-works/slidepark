@@ -324,16 +324,21 @@ impl Queue {
         if self.legs == 0 || self.conducted() {
             return;
         }
+        let at = self.all[CONDUCTOR].manner.feet();
+        if self.legs <= ROUND.len() && taken(at, self.conducts(), feet) {
+            // Whoever stands on his way there does not keep him from showing them the bracket.
+            self.legs += 1;
+        }
         let to = self.conducts();
         let staff = &mut self.all[CONDUCTOR];
-        let at = staff.manner.feet();
         let by = if taken(at, to, feet) { at } else { round_them(at, to, feet).unwrap_or(to) };
         staff.go(by, PACE, AT_THE_NOSE.1);
     }
 
-    /// Whether the conductor is at the nose of the car.
+    /// Whether the conductor is at the nose of the car, or as near as whoever stands in his place lets him.
     pub fn at_the_nose(&self) -> bool {
-        self.legs > ROUND.len() && self.conducted() && self.all[CONDUCTOR].there()
+        let staff = &self.all[CONDUCTOR];
+        self.legs > ROUND.len() && staff.there() && staff.manner.feet().distance(self.conducts()) < 0.9
     }
 
     /// Moves everybody on by `dt` seconds. `feet` are the player's, whom nobody stands in the way of,

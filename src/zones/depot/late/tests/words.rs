@@ -27,10 +27,6 @@ impl Room {
         self.throw(item, Vec3::new(-0.3, 0.6, 4.0), Vec3::ZERO);
     }
 
-    fn doing(&self, who: usize) -> Act {
-        self.night().queue.all[who].manner.doing()
-    }
-
     /// Whether `who` does it at some point in the next `seconds`.
     fn ever(&mut self, seconds: f32, who: usize, act: Act) -> bool {
         (0..(seconds * 4.0) as u32).any(|_| {
@@ -342,4 +338,19 @@ fn a_good_ticket_does_not_make_him_complete() {
     room.run(2.0);
     assert_eq!(room.night().strip.paper, Paper::Punched);
     assert_eq!(room.doing(CONDUCTOR), Act::Pat);
+}
+
+/// Wherever somebody waits at the gate: he gets to the bracket, or close enough to show it.
+#[test]
+fn nobody_keeps_him_from_the_bracket() {
+    for feet in [Vec3::new(0.45, 0.0, -7.67), Vec3::new(0.3, 0.0, DOOR_Z), Vec3::new(0.25, 0.0, -7.05)] {
+        let mut room = Room::new();
+        room.feet = feet;
+        room.bring(PHONES, LISTENER);
+        room.throw_up();
+        room.bring(CAP, CONDUCTOR);
+        room.feet = feet;
+        room.run(15.0);
+        assert!(room.ever(9.0, CONDUCTOR, Act::Point(board::POSTER)), "{feet}: {:?}", room.doing(CONDUCTOR));
+    }
 }

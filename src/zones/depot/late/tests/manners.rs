@@ -4,7 +4,7 @@ use super::*;
 use crate::zones::guests::Act;
 
 impl Room {
-    fn doing(&self, who: usize) -> Act {
+    pub(super) fn doing(&self, who: usize) -> Act {
         self.night().queue.all[who].manner.doing()
     }
 
