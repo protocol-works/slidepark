@@ -8,11 +8,15 @@ use relic::prelude::*;
 use super::super::thin::thin_afar;
 
 /// From how far away a coarser shape may take over, in metres.
-const FROM: [f32; 3] = [4.0, 9.0, 20.0];
+const FROM: [f32; 3] = [4.0, 8.0, 16.0];
+/// From how far away a shape may be off by twice as much, by what a pixel of the headset covers and not
+/// by half of it; and as far away as this it is off by the most that it may ever be. With more, the
+/// back of a seat is thinner than what it is off by, and is gone.
+const AFAR: (f32, f32) = (8.0, 20.0);
 /// Another shape is another draw: how many triangles it has to save if all of them were that far
 /// away, and what part of the triangles it may have at most.
 const WORTH: usize = 6_000;
-const PART: f32 = 0.6;
+const PART: f32 = 0.75;
 
 /// Whether `name` is something that is drawn as a whole although only a part of it is in sight.
 fn is_everywhere(name: &str) -> bool {
@@ -30,7 +34,12 @@ pub(super) fn level(mesh: &mut InstancedMesh, name: &str, error: impl Fn(f32) ->
     }
     let mut last = Arc::clone(base);
     let coarser = |shape: &Arc<MeshData>, from: f32| {
-        thin_afar(shape, error(from)).map_or_else(|| Arc::clone(shape), Arc::new)
+        let as_from = if from < AFAR.0 {
+            from
+        } else {
+            (from * 2.0).min(AFAR.1.max(from))
+        };
+        thin_afar(shape, error(as_from)).map_or_else(|| Arc::clone(shape), Arc::new)
     };
     let mut made: Vec<(f32, Arc<MeshData>)> = Vec::new();
     for old in mesh.lod_levels() {
@@ -87,6 +96,33 @@ mod tests {
         let mut few = balls(3);
         level(&mut few, "new-cushions", |from| from * 0.002);
         assert!(few.lod_levels().is_empty());
+    }
+
+    #[test]
+    fn the_back_of_a_seat_stays_there_at_any_distance() {
+        let mut back = MeshData::unit_sphere(24, 32);
+        for vertex in &mut back.vertices {
+            let [x, y, z] = vertex.pos;
+            vertex.pos = [x * 0.25, y * 0.3, z * 0.022];
+        }
+        let look = StandardMaterial::from_hex(0xffffff);
+        let mut backs = InstancedMesh::new(Geometry::custom(back), look, 4000);
+        level(&mut backs, "new-backs", |from| from * 0.0015);
+        assert!(!backs.lod_levels().is_empty());
+        for step in backs.lod_levels() {
+            let Geometry::Custom(mesh) = &step.geometry else {
+                panic!("a mesh");
+            };
+            for axis in 0..2 {
+                let used = mesh
+                    .indices
+                    .iter()
+                    .map(|at| mesh.vertices[usize::from(*at)]);
+                let most = used.map(|v| v.pos[axis].abs()).fold(0.0, f32::max);
+                assert!(most > 0.2, "{most} of it is left");
+            }
+            assert!(mesh.triangle_count() >= 4, "{}", mesh.triangle_count());
+        }
     }
 
     #[test]
