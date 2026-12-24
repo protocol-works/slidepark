@@ -27,14 +27,14 @@ impl Plays {
     }
 
     /// Onto their own plate of the two beside the cabins.
-    fn to_plate(&mut self) {
+    fn goes_on_plate(&mut self) {
         let [x, _, z] = plan::PLATES[self.side() as usize];
         self.goes(x, z);
         self.wait(0.3);
     }
 
     /// Before the cage.
-    fn to_cage(&mut self) {
+    fn goes_to_cage(&mut self) {
         self.goes((plan::DOOR.0 + plan::DOOR.1) * 0.5, plan::CAGE.4 + 1.2);
     }
 
@@ -49,7 +49,7 @@ impl Plays {
             Step::Wait(0.3),
         ]);
         assert!(self.plainly().contains("look at the bowl and press E"));
-        self.to_cage();
+        self.goes_to_cage();
         self.play(vec![
             Step::WalkTo(me(1.9, 0.0, plan::CAGE.4 - 1.0)),
             Step::LookAt(me(x, y, z)),
@@ -61,7 +61,7 @@ impl Plays {
             Step::WalkTo(me(2.1, 0.0, plan::CAGE.4 - 0.9)),
             Step::Wait(0.8),
         ]);
-        self.to_cage();
+        self.goes_to_cage();
     }
 
     /// At the wheel, for so many seconds.
@@ -82,7 +82,7 @@ fn somebody_who_has_no_idea_is_told_and_gets_it_done() {
     assert_eq!(plays.game.hud().leads_to, Some("GREEN"));
 
     // The plate is what one sees first.
-    plays.to_plate();
+    plays.goes_on_plate();
     assert_eq!(plays.says(), "One lamp. Our wheel has not been turned.");
     assert!(plays.plainly().starts_with("Hold E at the wheel"));
     plays.turn();
@@ -90,10 +90,10 @@ fn somebody_who_has_no_idea_is_told_and_gets_it_done() {
     plays.wait(4.0);
     assert_eq!(plays.says(), "Green now. It begins when we step out.");
     assert_eq!(plays.game.hud().leads_to, Some("BLUE"));
-    plays.to_cage();
+    plays.goes_to_cage();
     assert_eq!(plays.says(), "Shut. The pink pipe goes back to a wheel.");
     assert!(plays.plainly().starts_with("Press V until we are pink."));
-    plays.to_plate();
+    plays.goes_on_plate();
     assert_eq!(plays.says(), "Our lamp burns. Our bowl is still empty.");
     plays.turn();
     assert_eq!(plays.game.hud().leads_to, Some("PINK"));
@@ -118,7 +118,7 @@ fn somebody_who_has_no_idea_is_told_and_gets_it_done() {
     );
     plays.goes(inside(Side::Green), 6.4);
     plays.wait(20.0);
-    plays.to_cage();
+    plays.goes_to_cage();
     assert_eq!(
         plays.says(),
         "It was open. Pink let go of the wheel too soon."
@@ -140,7 +140,7 @@ fn somebody_who_has_no_idea_is_told_and_gets_it_done() {
     plays.winds(4.6);
     plays.turn();
     plays.fills();
-    plays.to_plate();
+    plays.goes_on_plate();
     assert_eq!(plays.says(), "Pink is not on their plate.");
     assert!(
         plays
@@ -214,7 +214,7 @@ fn the_reason_why_an_attempt_was_dropped() {
     };
     plays.winds(2.0);
     again(&mut plays);
-    plays.to_plate();
+    plays.goes_on_plate();
     assert!(
         again(&mut plays).starts_with("We did more of it"),
         "{}",
@@ -235,7 +235,7 @@ fn the_reason_why_an_attempt_was_dropped() {
 fn what_another_holds_is_theirs() {
     let mut plays = Plays::new(60.0);
     plays.play(pink()[..4].to_vec());
-    plays.to_plate();
+    plays.goes_on_plate();
     plays.turn();
     assert!(
         plays
@@ -254,7 +254,7 @@ fn what_another_holds_is_theirs() {
     let film = plays.game.play_mut().film(YOUS).expect("a film set");
     let remark = *film.acts.remarks.first().expect("they still hold it");
     plays.play(vec![Step::LookAt(remark.at), Step::Wait(0.2)]);
-    let prompt = plays.game.hud().prompt.clone().expect("an answer");
+    let prompt = plays.game.hud().prompt.expect("an answer");
     assert_eq!(
         (prompt.object, prompt.reason),
         ("ball", "We are holding that one.")

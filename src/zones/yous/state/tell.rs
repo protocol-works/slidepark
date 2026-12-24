@@ -106,6 +106,8 @@ impl Yous {
         if !open {
             self.taken(acts);
         }
+        // Nobody has to be told of the key while everybody goes round.
+        acts.unoffered = open;
         acts.told = Some(self.lit as u8);
     }
 }
