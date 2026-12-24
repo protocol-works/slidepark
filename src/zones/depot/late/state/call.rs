@@ -37,24 +37,21 @@ fn on_step(feet: Vec3) -> bool {
     (edge - 0.62..edge + 0.05).contains(&feet.x) && (feet.z - DOOR_Z).abs() < 0.8
 }
 
+/// Whether the gate can shut behind somebody at `feet`, who is in the car.
+fn clear_of_the_gate(feet: Vec3) -> bool {
+    let inside = TRACKS[1] - tram::HALF_WID + crate::player::RADIUS;
+    feet.x > inside || (feet.z - DOOR_Z).abs() > 0.9
+}
+
 impl Night {
     /// Whether somebody at `feet` is in the car.
     pub fn aboard(&self, feet: Option<Vec3>) -> bool {
         feet.is_some_and(|feet| {
-            (feet.x - TRACKS[1]).abs() < tram::HALF_WID
-                && (feet.z - TRAM_Z).abs() < tram::HALF_LEN
-                && feet.y > queue::FLOOR + self.lift() - 0.3
+            let at = feet - self.moved();
+            (at.x - TRACKS[1]).abs() < tram::HALF_WID
+                && (at.z - TRAM_Z).abs() < tram::HALF_LEN
+                && at.y > queue::FLOOR - 0.3
         })
-    }
-
-    /// Whether somebody at `feet` is on the platform of the car, where the ride begins.
-    fn at_the_door(&self, feet: Option<Vec3>) -> bool {
-        self.aboard(feet) && feet.is_some_and(|feet| (feet.z - DOOR_Z).abs() < 0.50)
-    }
-
-    /// Whether the player may set out: once all has been seen, and they come to the door for that.
-    pub(super) fn leaves(&self) -> bool {
-        self.risen() > SEEN && self.free
     }
 
     /// Whether somebody at `feet` is on the way to the door, `dt` seconds later.
@@ -74,7 +71,8 @@ impl Night {
         // A moment for the last of them to be seen with it on.
         let worn = |head: &Head| matches!(head, Head::Worn(t) if *t > 1.4);
         let coming = matches!(self.call, Call::Invites(_)) && self.coming(dt, facts.feet);
-        let at_the_door = self.at_the_door(facts.feet);
+        let aboard = self.aboard(facts.feet);
+        let door = Vec3::new(TRACKS[1] - tram::HALF_WID, 1.3 + LIFT, DOOR_Z);
         match &mut self.call {
             Call::Waits => {
                 if self.heads.iter().all(worn) {
@@ -99,9 +97,9 @@ impl Night {
             }
             Call::Invites(t) => {
                 *t += dt;
-                // Nobody has the step drawn away from under them.
-                let patient = *t < PATIENT && coming;
-                if *t > AFTER_YOU && !patient && !facts.feet.is_some_and(on_step) {
+                // Nobody is hurried off the step; whoever stays on it all the same goes up on it.
+                let patient = *t < PATIENT && (coming || facts.feet.is_some_and(on_step));
+                if *t > AFTER_YOU && !patient {
                     self.call = Call::Rises(0.0);
                     acts.cue("depot-lifts", NOSE, 0.8);
                 }
@@ -134,7 +132,17 @@ impl Night {
                 if was < SEEN && now >= SEEN {
                     acts.cue("depot-bell", NOSE, 0.9);
                 }
-                self.free |= now >= SEEN && !at_the_door;
+                // Whoever is in is driven off, without having to do anything. The conductor gets in last, and out
+                // again after somebody who does: nobody is left behind.
+                let ready = self.steps > steps::DOWN;
+                self.queue.let_in(ready && aboard && now > SEEN - GETS_IN);
+                let shuts = facts.feet.is_some_and(clear_of_the_gate);
+                if ready && aboard && shuts && now > SEEN && self.queue.all_in() {
+                    self.call = Call::Goes { gone: 0.0, risen: now };
+                    acts.cue("depot-gate", door, 0.8);
+                    self.further();
+                    return;
+                }
                 for (track, tears) in self.tears.iter_mut().enumerate() {
                     // It does not come up through somebody: it waits until they have gone.
                     let clear = !facts.feet.is_some_and(|feet| on_track(track, feet, CLOSE));
@@ -143,10 +151,30 @@ impl Night {
                     }
                 }
             }
+            Call::Goes { gone, risen } => {
+                let was = *gone;
+                (*gone, *risen) = (was + dt, *risen + dt);
+                let now = *gone;
+                for tears in &mut self.tears {
+                    *tears += dt;
+                }
+                let passes = |at: f32| was < at && now >= at;
+                let car = queue::car(LIFT) - Vec3::Z * leave::far(now - leave::STARTS);
+                if leave::RINGS.into_iter().any(passes) {
+                    acts.cue("depot-bell", car, 0.9);
+                }
+                if passes(leave::STARTS) {
+                    acts.cue("depot-lifts", car, 0.9);
+                }
+                if passes(leave::STARTS + 1.4) {
+                    acts.cue("depot-rails", Vec3::new(-3.2, 0.4, -12.0), 0.8);
+                }
+            }
         }
-        if matches!(self.call, Call::Invites(_) | Call::Rises(_)) {
+        if matches!(self.call, Call::Invites(_)) || self.up() {
             // Now it stays where it is.
-            let at = super::super::board::hung(self.lift());
+            let mut at = super::super::board::hung(0.0);
+            at.position += self.moved();
             if facts.items.get(SKY).is_some_and(|state| !state.is_held()) {
                 acts.drives.push((SKY, Drive::To(at)));
             }
@@ -160,7 +188,7 @@ impl Night {
             if *t > 1.5 {
                 self.queue.walk_to_the_nose();
             }
-            self.queue.step(dt, 0.0, None, 0.0);
+            self.queue.step(dt, 0.0, None, 0.0, 0.0);
         }
     }
 
@@ -182,7 +210,7 @@ impl Night {
         acts.flag(flags::SUMMER, summer);
         acts.flag(flags::TODAY, facts.year == Year::Today);
         acts.flag(flags::SET, facts.year == Year::Film);
-        let rises = matches!(self.call, Call::Rises(_));
+        let rises = self.up();
         let risen = summer && rises;
         acts.flag(flags::RISEN, risen);
         acts.flag(flags::PLAYS, summer && self.music.plays());
@@ -202,8 +230,13 @@ impl Night {
         }
         // Whoever is in the car goes up with it.
         for deck in CAR {
-            acts.decks[deck] = Vec3::Y * if summer { self.lift() } else { 0.0 };
+            acts.decks[deck] = if summer { self.moved() } else { Vec3::ZERO };
         }
+        // And whoever is in when it goes stays in.
+        let goes = summer && matches!(self.call, Call::Goes { .. });
+        acts.decks[SHUT_GATE] = if goes { self.moved() } else { Vec3::ZERO };
+        acts.deck(SHUT_GATE as u32, !goes);
+        acts.departs = (goes && self.drives() > 0.0).then(|| leave::departs(self.drives(), self.moved()));
         // What hangs in the air is not in the way, and does not come back where somebody stands.
         let loose = risen && self.risen() > loose::LOOSE;
         let down = Vec3::NEG_Y * loose::BURIED;
@@ -237,7 +270,9 @@ impl Night {
         };
         let stands = (!summer && within(&super::super::booth::solids()))
             || (facts.year != Year::Film && within(&super::super::stage::solids()));
-        acts.refuses = if there {
+        acts.refuses = if summer && self.lift() > 0.05 && self.aboard(facts.feet) {
+            Some("In any other year there is nothing under you here")
+        } else if there {
             Some("In August 1988 there is no floor here any more")
         } else {
             stands.then_some("Something else stood here then")
@@ -258,17 +293,19 @@ impl Night {
             (true, true) => 1 << BOOMBOX,
             (true, false) => 0,
         };
-        let leaves = self.leaves();
-        acts.way = Some(summer && leaves);
+        // It leaves with whoever is in it, and by itself.
+        acts.way = Some(false);
         acts.shut = Some(match self.call {
             _ if !summer => "The late tram ran in August 1988",
             Call::Waits => "Somebody is not complete yet",
             Call::Boards(_) if self.named => "Not everybody is in yet",
             Call::Boards(_) => "It does not know where to go",
             Call::Invites(_) => "It is about to leave the ground",
-            Call::Rises(_) => "It is leaving the ground",
+            Call::Rises(_) | Call::Goes { .. } => "Stay in. It leaves by itself",
         });
-        acts.objective = Some(if matches!(self.call, Call::Invites(_) | Call::Rises(_)) {
+        acts.objective = Some(if summer && self.up() && self.aboard(facts.feet) {
+            "The late tram is leaving."
+        } else if matches!(self.call, Call::Invites(_)) || self.up() {
             "The late tram is ready. Get in."
         } else {
             "Catch the late tram."

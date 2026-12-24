@@ -214,8 +214,7 @@ impl Crowd {
         let mut mesh = InstancedMesh::new(shape, look, who.len())
             .with_name("guests")
             .with_cast_shadow(self.detail == Detail::Fine)
-            .with_pickable(false)
-            .with_frustum_culled(false);
+            .with_pickable(false);
         if let Some((shape, from)) = far {
             mesh.push_lod_level(from, shape);
         }

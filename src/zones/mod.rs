@@ -11,7 +11,7 @@ mod cutting;
 mod deep_end;
 pub(crate) mod deep_sky;
 mod depot;
-pub(crate) use depot::SKY_SIGN;
+pub(crate) use depot::{CAP_SITS, SKY_SIGN, conductors_cap};
 mod greenhouse;
 pub(crate) mod guests;
 mod hall;

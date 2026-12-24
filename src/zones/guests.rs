@@ -337,6 +337,11 @@ impl Manner {
         (self.bearing.rest() + lap).lerp(up, smooth(self.risen))
     }
 
+    /// Moves them `by` so much, as they are.
+    pub fn shift(&mut self, by: Vec3) {
+        self.feet += by;
+    }
+
     /// Moves them to `feet`, looking along `yaw`.
     pub fn stand_at(&mut self, feet: Vec3, yaw: f32) {
         (self.feet, self.yaw) = (feet, yaw);

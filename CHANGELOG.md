@@ -68,8 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whoever is in the late tram when it leaves the ground goes up with it, and has the best seat: the roof of the car
   opens like a lid, the guests kneel on one bench and look out, and pair by pair the windows of the shed lift out of
   their walls, turn to leaded glass and join into a tunnel that turns round the car. The walls follow them in blocks. On
-  the bell the roof shuts and the way is open; the ride begins in the same tunnel. The picture of 1988 stays until that
-  door is behind one, and no longer than that.
+  the bell the roof shuts, the conductor gets in, and the late tram leaves by itself with whoever is aboard, wherever
+  they stand and wherever they look: the shed falls away under it, the windows close round the car, and that is the
+  tunnel the ride goes on through. Whoever stays on the floor keeps it, and the car waits for them. Up in the car the
+  goggles cannot be taken off, and nobody holds the tram up by standing on its step.
 - The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
   conductor punches it as a ticket.
 - The shed comes apart as the late tram leaves. The rails tear out and leave a bed of earth half a metre deep; the wall

@@ -56,6 +56,10 @@ impl Blinds {
         blinds
     }
 
+    pub fn words(&self) -> [NodeId; 2] {
+        self.words.map(|(node, ..)| node)
+    }
+
     /// Draws them `t` seconds after the car let go, which hangs `lift` high.
     pub fn draw(&self, scene: &mut Scene, t: f32, lift: f32) {
         let down = ease((t - ROLLS.0) / ROLLS.1);

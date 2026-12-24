@@ -8,9 +8,10 @@ use crate::hud_state::{Phase, Prompt};
 use crate::input::Input;
 use crate::interact::Deed;
 use crate::interact::effects::Signals;
+use crate::interact::film::Departs;
 use crate::interact::film::state::Story;
 use crate::links::seam::{End, RUN_ON};
-use crate::links::{LATE_TRAM, LINKS, Rider};
+use crate::links::{LATE_TRAM, LINKS, Own, Rider};
 use crate::player::{self, Footing, Player};
 use crate::title;
 use crate::zones::GREENHOUSE;
@@ -56,7 +57,41 @@ impl Game {
     /// Whether the player steps through the door of the late tram, which only leaves in 1988: the shed it leaves from
     /// is to be seen until it is out of sight.
     pub(super) fn leaves_late(&self) -> bool {
-        matches!(self.mode, Mode::Enter { link: LATE_TRAM, .. })
+        matches!(self.mode, Mode::Enter { link: LATE_TRAM, .. }) || self.departs().is_some()
+    }
+
+    /// The car the player is in, if it is on its way out of the room they are in.
+    pub(super) fn departs(&self) -> Option<Departs> {
+        let Mode::Walk { zone } = self.mode else {
+            return None;
+        };
+        self.play.film(zone)?.acts.departs
+    }
+
+    /// The ride takes over from the room `zone`: the player is in its car already, and stays where they are in it.
+    fn set_out(&mut self, zone: usize, departs: &Departs) -> Option<Event> {
+        let link = self.route.leads(zone, 0)?;
+        let own = Own::new(self.player.eye(), self.player.look_dir(), player::FOV_Y, departs.car);
+        let Some(loaded) = self.world.links.get_mut(link).and_then(Option::as_mut) else {
+            // Only this zone is loaded: start it again from its spawn.
+            let spawn = self.world.zone(zone)?.zone.spawn;
+            self.player = Player::at(spawn);
+            self.play.left(zone, &self.world);
+            self.cut();
+            return Some(Event::ZoneCompleted(zone));
+        };
+        let ride = &mut loaded.link;
+        let rider = Rider::aboard(&ride.rail, &ride.ride, departs.ride, own);
+        // Before the first picture of it is drawn the ride knows how far it is.
+        if let Some(cord) = &ride.cord {
+            cord.ride(rider.progress(&ride.rail), false);
+        }
+        let (at, turn) = rider.carriage_transform(&ride.rail);
+        if let Some(place) = ride.carriage.and_then(|car| ride.scene.transform_mut(car)) {
+            (place.position, place.rotation) = (at, turn);
+        }
+        self.mode = Mode::Ride { link, exit: 0, rider };
+        Some(Event::RideStarted(link))
     }
 
     /// Moves the end of the second lap on. `stage` is where the player is.
@@ -258,6 +293,9 @@ impl Game {
                     if onward && self.go_through(zone) {
                         return Some(Event::Ended);
                     }
+                }
+                if let Some(departs) = self.departs().filter(|departs| departs.gone) {
+                    return self.set_out(zone, &departs);
                 }
                 let found = self.play.film(zone).is_some_and(|film| film.acts.diamond);
                 if found && self.route.fit_diamond() {

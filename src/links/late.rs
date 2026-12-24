@@ -31,6 +31,7 @@ mod landing;
 mod lights;
 mod line;
 mod mist;
+pub(crate) mod night;
 
 mod passage;
 mod passengers;
@@ -203,7 +204,7 @@ impl Show {
         let body = Mat4::from_rotation_translation(turn, at);
         self.rings.step(ride, pulls);
         let inside = passage::inside(ride);
-        let (lamps, sun) = (along(&LAMPS, ride), along(&SUN, ride) * (1.0 - inside));
+        let (lamps, sun) = (along(&LAMPS, ride) * night::lamps(ride), along(&SUN, ride) * (1.0 - inside));
         let drawn = train::Drawn::at(ride, time);
 
         self.passage.show(scene, &now);
@@ -343,7 +344,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         .material(&mut scene, "tram_brass", 1.0)?
         .with_metallic(1.0);
     let rope = rings::Rope::new(&mut scene, body, cloth, brass);
-    let passengers = passengers::Passengers::new(&mut scene, &stuff, body);
+    let passengers = passengers::Passengers::new(&mut scene, &stuff, brass, body);
     let landing = landing::Landing::new(&mut scene, ctx)?;
     let (_, onward) = line::car(clock.progress(70.0));
     let lights = lights::Lights::new(&mut scene, ctx, body, onward)?;

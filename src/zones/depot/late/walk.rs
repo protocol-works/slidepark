@@ -246,8 +246,33 @@ fn from_the_floor() -> Vec<Step> {
         Step::WalkTo(Vec3::new(-0.9, 0.0, DOOR_Z)),
         Step::LookAt(Vec3::new(TRACKS[1], 2.7, DOOR_Z)),
         Step::Shot("late-aboard"),
-        Step::WalkTo(Vec3::new(TRACKS[1] - 0.3, 0.0, DOOR_Z)),
+        Step::WalkTo(Vec3::new(TRACKS[1], 0.0, DOOR_Z)),
+        Step::WalkTo(Vec3::new(TRACKS[1] + 0.05, 0.0, TRAM_Z + 1.1)),
     ]
+    .into_iter()
+    .chain(driven_off())
+    .collect()
+}
+
+/// Whoever is in has nothing more to do: ahead, back at the shed, and ahead again until the ride has taken over.
+fn driven_off() -> Vec<Step> {
+    let ahead = Vec3::new(TRACKS[1] - 2.0, 3.6, -90.0);
+    let mut steps = vec![Step::LookAt(ahead)];
+    for name in ["late-leaves-1", "late-leaves-2", "late-leaves-3"] {
+        steps.extend([Step::Wait(2.4), Step::Shot(name)]);
+    }
+    steps.extend([
+        Step::LookAt(Vec3::new(-7.0, 1.0, -9.0)),
+        Step::Wait(0.4),
+        Step::Shot("late-falls"),
+        Step::LookAt(ahead),
+    ]);
+    for name in ["late-leaves-4", "late-leaves-5", "late-leaves-6", "late-leaves-7"] {
+        steps.extend([Step::Wait(1.5), Step::Shot(name)]);
+    }
+    // For as long as it takes.
+    steps.push(Step::Wait(12.0));
+    steps
 }
 
 /// And for somebody who gets in when they are asked to.
@@ -284,7 +309,8 @@ fn from_the_car() -> Vec<Step> {
         Step::Shot("late-in-20"),
         Step::Wait(3.0),
         Step::Shot("late-in-24"),
-        Step::WalkTo(Vec3::new(TRACKS[1], 0.0, TRAM_Z + tram::BULKHEAD - 0.3)),
-        Step::WalkTo(Vec3::new(TRACKS[1] - 0.2, 0.0, DOOR_Z)),
     ]
+    .into_iter()
+    .chain(driven_off())
+    .collect()
 }

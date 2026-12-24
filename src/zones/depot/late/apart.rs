@@ -40,6 +40,8 @@ pub struct Looks {
 /// under it, so these come first of all.
 #[derive(Clone, Copy)]
 pub struct Groups {
+    /// What parts when the car leaves.
+    pub leaving: Leaving,
     pub strings: NodeId,
     pub today: NodeId,
     walls: NodeId,
@@ -53,12 +55,73 @@ impl Groups {
     pub fn new(scene: &mut Scene) -> Self {
         let mut add = |name: &str| scene.add_group(name, Transform::IDENTITY);
         Self {
+            leaving: Leaving {
+                car: add("late-car"),
+                below: add("late-below"),
+                above: add("late-above"),
+                rails: add("late-tracks"),
+            },
             strings: add("late-strings"),
             today: add("late-today"),
             walls: add("late-built-walls"),
             roof: add("late-built-roof"),
             floor: add("late-built-floor"),
             bars: add("late-built-bars"),
+        }
+    }
+}
+
+/// The car with everybody in it, and what falls away below it, what rises over it, and the rails, which go last: all
+/// that is in the shed hangs under one of these.
+#[derive(Clone, Copy)]
+pub struct Leaving {
+    pub car: NodeId,
+    pub below: NodeId,
+    pub above: NodeId,
+    pub rails: NodeId,
+}
+
+/// How far away what falls or rises is no longer drawn.
+const LOST: f32 = 46.0;
+
+impl Leaving {
+    /// Hangs all that has nothing over it yet under one of them, but for what `stays`: `car` and `rails` under those,
+    /// and of the rest what is called or is one of `high` over the car.
+    pub fn sort(&self, scene: &mut Scene, stays: &[NodeId], [car, rails, high]: [&[NodeId]; 3]) {
+        const HIGH: [&str; 5] = ["late-trusses", "late-boards", "late-beams", "late-skylights", "late-sheets"];
+        let own = [self.car, self.below, self.above, self.rails];
+        let all: Vec<(NodeId, NodeId)> = (scene.graph().iter())
+            .filter(|(id, node)| node.parent.is_none() && !own.contains(id) && !stays.contains(id))
+            .map(|(id, node)| {
+                let under = if car.contains(&id) {
+                    self.car
+                } else if rails.contains(&id) {
+                    self.rails
+                } else if high.contains(&id) || HIGH.contains(&node.name.as_str()) {
+                    self.above
+                } else {
+                    self.below
+                };
+                (id, under)
+            })
+            .collect();
+        for (node, under) in all {
+            scene.graph_mut().set_parent(node, Some(under));
+        }
+    }
+
+    /// The car has gone `far`, and the shed and the rails have `fallen` so far.
+    pub fn draw(&self, scene: &mut Scene, far: f32, [shed, rails]: [f32; 2]) {
+        for (node, to) in [
+            (self.car, Vec3::NEG_Z * far),
+            (self.below, Vec3::NEG_Y * shed),
+            (self.above, Vec3::Y * shed),
+            (self.rails, Vec3::NEG_Y * rails),
+        ] {
+            if let Some(place) = scene.transform_mut(node) {
+                place.position = to;
+            }
+            scene.set_visible(node, to.y.abs() < LOST);
         }
     }
 }
@@ -93,6 +156,11 @@ impl Apart {
             roof: roof::Lid::new(scene, (built.groups.roof, built.roof), looks),
             wheels: Wheels::new(scene, stuff),
         }
+    }
+
+    /// What hangs over everybody's heads and is not named.
+    pub fn high(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.wheels.nodes()
     }
 
     /// What there is of the floor once that is torn.

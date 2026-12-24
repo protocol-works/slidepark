@@ -121,7 +121,7 @@ fn nobody_walks_through_the_player_and_nobody_is_left_behind() {
             queue.walk_to_the_nose();
             // After half a minute they go out of the way.
             let there = (tick as f32 * dt < 30.0).then_some(feet);
-            queue.step(dt, 0.0, there, 0.0);
+            queue.step(dt, 0.0, there, 0.0, 0.0);
             let Some(feet) = there.filter(|_| tick > 90) else { continue };
             for who in 0..CAST {
                 let off = queue.all[who].manner.feet() - feet;
@@ -142,7 +142,7 @@ fn father_and_child_go_to_the_step_hand_in_hand() {
     let dt = 1.0 / 60.0;
     let (mut held, mut walked) = (0.0_f32, 0.0_f32);
     for _ in 0..(12.0 / dt) as u32 {
-        queue.step(dt, 0.0, None, 0.0);
+        queue.step(dt, 0.0, None, 0.0, 0.0);
         let child = queue.all[queue::CHILD];
         let goes = !queue.waits(queue::CHILD) && child.manner.feet().z > DOOR_Z + 0.6;
         if goes {

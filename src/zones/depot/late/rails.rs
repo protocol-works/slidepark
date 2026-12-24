@@ -223,6 +223,11 @@ impl Rails {
         all
     }
 
+    /// Those that carry the car.
+    pub fn tracks(&self) -> [NodeId; 2] {
+        [self.rails, self.ties]
+    }
+
     /// Draws them `t` seconds after the car let go of them, when the `tear` has run so far.
     pub fn draw(&self, scene: &mut Scene, tear: Tear, t: f32) {
         if t > 0.0 {

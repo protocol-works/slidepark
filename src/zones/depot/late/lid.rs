@@ -149,8 +149,7 @@ impl Lid {
                 .with_name(if painted { "late-lid-paint" } else { "late-lid" })
                 .with_cast_shadow(false)
                 .with_pickable(false)
-                .with_reflect_in_mirrors(false)
-                .with_frustum_culled(false);
+                .with_reflect_in_mirrors(false);
             let node = scene.add_instanced_mesh(mesh);
             scene.set_visible(node, false);
             (node, thick)

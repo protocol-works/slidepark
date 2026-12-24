@@ -84,8 +84,7 @@ impl Bunting {
         let mut mesh = InstancedMesh::new(Geometry::custom(paper), look, all.len())
             .with_name("late-bunting")
             .with_cast_shadow(false)
-            .with_pickable(false)
-            .with_frustum_culled(false);
+            .with_pickable(false);
         for (i, flag) in all.iter().enumerate() {
             mesh.set_color_at(i, plain(COLOURS[flag.colour], 1.0, 0.0).color);
         }

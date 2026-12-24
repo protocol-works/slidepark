@@ -106,6 +106,14 @@ impl Night {
         }
     }
 
+    /// How far `who` has been taken along by the car, or down with the shed.
+    pub fn carried(&self, who: usize) -> Vec3 {
+        match who {
+            LIFEGUARD => Vec3::NEG_Y * super::leave::fallen(self.drives())[0],
+            _ => Vec3::NEG_Z * self.gone(),
+        }
+    }
+
     /// What belongs on a head stays over a collar.
     pub(super) fn wear(&self, acts: &mut Acts) {
         for ((item, owner), head) in HEADS.into_iter().zip(self.heads) {
@@ -123,6 +131,7 @@ impl Night {
             // A cap goes up with the glove that lifts it.
             let tip = guest.manner.tipped();
             let turn = turn * Quat::from_rotation_x(-0.35 * tip);
+            let on = on + self.carried(who);
             let mut pose = Pose3::new(on + Vec3::Y * (sinks + bobs + 0.2 * tip), turn);
             if matches!(head, Head::Tried { .. }) && t > TRIES * 0.55 {
                 let k = ease((t / TRIES - 0.55) / 0.3);

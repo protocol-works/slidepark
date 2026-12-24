@@ -323,8 +323,7 @@ impl Holiday {
             .with_name("summer-guests")
             .with_cast_shadow(shade)
             .with_pickable(false)
-            .with_reflect_in_mirrors(false)
-            .with_frustum_culled(false);
+            .with_reflect_in_mirrors(false);
         for (slot, (_, _, colour)) in who.iter().enumerate() {
             mesh.set_color_at(slot, *colour);
         }

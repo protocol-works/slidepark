@@ -96,8 +96,7 @@ impl Flock {
         .with_name(name)
         .with_cast_shadow(false)
         .with_pickable(false)
-        .with_reflect_in_mirrors(false)
-        .with_frustum_culled(false);
+        .with_reflect_in_mirrors(false);
         for (i, one) in all.iter().enumerate() {
             let light = 1.0 + shades * ((one.own * 7.31).fract() - 0.5);
             mesh.set_color_at(i, [light, light * (1.0 - 0.3 * shades * (one.own - 0.5)), light]);

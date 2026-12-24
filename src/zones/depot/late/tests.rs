@@ -196,12 +196,8 @@ fn the_evening_goes_the_way_it_should() {
     let night = room.night();
     assert!(matches!(night.call, Call::Rises(_)), "{:?}", night.call);
     assert!((night.lift() - LIFT).abs() < 1e-4);
-    assert_eq!(room.way(), Some(true));
-    // Only in 1988 is there a tram to get into.
-    room.show(Year::Today);
-    assert_eq!(room.way(), Some(false));
-    room.show(Year::Then);
-    assert_eq!(room.way(), Some(true));
+    assert!(night.ready(), "it waits with its step down");
+    assert_eq!(room.way(), Some(false), "it leaves by itself, and not without them");
 }
 
 #[test]
@@ -214,7 +210,7 @@ fn any_order_does_even_the_board_first() {
     room.throw_up();
     room.bring(PHONES, LISTENER);
     room.run(45.0);
-    assert_eq!(room.way(), Some(true), "{:?}", room.night().call);
+    assert!(room.night().ready(), "{:?}", room.night().call);
 }
 
 #[test]
@@ -469,7 +465,7 @@ fn nobody_walks_through_anybody_or_jumps() {
         if tick >= 60 {
             queue.walk_to_the_nose();
         }
-        queue.step(dt, 0.0, None, 0.0);
+        queue.step(dt, 0.0, None, 0.0, 0.0);
         for who in 0..CAST {
             let (now, was) = (queue.all[who].head(), last.all[who].head());
             assert!(now.distance(was) < 5.0 * dt, "{who} jumps at {tick}");

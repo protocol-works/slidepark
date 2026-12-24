@@ -3,8 +3,9 @@
 use relic::prelude::*;
 
 use crate::goggles::Viewer;
+use crate::interact::film::Departs;
 use crate::links::seam::DoorEnd;
-use crate::links::{LINKS, Rider};
+use crate::links::{LINKS, Own, Rider};
 use crate::look;
 use crate::player;
 use crate::render::FrameView;
@@ -13,6 +14,12 @@ use crate::zones::{DEPOT, GREENHOUSE};
 
 use super::eye::{Eye, ease, hermite, paced, soft_floor, through};
 use super::{AISLE_SECONDS, DOOR_PACE, Game, Mode, Stage};
+
+/// How much of the light goes while a ride takes over from a room in the middle of a drive, how far that has come when it
+/// begins to go, and in how many seconds it is back.
+const DARK: f32 = 0.86;
+const DARKENS: f32 = 0.62;
+const LIGHTENS: f32 = 1.4;
 
 /// An end of a ride.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,7 +63,8 @@ impl Game {
     /// The scene that will be on screen next, while a change of scene is coming.
     fn upcoming(&self) -> Option<Stage> {
         match self.mode {
-            Mode::Walk { .. } | Mode::Alight { .. } => None,
+            Mode::Walk { .. } => self.car_out().map(|(_, link, _)| Stage::Link(link)),
+            Mode::Alight { .. } => None,
             Mode::Enter { link, .. } => self.world.link(link).map(|_| Stage::Link(link)),
             Mode::Settle { .. } => None,
             Mode::Rise { link, .. } => Some(Stage::Zone(LINKS[link].to)),
@@ -96,7 +104,10 @@ impl Game {
     pub(super) fn crossing(&self) -> Option<(usize, usize, f32)> {
         let ramp = |a: f32, b: f32, x: f32| ((x - a) / (b - a).max(1e-3)).clamp(0.0, 1.0);
         match self.mode {
-            Mode::Walk { .. } => None,
+            Mode::Walk { .. } => {
+                let (zone, link, departs) = self.car_out()?;
+                Some((zone, link, 0.5 * departs.over))
+            }
             Mode::Enter {
                 zone,
                 exit,
@@ -147,9 +158,34 @@ impl Game {
                     };
                     return Some((LINKS[link].to, link, k));
                 }
-                Some((LINKS[link].from, link, 1.0))
+                let own = rider.own().map_or(1.0, |own| 0.5 + 0.5 * ramp(0.0, LIGHTENS, own.since()));
+                Some((LINKS[link].from, link, own))
             }
         }
+    }
+
+    /// The car on its way out of the room the player is in, with that room and the ride it goes over to, if that is
+    /// loaded, once the picture goes over to it.
+    fn car_out(&self) -> Option<(usize, usize, Departs)> {
+        let (Mode::Walk { zone }, Some(departs)) = (self.mode, self.departs()) else {
+            return None;
+        };
+        let link = self.route.leads(zone, 0).filter(|link| self.world.link(*link).is_some())?;
+        (departs.over > 0.0).then_some((zone, link, departs))
+    }
+
+    /// How much of the light there is while the ride takes over from a room in the middle of a drive.
+    fn light(&self) -> f32 {
+        let dark = match self.mode {
+            Mode::Walk { .. } => {
+                (self.car_out()).map_or(0.0, |(.., departs)| ease((departs.over - DARKENS) / (1.0 - DARKENS)))
+            }
+            Mode::Ride { rider, .. } => {
+                rider.own().map_or(0.0, |own| 1.0 - ease((own.since() - 0.1) / LIGHTENS))
+            }
+            _ => 0.0,
+        };
+        1.0 - DARK * dark
     }
 
     /// The point of view now, in the coordinates of the scene on screen.
@@ -326,7 +362,7 @@ impl Game {
         Some(FrameView {
             scene: self.scene(stage)?,
             camera: eye.camera(aspect),
-            post: look::for_frame(post, self.fade, self.frame),
+            post: look::for_frame(post, self.fade * self.light(), self.frame),
             slot: slot(stage),
             next: self.upcoming().map(slot),
             cut: self.cuts(),
@@ -338,6 +374,9 @@ impl Game {
     fn carried(&self, eye: Eye, from: Stage, to: Stage) -> Option<Eye> {
         // Link space into the zone's, for the door or tube of `link` that the player is at.
         let door = match self.mode {
+            Mode::Ride { link, rider, .. } if rider.own().is_some_and(|own| own.since() < LIGHTENS) => {
+                return beside(eye, from, to, rider.own()?.room, self.car(link, &rider)?.0);
+            }
             Mode::Ride { link, exit, rider } => {
                 let tube = if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
                     Some(self.place_out(link, exit)?)
@@ -366,7 +405,13 @@ impl Game {
                 rider.s = loaded.link.rail.length();
                 self.doorway(link, &rider, &self.door_in(link)?)?
             }
-            Mode::Walk { .. } => return None,
+            Mode::Walk { .. } => {
+                let (_, link, departs) = self.car_out()?;
+                let loaded = &self.world.link(link)?.link;
+                let own = Own::new(eye.at, eye.forward(), eye.fov, departs.car);
+                let rider = Rider::aboard(&loaded.rail, &loaded.ride, departs.ride, own);
+                return beside(eye, from, to, departs.car, self.car(link, &rider)?.0);
+            }
         };
         let (from, to, turn) = match (from, to) {
             (Stage::Zone(_), Stage::Link(_)) => (door.room, door.car, door.turn.inverse()),
@@ -390,6 +435,16 @@ impl Game {
             turn: (zone.rotation * (turn * car.rotation).inverse()).normalize(),
         })
     }
+}
+
+/// `eye` in the car at `ride` in a ride or at `room` in the room it leaves, both of which head along `-Z`, in the other.
+fn beside(eye: Eye, from: Stage, to: Stage, room: Vec3, ride: Vec3) -> Option<Eye> {
+    let by = match (from, to) {
+        (Stage::Zone(_), Stage::Link(_)) => ride - room,
+        (Stage::Link(_), Stage::Zone(_)) => room - ride,
+        _ => return None,
+    };
+    Some(Eye { at: eye.at + by, ..eye })
 }
 
 /// The rigid move from the coordinates of a link into those of a zone that carries the car's door leaf onto

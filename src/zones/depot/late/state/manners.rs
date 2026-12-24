@@ -6,7 +6,7 @@ use relic::prelude::*;
 use super::super::{lost, stage};
 use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, FIRST, LIFEGUARD, LISTENER};
 use super::super::play::Paper;
-use super::{CAP, Call, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES};
+use super::{CAP, Call, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES, WAVES};
 use crate::interact::film::Facts;
 use crate::zones::guests::Act;
 
@@ -55,8 +55,8 @@ impl Night {
                                 (Act::Wave, facts.feet.map(|feet| feet + Vec3::Y * 1.5))
                             }
                             // They are off, and he stays. He waves until they have gone.
-                            Head::Worn(_) if self.risen() > 2.0 && !self.leaves() => {
-                                (Act::Wave, Some(queue::car(self.lift())))
+                            Head::Worn(_) if self.risen() > 2.0 => {
+                                (Act::Wave, Some(queue::car(0.0) + self.moved()))
                             }
                             Head::Worn(_) => {
                                 (Act::Hang, Some(self.queue.all[CONDUCTOR].head()))
@@ -187,9 +187,16 @@ impl Night {
                 if t < 0.9 {
                     (Act::Tip(0.0), facts.feet.map(|feet| feet + Vec3::Y * 1.5))
                 } else {
-                    (Act::Offer(door), Some(door))
+                    // Whoever stops on the step is waved on.
+                    let on = t > WAVES && facts.feet.is_some_and(|feet| feet.distance(door) < 2.2);
+                    let on = on && (t * 0.6).fract() > 0.45;
+                    let act = if on { Act::Point(door + Vec3::X * 0.6) } else { Act::Offer(door) };
+                    (act, Some(door))
                 }
             }
+            // On his way in, and at his place with his back to where it goes.
+            Call::Goes { .. } => (if self.queue.at_the_front() { Act::Rest } else { Act::Hang }, None),
+            Call::Rises(_) if self.queue.gets_in() => (Act::Hang, None),
             Call::Rises(t) => {
                 let door = Vec3::new(3.0, 1.3 + self.lift(), DOOR_Z);
                 if self.aboard(facts.feet) {

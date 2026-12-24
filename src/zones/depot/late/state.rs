@@ -6,6 +6,7 @@
 
 mod call;
 mod heads;
+pub mod leave;
 mod manners;
 
 use relic::prelude::*;
@@ -75,10 +76,14 @@ pub const LIFT: f32 = 1.10;
 /// Seconds it holds on to the rails when it is to rise, and those the rise takes.
 const HOLDS: f32 = 1.4;
 const RISES: f32 = 6.5;
-/// Seconds after which one may set out: not before the shed has become a tunnel, or they would miss it.
+/// Seconds after which it may leave: not before the shed has become a tunnel, or they would miss it. And how long
+/// before that the conductor gets in himself, if the player is in.
 pub(super) const SEEN: f32 = super::apart::DONE;
-/// Seconds the conductor waits at the most for somebody who is on the way to the door, and how close they are then.
+const GETS_IN: f32 = 3.2;
+/// Seconds the conductor waits at the most for somebody who is on the way to the door or stands on the step, and how
+/// close they are then; and seconds after which he waves in whoever stands there.
 const PATIENT: f32 = 8.0;
+const WAVES: f32 = 5.0;
 const COMES: f32 = 7.0;
 /// Seconds after which what nobody holds in the shed begins to float.
 const FLOATS: f32 = 3.0;
@@ -134,6 +139,9 @@ pub enum Call {
     Invites(f32),
     /// For so long the car has been rising.
     Rises(f32),
+    /// Its gate has shut behind the player and everybody else, and it goes: seconds since then, and since it began to
+    /// rise. Nothing stops it any more.
+    Goes { gone: f32, risen: f32 },
 }
 
 /// The three things and whose they are.
@@ -154,9 +162,6 @@ pub struct Night {
     pub tears: [f32; 2],
     /// Seconds the step has been coming down: it waits for whoever stands under it.
     pub steps: f32,
-    /// Whether the player has been anywhere else than on the platform since the bell: nobody is carried off who
-    /// only stands there.
-    free: bool,
     /// Where the player's eye is.
     pub eye: Vec3,
     /// Whether the board hangs on the nose, and for how long it has.
@@ -191,7 +196,6 @@ impl Default for Night {
             queue: Queue::default(),
             tears: [0.0; 2],
             steps: 0.0,
-            free: false,
             eye: Vec3::ZERO,
             named: false,
             hung: 0.0,
@@ -258,6 +262,8 @@ impl Machine for Late {
             *self = Self::Before;
             acts.flags = 0;
             acts.decks = Default::default();
+            acts.deck(SHUT_GATE as u32, true);
+            acts.departs = None;
             acts.refuses = None;
             for ball in BALLS {
                 acts.falls.push((ball, None));
@@ -317,8 +323,9 @@ pub const LEAVES: u32 = 10;
 /// The ground the rails came out of, and the step that comes down from the car.
 pub const OPEN_GROUND: [u32; 3] = [14, 15, 16];
 pub const STAIRS: u32 = 17;
-/// The floors that move: the car, and the step one gets in by.
+/// The floors that move: the car, the step one gets in by, and the gate that shuts behind everybody.
 const CAR: [usize; 2] = [0, 1];
+pub(super) const SHUT_GATE: usize = 4;
 /// And two that are taken away: the drums, and the benches and crates of 1988.
 const AIR: [usize; 2] = [2, 3];
 
@@ -337,7 +344,9 @@ impl Night {
             self.play(dt, facts, acts);
             self.manners(facts);
             let lift = self.lift();
-            self.queue.step(dt, self.music.beat(), facts.feet, lift);
+            // They see to where one stands in the car, however far that has gone.
+            let feet = facts.feet.map(|feet| feet + Vec3::Z * self.gone());
+            self.queue.step(dt, self.music.beat(), feet, lift, self.drives());
             self.advance(dt, facts, acts);
             self.wear(acts);
         } else {
@@ -363,14 +372,38 @@ impl Night {
         match self.call {
             // It lets go of the rails late, and does not stop with a jolt.
             Call::Rises(t) => LIFT * ease((t - HOLDS) / RISES),
+            Call::Goes { .. } => LIFT,
             _ => 0.0,
         }
+    }
+
+    /// Seconds since the car set out.
+    pub fn drives(&self) -> f32 {
+        match self.call {
+            Call::Goes { gone, .. } => (gone - leave::STARTS).max(0.0),
+            _ => 0.0,
+        }
+    }
+
+    /// How far it has gone, in metres.
+    pub fn gone(&self) -> f32 {
+        leave::far(self.drives())
+    }
+
+    /// How far the car is from where it stood.
+    pub fn moved(&self) -> Vec3 {
+        Vec3::new(0.0, self.lift(), -self.gone())
+    }
+
+    /// Whether it has left the ground, or is about to.
+    fn up(&self) -> bool {
+        matches!(self.call, Call::Rises(_) | Call::Goes { .. })
     }
 
     /// Seconds since the car let go of its rails.
     pub fn risen(&self) -> f32 {
         match self.call {
-            Call::Rises(t) => t,
+            Call::Rises(t) | Call::Goes { risen: t, .. } => t,
             _ => 0.0,
         }
     }
@@ -381,12 +414,21 @@ impl Night {
             Call::Waits => 0.0,
             Call::Boards(t) => ease(t / FOLDS),
             Call::Invites(_) | Call::Rises(_) => 1.0,
+            Call::Goes { gone, .. } => 1.0 - ease(gone / leave::SHUTS),
+        }
+    }
+
+    /// How long the step has been on its way down, for whoever draws it: it is drawn up again as the car leaves.
+    pub fn steps(&self) -> f32 {
+        match self.call {
+            Call::Goes { gone, .. } => self.steps.min(super::steps::DOWN) * (1.0 - ease((gone - 0.4) / 2.4)),
+            _ => self.steps,
         }
     }
 
     /// Whether the step is down.
     pub fn ready(&self) -> bool {
-        matches!(self.call, Call::Rises(_)) && self.steps > super::steps::DOWN
+        self.up() && self.steps > super::steps::DOWN
     }
 
     /// How far the tear has run along the tracks.
@@ -401,6 +443,12 @@ impl Night {
         self.queue.seat_all();
         self.named = true;
         self.call = Call::Rises(0.0);
+    }
+
+    /// The conductor is in as well, and off it goes.
+    #[cfg(test)]
+    pub fn leave_now(&mut self) {
+        self.call = Call::Goes { gone: 0.0, risen: self.risen() };
     }
 
     /// Something got further.

@@ -16,7 +16,8 @@ use relic::prelude::*;
 use super::super::shell::{WINDOW_HALF, WINDOW_SILL, WINDOW_SPRING};
 use super::super::{HALF_L, HALF_W, WALL_T};
 use super::path::{WALL, axis};
-use super::state::ease;
+use super::state::{ease, leave};
+use crate::links::late::night;
 use crate::neon::{Neon, Shape, Turns};
 use crate::vision::{chance, pane_colour};
 use window::{APART, BODY, FOLDS, HALF, LEAVES, ROUND, SPRING};
@@ -82,6 +83,49 @@ fn frame(row: usize) -> (Vec3, Quat) {
     (middle(z), Quat::from_mat3(&Mat3::from_cols(right, up, -on)))
 }
 
+/// The car on its way out of the shed, with the tunnel closing round it.
+#[derive(Clone, Copy, Debug)]
+pub struct Leaving {
+    /// The middle of the car on its rails, and seconds since it set out.
+    pub car: Vec3,
+    pub drives: f32,
+    /// How far the tunnel of the ride has turned, in radians.
+    pub turned: f32,
+}
+
+/// Where a row is, how it is turned but for its turning, how large it is, and how far it has turned.
+#[derive(Clone, Copy, Debug)]
+pub struct Row {
+    at: Vec3,
+    on: Quat,
+    size: f32,
+    turned: f32,
+}
+
+impl Row {
+    /// Row `row`, `t` seconds after the car let go: round the shed, or on the way to where the ride has it.
+    fn at(row: usize, t: f32, leaving: Option<Leaving>) -> Self {
+        let (at, on) = frame(row);
+        let turned = t * TAU / TURNS;
+        let Some(leaving) = leaving else {
+            return Self { at, on, size: LARGER, turned };
+        };
+        let k = leave::closes(leaving.drives);
+        // In the end the rows go by as slowly as they do then.
+        let ahead = night::row(row) + night::PACE * (leave::THERE - leaving.drives);
+        let to = leaving.car + Vec3::new(0.0, night::OVER, -ahead);
+        // One window further round looks the same.
+        let every = TAU / FOLDS as f32;
+        let off = (leaving.turned - turned + every * 0.5).rem_euclid(every) - every * 0.5;
+        Self {
+            at: at.lerp(to, k),
+            on: on.slerp(Quat::IDENTITY, k),
+            size: LARGER + (1.0 - LARGER) * k,
+            turned: turned + off * k,
+        }
+    }
+}
+
 /// Where a window is.
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
@@ -125,16 +169,21 @@ impl Place {
 
 /// Bay `fold` of row `row`, `t` seconds after the car let go.
 fn bay(row: usize, fold: usize, t: f32) -> Place {
-    let (at, on) = frame(row);
-    let turn = (fold as f32 + 0.5 * (row % 2) as f32) / FOLDS as f32 * TAU + t * TAU / TURNS;
-    let on = on * Quat::from_rotation_z(turn);
+    bay_of(&Row::at(row, t, None), row, fold)
+}
+
+/// Bay `fold` of `place`, which is row `row`.
+fn bay_of(place: &Row, row: usize, fold: usize) -> Place {
+    let turn = (fold as f32 + 0.5 * (row % 2) as f32) / FOLDS as f32 * TAU + place.turned;
+    let on = place.on * Quat::from_rotation_z(turn);
+    let size = place.size;
     // Its right is round the tunnel, its top is towards the end of it, and it faces the middle.
     let turn = on * Quat::from_mat3(&Mat3::from_cols(Vec3::Y, Vec3::NEG_Z, Vec3::NEG_X));
     Place {
-        hub: at + on * Vec3::new(RADIUS, 0.0, -SPRING * LARGER),
+        hub: place.at + on * Vec3::new(ROUND, 0.0, -SPRING) * size,
         turn,
-        head: LARGER,
-        body: LARGER,
+        head: size,
+        body: size,
         proud: 0.0,
         wears: 1.0,
         there: 1.0,
@@ -312,7 +361,7 @@ impl Tunnel {
         (Self { windows, places, iron: bars, panes, ribs, neon }, leaves)
     }
 
-    fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
         let rows = self.neon.iter().map(|(_, node, _)| *node);
         self.iron.into_iter().chain(self.panes).chain([self.ribs]).chain(rows)
     }
@@ -330,7 +379,8 @@ impl Tunnel {
     }
 
     /// Draws it `t` seconds after the car let go.
-    pub fn draw(&mut self, scene: &mut Scene, t: f32) {
+    pub fn draw(&mut self, scene: &mut Scene, t: f32, leaving: Option<Leaving>) {
+        let rows: [Row; ROWS] = std::array::from_fn(|row| Row::at(row, t, leaving));
         let seen = t > GOES - FILLS - 0.6;
         for node in self.iron.into_iter().chain(self.panes) {
             scene.set_visible(node, seen);
@@ -343,7 +393,10 @@ impl Tunnel {
             return;
         }
         for (place, own) in self.places.iter_mut().zip(&self.windows) {
-            *place = own.at(t);
+            *place = match leaving {
+                Some(_) => bay_of(&rows[own.row], own.row, own.fold),
+                None => own.at(t),
+            };
         }
         for nodes in [self.iron, self.panes] {
             for (piece, node) in nodes.into_iter().enumerate() {
@@ -359,9 +412,10 @@ impl Tunnel {
         if let Some(mesh) = scene.instanced_mesh_mut(self.ribs) {
             mesh.refit_matrices(|index, matrix| {
                 if let (Some(place), Some(own)) = (self.places.get(index), self.windows.get(index)) {
-                    let bay = bay(own.row, own.fold, t);
+                    let row = &rows[own.row];
+                    let bay = bay_of(row, own.row, own.fold);
                     let grown = ease((place.there - 0.86) / 0.14).max(1e-3);
-                    let size = Vec3::splat(LARGER * grown);
+                    let size = Vec3::splat(row.size * grown);
                     *matrix = Mat4::from_scale_rotation_translation(size, bay.turn, bay.hub)
                         * Mat4::from_translation(Vec3::NEG_Y * SPRING);
                 }
@@ -376,9 +430,10 @@ impl Tunnel {
             let lit = ease((t - *from + 1.0) / 3.0);
             scene.set_visible(*node, lit > 0.0);
             neon.run(scene, t, 0.85 * lit);
-            let (at, on) = frame(row);
+            let row = rows[row];
             if let Some(place) = scene.transform_mut(*node) {
-                (place.position, place.rotation) = (at, on * Quat::from_rotation_z(t * TAU / TURNS));
+                (place.position, place.rotation) = (row.at, row.on * Quat::from_rotation_z(row.turned));
+                place.scale = Vec3::splat(row.size / LARGER);
             }
         }
     }

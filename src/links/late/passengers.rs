@@ -7,6 +7,7 @@
 use relic::prelude::*;
 
 use super::line::{along, heading};
+use super::night;
 use super::rings::Rings;
 use super::train::{Drawn, LENGTHS};
 use super::water::Water;
@@ -14,18 +15,19 @@ use crate::interact::spec::Pose3;
 use crate::interact::things::{Stuff, beach_ball};
 use crate::links::meshkit::smooth;
 use crate::links::tram::car::FLOOR;
-use crate::zones::guests::summer::aboard::{OUTFITS, SEATS, SIDE, like};
+use crate::zones::guests::summer::aboard::{OUTFITS, SEATS, SIDE, like, seat};
 use crate::zones::guests::summer::{Casual, Holiday, Outfit};
 use crate::zones::guests::{Act, Bearing};
+use crate::zones::{CAP_SITS, conductors_cap};
 
 /// Who sits in the car, by their place in the queue at the depot (`aboard.rs`): those one sees in
 /// every length first.
-const RIDERS: [usize; 11] = [3, 5, 2, 4, 7, 11, 13, 10, 9, 12, 8];
-/// Whoever has the passenger's own seat further on, and the conductor.
+const RIDERS: [usize; 12] = [3, 5, 2, 4, 7, 11, 13, 10, 9, 12, 8, YOURS];
+/// Whoever has the passenger's own seat further on, and another in the car they are in; and the conductor.
 const YOURS: usize = 6;
 const STAFFED: usize = 0;
 /// Where the conductor stands: at the front.
-const STAFF: Vec3 = Vec3::new(-0.30, FLOOR, -4.62);
+const STAFF: Vec3 = Vec3::new(night::STAFF.0, FLOOR, night::STAFF.1);
 
 /// How many of them there are in a length ahead: those one can see for the arches, and the one in
 /// your seat.
@@ -107,6 +109,8 @@ pub(super) struct Passengers {
     here: [Casual; HERE],
     others: [[Casual; AHEAD]; LENGTHS],
     ball: Vec<NodeId>,
+    /// What the conductor has on that belongs on a head.
+    cap: Vec<NodeId>,
     /// The clothes that throw a shadow, and whether they do now.
     throws: Vec<NodeId>,
     shade: bool,
@@ -123,20 +127,26 @@ fn rider(k: usize) -> usize {
 
 /// The seat of `who`, in the coordinates of the length they are in.
 fn seated(who: usize) -> (Vec3, f32) {
-    let (side, z) = SEATS[who];
+    placed(SEATS[who])
+}
+
+fn placed((side, z): (f32, f32)) -> (Vec3, f32) {
     let yaw = side * std::f32::consts::FRAC_PI_2;
     (Vec3::new(side * SIDE, FLOOR, z), yaw)
 }
 
 impl Passengers {
     /// Lets them aboard the car whose body is `body`.
-    pub(super) fn new(scene: &mut Scene, stuff: &Stuff, body: NodeId) -> Self {
+    pub(super) fn new(scene: &mut Scene, stuff: &Stuff, brass: StandardMaterial, body: NodeId) -> Self {
         let sits = |who: usize| {
             let (feet, yaw) = seated(who);
             like(Casual::new(feet, yaw, Bearing::Seated), who)
         };
         let here = std::array::from_fn(|k| match RIDERS.get(k) {
-            Some(who) => sits(*who),
+            Some(who) => {
+                let (feet, yaw) = placed(seat(*who));
+                like(Casual::new(feet, yaw, Bearing::Seated), *who)
+            }
             None => like(
                 Casual::new(STAFF, std::f32::consts::PI, Bearing::Standing),
                 STAFFED,
@@ -157,10 +167,11 @@ impl Passengers {
             Pose3::new(Vec3::ZERO, Quat::IDENTITY),
         )
         .parts;
+        let cap = conductors_cap(scene, stuff, brass, Pose3::new(Vec3::ZERO, Quat::IDENTITY));
         let throws = (crowd.nodes())
             .filter(|node| (scene.instanced_mesh_mut(*node)).is_some_and(|mesh| mesh.cast_shadow))
             .collect();
-        let nodes: Vec<NodeId> = crowd.nodes().chain(ball.iter().copied()).collect();
+        let nodes: Vec<NodeId> = crowd.nodes().chain(ball.iter().chain(&cap).copied()).collect();
         for node in nodes {
             scene.graph_mut().set_parent(node, Some(body));
         }
@@ -169,6 +180,7 @@ impl Passengers {
             here,
             others,
             ball,
+            cap,
             throws,
             shade: true,
             then: 0.0,
@@ -219,6 +231,13 @@ impl Passengers {
             let guest = others.get(length)?.get(seat)?;
             (grown > 0.0).then(|| guest.sized(guest.manner.size() * grown.max(0.1)))
         });
+        let staff = &here[RIDERS.len()];
+        let turn = Quat::from_rotation_y(staff.facing());
+        for node in &self.cap {
+            if let Some(place) = scene.transform_mut(*node) {
+                (place.position, place.rotation) = (staff.head() + turn * CAP_SITS * staff.manner.size(), turn);
+            }
+        }
         for node in &self.ball {
             if let Some(transform) = scene.transform_mut(*node) {
                 transform.visible = ball.is_some();

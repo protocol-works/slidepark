@@ -307,8 +307,7 @@ impl Rubble {
                 .with_name(name)
                 .with_cast_shadow(false)
                 .with_pickable(false)
-                .with_reflect_in_mirrors(false)
-                .with_frustum_culled(false);
+                .with_reflect_in_mirrors(false);
             scene.add_instanced_mesh(mesh)
         };
         // They lie in the light that comes in flat, which makes more of the relief than it is.

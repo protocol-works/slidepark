@@ -26,7 +26,7 @@ pub mod cord;
 pub mod door;
 mod hill;
 pub mod join;
-mod late;
+pub(crate) mod late;
 mod lucid;
 mod meshkit;
 mod rail;
@@ -45,7 +45,7 @@ pub use under::{SIGN_DARK, called, heard, offices};
 
 use relic::prelude::*;
 
-pub use rail::{Rail, RideSpec, Rider};
+pub use rail::{Own, Rail, RideSpec, Rider};
 
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 use crate::zones::{

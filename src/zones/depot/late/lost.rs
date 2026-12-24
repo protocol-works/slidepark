@@ -9,6 +9,7 @@ use super::state::{CAP, SHADES};
 use super::{Kit, sheet};
 use crate::interact::kit::Parts;
 use crate::interact::spec::{Item, Nature, Pose3};
+use crate::interact::things::Stuff;
 
 /// The top of the shelf: its middle, and half of it.
 pub const TOP: Vec3 = Vec3::new(6.1, 1.0, 13.03);
@@ -36,7 +37,7 @@ pub fn homes() -> [Pose3; 3] {
 pub fn sits(item: usize) -> Vec3 {
     match item {
         SHADES => Vec3::new(0.0, 0.025, -0.092),
-        CAP => Vec3::new(0.0, 0.055, 0.0),
+        CAP => CAP_SITS,
         _ => Vec3::new(0.0, 0.005, 0.0),
     }
 }
@@ -182,8 +183,24 @@ pub fn sunglasses(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
     }
 }
 
+/// How the cap of the conductor sits over the middle of a head that is not there.
+pub const CAP_SITS: Vec3 = Vec3::new(0.0, 0.055, 0.0);
+
 /// The cap of a tram conductor: blue serge, a red band, a black peak and a brass badge.
 pub fn cap(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
+    Item {
+        name: "cap",
+        parts: cap_parts(scene, &kit.stuff, kit.brass, home),
+        half: Vec3::new(0.12, 0.05, 0.12),
+        home,
+        mass: 0.2,
+        hold: Quat::from_rotation_x(0.25),
+        nature: Nature::PLAIN,
+    }
+}
+
+/// What it is made of: he wears the same one on the ride.
+pub fn cap_parts(scene: &mut Scene, stuff: &Stuff, brass_of: StandardMaterial, home: Pose3) -> Vec<NodeId> {
     let mut cloth = Parts::new();
     cloth.turned(
         &[
@@ -249,26 +266,12 @@ pub fn cap(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
             0.0024,
             6,
         );
-    let parts = vec![
-        cloth.spawn(scene, kit.stuff.matt(0x2b3654), "cap-cloth", home),
-        band.spawn(scene, kit.stuff.matt(0x8c2a2c), "cap-band", home),
-        peak.spawn(
-            scene,
-            kit.stuff.plastic(0x121214).with_roughness(0.2),
-            "cap-peak",
-            home,
-        ),
-        brass.spawn(scene, kit.brass, "cap-brass", home),
-    ];
-    Item {
-        name: "cap",
-        parts,
-        half: Vec3::new(0.12, 0.05, 0.12),
-        home,
-        mass: 0.2,
-        hold: Quat::from_rotation_x(0.25),
-        nature: Nature::PLAIN,
-    }
+    vec![
+        cloth.spawn(scene, stuff.matt(0x2b3654), "cap-cloth", home),
+        band.spawn(scene, stuff.matt(0x8c2a2c), "cap-band", home),
+        peak.spawn(scene, stuff.plastic(0x121214).with_roughness(0.2), "cap-peak", home),
+        brass.spawn(scene, brass_of, "cap-brass", home),
+    ]
 }
 
 /// Where the bulb of the lamp over the shelf is, and what it gives: its colour, how much and how far.

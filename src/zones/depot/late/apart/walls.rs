@@ -251,8 +251,7 @@ impl Walls {
                     .with_name("late-blocks")
                     .with_cast_shadow(false)
                     .with_pickable(false)
-                    .with_reflect_in_mirrors(false)
-                    .with_frustum_culled(false);
+                    .with_reflect_in_mirrors(false);
                 for (index, piece) in all.iter().enumerate() {
                     mesh.set_color_at(index, [0.88 + 0.24 * piece.roll(13); 3]);
                 }

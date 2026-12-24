@@ -324,6 +324,18 @@ impl Casual {
         self.manner.rise(true);
     }
 
+    /// Gets down from the bench again after [`Self::look_out`], and sits in the seat over the floor at `at`, looking
+    /// along `yaw`.
+    pub fn look_in(&mut self, at: Vec3, bench: f32, yaw: f32, dt: f32) {
+        self.kneels = (self.kneels - dt / 1.1).max(0.0);
+        let high = (bench - KNEELS * self.manner.size()) * smooth(self.kneels);
+        let feet = self.manner.feet();
+        let next = feet.lerp(at, 1.0 - (-1.8 * dt).exp()).with_y(at.y + high);
+        let turned = turn_to(self.manner.yaw, yaw, 1.6 * dt);
+        self.manner.stand_at(next, turned);
+        self.manner.rise(self.kneels > 0.3 || arc(yaw - turned).abs() > 0.5);
+    }
+
     /// Whether they are where they were sent.
     pub fn there(&self) -> bool {
         self.errand == Errand::Stands

@@ -10,8 +10,9 @@ use super::super::shell::OCULUS;
 use super::super::{HALF_L, TRACKS, TRAM_Z};
 use super::path::axis;
 use super::petals::{self, Petal};
-use super::state::ease;
-use super::tunnel::{self, Tunnel};
+use super::state::{ease, leave};
+use super::tunnel::{self, Leaving, Tunnel};
+
 use super::glass;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
@@ -64,6 +65,8 @@ pub struct Blooms {
     tubes: NodeId,
     edged: Vec<Petal>,
     lamps: Vec<usize>,
+    /// Whether the funnel is anywhere else than where it grew.
+    swung: bool,
 }
 
 /// A place along the axis, looking back at the shed.
@@ -249,6 +252,7 @@ impl Blooms {
             tubes,
             edged,
             lamps,
+            swung: false,
         };
         blooms.hide(scene);
         blooms
@@ -267,8 +271,21 @@ impl Blooms {
         }
     }
 
-    /// Draws it `t` seconds after the car let go, which hangs `lift` high, at `time`.
-    pub fn draw(&mut self, scene: &mut Scene, t: f32, time: f32, lift: f32) {
+    /// What goes on being there when the shed falls away: all of it but the rose in its wall.
+    pub fn stays(&self) -> Vec<NodeId> {
+        let [_, long, spiral] = self.grown.map(|(node, ..)| node);
+        [long, spiral, self.iron, self.glass, self.tubes].into_iter().chain(self.tunnel.nodes()).collect()
+    }
+
+    /// The rose.
+    pub fn rose(&self) -> NodeId {
+        self.grown[0].0
+    }
+
+    /// Draws it `t` seconds after the car let go, which is so far from where it stood, at `time`, or on its way out.
+    pub fn draw(&mut self, scene: &mut Scene, (t, time): (f32, f32), moved: Vec3, leaving: Option<Leaving>) {
+        let drives = leaving.map_or(0.0, |leaving| leaving.drives);
+        let fallen = leave::fallen(drives)[0];
         for (node, from, takes) in self.grown {
             let k = ease((t - from) / takes);
             scene.set_visible(node, k > 0.0);
@@ -276,15 +293,33 @@ impl Blooms {
                 place.scale = Vec3::splat(k.max(1e-3));
             }
         }
-        self.neon.run(scene, time, 0.8 * ease((t - 1.5) / 2.0));
+        // The night closes round the car, and what is far ahead goes out.
+        let lit = 1.0 - ease((drives - 6.4) / 4.2);
+        self.neon.run(scene, time, 0.8 * ease((t - 1.5) / 2.0) * lit);
+        if leaving.is_some() {
+            let k = ease(drives / 5.0);
+            for ((node, ..), w) in self.grown.into_iter().skip(1).zip([FUNNEL[1].0, 140.0]) {
+                if let Some(place) = scene.transform_mut(node) {
+                    swung(place, w, k);
+                }
+            }
+        } else if self.swung {
+            for ((node, ..), w) in self.grown.into_iter().skip(1).zip([FUNNEL[1].0, 140.0]) {
+                if let Some(place) = scene.transform_mut(node) {
+                    place.position = along(w).position;
+                }
+            }
+        }
+        self.swung = leaving.is_some();
         let open = t > 3.4;
-        self.tunnel.draw(scene, t);
+        self.tunnel.draw(scene, t, leaving);
         for (node, petals) in [(self.iron, &self.petals), (self.glass, &self.petals), (self.tubes, &self.edged)] {
             scene.set_visible(node, open);
             if let Some(mesh) = scene.instanced_mesh_mut(node).filter(|_| open) {
                 mesh.refit_matrices(|index, matrix| {
                     if let Some(petal) = petals.get(index) {
                         *matrix = petal.at(t);
+                        matrix.w_axis.y -= fallen;
                     } else if let Some(leaf) = self.leaves.get(index - petals.len()) {
                         *matrix = self.tunnel.leaf(leaf);
                     }
@@ -309,14 +344,24 @@ impl Blooms {
                     // It goes the length of the car and back in a quarter of a minute.
                     let along = (time / 17.0 * TAU).sin();
                     let aside = Vec3::new((time / 11.0 * TAU).sin(), (time / 7.0 * TAU).sin(), along);
-                    light.position = middle + wide * aside + Vec3::Y * lift;
+                    light.position = middle + wide * aside + moved;
                     let [r, g, b, _] = hue(0.70 + 0.23 * (time / CHANGES * TAU).sin());
                     light.color = [r, g, b];
                 }
-                light.intensity = WANDERS * bright * ease((t - from) / 5.0);
+                let stays = if i == ABOARD { leave::lamps(drives + 1.6) } else { 1.0 - ease((drives - 1.0) / 4.0) };
+                light.intensity = WANDERS * bright * ease((t - from) / 5.0) * stays;
             }
         }
     }
+}
+
+/// What is `at` its place along the axis, `far` out, on its way round to straight before the car, by `k`: the funnel is
+/// not to be in its way.
+fn swung(place: &mut Transform, w: f32, k: f32) {
+    let own = along(w);
+    let to = Vec3::new(TRACKS[1], 3.2, -HALF_L - 0.6 - w);
+    place.position = own.position.lerp(to, k);
+    place.rotation = own.rotation.slerp(Quat::IDENTITY, k) * own.rotation.inverse() * place.rotation;
 }
 
 /// How the light of the evening goes as the night comes in, `0.0..=1.0`. It is gone before the roof goes.

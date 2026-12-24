@@ -449,6 +449,20 @@ pub struct Remark {
     pub reach: f32,
 }
 
+/// A car on its way out of a room, with the player in it: they stay where they stand in it and go on looking where they
+/// look, while the ride takes over from the room.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Departs {
+    /// Where the car of the ride would be in the room now: the middle of it on its rails. It heads along `-Z`.
+    pub car: Vec3,
+    /// How far the picture has gone over from the look of the room to that of the change, `0.0..=1.0`.
+    pub over: f32,
+    /// How many seconds of the ride have gone by when it takes over.
+    pub ride: f32,
+    /// Whether it does now.
+    pub gone: bool,
+}
+
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
 /// [`Self::way`], [`Self::decks`], [`Self::gone`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
 /// [`Self::early`], [`Self::absent_toys`], [`Self::absent_fixtures`], [`Self::follows`], [`Self::together`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
@@ -463,6 +477,8 @@ pub struct Acts {
     pub open: u32,
     /// Whether the way out is open, where that is not simply the puzzle being solved.
     pub way: Option<bool>,
+    /// The car the player is in leaves the room for the ride of the first way out.
+    pub departs: Option<Departs>,
     /// How far each [`FilmSet::decks`] is from where it started.
     pub decks: [Vec3; MOST_DECKS],
     /// Bit mask of the [`FilmSet::decks`] that are not there now: they bear nobody and are in nobody's
@@ -552,6 +568,7 @@ impl Acts {
     /// Empties what lasts only a tick.
     fn turn_over(&mut self) {
         self.steps = 0;
+        self.departs = None;
         self.toast = None;
         self.diamond = false;
         self.put = None;

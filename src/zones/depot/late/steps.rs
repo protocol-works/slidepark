@@ -73,8 +73,7 @@ impl Steps {
             let mesh = InstancedMesh::new(Geometry::custom(part.mesh()), look, count)
                 .with_name(name)
                 .with_cast_shadow(false)
-                .with_pickable(false)
-                .with_frustum_culled(false);
+                .with_pickable(false);
             scene.add_instanced_mesh(mesh)
         };
         let mut board = Parts::new();

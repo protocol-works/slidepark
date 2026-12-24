@@ -161,3 +161,12 @@ pub const SEATS: [(f32, f32); CAST] = [
     (1.0, 3.02),
     (-1.0, 2.75),
 ];
+/// Where the one with the ring sits in the car the passenger is in, who has their seat: across the aisle and a little
+/// behind.
+const GIVES_WAY: (usize, (f32, f32)) = (6, (-1.0, 0.95));
+
+/// Where `who` sits in the car the passenger is in.
+pub fn seat(who: usize) -> (f32, f32) {
+    if who == GIVES_WAY.0 { GIVES_WAY.1 } else { SEATS[who] }
+}
+

@@ -5,7 +5,8 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
-use super::state::LIFT;
+use super::state::{LIFT, leave};
+use crate::links::late::night;
 use crate::zones::guests::summer::Casual;
 use crate::zones::guests::summer::aboard::{self, like};
 pub use crate::zones::guests::summer::aboard::{CAST, OUTFITS};
@@ -34,6 +35,17 @@ const BY_THE_GATE: (Vec3, f32) = (Vec3::new(1.30, 0.0, DOOR_Z - 0.95), PI);
 const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(1.05, 0.0, -6.35), -1.10);
 /// How the conductor gets from one to the other: past the queue.
 const ROUND: [Vec3; 1] = [Vec3::new(0.45, 0.0, DOOR_Z + 0.2)];
+/// How he gets in himself at the end, to where he stands on the ride: to the foot of the step, up it, and through the
+/// car. How far off the ground each of these is while that hangs in the air is the lift's to say.
+const IN: [Vec3; 5] = [
+    Vec3::new(0.36, 0.0, DOOR_Z),
+    Vec3::new(1.90, tram::STEP + 0.012, DOOR_Z),
+    Vec3::new(2.75, FLOOR, DOOR_Z),
+    Vec3::new(TRACKS[1], FLOOR, DOOR_Z),
+    Vec3::new(TRACKS[1] + night::STAFF.0, FLOOR, TRAM_Z + night::STAFF.1),
+];
+/// Seconds he lets somebody stand in his way in the car.
+const BEARS: f32 = 2.5;
 /// What there is to see through the wall with the doors once it is open.
 const SIGHT: Vec3 = Vec3::new(-3.4, 6.0, -30.0);
 /// The seat of the lifeguard: the floor under feet that hang.
@@ -76,6 +88,10 @@ pub struct Queue {
     ways: [Way; CAST],
     /// How much of the way to the nose the conductor has set out on.
     legs: usize,
+    /// How much of the way [`IN`] he has set out on, whether he is to, and seconds he has had to wait on it.
+    climbs: usize,
+    let_in: bool,
+    waited: f32,
     /// Seconds since the gate was opened, if it was.
     boards: Option<f32>,
 }
@@ -112,9 +128,14 @@ fn hand_in_hand(who: usize, child: Vec3, father: Vec3) -> Option<Act> {
 /// The seat of `who`: the floor under it, and which way they look from there. It is the one they have
 /// on the ride, by the same window: this car is a hand's breadth shorter than that one.
 fn seat(who: usize) -> (Vec3, f32) {
-    const SHORTER: f32 = tram::BULKHEAD / 3.9;
-    let (side, z) = aboard::SEATS[who];
-    let at = Vec3::new(TRACKS[1] + side * aboard::SIDE, FLOOR, TRAM_Z + z * SHORTER);
+    let (at, yaw) = berth(who);
+    (at.with_z(TRAM_Z + (at.z - TRAM_Z) * tram::BULKHEAD / 3.9), yaw)
+}
+
+/// The same to the centimetre as it is there: they have taken it by the time the ride begins.
+fn berth(who: usize) -> (Vec3, f32) {
+    let (side, z) = aboard::seat(who);
+    let at = Vec3::new(TRACKS[1] + side * aboard::SIDE, FLOOR, TRAM_Z + z);
     (at, side * FRAC_PI_2)
 }
 
@@ -122,10 +143,10 @@ fn seat(who: usize) -> (Vec3, f32) {
 /// beside the other, so that the rest of the windows and the way to them are free; and the others at their own window.
 fn window(who: usize) -> (Vec3, f32) {
     let (at, _) = seat(who);
-    let (side, own) = aboard::SEATS[who];
+    let (side, own) = aboard::seat(who);
     let z = if side < 0.0 {
-        let left = |other: &usize| aboard::SEATS[*other].0 < 0.0;
-        let before = |other: &usize| aboard::SEATS[*other].1 < own;
+        let left = |other: &usize| aboard::seat(*other).0 < 0.0;
+        let before = |other: &usize| aboard::seat(*other).1 < own;
         let nth = (FIRST..CAST).filter(left).filter(before).count();
         TRAM_Z - 3.25 + 0.60 * nth as f32
     } else {
@@ -171,6 +192,9 @@ impl Default for Queue {
             all,
             ways: [Way::Waits; CAST],
             legs: 0,
+            climbs: 0,
+            let_in: false,
+            waited: 0.0,
             boards: None,
         }
     }
@@ -250,6 +274,50 @@ impl Queue {
         self.all[CONDUCTOR].manner.feet().distance(self.conducts()) < 0.12
     }
 
+    /// Whether the conductor is to get in as well. Whoever got out again is not left behind: then he does, too.
+    pub fn let_in(&mut self, yes: bool) {
+        self.let_in = yes;
+    }
+
+    /// Whether he is on his way in, or back out.
+    pub fn gets_in(&self) -> bool {
+        self.let_in || self.climbs > 0
+    }
+
+    /// Whether he is in, and the gate can shut behind him.
+    pub fn all_in(&self) -> bool {
+        self.climbs > 3
+    }
+
+    /// Whether he is at his place at the front.
+    pub fn at_the_front(&self) -> bool {
+        self.climbs == IN.len() && self.all[CONDUCTOR].there()
+    }
+
+    /// Lets him walk in along [`IN`], or back.
+    fn climb(&mut self, dt: f32, feet: Option<Vec3>, lift: f32) {
+        let to = |leg: usize| {
+            let at = IN[leg];
+            if leg == 0 { at } else { at + Vec3::Y * lift }
+        };
+        let at = self.all[CONDUCTOR].manner.feet();
+        let next = if self.let_in { self.climbs.min(IN.len() - 1) } else { self.climbs.saturating_sub(1) };
+        let goal = to(next);
+        if at.distance(goal) < if next + 1 == IN.len() { 0.02 } else { 0.16 } {
+            self.climbs = if self.let_in { next + 1 } else { next };
+        }
+        // Past whoever stands in the aisle, and not through them, unless they do not budge.
+        let (blocked, round) = (taken(at, goal, feet), round_them(at, goal, feet));
+        self.waited = if blocked { self.waited + dt } else { (self.waited - dt).max(0.0) };
+        let by = match round {
+            _ if self.waited > BEARS => goal,
+            _ if blocked => at,
+            Some(by) => by,
+            None => goal,
+        };
+        self.all[CONDUCTOR].go(by, PACE, if next == 0 { -FRAC_PI_2 } else { PI });
+    }
+
     /// Lets the conductor walk round whoever is at `feet`, and wait if they stand where he wants to.
     fn conduct(&mut self, feet: Option<Vec3>) {
         if self.legs == 0 || self.conducted() {
@@ -268,9 +336,13 @@ impl Queue {
     }
 
     /// Moves everybody on by `dt` seconds. `feet` are the player's, whom nobody stands in the way of,
-    /// and `lift` is how far the car is off the ground.
-    pub fn step(&mut self, dt: f32, beat: f32, feet: Option<Vec3>, lift: f32) {
-        self.conduct(feet);
+    /// and `lift` is how far the car is off the ground; `drives` seconds ago it set out.
+    pub fn step(&mut self, dt: f32, beat: f32, feet: Option<Vec3>, lift: f32, drives: f32) {
+        if self.gets_in() {
+            self.climb(dt, feet, lift);
+        } else {
+            self.conduct(feet);
+        }
         let mut held_up = false;
         for who in FIRST..CAST {
             let hand = (who >= CHILD).then(|| self.hands(who)).flatten();
@@ -338,7 +410,12 @@ impl Queue {
                     let (at, yaw) = seat(who);
                     // When the ground is far enough below, they get up one by one to see it.
                     let sees = LIFT * (0.45 + 0.5 * who as f32 / CAST as f32);
-                    if lift > sees {
+                    if leave::sits(who, drives) {
+                        // They have seen it go: now they sit as one does on a tram.
+                        let (at, yaw) = berth(who);
+                        guest.look_in(at + Vec3::Y * lift, BENCH, yaw, dt);
+                        guest.act(Act::Rest);
+                    } else if lift > sees {
                         let (by, yaw) = window(who);
                         guest.look_out(by + Vec3::Y * lift, BENCH, yaw, dt);
                         // Then somebody sees where it goes, and shows the others. The rest hold on to the sill.

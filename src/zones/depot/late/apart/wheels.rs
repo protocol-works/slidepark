@@ -163,6 +163,10 @@ impl Wheels {
         Self { neon, wheels, webs, beads }
     }
 
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.wheels.into_iter().chain([self.webs, self.beads])
+    }
+
     /// Draws them `t` seconds after the car let go, at `time`.
     pub fn draw(&mut self, scene: &mut Scene, t: f32, time: f32) {
         self.neon.run(scene, time, ease((t - GOES + 2.0) / 4.0));

@@ -19,6 +19,7 @@ mod fresh;
 mod glass;
 mod lost;
 mod lid;
+mod light;
 mod loose;
 mod office;
 mod path;
@@ -51,6 +52,7 @@ use crate::interact::things::{self, Stuff};
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Collider, Zone};
 pub(super) use apart::{Built, Groups};
+pub(crate) use lost::{CAP_SITS, cap_parts as conductors_cap};
 use queue::{CAST, CONDUCTOR, DOOR_Z, LIFEGUARD, Queue};
 use state::{
     BALL, BRACKET, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
@@ -173,9 +175,9 @@ pub(super) fn join(
     tests::LATEST.with(|latest| latest.replace(Some(late.clone())));
     let show: Shared<Option<scene::Show>> = Shared::new(None);
     let (played, drawn) = (late.clone(), show.clone());
-    zone.animate = Some(Box::new(move |scene, _| {
+    zone.animate = Some(Box::new(move |scene, time| {
         if let Some(show) = &*drawn.borrow() {
-            show.draw(scene, &played.borrow());
+            show.draw(scene, &played.borrow(), time);
         }
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
@@ -265,7 +267,8 @@ fn add(
     let radio = [toys[0].parts[0], toys[0].parts[1]];
     gameplay.toys.extend(toys);
     let air = loose::decks(&then.drums.0);
-    let show = scene::build(scene, kit, then, (strip, radio), &mut gameplay.effects);
+    let parts: Vec<NodeId> = gameplay.items.iter().flat_map(|item| item.parts.iter().copied()).collect();
+    let show = scene::build(scene, kit, then, (strip, radio), &parts, &mut gameplay.effects);
     for node in &shown {
         things::tiny(scene, *node);
     }
@@ -295,6 +298,10 @@ fn add(
         Vec3::new(gate_x - 0.10, 0.0, DOOR_Z - 0.52),
         Vec3::new(gate_x + 0.06, tram::FLOOR + 2.0, DOOR_Z + 0.52),
     );
+    let shut = vec![wall((
+        Vec3::new(gate_x - 0.10, tram::FLOOR, DOOR_Z - 0.52),
+        Vec3::new(gate_x, tram::FLOOR + 2.0, DOOR_Z + 0.52),
+    ))];
     let shelf = (
         lost::TOP - Vec3::new(0.65, lost::TOP.y, 0.17),
         lost::TOP + Vec3::new(0.65, 0.0, 0.17),
@@ -309,7 +316,7 @@ fn add(
             .chain(solids)
             .chain(open_ground().into_iter().chain(steps::solids()).map(wall))
             .collect(),
-        decks: car.into_iter().chain(air).map(|solids| Deck { solids }).collect(),
+        decks: car.into_iter().chain(air).chain([shut]).map(|solids| Deck { solids }).collect(),
         apart: true,
         stays_grey: true,
         machine: Some(run_by(late)),

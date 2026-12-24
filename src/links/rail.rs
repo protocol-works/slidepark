@@ -1,5 +1,7 @@
 //! The rail a ride follows, the ride's motion and its camera.
 
+use std::f32::consts::{PI, TAU};
+
 use relic::physics::SpringValue;
 use relic::prelude::*;
 
@@ -362,6 +364,60 @@ pub struct Rider {
     /// Where the player is looking, relative to straight ahead.
     look_yaw: f32,
     look_pitch: f32,
+    /// Their own place, until they have sat down.
+    own: Option<Own>,
+}
+
+/// Somebody who is in the car already when the ride takes over: they stay where they stand and look where they look, and
+/// sit down much later, and slowly.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Own {
+    /// Their eye from the middle of the car on its rails, for a car that heads along `-Z`.
+    at: Vec3,
+    /// Where they look from there, to the left of ahead and up, and their field of view.
+    yaw: f32,
+    pitch: f32,
+    fov: f32,
+    /// Seconds since the ride took over, and how far they have sat down, `0.0..=1.0`.
+    since: f32,
+    sat: f32,
+    /// Where the middle of the car was then in the room it comes from.
+    pub room: Vec3,
+}
+
+impl Own {
+    /// When they begin to sit down, in seconds after the ride took over, and how long they take.
+    const SITS: (f32, f32) = (9.5, 7.0);
+    /// How far from ahead somebody looks who is let finish that first, in radians.
+    const ASIDE: f32 = 1.5;
+
+    /// Somebody whose eye is at `eye` in the room they come from, where the middle of the car is at `room`, and who looks
+    /// along `dir`.
+    pub fn new(eye: Vec3, dir: Vec3, fov: f32, room: Vec3) -> Self {
+        Self {
+            at: eye - room,
+            yaw: (-dir.x).atan2(-dir.z),
+            pitch: dir.y.clamp(-1.0, 1.0).asin(),
+            fov,
+            since: 0.0,
+            sat: 0.0,
+            room,
+        }
+    }
+
+    /// Seconds since the ride took over.
+    pub fn since(&self) -> f32 {
+        self.since
+    }
+
+    fn step(&mut self, dt: f32, input: &Input) {
+        self.since += dt;
+        self.yaw = (self.yaw + input.look_yaw + PI).rem_euclid(TAU) - PI;
+        self.pitch = (self.pitch + input.look_pitch).clamp(-1.4, 1.4);
+        if self.since > Self::SITS.0 && (self.sat > 0.0 || self.yaw.abs() < Self::ASIDE) {
+            self.sat += dt / Self::SITS.1;
+        }
+    }
 }
 
 impl Rider {
@@ -373,7 +429,23 @@ impl Rider {
             roll: SpringValue::underdamped(0.0, 26.0, 0.42),
             look_yaw: 0.0,
             look_pitch: 0.0,
+            own: None,
         }
+    }
+
+    /// Somebody who is in the car when `seconds` of the ride have gone by, at a place of their `own`.
+    pub fn aboard(rail: &Rail, spec: &RideSpec, seconds: f32, own: Own) -> Self {
+        const TICK: f32 = 1.0 / 120.0;
+        let mut rider = Self::new(spec);
+        for _ in 0..(seconds / TICK).round() as u32 {
+            rider.step(TICK, &Input::default(), rail, spec);
+        }
+        Self { own: Some(own), ..rider }
+    }
+
+    /// Their own place, for as long as they have not sat down.
+    pub fn own(&self) -> Option<&Own> {
+        self.own.as_ref()
     }
 
     /// Fraction of the rail covered, `0.0..=1.0`.
@@ -434,6 +506,12 @@ impl Rider {
         let relax = (-0.8 * dt).exp();
         self.look_yaw *= relax;
         self.look_pitch *= relax;
+        if let Some(own) = &mut self.own {
+            own.step(dt, input);
+            if own.sat >= 1.0 {
+                self.own = None;
+            }
+        }
     }
 
     /// The direction from the rail to the rider: straight down on a straight, swung towards the
@@ -489,7 +567,21 @@ impl Rider {
         let turned = Quat::from_axis_angle(axis, self.look_yaw + gaze_yaw + lead)
             * Quat::from_axis_angle(side, self.look_pitch + gaze_pitch + shake * 0.4);
         let fov = spec.fov_y + pace * 0.2;
-        Camera::perspective(eye, eye + turned * forward, up, fov, aspect, 0.06, 900.0)
+        let seat = Camera::perspective(eye, eye + turned * forward, up, fov, aspect, 0.06, 900.0);
+        let Some(own) = &self.own else { return seat };
+        // From where they stand down into the seat, and from what they look at to what there is to see from there.
+        let (car, heads) = self.carriage_transform(rail);
+        let looks = heads * Quat::from_rotation_y(own.yaw) * Quat::from_rotation_x(own.pitch);
+        let k = own.sat * own.sat * (3.0 - 2.0 * own.sat);
+        let sits = Quat::from_mat3(&relic::glam::Mat3::from_cols(
+            (turned * forward).cross(up).normalize_or(Vec3::X),
+            (turned * forward).cross(up).normalize_or(Vec3::X).cross(turned * forward).normalize_or(Vec3::Y),
+            -(turned * forward).normalize_or(Vec3::NEG_Z),
+        ));
+        let at = (car + heads * own.at).lerp(eye, k);
+        let turn = looks.slerp(sits, k);
+        let fov = own.fov + (fov - own.fov) * k;
+        Camera::perspective(at, at + turn * Vec3::NEG_Z, turn * Vec3::Y, fov, aspect, 0.06, 900.0)
     }
 
     /// Position and orientation of a carriage under the rider.

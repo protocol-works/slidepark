@@ -325,8 +325,7 @@ pub fn stars(scene: &mut Scene) -> NodeId {
         .with_cast_shadow(false)
         .with_receive_shadow(false)
         .with_pickable(false)
-        .with_reflect_in_mirrors(false)
-        .with_frustum_culled(false);
+        .with_reflect_in_mirrors(false);
     for index in 0..STARS {
         let k = hash(index as i32, 71);
         let [r, g, b] = if k < 0.2 {

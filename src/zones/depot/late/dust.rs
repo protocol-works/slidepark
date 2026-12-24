@@ -59,8 +59,7 @@ impl Dust {
             .with_cast_shadow(false)
             .with_receive_shadow(false)
             .with_pickable(false)
-            .with_reflect_in_mirrors(false)
-            .with_frustum_culled(false);
+            .with_reflect_in_mirrors(false);
         let node = scene.add_instanced_mesh(mesh);
         // Until somebody sees 1988 all of it is still in one place.
         scene.set_visible(node, false);
@@ -68,6 +67,10 @@ impl Dust {
             node,
             homes: (0..MOTES).map(|index| home(index, &kit.windows)).collect(),
         }
+    }
+
+    pub fn node(&self) -> NodeId {
+        self.node
     }
 
     /// Draws it at `time`, with so much of the sun gone.

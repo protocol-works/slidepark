@@ -19,6 +19,7 @@ mod ground;
 mod kit;
 mod landing;
 mod late;
+pub(crate) use late::{CAP_SITS, conductors_cap};
 pub(crate) use late::sheet::SKY as SKY_SIGN;
 mod nature;
 mod props;

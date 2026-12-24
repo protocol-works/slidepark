@@ -12,7 +12,7 @@ use crate::world::World;
 use crate::zone::yaw_forward;
 use crate::zones::GREENHOUSE;
 
-use super::eye::{Eye, door_open};
+use super::eye::{Eye, door_open, ease};
 use super::view::slot;
 use super::{AISLE_SECONDS, ENCLOSED, Game, Mode, STEP_OUT_SECONDS, Stage};
 
@@ -114,6 +114,10 @@ impl Game {
                     let open = match mode {
                         Mode::Settle { link, t } if link == index => {
                             door_open(t, AISLE_SECONDS * 0.6)
+                        }
+                        // Somebody who was in the car already never saw it shut.
+                        Mode::Ride { link, rider, .. } if link == index => {
+                            rider.own().map_or(0.0, |own| 1.0 - ease((own.since() - 2.0) / 3.0))
                         }
                         _ => 0.0,
                     };

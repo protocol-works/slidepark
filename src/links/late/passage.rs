@@ -30,7 +30,7 @@ const FOLDS: usize = 8;
 const ROWS: usize = 7;
 const APART: f32 = 5.6;
 /// The middle of it over the rails, about where the eye of the passenger is.
-const OVER: f32 = 1.9;
+pub(super) const OVER: f32 = 1.9;
 /// How far the first row is behind the mouth.
 const LIP: f32 = 3.2;
 /// Seconds for once round.
@@ -44,7 +44,7 @@ const SPRING: f32 = HALF.y - HALF.x;
 pub(super) const OUT: f32 = 11.5;
 /// How fast the tunnel goes by, metres a second, and in how many seconds it gets there. It has the pace of
 /// the car, and so stands still over the valley, only once that is out.
-const PACE: f32 = 2.2;
+pub(super) const PACE: f32 = 2.2;
 const STARTS: f32 = 3.5;
 const STAYS: (f32, f32) = (10.0, 4.0);
 
@@ -85,6 +85,11 @@ fn gone_by(ride: f32) -> f32 {
 /// How far ahead of the middle of the car the mouth is.
 fn mouth(ride: f32) -> f32 {
     gone_by(OUT) - gone_by(ride)
+}
+
+/// How far ahead of the middle of the car row `row` of its windows is.
+pub(super) fn row(row: usize, ride: f32) -> f32 {
+    mouth(ride) - LIP - APART * row as f32
 }
 
 /// How much of the night is round the car: all of it at first, and nothing once it is out.
@@ -669,7 +674,7 @@ impl Passage {
         if there {
             let turn = now.time * TAU / TURNS;
             let rows: [Mat4; ROWS] = std::array::from_fn(|row| {
-                let ahead = mouth - LIP - APART * row as f32;
+                let ahead = self::row(row, ride);
                 frame(now.s + ahead) * Mat4::from_rotation_z(turn)
             });
             let first = std::iter::once((&self.hoop, &rows[0]));
