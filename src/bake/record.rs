@@ -187,7 +187,7 @@ mod tests {
                 cache_dir: dir.join("cache"),
                 only_zone: zone_index(room),
                 max_texels: Some(64 * 64),
-                files: Files::disk(&dir.join("assets")),
+                files: Files::disk(dir.join("assets")),
                 second_light: SecondLight::Export(dir.join("now")),
                 ..LoadOptions::default()
             })
