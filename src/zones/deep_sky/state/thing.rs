@@ -208,6 +208,11 @@ impl Thing {
                     self.pose = item.pose;
                 }
                 acts.fall(index, self.weight(around.wet));
+                if was == At::Held && index < STARS {
+                    // Up or down: one hears which way it falls before one sees it.
+                    let name = if self.wet { "sky-rises" } else { "sky-falls" };
+                    acts.cue(name, self.pose.position, 1.0);
+                }
                 self.flies(dt, index, acts, around, was == At::Held);
                 if self.at == At::Loose && elsewhere {
                     bring(acts, self.pose, Some(self.velocity));
@@ -232,7 +237,8 @@ impl Thing {
                         acts.drives.push((index, Drive::Away));
                     }
                 } else if (0.0..STREAK).contains(&t) {
-                    if t - dt < 0.0 {
+                    // It takes a breath to come, and is nearest when that is loudest.
+                    if (t - dt..t).contains(&(plan::NEAREST - 0.7)) {
                         acts.cue("sky-streak", plan::streak(plan::NEAREST), 0.9);
                     }
                     self.at = At::Falls(t);
