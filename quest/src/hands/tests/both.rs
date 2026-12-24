@@ -6,7 +6,7 @@ use relic_xr::{XrActions, XrControllerState, XrHand, XrPose};
 use slidepark::game::Game;
 use slidepark::input::Input;
 use slidepark::interact::spec::Pose3;
-use slidepark::interact::VrMechanism;
+use slidepark::interact::{Target, VrMechanism};
 use slidepark::zones::PIER;
 
 use super::super::grasp::grasp_pose_for;
@@ -253,6 +253,24 @@ fn by_the_crate(ball: usize) -> Rig {
     let down = rig.actions();
     rig.hands.rest(&down);
     rig
+}
+
+#[test]
+fn what_fits_counts_in_either_hand() {
+    for ball in [0, 1] {
+        let mut rig = by_the_crate(ball);
+        for _ in 0..3 {
+            rig.tick();
+            rig.game.step(TICK, &Input::default());
+        }
+        assert_eq!(
+            rig.game.play().vr_looks_at(),
+            Target::Item(ANOTHER_FISH),
+            "ball in {ball}"
+        );
+        let prompt = rig.game.hud().prompt.as_ref().expect("a prompt");
+        assert!(prompt.available, "ball in {ball}: {prompt:?}");
+    }
 }
 
 #[test]

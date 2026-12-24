@@ -411,7 +411,7 @@ impl VrHands {
 
         // Sync outline highlights, hold-fixture progress, and VR hand HUD prompts/carried item.
         self.sync_highlights_and_holding(zone, game);
-        let holding = self.holding();
+        let holding = self.holding(zone, game);
         game.play_mut().vr_set_held(holding.map(|holds| holds.item));
         self.learn(zone, game);
         self.told = Told {
@@ -432,12 +432,19 @@ impl VrHands {
         }
     }
 
-    /// What the hands hold, the right one first.
-    fn holding(&self) -> Option<Holding> {
-        [XrHand::Right, XrHand::Left].into_iter().find_map(|hand| match self.state(hand) {
+    /// What the hands hold. With something in each, it is what goes with the thing the player looks at,
+    /// or else what the right one has.
+    fn holding(&self, zone: usize, game: &Game) -> Option<Holding> {
+        let held = [XrHand::Right, XrHand::Left].map(|hand| match self.state(hand) {
             HandState::HoldingItem { item, button, .. } => Some(Holding { item, button }),
             _ => None,
-        })
+        });
+        let [Some(right), Some(left)] = held else {
+            return held.into_iter().flatten().next();
+        };
+        let ray = Ray::new(game.player().eye(), game.player().look_dir());
+        let suits = |held: Holding| game.play().vr_suits(zone, &game.world, held.item, &ray);
+        Some(if suits(left) && !suits(right) { left } else { right })
     }
 
     /// Takes note of what the player has just done for the first time.

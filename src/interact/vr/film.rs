@@ -127,6 +127,25 @@ impl Play {
         ))
     }
 
+    /// Whether the held item `held` is what goes with whatever somebody looks at along `ray`.
+    pub fn vr_suits(&self, zone: usize, world: &World, held: usize, ray: &Ray) -> bool {
+        let meant = |target: &Target| {
+            matches!(
+                target,
+                Target::Item(_)
+                    | Target::Socket(_)
+                    | Target::Mark(_)
+                    | Target::Spot(_)
+                    | Target::Cradle(_)
+                    | Target::Swap(_)
+            )
+        };
+        self.vr_pointed(zone, world, held, ray)
+            .filter(meant)
+            .and_then(|target| self.vr_prompt(zone, world, target, held))
+            .is_some_and(|prompt| prompt.available)
+    }
+
     /// Where `target` is, and how large.
     pub fn vr_focus(&self, zone: usize, world: &World, target: Target) -> Option<(Vec3, f32)> {
         let runtime = self.zones.get(zone)?.as_ref()?;
