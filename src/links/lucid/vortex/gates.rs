@@ -1,13 +1,14 @@
-//! The four strips of film that hang across the way. Whoever comes slides at a picture as large as a
-//! house; it is drawn on, picture by picture, as a projector draws film, and what comes to stand before
-//! them is the frame that somebody has cut out, with somebody standing in it. From the last nothing has
-//! been cut out: there one slides into the picture.
+//! The four strips of film that hang across the way. Three of them hang over it at first, so that one sees to the
+//! end below them; they come down picture by picture, as a projector draws film: one stands in the way, as
+//! large as a house, and what comes to stand there just in time is the frame that somebody has cut out, with
+//! somebody standing in it. From the last nothing has been cut out. It is there from the start, the
+//! brightest thing there is, and one slides into its picture.
 
 use relic::glam::Mat3;
 use relic::prelude::*;
 
 use super::super::super::meshkit::{Batch, smooth};
-use super::super::film::{PLACED_WGSL, module};
+use super::super::film::{Film, PLACED_WGSL};
 use super::{Axis, LONG};
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
@@ -21,13 +22,16 @@ pub const PITCH: f32 = 3.72;
 pub const HALF: Vec2 = Vec2::new(2.24, 1.68);
 /// How far the middle of a picture is over the middle of the vortex.
 const OVER: f32 = 0.28;
-/// How wide the last one opens: no wider than the tube behind it.
-const OPENS: f32 = 0.84;
-/// How many pictures there are over and under the one that counts.
+/// How wide the last one opens, and how far off whoever comes is when it begins to.
+const OPENS: f32 = 1.1;
+const FROM: f32 = 6.0;
+/// How many pictures there are over and under the one that counts. Those before it end one under it.
 const MANY: i32 = 7;
+/// Half of the light round the last.
+const HALO: f32 = 11.0;
 /// How many pictures are drawn on before it, and how far off whoever comes is when each of them is: from
 /// where to where.
-const DRAWN: [(f32, f32); 3] = [(25.5, 23.0), (19.5, 17.0), (13.5, 11.0)];
+const DRAWN: [(f32, f32); 3] = [(26.5, 24.0), (20.5, 18.0), (13.5, 11.0)];
 
 /// How many pictures the film still has to go when whoever comes is `off` metres away.
 pub fn to_go(off: f32) -> f32 {
@@ -36,22 +40,24 @@ pub fn to_go(off: f32) -> f32 {
         .sum()
 }
 
-/// Uniform 0 = (which strip it is, whether the picture that counts is there, how bright, seconds), 1 = (how
-/// near whoever slides into it is, and how far it has opened, metres).
+/// Texture 3 is the room at the end. Uniform 0 = (which strip it is, whether the picture that counts is there,
+/// how bright, seconds), 1 = (how near whoever slides into it is, how far it has opened in metres, how bright the
+/// room is, how much of the strip is as it was then).
 const STRIP_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let i = floor(in.uv.y + 0.5);
+    let last = model.custom[0].y > 0.5;
+    if (!last && in.uv.y < -1.5) { discard; }
     // A picture is 0.80 of the film wide here, with the holes beside it.
     let q = vec2<f32>(in.uv.x, (in.uv.y - i) * PITCH / WIDE);
     let pixel = max(fwidth(in.uv.x), fwidth(in.uv.y) * PITCH / WIDE);
     let soft = max(pixel, 0.0012);
     let edge = rounded(q, HALF / WIDE, 0.030);
     let which = model.custom[0].x;
-    let cut = abs(i) < 0.5 && model.custom[0].y < 0.5;
+    let cut = abs(i) < 0.5 && !last;
     if (cut && edge < 0.0) { discard; }
-    var cell = floor(hash21(vec2<f32>(i * 1.7 + 3.0, which * 5.3 + 1.0)) * 25.99);
-    if (abs(i) < 0.5) { cell = 28.0; }
+    var cell = any_cell(hash21(vec2<f32>(i * 1.7 + 3.0, which * 5.3 + 1.0)));
     if (i < -0.5 && i > -3.5) { cell = NEXT[i32(which) * 3 + i32(-i) - 1]; }
     var c = BASE;
     let bright = model.custom[0].z;
@@ -63,34 +69,69 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (abs(i) < 0.5 && reach < open) { discard; }
     let ring = sin(reach * 9.0 - model.custom[0].w * 7.0) * near * exp(-reach * 0.9);
     let lamp = 0.82 + 0.40 * exp(-dot(q, q) * 6.0);
+    // It goes by too fast to be bright right beside whoever slides through.
+    let far = distance(in.world_pos, scene.camera_pos.xyz);
+    let calm = mix(0.35, 1.0, smoothstep(2.5, 9.0, far));
     if (edge < soft) {
         let bent = q + normalize(q - place + 1e-4) * ring * 0.016;
         let at = vec2<f32>(bent.x, -bent.y) * WIDE / (2.0 * HALF) + 0.5;
-        let seen = picture(cell, at, blur_of(pixel, 2.0 * HALF.x / WIDE)) * (1.0 + 0.55 * ring);
+        var seen = vec3<f32>(0.0);
+        if (last && abs(i) < 0.5) {
+            // The room, large and sharp, and brighter than anything else.
+            let lod = clamp(log2(max(pixel * 2048.0 / 0.80, 1e-4)) - 0.35, 0.0, 9.0);
+            seen = textureSampleLevel(tex3, tex_sampler, clamp(at, vec2<f32>(0.002), vec2<f32>(0.998)), lod).rgb * model.custom[1].z * (1.0 + 0.55 * ring);
+        } else {
+            seen = day(picture(cell, at, blur_of(pixel, 2.0 * HALF.x / WIDE)), model.custom[1].w) * select(0.45 + 0.8 * calm, 0.45, last);
+        }
         c = mix(BASE, seen * lamp, smoothstep(soft, -soft, edge));
-        c += vec3<f32>(1.0, 0.62, 0.28) * near * exp(-max(reach - open, 0.0) * 7.0) * 0.6 * step(0.001, open);
+        // Round the hole in it there is less and less picture, and more and more of the light behind.
+        let glow = near * step(0.001, open) * exp(-max(reach - open, 0.0) * 4.0);
+        c = mix(c, vec3<f32>(1.12, 0.58, 0.26), clamp(glow, 0.0, 1.0) * 0.85);
     }
     // Four holes to a picture on either side.
     let hole = vec2<f32>(abs(q.x) - 0.452, (fract(in.uv.y * 4.0 + 0.5) - 0.5) / 4.0 * PITCH / WIDE);
-    c = mix(c, HOLE, smoothstep(soft, -soft, rounded(hole, vec2<f32>(0.024, 0.030), 0.009)));
+    let light = mix(HOLE * 1.6, colour_of(cell) * 1.3, model.custom[1].w) * select(1.0, 0.6, last) * calm;
+    c = mix(c, light, smoothstep(soft, -soft, rounded(hole, vec2<f32>(0.024, 0.030), 0.009)));
     // Where it was cut, the edge catches the light.
-    if (cut) { c += vec3<f32>(1.0, 0.66, 0.34) * exp(-edge * 90.0) * 0.7; }
-    let far = distance(in.world_pos, scene.camera_pos.xyz);
-    c = mix(c * bright, vec3<f32>(0.050, 0.026, 0.013), 1.0 - exp(-far * 0.005));
+    if (cut) { c += vec3<f32>(0.80, 0.86, 1.0) * exp(-edge * 90.0) * 0.8 * calm; }
+    if (!last) { c += vec3<f32>(0.80, 0.86, 1.0) * exp(-(in.uv.y + 1.5) * 40.0) * 0.5; }
+    // Nothing dims the last.
+    let haze = select(1.0 - exp(-far * 0.005), 0.0, last);
+    c = mix(c * bright, mix(vec3<f32>(0.0045, 0.0052, 0.0105), vec3<f32>(0.011, 0.018, 0.058), model.custom[1].w), haze);
     return vec4<f32>(c, 1.0);
+}
+"#;
+
+/// The light of the room at the end, in the dust about it. `uv` is from -1 to 1. Uniform 0.x = how much.
+const HALO_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    // About a picture, and round further out.
+    let r = length(in.uv);
+    let off = length(max(abs(in.uv) - vec2<f32>(0.20, 0.15), vec2<f32>(0.0)));
+    let much = (0.55 * exp(-off * 13.0) + 0.30 * exp(-off * 4.5)) * smoothstep(1.0, 0.45, r);
+    return vec4<f32>(vec3<f32>(1.0, 0.62, 0.36) * much * model.custom[0].x, 1.0);
 }
 "#;
 
 /// The strips, and what somebody can stand on in what was cut out.
 pub struct Gates {
     films: [NodeId; 4],
+    halo: NodeId,
     steps: Vec<NodeId>,
     axis: Axis,
     turn: Quat,
 }
 
 impl Gates {
-    pub fn new(scene: &mut Scene, axis: Axis, sheet: TextureId, metal: StandardMaterial) -> Self {
+    /// `room` is the picture that one slides into.
+    pub fn new(
+        scene: &mut Scene,
+        axis: Axis,
+        film: &Film,
+        room: TextureId,
+        metal: StandardMaterial,
+    ) -> Self {
         let mut strip = Parts::new();
         let tall = 2.0 * MANY as f32 + 1.0;
         strip.sheet(6, 60, |u, v| {
@@ -112,9 +153,10 @@ impl Gates {
             HALF.y,
             OVER + super::OVER - 0.15
         );
-        let look = ShaderMaterial::new(module(&[&consts, PLACED_WGSL, STRIP_WGSL]))
+        let look = film
+            .look(&[&consts, PLACED_WGSL, STRIP_WGSL])
             .with_double_sided(true)
-            .with_texture(0, sheet);
+            .with_texture(3, room);
         let films = std::array::from_fn(|k| {
             let last = f32::from(u8::from(k == GATES.len() - 1));
             let look = look.clone().with_uniform(0, [k as f32, last, 1.0, 0.0]);
@@ -162,8 +204,23 @@ impl Gates {
             }
         }
         let turn = Quat::from_mat3(&Mat3::from_cols(axis.right, axis.up, -axis.on));
+        let mut halo = Parts::new();
+        halo.sheet(1, 1, |u, v| {
+            let at = Vec2::new(2.0 * u - 1.0, 2.0 * v - 1.0);
+            ((at * HALO).extend(0.0), at.to_array())
+        });
+        let glow = film
+            .look(&[PLACED_WGSL, HALO_WGSL])
+            .additive()
+            .with_depth_write(false)
+            .with_double_sided(true);
+        let place = axis.origin + axis.on * (LONG + 0.5) + axis.up * OVER;
+        let halo = unseen(Geometry::custom(halo.mesh()), glow, "film-halo")
+            .with_position(place)
+            .with_rotation(turn);
         Self {
             films,
+            halo: scene.add(halo),
             steps,
             axis,
             turn,
@@ -172,7 +229,13 @@ impl Gates {
 
     /// Where the middle of the picture that counts is at gate `k`, for a rider at `x`.
     pub fn middle(&self, k: usize, x: f32) -> Vec3 {
-        let high = OVER + PITCH * to_go(GATES[k] - x);
+        // The last is there from the start.
+        let still = if k + 1 < GATES.len() {
+            to_go(GATES[k] - x)
+        } else {
+            0.0
+        };
+        let high = OVER + PITCH * still;
         self.axis.origin + self.axis.on * GATES[k] + self.axis.up * high
     }
 
@@ -191,27 +254,45 @@ impl Gates {
             .unwrap_or(GATES.len() - 2)
     }
 
-    pub fn show(&self, scene: &mut Scene, x: f32, bright: f32, time: f32) {
+    /// `then(x)` is how much of what is there is as it was in August 1988.
+    pub fn show(
+        &self,
+        scene: &mut Scene,
+        x: f32,
+        bright: f32,
+        time: f32,
+        then: impl Fn(f32) -> f32,
+    ) {
         for (k, gate) in GATES.iter().enumerate() {
             let place = self.middle(k, x);
-            let near = smooth(6.0, 1.5, gate - x);
+            let off = gate - x;
+            let near = smooth(FROM, 2.0, off);
             let nodes = [Some(self.films[k]), self.steps.get(k).copied()];
             for node in nodes.into_iter().flatten() {
                 if let Some(transform) = scene.transform_mut(node) {
                     transform.position = place;
                     transform.rotation = self.turn;
                 }
-                scene.set_visible(node, (-0.4..60.0).contains(&(gate - x)) || k == 3);
+                scene.set_visible(node, (-0.4..60.0).contains(&off) || k == 3);
             }
             if let Some(shader) = scene.shader_mut(self.films[k]) {
                 shader.uniforms[0][2] = bright;
                 shader.uniforms[0][3] = time;
-                if k == GATES.len() - 1 {
-                    // As wide as the tube before one is there.
-                    shader.uniforms[1][..2]
-                        .copy_from_slice(&[near, OPENS * smooth(2.8, 0.5, gate - x)]);
-                }
+                // It shines from afar, and is a room by the time that one comes to it.
+                let room = 1.15 + 1.5 * smooth(9.0, 45.0, off);
+                let open = if k + 1 == GATES.len() {
+                    OPENS * smooth(FROM, 0.6, off)
+                } else {
+                    0.0
+                };
+                shader.uniforms[1] = [near, open, room, then(*gate)];
             }
+        }
+        if let Some(shader) = scene.shader_mut(self.halo) {
+            // The further away, the more dust there is before it; and once it opens one looks past it.
+            let off = LONG - x;
+            shader.uniforms[0][0] =
+                (0.9 + 1.7 * smooth(20.0, 80.0, off)) * smooth(FROM + 1.0, 18.0, off);
         }
     }
 }

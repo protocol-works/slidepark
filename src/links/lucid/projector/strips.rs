@@ -8,7 +8,7 @@ use relic::glam::Mat3;
 use relic::prelude::*;
 
 use super::super::super::rail::Rail;
-use super::super::film::{PLACED_WGSL, module};
+use super::super::film::{Film, PLACED_WGSL};
 use super::Way;
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
@@ -25,37 +25,45 @@ const HANGS: f32 = 5.6;
 /// The picture that one comes out of.
 const CUTTING: f32 = 28.0;
 
-/// Uniform 0 = (seconds, how far along it the rider is in metres, how bright, how much of it is lit
+/// Uniform 0 = (metres of film that have run, how far along it the rider is in metres, how bright, how much of it is lit
 /// everywhere), 1 to 3 = (where a pulse of light is, how strong).
 const RIBBON_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let how = model.custom[0];
-    let y = (in.uv.y - how.x * RUNS) / PITCH;
+    let y = (in.uv.y - how.x) / PITCH;
     let x = in.uv.x;
     let pixel = max(fwidth(x), fwidth(y) * 0.6643);
     let hole = cine_hole(x, y);
     if (hole < 0.0) { discard; }
     let i = floor(y + 0.5);
-    let cell = floor(hash21(vec2<f32>(i, 11.0)) * 25.99);
+    let cell = any_cell(hash21(vec2<f32>(i, 11.0)));
     // Each picture as a whole lights up as one comes onto it, and goes on glowing behind.
-    let off = (i * PITCH + how.x * RUNS) - how.y;
+    let off = (i * PITCH + how.x) - how.y;
     var lit = 0.13 + 0.95 * smoothstep(9.5, 3.0, off) + 0.55 * how.w;
     for (var k = 1; k < 4; k++) {
         let pulse = model.custom[k];
-        let d = i * PITCH + how.x * RUNS - pulse.x;
-        lit += pulse.y * exp(-d * d * 0.05);
+        let d = i * PITCH + how.x - pulse.x;
+        lit += pulse.y * exp(-d * d * 0.16);
     }
     var c = cine(x, y, cell, pixel, 0.0) * min(lit, 1.9) * how.z;
-    // The gloss of it, and the light that comes up round its edges.
     let away = scene.camera_pos.xyz - in.world_pos;
     let far = length(away);
+    // Close by it all goes past too fast for the eye to follow light and dark: there the one is less bright and the
+    // other, the bars between the pictures too, less black.
+    let near = smoothstep(8.0, 3.5, far);
+    let mean = colour_of(cell) * min(lit, 1.4) * how.z;
+    let calm = max(c, mean * 0.45);
+    c = mix(c, calm / (1.0 + 1.1 * dot(calm, vec3<f32>(0.2126, 0.7152, 0.0722))), near);
+    // The gloss of it, and the light that comes up round its edges.
     let view = away / max(far, 0.01);
     let n = normalize(in.world_normal);
+    // Black and glossy: a streak of light lies on it here and there, and goes with whoever looks.
     let f = pow(1.0 - abs(dot(n, view)), 5.0);
-    c += vec3<f32>(0.24, 0.15, 0.08) * f * (0.5 + 0.5 * noise2(vec2<f32>(x * 9.0, in.uv.y * 0.35)));
-    c += vec3<f32>(1.0, 0.60, 0.26) * exp(-hole * 70.0) * 0.35 * min(lit, 1.2);
-    c += vec3<f32>(1.0, 0.62, 0.30) * smoothstep(0.490, 0.499, abs(x)) * 0.5 * min(lit, 1.2);
+    let streak = pow(noise2(vec2<f32>(x * 7.0 + 3.0, (in.uv.y - how.y) * 0.16 + 9.0)), 5.0);
+    c += vec3<f32>(1.0, 0.74, 0.46) * f * streak * 0.6;
+    c += vec3<f32>(1.0, 0.60, 0.26) * exp(-hole * 160.0) * 0.30 * min(lit, 1.2);
+    c += vec3<f32>(1.0, 0.62, 0.30) * smoothstep(0.493, 0.499, abs(x)) * 0.35 * min(lit, 1.2);
     return vec4<f32>(mix(c, HAZE, 1.0 - exp(-far * 0.007)), 1.0);
 }
 "#;
@@ -73,14 +81,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let hole = cine_hole(x, y);
     if (hole < 0.0 && pixel < 0.02) { discard; }
     let i = floor(y + 0.5);
-    var cell = floor(hash21(vec2<f32>(i * 1.3 + 5.0, how.w * 3.7)) * 27.99);
+    var cell = any_cell(hash21(vec2<f32>(i * 1.3 + 5.0, how.w * 3.7)));
     let home = model.custom[1].x > 0.5 && abs(i) < 0.5;
     if (home) {
         cell = HOME;
         if (length(vec2<f32>(x, y * 0.6643) + vec2<f32>(0.0, model.custom[1].z)) < model.custom[1].y) { discard; }
     }
     var c = cine(x, y, cell, pixel, how.y) * how.z * select(1.0, 2.1, home);
-    c += vec3<f32>(1.0, 0.60, 0.26) * exp(-max(hole, 0.0) * 60.0) * 0.18 * how.z;
+    c += vec3<f32>(1.0, 0.60, 0.26) * exp(-max(hole, 0.0) * 130.0) * 0.18 * how.z;
     let far = distance(in.world_pos, scene.camera_pos.xyz);
     c = c * select(1.0, 0.72, model.custom[1].x < 0.5) + BASE;
     return vec4<f32>(mix(c, HAZE, 1.0 - exp(-far * 0.007)), 1.0);
@@ -95,22 +103,24 @@ pub struct Strips {
 }
 
 impl Strips {
-    pub fn new(scene: &mut Scene, rail: &Rail, way: &Way, sheet: TextureId) -> Self {
+    pub fn new(scene: &mut Scene, rail: &Rail, way: &Way, film: &Film) -> Self {
         let consts = format!(
-            "const RUNS = {RUNS:.4};\nconst PITCH = {PITCH:.5};\nconst HOME = {CUTTING:.1};\nconst HAZE = vec3<f32>(0.020, 0.012, 0.008);\n"
+            "const PITCH = {PITCH:.5};\nconst HOME = {CUTTING:.1};\nconst HAZE = vec3<f32>(0.007, 0.0045, 0.0045);\n"
         );
         let look = |own: &str| {
-            ShaderMaterial::new(module(&[&consts, PLACED_WGSL, own]))
+            film.look(&[&consts, PLACED_WGSL, own])
                 .with_double_sided(true)
-                .with_texture(0, sheet)
         };
-        let ribbon = ribbon(rail, (way.mouth - 1.5, way.gate + 0.6))
-            .into_iter()
-            .map(|mesh| {
-                let mesh = unseen(Geometry::custom(mesh), look(RIBBON_WGSL), "film-ribbon");
-                scene.add(mesh.with_frustum_culled(true))
-            })
-            .collect();
+        let ribbon = ribbon(
+            rail,
+            (way.mouth - 1.5, way.gate + super::machine::HOUSE - 0.2),
+        )
+        .into_iter()
+        .map(|mesh| {
+            let mesh = unseen(Geometry::custom(mesh), look(RIBBON_WGSL), "film-ribbon");
+            scene.add(mesh.with_frustum_culled(true))
+        })
+        .collect();
 
         // The strips behind the start, side by side: the tube comes out of one picture of one of them.
         let on = rail.tangent(way.mouth);
@@ -160,11 +170,19 @@ impl Strips {
         }
     }
 
-    /// The rider is `s` metres along the ride; `pulses` run along the ribbon, and `all` of it is lit.
-    pub fn show(&self, scene: &mut Scene, (s, time): (f32, f32), pulses: &[[f32; 4]; 3], all: f32) {
+    /// The rider is `s` metres along the ride, and `wound` metres of film have run; `pulses` run along the ribbon,
+    /// and `all` of it is lit.
+    pub fn show(
+        &self,
+        scene: &mut Scene,
+        (s, wound): (f32, f32),
+        pulses: &[[f32; 4]; 3],
+        all: f32,
+    ) {
+        let time = wound / RUNS;
         for node in &self.ribbon {
             if let Some(shader) = scene.shader_mut(*node) {
-                shader.uniforms[0] = [time, s, 1.05, all];
+                shader.uniforms[0] = [wound, s, 1.05, all];
                 shader.uniforms[1..4].copy_from_slice(pulses);
             }
         }

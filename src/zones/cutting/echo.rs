@@ -9,10 +9,10 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::deck::sheet_of_paper;
+use super::deck::{airbed, sheet_of_paper};
 use super::gust::{self, HATS, PAGES};
 use super::mats::Works;
-use super::plan::{Bay, LEDGE, ease};
+use super::plan::{Bay, LEDGE, WAY_OUT, ease};
 use super::splash::{HIDDEN, sheet_of_it};
 use super::state::Cutting;
 use super::take::{self, ENTRY};
@@ -35,6 +35,12 @@ const FLIES: (f32, f32) = (6.9, 9.3);
 /// Pictures of the key on its way down, and how many ways there are when the fan is open.
 const KEYS: usize = 9;
 const WAYS: usize = 7;
+/// Pictures of the airbed along the way that it came down.
+const BEDS: usize = 9;
+/// How many pages and keys come first when the afternoon lets go, from behind whoever has opened the chain, and
+/// how long they take past them, into the mouth of the slide and out again over their head.
+const FIRST: (u32, usize) = (15, 4);
+const PAST: f32 = 4.6;
 /// What the pages turn round.
 const EYE: Vec3 = Vec3::new(1.9, 0.0, -4.3);
 
@@ -47,6 +53,7 @@ pub struct Echo {
     pages: [NodeId; 2],
     hats: NodeId,
     keys: NodeId,
+    beds: NodeId,
 }
 
 /// The dye of what is `k` of the way back in time, in linear light: amber at first, then rose, then
@@ -219,25 +226,73 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     });
     let hats = many(
         super::deck::hat(20),
-        gel(StandardMaterial::from_hex(0xf4d08a), 0.45, 0.3, 0.7),
+        gel(StandardMaterial::from_hex(0xf4d08a), 0.30, 0.3, 0.7),
         HATS * FLUTTERS,
         "cutting-hats",
         false,
     );
     let (brass, _) = fittings::key_parts();
     let gold = StandardMaterial::from_hex(0xffffff)
-        .with_metallic(0.55)
-        .with_roughness(0.28)
-        .with_emissive(0.5)
-        .with_rim(0.5);
+        .with_metallic(0.20)
+        .with_roughness(0.45)
+        // Any brighter, and by day nothing is left of its colour.
+        .with_emissive(0.26)
+        .with_rim(0.2);
     let keys = many(brass, gold, KEYS * WAYS, "cutting-keys", false);
+    let beds = many(
+        airbed(16, 8),
+        gel(StandardMaterial::from_hex(0xffffff), 0.34, 0.28, 0.6),
+        BEDS,
+        "cutting-beds",
+        true,
+    );
     Echo {
         divers,
         crowns,
         pages,
         hats,
         keys,
+        beds,
     }
+}
+
+/// Where the first of what the afternoon lets go of is, `k` of its way: from behind whoever stands at the
+/// chain, past their shoulders into the mouth of the slide, up in there and out again over their head, and from
+/// there to where all the rest of it goes.
+fn led_round(own: u32, k: f32) -> Vec3 {
+    let side = if own.is_multiple_of(2) { -1.0 } else { 1.0 };
+    let off = 0.12 * shash(own, 77);
+    let way = [
+        Vec3::new(side * (1.5 + off), 1.0 + off, 3.4),
+        Vec3::new(side * (0.95 + off), 1.35 + off, 1.6),
+        Vec3::new(side * (0.55 + 0.5 * off), 1.45, 0.2),
+        Vec3::new(side * 0.32, 1.20 + off, -0.70),
+        Vec3::new(side * 0.10, 1.60, -1.20),
+        Vec3::new(side * -0.12, 1.95, -0.55),
+        Vec3::new(side * -0.30 + off, 2.35, 0.50),
+        Vec3::new(side * -0.60, 2.70, 1.90),
+        Vec3::new(side * -0.90, 2.70, 3.40),
+    ];
+    WAY_OUT + through(&way, k)
+}
+
+/// Where a smooth line through all of `way` is a share `k` along it.
+fn through(way: &[Vec3], k: f32) -> Vec3 {
+    let last = way.len() - 1;
+    let at = k.clamp(0.0, 1.0) * last as f32;
+    let low = (at as usize).min(last - 1);
+    let get = |n: usize| way[n.min(last)];
+    let (a, b, c, d) = (
+        get(low.saturating_sub(1)),
+        get(low),
+        get(low + 1),
+        get(low + 2),
+    );
+    let f = at - low as f32;
+    0.5 * (2.0 * b
+        + (c - a) * f
+        + (2.0 * a - 5.0 * b + 4.0 * c - d) * f * f
+        + (3.0 * b - a - 3.0 * c + d) * f * f * f)
 }
 
 /// Where what flies on is once the afternoon lets go: on one long screw, from round whoever stands up
@@ -291,6 +346,20 @@ pub fn let_go(own: u32, from: (Pose3, f32), since: f32) -> (Pose3, f32) {
         0.5 * since + TAU * hash(own, 76),
     );
     let (pose, size) = from;
+    if own < FIRST.0 {
+        // They are off at once, one after the other, and join the rest later.
+        let late = 0.09 * own as f32;
+        let goes = (since - late) / PAST;
+        let k = ease(since - late, 0.0, 0.9);
+        let near = led_round(own, (goes - 0.09).max(0.0) / 0.91);
+        let joins = ease(goes, 0.92, 1.5);
+        let to = pose.position.lerp(near, k).lerp(at, joins);
+        let size = size + (0.62 - size) * k;
+        return (
+            Pose3::new(to, pose.rotation.slerp(turn, k)),
+            size + (whole.max(0.3) - size) * joins,
+        );
+    }
     let to = Pose3::new(pose.position.lerp(at, k), pose.rotation.slerp(turn, k));
     (to, size + (whole.max(size * (1.0 - k)) - size) * k)
 }
@@ -299,6 +368,7 @@ impl Echo {
     /// Draws them as `room` has them.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
         let (past, fan, spin) = (room.past(), room.fan(), room.spin());
+        scene.set_visible(self.beds, room.trail() > 0.01);
         let mut put = |node: NodeId, own: &mut dyn FnMut(usize) -> Option<(Pose3, Vec3, f32)>| {
             let Some(mesh) = scene.instanced_mesh_mut(node) else {
                 return;
@@ -313,7 +383,12 @@ impl Echo {
                     continue;
                 };
                 // Nobody has one in the face: it makes itself small, and is gone before it is a toy.
-                let near = ease(room.near(pose.position), 0.7, 1.9);
+                let near = if room.let_go() > 0.0 {
+                    (0.2, 0.7)
+                } else {
+                    (0.7, 1.9)
+                };
+                let near = ease(room.near(pose.position), near.0, near.1);
                 let small = near * ease(near, 0.10, 0.35);
                 let at = if small < 0.2 {
                     HIDDEN
@@ -369,7 +444,7 @@ impl Echo {
             // Whoever comes near has none of it in the face.
             let apart = room.apart(ENTRY) - 1.35 * wide * grows;
             let grows = grows * ease(apart, 0.0, 0.9);
-            let size = Vec3::new(wide, high * 1.2, wide) * grows;
+            let size = Vec3::new(wide, high * 0.55, wide) * grows;
             Some((
                 Pose3::new(ENTRY + Vec3::Y * up, turn),
                 size,
@@ -410,6 +485,16 @@ impl Echo {
             Some((pose, Vec3::splat(size), 1.0 - k))
         });
 
+        // The airbed along the way it came down, from the last up to the first.
+        let trail = room.trail();
+        put(self.beds, &mut |slot| {
+            let k = slot as f32 / (BEDS - 1) as f32;
+            let then = gust::trail(k);
+            let own = ease(trail * 1.5 - 0.5 * k, 0.0, 1.0) * ease(t - then, 0.05, 0.3);
+            let pose = gust::flyer(gust::CARPET, then);
+            Some((pose, Vec3::splat(own * (0.86 - 0.22 * k)), k))
+        });
+
         // The key. Whoever has taken it out of its moment has that moment, and so it stays.
         let t = room.t(Bay::Tower).max(room.took());
         let falls = tower::falls();
@@ -420,8 +505,28 @@ impl Echo {
             }
             let k = index as f32 / (KEYS - 1) as f32;
             let then = falls.0 + (falls.1 - falls.0) * k;
-            let size = shown(index, KEYS, then, t, past);
             let pose = tower::key(then)?;
+            if way == 0 && index < FIRST.1 && gone > 0.0 {
+                // The first four lead the pages.
+                let k = (gone - 0.22 * index as f32) / PAST;
+                let at = led_round(index as u32 + 40, k.max(0.0));
+                let size = ease(k, 0.0, 0.08) * (1.0 - ease(k, 0.90, 1.0));
+                let turn = Quat::from_rotation_y(1.7 * gone + index as f32);
+                return Some((
+                    Pose3::new(at, turn),
+                    Vec3::splat(2.1 * size),
+                    0.13 * index as f32,
+                ));
+            }
+            let size = shown(index, KEYS, then, t, past);
+            // None of them where the key itself can be had: nobody shall reach for the wrong one.
+            let real = tower::key(tower::REACHED)?.position;
+            let clear = 1.0 - ease(fan, 0.0, 0.3);
+            let size = if gone <= 0.0 && pose.position.distance(real) < 1.0 {
+                size * (1.0 - clear)
+            } else {
+                size
+            };
             let foot = tower::key(falls.1)?.position;
             let turn = Quat::from_rotation_y(fan * (TAU * way as f32 / WAYS as f32) - spin);
             let at = foot + turn * (pose.position - foot) * (1.0 + 0.1 * fan) + Vec3::Y * fan * 0.9;

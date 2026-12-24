@@ -7,23 +7,32 @@ use relic::prelude::*;
 
 use super::super::super::meshkit::{Batch, add_batch};
 use super::super::super::rail::Rail;
-use super::super::film::{PLACED_WGSL, module};
+use super::super::film::{Film, PLACED_WGSL};
 use super::super::kit::Metals;
 use super::Way;
+use super::house::House;
 use super::strips::{PITCH, RUNS, UNDER};
-use super::wheels::{LAMP_WGSL, RIM, TEETH, reel, wheel};
+use super::wheels::{HALO_WGSL, LAMP_WGSL, RIM, TEETH, halos, reel, wheel};
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
 
 /// Half of the hole in the front of the projector, and how far its middle is over the way's.
 pub const HOLE: Vec2 = Vec2::new(2.3, 1.72);
 pub const OVER: f32 = 0.45;
-/// How wide the lens is inside, and where its glasses are behind the front, metres.
+/// Half of its width, and where its floor and its roof are.
+pub const WIDE: f32 = 7.6;
+pub const LOW: f32 = -5.2;
+pub const HIGH: f32 = 6.4;
+/// How deep the front of it is with the gate, and where the house of the lamp behind that ends.
+pub const DEEP: f32 = 4.4;
+pub const HOUSE: f32 = 19.0;
+/// How wide the lens is inside, where its glasses are behind the front, and where it ends, metres.
 pub const LENS: f32 = 2.45;
-pub const GLASSES: [f32; 3] = [5.6, 8.6, 12.4];
+pub const GLASSES: [f32; 3] = [20.4, 24.2, 28.8];
+const ENDS: f32 = 29.6;
 
 /// One of the glasses: whoever looks into it from this side sees what it throws, upside down. `uv` is from
-/// -1 to 1. Uniform 0 = (which picture, how bright, how near the rider is, seconds).
+/// -1 to 1. Texture 3 is that picture. Uniform 0 = (nothing, how bright, how near the rider is, seconds).
 const GLASS_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -31,10 +40,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let r = length(in.uv);
     // Bent more and more towards the rim, and each colour a little differently.
     let bent = in.uv * (0.62 + 0.30 * r * r);
+    let lod = clamp(log2(max(max(fwidth(in.uv.x), fwidth(in.uv.y)) * 960.0, 1.0)), 0.0, 9.0);
     var c = vec3<f32>(0.0);
-    c.r = picture(how.x, 0.5 + bent * vec2<f32>(0.5, 0.62) * 1.03, 1.0).r;
-    c.g = picture(how.x, 0.5 + bent * vec2<f32>(0.5, 0.62), 1.0).g;
-    c.b = picture(how.x, 0.5 + bent * vec2<f32>(0.5, 0.62) * 0.96, 1.0).b;
+    c.r = textureSampleLevel(tex3, tex_sampler, 0.5 + bent * vec2<f32>(0.5, 0.62) * 1.03, lod).r;
+    c.g = textureSampleLevel(tex3, tex_sampler, 0.5 + bent * vec2<f32>(0.5, 0.62), lod).g;
+    c.b = textureSampleLevel(tex3, tex_sampler, 0.5 + bent * vec2<f32>(0.5, 0.62) * 0.96, lod).b;
     let rim = smoothstep(0.80, 0.99, r);
     let coat = mix(vec3<f32>(0.30, 0.16, 0.42), vec3<f32>(0.10, 0.36, 0.30), 0.5 + 0.5 * sin(in.uv.x * 2.4 + in.uv.y * 1.7));
     c = c * how.y + coat * (0.06 + 0.5 * rim);
@@ -43,13 +53,22 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// The light that comes round the edges of the gate, and out of the slits of the lamp house. `uv.y` = how
-/// much of it there is.
+/// The light that comes out of the slits of the lamp house. `uv.y` = how much of it there is.
 const HOT_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let grain = 0.82 + 0.18 * noise2(in.world_pos.xy * 3.0 + in.world_pos.z * 2.0);
     return vec4<f32>(vec3<f32>(1.0, 0.66, 0.34) * in.uv.y * grain * model.custom[0].x, 1.0);
+}
+"#;
+
+/// What it throws on the plates under each slit, and into the dust before it. `uv` = (along the slit, away from
+/// it).
+const SPILL_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let much = pow(1.0 - in.uv.y, 2.6) * smoothstep(0.0, 0.10, in.uv.x) * smoothstep(1.0, 0.90, in.uv.x);
+    return vec4<f32>(vec3<f32>(1.0, 0.58, 0.24) * much * 0.42 * model.custom[0].x, 1.0);
 }
 "#;
 
@@ -59,8 +78,8 @@ const CHANNEL_WGSL: &str = r#"
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let how = model.custom[0];
     // The pictures go through it one after the other, and what one sees on its walls is their light.
-    let y = in.uv.y - how.y * 0.55;
-    let cell = floor(hash21(vec2<f32>(floor(y), 17.0)) * 25.99);
+    let y = in.uv.y - how.y;
+    let cell = any_cell(hash21(vec2<f32>(floor(y), 17.0)));
     // Nothing in it may flicker: what is between two pictures is only a little darker, and the ribs run along
     // the way.
     let gap = 0.6 + 0.4 * smoothstep(0.0, 0.3, fract(y)) * smoothstep(1.0, 0.7, fract(y));
@@ -80,7 +99,8 @@ pub struct Machine {
     wheels: Vec<(NodeId, f32, Quat)>,
     reels: Vec<(NodeId, Quat)>,
     glasses: Vec<(NodeId, f32)>,
-    hot: [NodeId; 2],
+    hot: Vec<NodeId>,
+    house: House,
 }
 
 /// A turn that takes `Z` along `axle`, `Y` up and `X` ahead of whoever has the axle at their right.
@@ -98,19 +118,22 @@ impl Machine {
         scene: &mut Scene,
         rail: &Rail,
         way: &Way,
-        sheet: TextureId,
+        film: &Film,
+        throws: TextureId,
         metals: &Metals,
     ) -> Self {
         let black = metals.iron.with_color_hex(0x39424a).with_metallic(0.35);
         let brass = metals.gilt.with_roughness(0.30).with_uv_scale(0.5, 0.5);
         let mut wheels = Vec::new();
         let (steel, gilt, lamps) = wheel();
+        let halo = Geometry::custom(halos());
+        let glow = film.look(&[HALO_WGSL]).additive().with_depth_write(false);
         // Gold paint, which has the light of the film on it from every side.
         let gold = (metals.gilt.with_color_hex(0xffd48c))
             .with_metallic(0.55)
             .with_roughness(0.30);
         let lamps: Vec<Geometry> = (lamps.finish().into_iter()).map(Geometry::custom).collect();
-        let burning = ShaderMaterial::new(module(&[PLACED_WGSL, LAMP_WGSL]));
+        let burning = film.look(&[PLACED_WGSL, LAMP_WGSL]);
         let shapes = [(steel, metals.iron), (gilt, gold)].map(|(batch, look)| {
             let shapes: Vec<Geometry> =
                 (batch.finish().into_iter()).map(Geometry::custom).collect();
@@ -133,6 +156,10 @@ impl Machine {
                     wheels.push((scene.add(mesh), s, turn));
                 }
             }
+            let mesh = unseen(halo.clone(), glow.clone(), "film-lamp-halos")
+                .with_position(at)
+                .with_rotation(turn);
+            wheels.push((scene.add(mesh), s, turn));
             for shape in &lamps {
                 let mesh = unseen(shape.clone(), burning.clone(), "film-lamps")
                     .with_position(at)
@@ -149,9 +176,9 @@ impl Machine {
         let turn = Quat::from_mat3(&Mat3::from_cols(-right, up, on));
         let origin = rail.position(way.gate) + up * OVER;
         let place = Mat4::from_rotation_translation(turn, origin);
-        let (mut body, mut gilt, mut hot) = (Batch::new(), Batch::new(), Parts::new());
-        let (wide, low, high) = (7.6, -5.2, 6.4);
-        let deep = 4.4;
+        let (mut body, mut gilt) = (Batch::new(), Batch::new());
+        let (mut hot, mut spill) = (Parts::new(), Parts::new());
+        let (wide, low, high, deep) = (WIDE, LOW, HIGH, DEEP);
         for side in [-1.0_f32, 1.0] {
             slab(
                 &mut body,
@@ -193,7 +220,15 @@ impl Machine {
                 );
                 hot.sheet(1, 1, |u, v| {
                     let at = Vec3::new(a + (b - a) * u, y - 0.09 + 0.13 * v, -0.115);
-                    (place.transform_point3(at), [u, 0.55])
+                    (place.transform_point3(at), [u, 2.4])
+                });
+                spill.sheet(1, 6, |u, v| {
+                    let at = Vec3::new(a + (b - a) * u, y - 0.09 - 0.36 * v, -0.108);
+                    (place.transform_point3(at), [u, v])
+                });
+                spill.sheet(1, 8, |u, v| {
+                    let at = Vec3::new(a + (b - a) * u, y - 0.03 - 0.9 * v, -0.12 - 2.8 * v);
+                    (place.transform_point3(at), [u, v])
                 });
             }
             // Pillars at its corners.
@@ -242,19 +277,19 @@ impl Machine {
         slab(
             &mut gilt,
             Vec3::new(-wide - 0.35, high, -0.3),
-            Vec3::new(wide + 0.35, high + 0.34, deep),
+            Vec3::new(wide + 0.35, high + 0.34, HOUSE + 0.3),
         );
         body.cone(
-            Vec3::new(0.0, high, 2.2),
-            Vec3::new(0.0, high + 2.6, 2.2),
-            1.5,
-            1.1,
+            Vec3::new(0.0, high, 9.0),
+            Vec3::new(0.0, high + 3.6, 9.0),
+            1.9,
+            1.3,
             40,
         );
         gilt.rod(
-            Vec3::new(0.0, high + 2.6, 2.2),
-            Vec3::new(0.0, high + 2.9, 2.2),
-            1.45,
+            Vec3::new(0.0, high + 3.6, 9.0),
+            Vec3::new(0.0, high + 4.0, 9.0),
+            1.75,
             40,
         );
         for side in [-1.0_f32, 1.0] {
@@ -265,9 +300,9 @@ impl Machine {
             );
         }
         // The barrel of the lens, ridged inside so that nothing is thrown back.
-        let ridges: Vec<(f32, f32)> = (0..=44)
+        let ridges: Vec<(f32, f32)> = (0..=((ENDS - HOUSE) / 0.22) as u32)
             .flat_map(|k| {
-                let z = deep + 0.22 * k as f32;
+                let z = HOUSE + 0.22 * k as f32;
                 [
                     (LENS, z),
                     (LENS + 0.11, z + 0.05),
@@ -280,6 +315,25 @@ impl Machine {
         barrel.turned(&ridges, 72, Vec3::ZERO, Quat::IDENTITY);
         let round = Mat4::from_quat(Quat::from_rotation_x(0.5 * PI));
         body.append(&barrel.mesh(), round);
+        // Outside it is brass, in three lengths that slide into one another, with a milled ring round each.
+        let mut outside = Parts::new();
+        let shell: Vec<(f32, f32)> = [(2.95, 0.0), (2.82, 3.4), (2.70, 6.8)]
+            .into_iter()
+            .flat_map(|(r, z)| {
+                let z = HOUSE + z;
+                let end = (z + 3.4).min(ENDS + 0.2);
+                [
+                    (r, z),
+                    (r, end - 0.9),
+                    (r + 0.16, end - 0.85),
+                    (r + 0.16, end - 0.15),
+                    (r, end - 0.1),
+                    (r, end),
+                ]
+            })
+            .collect();
+        outside.turned(&shell, 72, Vec3::ZERO, Quat::IDENTITY);
+        gilt.append(&outside.mesh(), round);
         for z in GLASSES {
             let mut ring = Parts::new();
             ring.turned(
@@ -309,13 +363,24 @@ impl Machine {
                 }
             }
         }
-        let shine = ShaderMaterial::new(module(&[PLACED_WGSL, HOT_WGSL]))
+        let shine = film
+            .look(&[PLACED_WGSL, HOT_WGSL])
             .with_double_sided(true)
             .with_uniform(0, [1.0, 0.0, 0.0, 0.0]);
-        let run = ShaderMaterial::new(module(&[PLACED_WGSL, CHANNEL_WGSL]))
-            .with_double_sided(true)
-            .with_texture(0, sheet);
-        let hot = [
+        let run = film
+            .look(&[PLACED_WGSL, CHANNEL_WGSL])
+            .with_double_sided(true);
+        let cast = film
+            .look(&[PLACED_WGSL, SPILL_WGSL])
+            .additive()
+            .with_depth_write(false)
+            .with_double_sided(true);
+        let hot = vec![
+            scene.add(unseen(
+                Geometry::custom(spill.mesh()),
+                cast,
+                "projector-spill",
+            )),
             scene.add(unseen(
                 Geometry::custom(hot.mesh()),
                 shine,
@@ -327,18 +392,19 @@ impl Machine {
                 "projector-channel",
             )),
         ];
+        let house = House::new(scene, film, metals, (origin, turn));
 
         // Two reels over it.
         let mut reels = Vec::new();
-        let (steel, film) = reel(4.3);
+        let (steel, on_it) = reel(4.3);
         let wound = metals.iron.with_color_hex(0x1d1613).with_roughness(0.3);
-        let shapes = [(steel, brass), (film, wound)].map(|(batch, look)| {
+        let shapes = [(steel, brass), (on_it, wound)].map(|(batch, look)| {
             let shapes: Vec<Geometry> =
                 (batch.finish().into_iter()).map(Geometry::custom).collect();
             (shapes, look)
         });
         for side in [-1.0_f32, 1.0] {
-            let at = place.transform_point3(Vec3::new(side * 5.0, high + 4.9, 0.6));
+            let at = place.transform_point3(Vec3::new(side * 5.0, high + 4.9, 2.6));
             for (shapes, look) in &shapes {
                 for shape in shapes {
                     let mesh = Mesh::new(shape.clone(), look.with_double_sided(true))
@@ -365,12 +431,13 @@ impl Machine {
                         [-c * (1.0 - v), s * (1.0 - v)],
                     )
                 });
-                let look = ShaderMaterial::new(module(&[PLACED_WGSL, GLASS_WGSL]))
+                let look = film
+                    .look(&[PLACED_WGSL, GLASS_WGSL])
                     .transparent()
                     .with_depth_write(false)
                     .with_double_sided(true)
-                    .with_texture(0, sheet)
-                    .with_uniform(0, [super::SCREEN, 0.75, 0.0, 0.0]);
+                    .with_texture(3, throws)
+                    .with_uniform(0, [0.0, 0.75, 0.0, 0.0]);
                 let mesh = unseen(Geometry::custom(disc.mesh()), look, "lens")
                     .with_position(origin + on * z)
                     .with_rotation(turn);
@@ -382,14 +449,17 @@ impl Machine {
             reels,
             glasses,
             hot,
+            house,
         }
     }
 
-    /// The rider is `s` metres along the ride; `lit` is how much brighter the lamp burns now.
-    pub fn show(&self, scene: &mut Scene, (s, time): (f32, f32), lit: f32) {
+    /// The rider is `s` metres along the ride, and `wound` metres of film have run; `lit` is how much brighter the
+    /// lamp burns now.
+    pub fn show(&self, scene: &mut Scene, (s, time, wound): (f32, f32, f32), lit: f32) {
+        self.house.show(scene, time, wound, lit);
         for (node, touches, turn) in &self.wheels {
             // A tooth is in every hole where it touches, and goes with it.
-            let along = (time * RUNS - touches).rem_euclid(PITCH * 0.25 * TEETH as f32);
+            let along = (wound - touches).rem_euclid(PITCH * 0.25 * TEETH as f32);
             if let Some(transform) = scene.transform_mut(*node) {
                 transform.rotation = *turn * Quat::from_rotation_z(0.5 * PI - along / RIM);
             }
@@ -397,18 +467,18 @@ impl Machine {
         for (k, (node, turn)) in self.reels.iter().enumerate() {
             if let Some(transform) = scene.transform_mut(*node) {
                 let way = if k * 2 < self.reels.len() { 0.16 } else { 0.21 };
-                transform.rotation = *turn * Quat::from_rotation_z(way * time);
+                transform.rotation = *turn * Quat::from_rotation_z(way * wound / RUNS);
             }
         }
         for (node, at) in &self.glasses {
             if let Some(shader) = scene.shader_mut(*node) {
                 let near = super::super::super::meshkit::smooth(4.5, 0.9, at - s);
-                shader.uniforms[0] = [super::SCREEN, 0.75 + 0.25 * lit, near, time];
+                shader.uniforms[0] = [0.0, 0.75 + 0.25 * lit, near, time];
             }
         }
-        for node in self.hot {
-            if let Some(shader) = scene.shader_mut(node) {
-                shader.uniforms[0] = [0.95 + 0.6 * lit, time, 0.0, 0.0];
+        for node in &self.hot {
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[0] = [0.95 + 0.6 * lit, wound / PITCH, 0.0, 0.0];
             }
         }
     }

@@ -146,7 +146,12 @@ impl Liquid {
                     let out = self.out(at);
                     at -= out * self.far(at).clamp(-cell, cell);
                     own[index(x, y, z)] = mesh.vertices.len() as u16;
-                    let uv = [at.x, at.z];
+                    // Not in rows, however often the ripples on it repeat.
+                    let bends = |a: f32, b: f32| 0.055 * (a * 8.3 + b * 3.1).sin();
+                    let uv = [
+                        at.x + bends(at.z, at.x) + 0.02 * (at.z * 23.0).sin(),
+                        at.z + bends(at.x, 1.0 - at.z) + 0.02 * (at.x * 19.0).sin(),
+                    ];
                     mesh.vertices
                         .push(Vertex::new(at.to_array(), self.out(at).to_array(), uv));
                 }

@@ -21,21 +21,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every attempt there was goes round the walls hand in hand and down the drain, and the player goes after them.
 - The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
   a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
-  backwards. What stands still in the picture bears whoever climbs it: the crown of a splash bears whoever climbs
-  it, and what a gust takes along hangs as a stair. What is taken out of the picture keeps its moment. The film on the walls lights up turn by turn
-  as one winds. What a take has gone through stays in the air as film-coloured pictures of itself, a train of bathing
-  costumes, crowns inside a crown, pages along their own way, and opens like a fan once all three stand still. Whoever
-  stands on the pool where water has fallen in, and looks through the diamond, goes up with it, high enough for the
-  sun deck; an airbed takes one there too, once round over the pool. When the padlock opens the
-  afternoon lets go: all that the wind had winds up into the reel, and the slide turns into a tunnel of film.
-  Wheels that run freely and floors that come and go are there for any room.
+  backwards. What stands still in the picture bears whoever climbs it: a splash torn into tongues and mist, three
+  metres high, and a stair of airbeds, towels, a swimming ring and a deck chair that a gust has taken along, once out
+  over the pool. The three need each other: an airbed that the gust carries off comes to rest on the splash, and goes
+  back up with whoever stands on it when they look through the diamond. The way it came stays in the air as
+  film-coloured pictures of it, as all that a take has gone through does: a train of bathing costumes, crowns inside
+  a crown, pages along their own way, which open like a fan once all three stand still. What is taken out of the
+  picture keeps its moment. Whoever stands on the pool where water has fallen in, and looks through the diamond, goes
+  up with it too; whoever looks from outside of the picture only looks. The film on the walls lights up turn by turn
+  as one winds. When the padlock opens the slide holds its breath, and the afternoon lets go: pages and keys come
+  from behind past one's shoulders into the mouth of the slide and out again overhead, all that the wind had winds up
+  into the reel, and the slide turns into a tunnel of film. Wheels that run freely and floors that come and go are
+  there for any room.
 - The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
   like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
-  place in August 1988. Three in a row, and the whole vortex turns over. Four strips of film come down across the way,
-  one with somebody waving in the hole that one slides through, and the last picture is the Cutting Room, until it
-  ripples and is a way in. And back, on the film itself: a ribbon without sides over sprocket wheels eight metres high,
-  past the strip that the Cutting Room is one picture of, through the gate and the lens of a projector as large as a
-  house, and then on nothing but its beam, towards one's own shadow on a screen that shows Terminus.
+  place in August 1988. Three in a row, and a wave of light runs off to the far end: behind it every picture is that
+  summer, with a bright lamp behind it, and the dark is blue. Strips of film come down across the way with somebody
+  waving in the hole that one slides through; halfway the wheel comes apart and its slides hang loose in the dark, some
+  as large as a house front. The red picture at the end, in sight from the start, is the
+  Cutting Room, until it ripples and is a way in. And back, on the film itself: a ribbon without sides over sprocket wheels eight metres high,
+  past the strip that the Cutting Room is one picture of, over platters of film that turn below, always in sight of the beam of a
+  projector as large as a house; in by its gate, past its arc lamp and its shutter, where a claw takes the film along
+  picture by picture, out through its lens, and then on nothing but that beam, towards one's own shadow on a screen
+  thirty metres wide that shows Terminus. One can wave to the screen there, and the shadow waves.
 - Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
   Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
   into a hall of iron and leaded glass that the two of them build together. The tram has caught

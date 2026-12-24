@@ -29,7 +29,7 @@ fn whoever_opens_the_chain_from_close_by_stays_and_sees_what_comes_of_it() {
 
 #[test]
 fn a_take_does_not_run_back_under_whoever_stands_on_it() {
-    for shot in ["climb-2", "climb-4", "climb-6", "gust-4", "gust-6"] {
+    for shot in ["climb-2", "climb-4", "gust-4", "gust-6", "gust-9"] {
         let mut game = game();
         play(&mut game, until(shot));
         let from = *game.player();
@@ -130,32 +130,13 @@ fn time_runs_back_under_whoever_walks_on_the_water_and_the_water_bears_them() {
 fn the_airbed_flies_back_up_with_whoever_stands_on_it() {
     let mut game = game();
     let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
-    let mut steps = until("calm");
-    steps.push(Step::WalkTo(super::super::plan::stand(Bay::Deck)));
-    steps.push(Step::LookAt(
-        super::super::plan::HUBS[1] + Vec3::new(0.0, 1.8, -3.0),
-    ));
-    steps.extend(super::super::play::wind(
-        Bay::Deck,
-        gust::MOMENTS[0],
-        gust::DOWN,
-    ));
-    steps.extend([
-        Step::Wait(1.0),
-        Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
-        Step::WalkTo(Vec3::new(-0.9, 0.0, 0.0)),
-        Step::WalkTo(Vec3::new(-1.3, 0.0, -2.0)),
-        Step::WalkTo(bed.with_y(0.0)),
-        Step::Wait(0.4),
-    ]);
-    play(&mut game, steps);
+    play(&mut game, until("climb-6"));
+    play(&mut game, vec![Step::Wait(0.4)]);
     let there = game.player().feet;
     assert!((there - bed).length() < 0.35, "{there} {bed}");
-    // It does not go without them.
-    play(
-        &mut game,
-        vec![Step::WalkTo(bed.with_y(0.0) + Vec3::Z * 1.7)],
-    );
+    // It does not go without them, who are back on the last lump that is not under it.
+    let lump = take::clot(take::RIM - 3, CROWN).expect("it is up");
+    play(&mut game, vec![Step::WalkTo(lump), Step::Wait(0.4)]);
     press(&mut game);
     play(&mut game, vec![Step::Wait(4.0)]);
     press(&mut game);
@@ -163,7 +144,8 @@ fn the_airbed_flies_back_up_with_whoever_stands_on_it() {
         &mut game,
         vec![
             Step::Wait(0.5),
-            Step::WalkTo(bed.with_y(0.0)),
+            Step::Jump,
+            Step::WalkTo(bed),
             Step::Wait(0.4),
         ],
     );
@@ -378,4 +360,38 @@ fn both_ways_up_go_all_the_way_from_the_floor_to_the_slide() {
     play(&mut game, until("top"));
     let feet = game.player().feet;
     assert!((feet.y - TOP).abs() < 0.03, "{feet}");
+}
+
+#[test]
+fn whoever_only_looks_back_finds_everything_as_it_was() {
+    let mut all = set_to([CROWN, gust::GUST, tower::WATER]);
+    let outside = Vec3::new(0.0, 0.0, 4.0);
+    let now = look_back(&mut all, 3.0, |_| outside);
+    assert!(now[1] < gust::GUST - 1.0 && now[0] < CROWN - 1.0, "{now:?}");
+    let (room, acts, turns) = &mut all;
+    for _ in 0..(2.0 / DT) as u32 {
+        turn(room, acts, *turns, Some(outside), Year::Today);
+    }
+    let now = Bay::ALL.map(|bay| room.t(bay));
+    for (now, then) in now.into_iter().zip([CROWN, gust::GUST, tower::WATER]) {
+        assert!((now - then).abs() < 0.03, "{now} {then}");
+    }
+    assert!(Bay::ALL.iter().all(|bay| room.stands(*bay)));
+}
+
+#[test]
+fn the_padlock_takes_the_key_with_the_goggles_on_and_it_stays_to_be_seen() {
+    let mut game = game();
+    play(&mut game, until("padlock"));
+    play(
+        &mut game,
+        vec![
+            Step::Goggles,
+            Step::Wait(0.5),
+            Step::Interact,
+            Step::Wait(1.5),
+        ],
+    );
+    let at = game.item_at(KEY).expect("a key");
+    assert!(at.distance(tower::locked(1.0).position) < 0.1, "{at}");
 }

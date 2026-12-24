@@ -12,10 +12,14 @@ const ENOUGH: f32 = 0.5;
 /// For how long after the padlock there is more to look at than the slide.
 const LOOKS: f32 = 7.0;
 
-/// How long somebody looks at a splash that stands there, and tries to get up on it, before anything is
-/// said of it.
+/// For how long the slide holds its breath for that.
+const HOLDS: f32 = 4.0;
+
+/// How long somebody looks at a splash that stands there, and stands on the last lump of it, before
+/// anything is said of it; and how long on the airbed that has come down on that.
 const LOOKS_AT_IT: f32 = 25.0;
-const TRIES: f32 = 45.0;
+const TRIES: f32 = 8.0;
+const WAITS: f32 = 6.0;
 
 impl Cutting {
     /// Goes by what whoever is here does about the splash. Returns what there is to say of it, once they
@@ -25,21 +29,29 @@ impl Cutting {
         let near = |bay: Bay, at: f32| self.stands(bay) && (self.t(bay) - at).abs() < 0.3;
         let splash = near(Bay::Pool, take::CROWN) || near(Bay::Pool, take::SPRING);
         let all = splash && near(Bay::Deck, gust::GUST);
-        self.climb = match self.climb {
-            Climb::Done => Climb::Done,
+        let on = self.stood_on(feet).filter(|index| *index < take::CLOTS);
+        self.climb = match (self.climb, on) {
+            (Climb::Done, _) => Climb::Done,
             _ if feet.y > LEDGE - 0.3 => Climb::Done,
-            Climb::Unseen(_) if Self::over_nothing(feet) == Some(Bay::Pool) => Climb::Tries(0.0),
-            Climb::Unseen(since) if all => Climb::Unseen(since + dt),
-            Climb::Unseen(since) => Climb::Unseen(since),
-            Climb::Tries(since) => Climb::Tries(since + dt),
+            // Only the last of them is as far as one gets.
+            (Climb::Tries(since), Some(index)) if index + 1 == take::RIM => {
+                Climb::Tries(since + dt)
+            }
+            (Climb::Tries(since), Some(_)) => Climb::Tries(since),
+            (_, Some(_)) => Climb::Tries(0.0),
+            // It is not said again and again to whoever has gone to do something else.
+            (Climb::Tries(_), None) => Climb::Tries(0.0),
+            (Climb::Unseen(since), None) if all => Climb::Unseen(since + dt),
+            (Climb::Unseen(since), None) => Climb::Unseen(since),
         };
+        if self.waits > WAITS {
+            return Some("It came down from up there.");
+        }
         match self.climb {
             Climb::Unseen(since) if all && since > LOOKS_AT_IT => {
                 Some("The splash stands there like a stair.")
             }
-            Climb::Tries(since) if since > TRIES && self.used[0] => {
-                Some("That water was higher a moment ago.")
-            }
+            Climb::Tries(since) if since > TRIES => Some("Something might come down on it."),
             _ => None,
         }
     }
@@ -67,8 +79,11 @@ impl Cutting {
             "Dry. It ran earlier"
         };
         acts.barrier(CHAIN, open);
-        acts.way = Some(open && wet);
+        // First there is something to be seen.
+        let holds = self.unlocked && self.lets_go < HOLDS;
+        acts.way = Some(open && wet && !holds);
         acts.shut = Some(match (open, wet) {
+            (true, true) => "The water holds its breath",
             (false, true) => "There is a chain across it",
             (false, false) => "Dry, and there is a chain across it",
             _ => dry,
@@ -81,10 +96,10 @@ impl Cutting {
             (true, true, _) => "The slide is open.",
             (true, false, _) if early => "The slide runs a little later.",
             (true, false, _) => "The slide ran earlier.",
-            _ if climb.is_some() => climb.unwrap_or_default(),
+            _ if self.waits > WAITS => climb.unwrap_or_default(),
             (false, _, true) => "A key, and a chain up by the slide.",
             _ if self.used == [false; 3] => "The way out is up in the picture.",
-            _ => "Somebody had a key to that chain.",
+            _ => climb.unwrap_or("Somebody had a key to that chain."),
         });
         if !open {
             acts.remarks.push(Remark {

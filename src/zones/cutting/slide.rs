@@ -418,7 +418,7 @@ fn mouth(works: &mut Works<'_>) {
     // Nobody walks in, and nothing is thrown in: the ride begins in front of the mouth.
     works.solid(
         Vec3::new(TOP_AT.0.x, TOP, MOUTH.z - 0.5),
-        Vec3::new(TOP_AT.1.x, TOP + 2.6, MOUTH.z - 0.05),
+        Vec3::new(TOP_AT.1.x, TOP + 2.6, MOUTH.z - 0.25),
     );
 }
 
