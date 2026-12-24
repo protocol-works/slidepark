@@ -184,6 +184,8 @@ pub enum Paper {
 const EYED: (f32, f32) = (3.0, 0.40);
 /// Seconds the conductor takes over a ticket, and how near he has to be.
 const PUNCH: (f32, f32) = (1.8, 2.0);
+/// Seconds he shows afterwards that it is not the ticket that is wanting.
+const REFUSES: f32 = 3.2;
 
 impl Strip {
     /// Whether there is a hole in it.
@@ -235,7 +237,6 @@ impl Night {
     pub(super) fn play(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         if facts.used == Some(BOOMBOX) {
             self.music.press();
-            self.further();
             acts.cue("depot-press", super::booth::BOX, 0.8);
         }
         self.music.step(dt);
@@ -249,7 +250,6 @@ impl Night {
             Booth::Dark => {
                 if facts.used == Some(BOOTH) {
                     self.booth = Booth::Poses(0.0);
-                    self.idle = 0.0;
                     acts.cue("depot-press", slot, 0.7);
                 }
             }
@@ -323,7 +323,10 @@ impl Night {
                 }
                 Paper::Under(t + dt)
             }
-            (Paper::Under(t), _) if t >= PUNCH.0 => Paper::Punched,
+            (Paper::Under(t), _) if t >= PUNCH.0 => {
+                self.refuses = REFUSES;
+                Paper::Punched
+            }
             (Paper::Under(_), None) => Paper::Kept,
             (paper, _) => paper,
         };
@@ -408,7 +411,6 @@ impl Night {
         let down = if back { CAST - 1 - who } else { who - FIRST };
         let left = if times >= RALLY { LONG } else { down as u8 };
         acts.cue("depot-ball", at, 0.8);
-        self.further();
         self.ball = Ball::Flies(Pass {
             item,
             from: at,

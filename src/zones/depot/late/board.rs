@@ -14,6 +14,9 @@ use crate::interact::spec::{Item, Nature, Pose3};
 /// The route board: how wide, how high and how thick.
 pub const SIZE: Vec3 = Vec3::new(0.64, 0.2, 0.014);
 
+/// The middle of the poster on the pier beside the nose of the car.
+pub const POSTER: Vec3 = Vec3::new(6.712, 2.02, -5.0);
+
 /// Where the board is in the bracket while the car is `lift` metres off the ground.
 pub fn hung(lift: f32) -> Pose3 {
     Pose3::new(NOSE + Vec3::Y * lift, Quat::IDENTITY)
@@ -239,7 +242,7 @@ pub fn papers(scene: &mut Scene, kit: &Kit) -> NodeId {
     let (r, u) = lean(0.012, 0.62, 0.93);
     paper.card(Vec3::new(wall, 1.62, 15.98), r, u, sheet::POSTER);
     let (r, u) = lean(-0.016, 0.70, 1.05);
-    paper.card(Vec3::new(6.712, 2.02, -5.0), r, u, sheet::POSTER);
+    paper.card(POSTER, r, u, sheet::POSTER);
     let (r, u) = lean(-0.02, 0.27, 0.36);
     // Pinned over the notices nobody reads, at the end next to the lamp.
     paper.card(Vec3::new(wall - 0.03, 1.72, 16.72), r, u, sheet::CALENDAR);

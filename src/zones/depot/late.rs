@@ -333,6 +333,7 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
         .map(|who| Cradle {
             name: match who {
                 CONDUCTOR => "conductor",
+                queue::LISTENER => "the one with the Walkman",
                 _ => "guest",
             },
             verb: "Hand to",

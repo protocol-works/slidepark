@@ -5,6 +5,8 @@ mod aboard;
 mod cut;
 mod dusk;
 mod manners;
+mod newcomer;
+mod words;
 
 use relic::physics::PhysicsWorld;
 

@@ -3,10 +3,11 @@
 
 use relic::prelude::*;
 
-use super::super::{lost, stage};
+use super::super::{board, lost, stage, worn};
 use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, FIRST, LIFEGUARD, LISTENER};
 use super::super::play::Paper;
-use super::{CAP, Call, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, SHELF, SHOWS, STRIP, TRIES, WAVES};
+use super::call::under_step;
+use super::{CAP, Call, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, POINTS, SHADES, SHELF, SHOWS, SKY, STRIP, TRIES, WAVES};
 use crate::interact::film::Facts;
 use crate::zones::guests::Act;
 
@@ -61,6 +62,11 @@ impl Night {
                             Head::Worn(_) => {
                                 (Act::Hang, Some(self.queue.all[CONDUCTOR].head()))
                             }
+                            // Up here with them.
+                            _ if facts.holds(SHADES) && self.close(facts, who, 7.0) => {
+                                let from = facts.feet.map_or(sunny, |feet| feet + Vec3::Y * 1.5);
+                                (Act::Want(from), Some(from))
+                            }
                             _ => (Act::Shade, Some(sunny)),
                         }
                     }
@@ -90,9 +96,30 @@ impl Night {
             return act;
         }
         let guest = &self.queue.all[who];
-        let lost = self.missing().is_some_and(|index| HEADS[index].0 != CAP);
-        if self.idle > HELPS && lost && self.nearest(facts) == Some(who) {
-            return (Act::Point(SHELF), Some(SHELF));
+        let held = Self::in_hand(facts);
+        let theirs = who == LISTENER && self.heads[0] == Head::Missing;
+        if theirs && held == Some(0) && self.close(facts, who, 3.5) {
+            let from = facts.feet.map(|feet| feet + Vec3::Y * 1.4).unwrap_or_default();
+            return (Act::Want(from), Some(from));
+        }
+        if let Some(index) = held {
+            // Those next to somebody who does not know what to do with it show whose it is.
+            let owner = HEADS[index].1;
+            if self.offers > POINTS && who != owner && self.beside(facts, who, owner) {
+                let to = self.queue.all[owner].head();
+                return (Act::Point(to), Some(to));
+            }
+        } else {
+            let lost = self.missing().is_some_and(|index| HEADS[index].0 != CAP);
+            if self.idle > HELPS && lost && self.nearest(facts) == Some(who) {
+                return (Act::Point(SHELF), Some(SHELF));
+            }
+        }
+        if theirs && (self.time / 5.0).fract() < 0.55 {
+            // A finger on the end of a lead that leads nowhere.
+            let (at, turn) = guest.stands();
+            let taps = Vec3::Y * 0.025 * (self.time * 7.0).sin();
+            return (Act::Take { left: true, at: at + turn * worn::LOOSE + taps }, None);
         }
         if self.music.plays() && who.is_multiple_of(3) {
             return (Act::Dance, None);
@@ -111,6 +138,20 @@ impl Night {
         } else {
             (Act::Hang, None)
         }
+    }
+
+    /// Whether the player is no more than `far` metres from `who`.
+    fn close(&self, facts: &Facts<'_>, who: usize, far: f32) -> bool {
+        let at = self.queue.all[who].manner.feet();
+        facts.feet.is_some_and(|feet| (feet - at).with_y(0.0).length() < far)
+    }
+
+    /// Whether `who` is one of the two in the queue nearest to the player, `owner` aside.
+    fn beside(&self, facts: &Facts<'_>, who: usize, owner: usize) -> bool {
+        let Some(feet) = facts.feet else { return false };
+        let far = |who: usize| self.queue.all[who].manner.feet().distance(feet);
+        let nearer = (FIRST..CAST).filter(|other| ![who, owner].contains(other) && far(*other) < far(who));
+        nearer.count() < 2
     }
 
     /// Who in the queue stands nearest to the player.
@@ -135,21 +176,37 @@ impl Night {
             let act = if self.capped() { Act::Tip(0.0) } else { Act::Point(NOSE) };
             return (act, Some(NOSE));
         }
+        // Whoever brings the right thing is shown at once where it goes.
+        let waits = matches!(self.call, Call::Waits | Call::Boards(_));
+        if waits && facts.holds(SKY) && self.close(facts, CONDUCTOR, 7.0) {
+            return (Act::Point(NOSE), Some(NOSE));
+        }
+        if facts.holds(CAP) && self.close(facts, CONDUCTOR, 5.0) {
+            let from = facts.feet.map(|feet| feet + Vec3::Y * 1.4).unwrap_or_default();
+            return (Act::Want(from), Some(from));
+        }
+        if self.refuses > 0.0 && !self.capped() {
+            // The ticket is good. No: it is him that is not complete.
+            let side = Quat::from_rotation_y(staff.facing() + 0.5 * (self.refuses * 5.0).sin());
+            return (Act::Pat, Some(staff.head() + side * Vec3::NEG_Z * 3.0));
+        }
         match self.call {
             Call::Waits => match missing {
-                Some(index) if self.capped() => {
+                Some(_) if self.capped() => {
+                    let index = Self::in_hand(facts).or(missing).unwrap_or_default();
                     let to = self.queue.all[HEADS[index].1].head();
                     (Act::Point(to), Some(to))
                 }
                 _ => {
-                    // The time, and the place where a cap should be.
+                    // The place where a cap should be, the time, and a look at where one might hang.
                     let k = (self.time / 9.0).fract();
-                    if self.idle > HELPS && k > 0.62 {
-                        // And, when nobody gets any further, where it is.
+                    if k > 0.76 {
                         let lamp = lost::homes()[2].position;
-                        return (Act::Point(lamp), Some(lamp));
+                        // When nobody gets any further, he shows it.
+                        let act = if self.idle > HELPS { Act::Point(lamp) } else { Act::Hang };
+                        return (act, Some(lamp));
                     }
-                    let act = if k < 0.52 { Act::Watch } else { Act::Pat };
+                    let act = if k < 0.64 { Act::Pat } else { Act::Watch };
                     let look = facts.feet.map(|feet| feet + Vec3::Y * 1.5);
                     let near = look.filter(|at| at.distance(staff.head()) < 5.0);
                     (act, near)
@@ -157,21 +214,20 @@ impl Night {
             },
             _ if !self.queue.at_the_nose() => (Act::Hang, None),
             Call::Boards(_) if !self.named => {
-                if self.idle > SHOWS {
-                    // How one hangs something up there, and where that leads.
-                    let up = (self.idle / 4.2).fract() > 0.7;
-                    let look = if up { NOSE + Vec3::Y * 6.0 } else { NOSE };
-                    return (Act::HangUp(NOSE), Some(look));
-                }
-                // A knuckle on the empty bracket, again and again.
+                // The empty bracket, again and again, the poster that shows what hung there, and the player.
                 let knock = 0.05 * (self.time * 5.0).sin().max(0.0);
-                let k = (self.time / 5.0).fract();
+                let k = (self.time / 8.0).fract();
                 let look = facts.feet.map(|feet| feet + Vec3::Y * 1.5);
-                if k < 0.62 {
+                if k < 0.44 && self.idle > SHOWS {
+                    // How one hangs something up there.
+                    (Act::HangUp(NOSE), Some(NOSE))
+                } else if k < 0.44 {
                     (
                         Act::Point(NOSE + Vec3::X * -0.2 + Vec3::Z * knock),
                         Some(NOSE),
                     )
+                } else if k < 0.70 {
+                    (Act::Point(board::POSTER), Some(board::POSTER))
                 } else if self.idle > HINTS {
                     // And where in here there is something that would fit.
                     (Act::Point(stage::BOARD), Some(stage::BOARD))
@@ -207,6 +263,12 @@ impl Night {
                 } else if self.ready() {
                     // All aboard.
                     (Act::Point(door), Some(door))
+                } else if let Some(feet) = facts.feet.filter(|feet| t > 5.0 && under_step(*feet)) {
+                    // Back a little, or it cannot come down.
+                    let to = feet + Vec3::new(-0.2, 1.3, 0.0);
+                    let back = (self.time * 0.8).fract() < 0.5;
+                    let act = if back { Act::Point(feet + Vec3::new(-2.4, 1.2, 0.3)) } else { Act::Offer(to) };
+                    (act, Some(to))
                 } else {
                     (Act::Hang, Some(NOSE + Vec3::Y * (self.lift() + 1.2)))
                 }

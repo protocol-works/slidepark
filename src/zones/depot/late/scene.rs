@@ -86,6 +86,9 @@ pub struct Show {
     saloon: [usize; 2],
     /// The lamps that shine out of the car.
     aglow: [usize; 2],
+    /// The one over the shelf and the one by the cap, which dip when nobody gets any further, and the bulb of the first.
+    beckons: [usize; 2],
+    bulb: NodeId,
     /// What the car leaves, and all of what goes with it.
     leaving: apart::Leaving,
     /// How far the car was from where it stood when it was last drawn, and whether there was anybody.
@@ -109,8 +112,12 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     };
     let [shelf, dust] = lost::shelf(scene, kit);
     show(flags::LATE, &[shelf]);
+    let [sign, labels] = lost::sign(scene, kit);
+    show(flags::SHED, &[sign]);
+    show(flags::SUMMER, &[labels]);
     show(flags::SUMMER, &[lid.eave]);
-    show(flags::LATE, &lost::lamp(scene, kit));
+    let shelf_lamp = lost::lamp(scene, kit);
+    show(flags::LATE, &shelf_lamp);
     show(flags::TODAY, &[dust, lost::lit(scene, kit), lost::wreck_lamp(scene, kit, then.wreck)]);
     show(flags::LATE, &[ledgers(scene, kit)]);
     let clock = Clock::new(scene, kit);
@@ -177,14 +184,14 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         effects.push(Effect::new(Trigger::Flag(flag), seconds, on));
         index
     };
-    light(flags::LATE, 0.0, lost::BULB, lost::GLOW);
+    let over_the_shelf = light(flags::LATE, 0.0, lost::BULB, lost::GLOW);
     for bulb in kit.bulbs {
         light(flags::TODAY, 0.0, bulb - Vec3::Y * 0.1, lost::BURNS);
     }
     // The lamps of the car shine out of its windows, and down on the ground below it.
     let aglow = AGLOW.map(|(at, glow)| light(flags::RISEN, 6.0, at, glow));
     // The cap hangs over a lamp that has never quite gone out.
-    light(flags::TODAY, 0.0, lost::homes()[2].position + lost::BY_THE_CAP, lost::SMOULDERS);
+    let by_the_cap = light(flags::TODAY, 0.0, lost::homes()[2].position + lost::BY_THE_CAP, lost::SMOULDERS);
     let saloon = SALOON.map(|(at, (colour, _, far))| scene.add_point_light(PointLight::new(at, colour, 0.0, far)));
     let big = ["high-chair", "film-sky", "film-camera"];
     let small: Vec<NodeId> = (scene.meshes().iter().skip(first))
@@ -238,6 +245,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         light: Shared::new(None),
         saloon,
         aglow,
+        beckons: [over_the_shelf, by_the_cap],
+        bulb: shelf_lamp[1],
         leaving: groups.leaving,
         moved: Shared::new(Vec3::ZERO),
         crowded: Shared::new(false),
@@ -277,7 +286,7 @@ const SALOON: [(Vec3, (u32, f32, f32)); 2] = [
 const AGLOW: [(Vec3, (u32, f32, f32)); 2] = [
     (Vec3::new(TRACKS[1] - 1.7, 2.1, DOOR_Z), (0xffc27a, 0.9, 5.0)),
     // Out of its front window, on the shoulders and the cap of whoever stands before it.
-    (Vec3::new(1.42, 2.55, -7.05), (0xffb25c, 0.4, 1.55)),
+    (Vec3::new(0.66, 2.55, -7.35), (0xffb25c, 0.4, 1.55)),
 ];
 
 /// When the last of the sun is gone, in seconds after the car let go.
@@ -379,6 +388,7 @@ impl Show {
         }
         if let Some((night, _)) = night {
             self.strip(scene, night);
+            self.beckon(scene, night.lamps());
         }
         let sun = summer.map_or(1.0, |(night, _)| 1.0 - ease(night.risen() / SUNSET));
         let dark = summer.map_or(0.0, |(night, _)| dusk(night.risen()));
@@ -444,6 +454,19 @@ impl Show {
             for node in &self.bracket {
                 put(scene, *node, nose, Quat::IDENTITY);
             }
+        }
+    }
+
+    /// Turns the two lamps that want to be looked at down to `lamps`.
+    fn beckon(&self, scene: &mut Scene, lamps: [f32; 2]) {
+        for (lamp, k) in self.beckons.into_iter().zip(lamps) {
+            if let Some(light) = scene.point_lights_mut().get_mut(lamp) {
+                // Whether it is on at all is the effect's to say, just before this.
+                light.intensity *= k;
+            }
+        }
+        if let Some(bulb) = scene.material_mut(self.bulb) {
+            bulb.emissive = lost::BRIGHT * lamps[0];
         }
     }
 

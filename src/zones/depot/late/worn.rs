@@ -48,7 +48,7 @@ pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
     loose.bent(&points, 0.0034, 8);
     loose.rod(
         Vec3::new(-0.110, 1.655, -0.120),
-        Vec3::new(-0.102, 1.685, -0.112),
+        LOOSE,
         0.0062,
         10,
     );
@@ -68,6 +68,9 @@ pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
         plugged.spawn(scene, black, "walkman-plugged", still),
     ]
 }
+
+/// The end of the lead that is plugged into nothing, from the floor under whoever wears it.
+pub const LOOSE: Vec3 = Vec3::new(-0.102, 1.685, -0.112);
 
 /// Where the leads of the headphones meet over the collar of whoever has them on.
 const PLUG: Vec3 = Vec3::new(0.0, 1.562, -0.052);

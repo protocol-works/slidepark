@@ -164,6 +164,14 @@ impl Night {
                 self.left[slot] = 0.0;
                 continue;
             }
+            // Without its colour a thing drifts instead of falling, and the board has none to give back: nobody has a
+            // use for either, wherever it is.
+            let heads = HEADS.iter().any(|(thing, _)| *thing == item);
+            if (heads && !tint.colour) || (item == SKY && tint.colour) {
+                self.left[slot] = 0.0;
+                acts.drives.push((item, Drive::Home));
+                continue;
+            }
             let hidden = tint.year != facts.year;
             // Nothing goes while anybody looks at it.
             let to = state.pose.position - facts.eye;
@@ -182,8 +190,14 @@ impl Night {
             let sunk = state.pose.position.y < -0.4;
             let away = place && !ball && !tended && (far || state.pose.position.y > 2.6);
             let lost = astray || sunk || away;
-            self.left[slot] = if lost { self.left[slot] + dt } else { 0.0 };
-            let most = if (hidden && astray) || sunk {
+            // And from there it is gone after a while as well, or the shelf stays empty for somebody who forgot it.
+            let heeded = heads && tended && place;
+            self.left[slot] = match (lost, heeded) {
+                (true, _) => self.left[slot] + dt,
+                (_, true) => self.left[slot] + dt / 3.0,
+                _ => 0.0,
+            };
+            let most = if (hidden && (astray || heeded)) || sunk {
                 FORGOTTEN.0
             } else {
                 FORGOTTEN.1

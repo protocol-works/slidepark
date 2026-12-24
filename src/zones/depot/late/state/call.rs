@@ -27,7 +27,7 @@ pub fn on_track(track: usize, feet: Vec3, close: f32) -> bool {
 }
 
 /// Whether somebody at `feet` stands where the step comes down.
-fn under_step(feet: Vec3) -> bool {
+pub(super) fn under_step(feet: Vec3) -> bool {
     let near = |(from, to): (Vec3, Vec3)| {
         let off = (feet - feet.clamp(from, to)).with_y(0.0).length();
         off < crate::player::RADIUS + 0.04 && feet.y < 0.6
@@ -301,11 +301,12 @@ impl Night {
             let off = *at - super::super::home(SKY);
             off.with_y(0.0).length() < 0.15 && off.y.abs() < 0.7
         };
-        let board = facts.items.get(SKY).filter(|state| state.lies());
+        let board = facts.items.get(SKY).filter(|state| state.lies() || self.kept);
         self.strung = board.map(|state| state.pose.position).filter(near);
         acts.flag(flags::HANGS, film && self.strung.is_some());
-        let waits = matches!(self.heads[1], Head::Missing);
-        acts.early = u32::from(!summer || !waits) << HIGH_CHAIR;
+        // Only what is his is aimed at the lifeguard: he bats back anything else, and is no toy.
+        let his = matches!(self.heads[1], Head::Missing) && facts.holds(SHADES);
+        acts.early = u32::from(!summer || !his) << HIGH_CHAIR;
         // The radio is out of reach once it hangs in the air.
         acts.absent_toys = match (summer, loose) {
             (false, _) => u32::MAX,
@@ -322,12 +323,8 @@ impl Night {
             Call::Invites(_) => "It is about to leave the ground",
             Call::Rises(_) | Call::Goes { .. } => "Stay in. It leaves by itself",
         });
-        acts.objective = Some(if summer && self.up() && self.aboard(facts.feet) {
-            "The late tram is leaving."
-        } else if matches!(self.call, Call::Invites(_)) || self.up() {
-            "The late tram is ready. Get in."
-        } else {
-            "Catch the late tram."
-        });
+        self.remarks(facts, acts);
+        let (objective, hints) = self.words(facts);
+        (acts.objective, acts.hints) = (Some(objective), Some(hints));
     }
 }

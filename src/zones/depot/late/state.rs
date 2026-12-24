@@ -8,6 +8,7 @@ mod call;
 mod heads;
 pub mod leave;
 mod manners;
+mod words;
 
 use relic::prelude::*;
 
@@ -100,8 +101,10 @@ const FOLDS: f32 = 2.2;
 /// what to do.
 const HELPS: f32 = 35.0;
 /// Seconds after which he points by turns to where the board of the film hangs.
-const HINTS: f32 = 60.0;
-const SHOWS: f32 = 120.0;
+const HINTS: f32 = 30.0;
+const SHOWS: f32 = 90.0;
+/// Seconds somebody has a lost thing in hand in 1988 until those next to them point at whose it is.
+const POINTS: f32 = 12.0;
 /// Seconds until something that was left where it is no use is back where it came from: in a year
 /// that is not on show, and anywhere.
 const FORGOTTEN: (f32, f32) = (20.0, 45.0);
@@ -181,6 +184,16 @@ pub struct Night {
     /// Seconds since anything got any further, for whoever has seen the summer, and since the start.
     pub(super) idle: f32,
     seen: bool,
+    /// Seconds a lost thing has been in the player's hand in 1988, and seconds the gate has been open without a board on
+    /// the nose or in the hand.
+    offers: f32,
+    sought: f32,
+    /// Seconds the conductor still shakes his hand at a good ticket: it is him that is not complete.
+    pub(super) refuses: f32,
+    /// Whether the board of the film is held where it is while the player's hands are full.
+    kept: bool,
+    /// Which of the two lamps wants to be looked at today.
+    beckons: Option<usize>,
     /// How close to the door the player has come while they were shown in, and seconds since they last came closer.
     comes: (f32, f32),
     pub time: f32,
@@ -209,6 +222,11 @@ impl Default for Night {
             left: [0.0; 7],
             idle: 0.0,
             seen: false,
+            offers: 0.0,
+            sought: 0.0,
+            refuses: 0.0,
+            kept: false,
+            beckons: None,
             comes: (f32::MAX, 0.0),
             time: 0.0,
             strung: None,
@@ -272,6 +290,7 @@ impl Machine for Late {
             acts.told = None;
             acts.way = None;
             acts.objective = None;
+            acts.hints = None;
             acts.together = true;
             acts.absent_toys = u32::MAX;
             acts.early = 1 << HIGH_CHAIR;
@@ -343,6 +362,11 @@ impl Night {
         if self.seen {
             self.idle += dt;
         }
+        let offers = summer && Self::in_hand(facts).is_some();
+        self.offers = if offers { self.offers + dt } else { 0.0 };
+        let sought = self.queue.called() && !self.named && !facts.holds(SKY);
+        self.sought = if sought { self.sought + dt } else { 0.0 };
+        self.refuses = (self.refuses - dt).max(0.0);
         if summer {
             self.receive(dt, facts, acts);
             self.play(dt, facts, acts);
@@ -360,6 +384,8 @@ impl Night {
         }
         self.look_at_strip(dt, facts, acts);
         self.bring_back(dt, facts, acts);
+        self.keep_board(facts, acts);
+        self.beckon(dt, facts, acts);
         self.tell(facts, acts);
     }
 

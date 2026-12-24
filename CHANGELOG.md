@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lap it says something about just the state that room is in, and with every press something plainer, up to exactly what
   to do. Somebody who has been there for a minute and has never used the key is told of it, quietly. In every other room
   it shows the labels, as before.
+- The depot of the last lap says what is going on. Its objective follows every step, from the shut gate to the step of
+  the tram, and the hint key knows where each thing is by then, even one that was left lying about. The shelf has an
+  enamel sign and, in 1988, labels for what is not lost yet; whoever looks at it, at the lamp of No. 9, at the shut gate
+  or at the empty bracket in the wrong year is told that it is the wrong one. Whoever has a thing in hand is shown by
+  those next to them whose it is, and its owner holds out their hands for it; the lead of the Walkman can be heard. Today
+  a lamp dips over what is still to be found.
 - The sound of the fourth lap. Terminus, the Deep Sky, the Other Yous and the sea of the last door have air of their own,
   and so has the water one swims in. The late tram and the seven slides sound like what they go through: the cloud, a whale
   asleep with her heart, a street of film, robes on their way home, a river that falls silent. The two songs of the queue
@@ -475,6 +481,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In the depot of the last lap the board in the gate says that nobody rides incomplete, and the poster in what year the
+  film was made. The conductor pats the place for his cap more than he looks at his watch, and stands beside the bracket
+  he points at. Playing with the ball, the radio or the booth no longer puts off the help for somebody who is stuck.
 - Things that fade and still write depth are drawn in order and shaded only where they are seen (Relic branch
   `feat/draw-order`): the dearest moment of the last door's fade went from 25 ms to 18 ms on a busy machine.
 - The last door's fade is no longer drawn a second time for the mirror once there is little left of it, its tubes and

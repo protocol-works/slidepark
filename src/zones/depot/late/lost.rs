@@ -277,6 +277,8 @@ pub fn cap_parts(scene: &mut Scene, stuff: &Stuff, brass_of: StandardMaterial, h
 /// Where the bulb of the lamp over the shelf is, and what it gives: its colour, how much and how far.
 pub const BULB: Vec3 = Vec3::new(TOP.x - 0.30, TOP.y + 0.335, TOP.z - 0.02);
 pub const GLOW: (u32, f32, f32) = (0xffc684, 0.55, 2.6);
+/// How bright the bulb itself is.
+pub const BRIGHT: f32 = 3.0;
 
 /// A small lamp on a bent neck, screwed to the end of the shelf: somebody still leaves it on.
 pub fn lamp(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
@@ -329,7 +331,7 @@ pub fn lamp(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     let mut bulb = Parts::new();
     bulb.egg(Vec3::new(0.017, 0.022, 0.017), BULB, Quat::IDENTITY);
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let warm = kit.stuff.matt(0xffe2b4).with_emissive(3.0);
+    let warm = kit.stuff.matt(0xffe2b4).with_emissive(BRIGHT);
     [
         iron.spawn(scene, kit.stuff.plastic(0x23302a), "lost-lamp", still),
         bulb.spawn(scene, warm, "lost-bulb", still),
@@ -436,7 +438,7 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
         sheet::DUST,
     );
     // The tags hang over the front edge: two of them are tied to things that are still there.
-    for (k, x) in [0.37_f32, -0.01, -0.43].into_iter().enumerate() {
+    for (k, x) in ALONG.into_iter().enumerate() {
         let knot = Vec3::new(TOP.x + x, TOP.y + 0.003, TOP.z - HALF.y - 0.003);
         let lean = Quat::from_rotation_z([0.10, -0.07, 0.16][k]) * Quat::from_rotation_y(PI);
         let (right, up) = (lean * Vec3::X * 0.12, lean * Vec3::Y * 0.05);
@@ -451,6 +453,33 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     }
     let dust = dust.spawn(scene, kit.sheet, "lost-tags", still);
     [wood, dust]
+}
+
+/// Along the front edge of the shelf, from its middle: where the headphones and the sunglasses lie, and a cap once did.
+const ALONG: [f32; 3] = [0.37, -0.01, -0.43];
+
+/// What says what the shelf is for: an enamel sign that stands at its back, under the lamp, and the labels of 1988,
+/// which wait for somebody to lose something.
+pub fn sign(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
+    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let size = Vec3::new(1.04, 0.0975, 0.006);
+    let mid = TOP + Vec3::new(0.05, 0.004 + size.y * 0.5, HALF.y - 0.034);
+    let mut sign = Parts::new();
+    sign.card(mid - Vec3::Z * 0.0036, Vec3::NEG_X * size.x, Vec3::Y * size.y, sheet::SIGN);
+    let mut labels = Parts::new();
+    for (k, x) in ALONG.into_iter().enumerate() {
+        let hook = Vec3::new(TOP.x + x, TOP.y - 0.008, TOP.z - HALF.y - 0.004);
+        labels.card(
+            hook - Vec3::new(0.0, 0.034, 0.002),
+            Vec3::NEG_X * 0.128,
+            Vec3::Y * 0.058,
+            sheet::LABELS[k],
+        );
+    }
+    [
+        sign.spawn(scene, kit.sheet, "lost-sign", still),
+        labels.spawn(scene, kit.sheet, "lost-labels", still),
+    ]
 }
 
 /// The lamp the cap hangs on, close to: a drum with a rolled rim, and a bowl that has gone blind. It covers the

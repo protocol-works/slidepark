@@ -35,5 +35,12 @@ pub const CREAM: [f32; 4] = part(512.0, 848.0, 192.0, 176.0);
 pub const TEAL: [f32; 4] = part(704.0, 848.0, 192.0, 176.0);
 /// The sheet beside the curtain, with the bands down it.
 pub const FRONT: [f32; 4] = part(512.0, 160.0, 96.0, 300.0);
+/// The enamel sign on the shelf, and the labels of 1988 for what is not lost yet.
+pub const SIGN: [f32; 4] = part(0.0, 976.0, 512.0, 48.0);
+pub const LABELS: [[f32; 4]; 3] = [
+    part(896.0, 848.0, 128.0, 58.0),
+    part(896.0, 906.0, 128.0, 58.0),
+    part(896.0, 964.0, 128.0, 58.0),
+];
 pub const BOOMBOX: [f32; 4] = part(512.0, 640.0, 384.0, 192.0);
 pub const DUST: [f32; 4] = part(0.0, 848.0, 512.0, 128.0);

@@ -100,7 +100,7 @@ put(worn(img, 0.28, 1), 0, 0)
 img, d = new(512, 160, (236, 226, 200))
 box(d, 8, 8, 504, 152, 10, outline=(142, 38, 34), width=5)
 text(d, (256, 62), "LATE TRAM", 62, (142, 38, 34), wide=1.06, spread=5)
-text(d, (256, 118), "WAIT  FOR  THE  CONDUCTOR", 21, (60, 48, 40), spread=2)
+text(d, (256, 118), "NOBODY  RIDES  INCOMPLETE", 21, (60, 48, 40), spread=2)
 put(worn(img, 0.3, 2), 512, 0)
 
 # --- The film poster: this very car in the clouds, SKY on its nose. -------------------------------
@@ -174,9 +174,12 @@ img.paste(car, (92 * S, 138 * S), car)
 d = ImageDraw.Draw(img)
 for x, y, r in [(70, 372, 28), (176, 392, 25), (270, 378, 30), (128, 408, 24), (222, 408, 25), (20, 402, 24), (312, 408, 24)]:
     cloud(x, y, r, (250, 226, 190))
-box(d, 0, 404, 320, 480, fill=(126, 34, 34))
-text(d, (160, 428), "THE LATE TRAM", 31, (250, 226, 176), wide=0.98, spread=1)
-text(d, (160, 460), "FILMED IN THIS SHED  1936", 14, (244, 206, 150), spread=2)
+box(d, 0, 396, 320, 480, fill=(126, 34, 34))
+text(d, (160, 418), "THE LATE TRAM", 31, (250, 226, 176), wide=0.98, spread=1)
+# The year is as large as the title: it is what somebody without a board has to know.
+text(d, (105, 444), "FILMED IN", 15, (244, 206, 150), spread=2)
+text(d, (105, 461), "THIS SHED", 15, (244, 206, 150), spread=2)
+text(d, (226, 453), "1936", 38, (250, 226, 176), wide=1.0, spread=2)
 text(d, (160, 40), "THE GRAND SLIDE COMPANY", 13, (250, 232, 196), spread=2)
 box(d, 5, 5, 315, 475, outline=(250, 226, 186), width=3)
 poster = worn(img, 0.3, 3, (188, 164, 118))
@@ -416,6 +419,25 @@ lines = 9 * np.sin(y * 1.9 + 2.5 * np.sin(x * 0.012) + 5 * noise(W * S, H * S, 3
 wood = np.array([62, 45, 33], np.float32) + (9 * grain + lines)[..., None] + RNG.normal(0, 2.5, (H * S, W * S, 1))
 base *= 1 + 0.45 * wide * (1 - soft)
 put(Image.fromarray(np.clip(base * (1 - soft) + wood * soft, 0, 255).astype(np.uint8)), 0, 848)
+
+# --- The enamel sign on the shelf. ---------------------------------------------------------------
+img, d = new(512, 48, (38, 84, 78))
+box(d, 3, 3, 509, 45, 4, outline=(226, 218, 194), width=2)
+text(d, (150, 24), "LOST PROPERTY", 29, (236, 228, 204), spread=1)
+text(d, (392, 15), "KEPT UNTIL", 14, (236, 228, 204), spread=2)
+text(d, (392, 33), "CALLED FOR", 14, (236, 228, 204), spread=2)
+for x in (10, 502):
+    d.ellipse([(x - 2.5) * S, 21.5 * S, (x + 2.5) * S, 26.5 * S], fill=(150, 146, 134))
+put(worn(img, 0.12, 71), 0, 976)
+
+# --- The labels of 1988 on its edge: what lies there one day, and a line for the date that nobody has filled in. ---
+for i, what in enumerate(("HEADPHONES", "SUNGLASSES", "CAP")):
+    img, d = new(128, 58, (238, 230, 206))
+    box(d, 2, 2, 126, 56, 3, outline=(150, 60, 48), width=1.5)
+    text(d, (64, 20), what, 15, (52, 44, 40), spread=0.5)
+    text(d, (30, 42), "LOST ON", 8, (120, 84, 70), spread=0.5)
+    d.line([(54 * S, 46 * S), (116 * S, 46 * S)], fill=(120, 84, 70), width=S)
+    put(worn(img, 0.12, 72 + i), 896, 848 + 58 * i)
 
 sheet.save(ROOT / "depot/late_albedo.jpg", quality=88, optimize=True)
 print("late_albedo.jpg", sheet.size)

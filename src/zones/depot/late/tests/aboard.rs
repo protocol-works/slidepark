@@ -6,6 +6,7 @@ use super::super::state::on_track;
 use super::*;
 use crate::input::Input;
 use crate::player::Player;
+use crate::zones::guests::Act;
 
 impl Room {
     /// Everybody has what they need, and the board hangs.
@@ -196,6 +197,11 @@ fn the_step_waits_for_whoever_stands_under_it() {
     room.run(24.0);
     let steps = room.night().steps;
     assert!(steps > 0.0 && steps < 0.5 && !room.night().ready(), "{steps}");
+    // And it does not do so without a word.
+    let says = room.now.film.as_ref().and_then(|film| film.acts.objective);
+    assert_eq!(says, Some("It is letting its step down. Stand back a little."));
+    let act = room.night().queue.all[CONDUCTOR].manner.doing();
+    assert!(matches!(act, Act::Point(_) | Act::Offer(_)), "he waves them back: {act:?}");
     room.feet = Vec3::new(-0.4, 0.0, DOOR_Z);
     room.run(4.0);
     assert!(room.night().ready());

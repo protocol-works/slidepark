@@ -50,6 +50,10 @@ impl Night {
             // The same tune out of the headphones, quiet and thin, as others hear it.
             let who = self.queue.all[LISTENER].head() + self.carried(LISTENER);
             acts.keep("depot-walkman", who, 0.5 * still, 1.0);
+        } else {
+            // And before that out of the end of the lead, which is in the air over a collar.
+            let end = self.queue.all[LISTENER].head();
+            acts.keep("depot-walkman", end, 0.4 * still, 1.0);
         }
         if risen <= 0.0 {
             return;

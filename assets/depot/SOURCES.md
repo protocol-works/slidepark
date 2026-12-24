@@ -8,7 +8,7 @@ Every file in this folder was made for this project; nothing is third-party.
 - `switchboard_albedo.jpg`: the voltmeter's dial, the enamel plate, the labels and the wrapper of
   the traction fuse, drawn for this project with a script (Pillow) and set in Inter SemiBold
   (`assets/shared/fonts/`, SIL Open Font License).
-- `late_albedo.jpg`: the signs, tags, papers, poster, painted sky, curtain and enamel of the last lap,
+- `late_albedo.jpg`: the signs, tags, labels, papers, poster, painted sky, curtain and enamel of the last lap,
   drawn for this project with a script (`tools/paint_late.py`, NumPy and Pillow, fixed seeds) and set in
   Inter SemiBold (as above). Run it with `python3 assets/depot/tools/paint_late.py assets`. The four
   portraits on it (`tools/guests88.png`) are pictures of this game's own guests.
