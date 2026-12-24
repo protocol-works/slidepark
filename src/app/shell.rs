@@ -691,9 +691,9 @@ impl Shell {
     }
 
     /// World position of the next ride's mouth and the stop the park's map says it leads to,
-    /// while on foot in a building on the map.
-    fn exit_pin(&self) -> Option<(Vec3, usize)> {
-        if self.hud().phase != Phase::Playing {
+    /// while on foot in a building on the map. On the last lap no way out leads where the map says.
+    pub(super) fn exit_pin(&self) -> Option<(Vec3, usize)> {
+        if self.hud().phase != Phase::Playing || self.game().route().is_late() {
             return None;
         }
         let zone = match self.staged.as_ref().and_then(|s| s.backdrop) {

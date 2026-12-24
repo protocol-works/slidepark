@@ -7,6 +7,7 @@ use crate::app::window;
 use crate::bake::BakeQuality;
 use crate::game::Game;
 use crate::hud_state::{Narration, Phase};
+use crate::route::Later;
 use crate::world::{LoadOptions, World};
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -17,6 +18,11 @@ fn runtime() -> Runtime<Shell> {
 
 /// A title in the headless runtime, its shell set up by `setup`.
 fn runtime_with(setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
+    runtime_of(observatory().with_title(), setup)
+}
+
+/// The game in the observatory, which is the only zone there is.
+fn observatory() -> Game {
     let world = World::load(&LoadOptions {
         quality: BakeQuality::Off,
         cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
@@ -25,9 +31,10 @@ fn runtime_with(setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
         ..LoadOptions::default()
     })
     .expect("the observatory builds");
-    let game = Game::start_in_zone(world, 0)
-        .expect("the observatory is loaded")
-        .with_title();
+    Game::start_in_zone(world, 0).expect("the observatory is loaded")
+}
+
+fn runtime_of(game: Game, setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
     let mut rt = window::app(setup(Shell::play(game, (1280, 720), None)))
         .headless_runtime((1280.0, 720.0), Env::default());
     rt.frame(0.0);
@@ -123,6 +130,17 @@ fn escape_pauses_with_a_real_panel_and_resume_returns() {
     run(&mut rt, 0.5);
     assert!(!rt.state.overlays.paused, "Escape closes the panel too");
     assert!(rt.find("pause-panel").is_none());
+}
+
+#[test]
+fn on_the_last_lap_no_way_out_is_marked_with_where_it_used_to_lead() {
+    let rt = started();
+    assert!(rt.state.exit_pin().is_some());
+    let late = observatory().at_later_in(Later::Late(0), 0);
+    let mut rt = runtime_of(late, |shell| shell);
+    run(&mut rt, 0.2);
+    assert_eq!(rt.state.hud().phase, Phase::Playing);
+    assert!(rt.state.exit_pin().is_none());
 }
 
 /// Where a room has no hints in words, the key shows the labels on its things, and hides them again.

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lap it says something about just the state that room is in, and with every press something plainer, up to exactly what
   to do. Somebody who has been there for a minute and has never used the key is told of it, quietly. In every other room
   it shows the labels, as before.
+- On the last lap the marker over the way out no longer names where it led on the laps before.
 - The depot of the last lap says what is going on. Its objective follows every step, from the shut gate to the step of
   the tram, and the hint key knows where each thing is by then, even one that was left lying about. The shelf has an
   enamel sign and, in 1988, labels for what is not lost yet; whoever looks at it, at the lamp of No. 9, at the shut gate
