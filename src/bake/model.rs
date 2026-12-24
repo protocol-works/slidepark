@@ -13,7 +13,7 @@ use relic::prelude::*;
 
 use super::mirror::Mirror;
 use super::shown::FilmLight;
-use super::{BakeQuality, BakedLight, LightStore, SecondLight, cache, film};
+use super::{BakeQuality, BakedLight, LightStore, SecondLight, cache, film, record};
 use crate::zone::{BakeSpec, BakedLights, BuildResult, FilmModel};
 
 /// A lamp that reaches no further than this hangs so near the model that its shadows are traced as
@@ -130,7 +130,10 @@ impl Bake<'_> {
                 return Ok(Vec::new());
             };
             if let SecondLight::Export(folder) = self.store.second {
-                cache::write(&folder.join(&name), &map)?;
+                record::write(folder, &name, &record::of_model(scene, &model.wears, &map))?;
+                if self.quality != BakeQuality::Shipped {
+                    cache::write(&folder.join(&name), &map)?;
+                }
             }
             maps.push(map);
         }

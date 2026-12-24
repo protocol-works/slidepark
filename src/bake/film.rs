@@ -9,7 +9,7 @@ use relic::prelude::*;
 
 use super::mirror::Mirror;
 use super::shown::{FilmLight, Look};
-use super::{BakeQuality, BakedLight, LightStore, cache};
+use super::{BakeQuality, BakedLight, LightStore, cache, record};
 use crate::clock::Stopwatch;
 use crate::zone::{BakeSpec, BakedLights, BuildResult};
 
@@ -21,7 +21,8 @@ pub enum SecondLight {
     Off,
     /// Yes, baked or taken from where the first one is.
     On,
-    /// Yes, and also written to `<folder>/<room>-1936.{png,bin}`, to be shipped.
+    /// Yes, and also written to `<folder>/<room>-1936.{png,bin}`, to be shipped, with a `.txt` that
+    /// says what it was made of. Of a light that is shipped already only that is written.
     Export(PathBuf),
 }
 
@@ -61,6 +62,9 @@ pub(super) fn second(
         };
         let mut lit = scene.clone();
         let daylight = only(&mut lit, *lamps);
+        if let SecondLight::Export(folder) = store.second {
+            record::write(folder, &name, &record::of_lamps(&lit, daylight, day))?;
+        }
         let baked = bake_or_load(
             &name,
             scene,
@@ -186,7 +190,9 @@ fn bake_or_load(
         };
         with_mirror(light, built, lit, settings)
     };
-    if let SecondLight::Export(folder) = store.second {
+    if let SecondLight::Export(folder) = store.second
+        && quality != BakeQuality::Shipped
+    {
         let path = folder.join(name);
         cache::write(&path, &light)?;
         write_mirror(&path, &mirror)?;
@@ -540,6 +546,33 @@ mod tests {
         assert_eq!(light_in(&scene), light_in(&baked));
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    /// The lights in `quest/light` are made by the code here, which no record of theirs can tell. If
+    /// this fails on purpose, bake them again (`quest/README.md`) and put the new numbers here.
+    #[test]
+    fn a_light_is_made_as_the_shipped_ones_were() {
+        let dir = std::env::temp_dir().join(format!("slidepark-made-{}", std::process::id()));
+        let files = Files::default();
+        let store = LightStore {
+            second: &SecondLight::On,
+            ..LightStore::new(&dir, &files)
+        };
+        let (mut scene, light) = lit(BakeQuality::Draft, &store);
+        let mut light = light.expect("a second light");
+        let shine = light.mirror(1).expect("a mirror").mean();
+        light.show(&mut scene, true, (Vec3::ZERO, 0.1));
+        let (floor, probe) = light_in(&scene);
+        let _ = std::fs::remove_dir_all(dir);
+        for (now, then) in [floor, probe, shine].into_iter().zip(MADE) {
+            assert!(
+                (now - then).abs() < then * 0.01,
+                "{floor} {probe} {shine} and not {MADE:?}"
+            );
+        }
+    }
+
+    /// The light on the floor and in the air of [`room`], and what comes with its reflections.
+    const MADE: [f32; 3] = [80.75, 0.04997, 0.08017];
 
     /// A board one or twelve metres above the floor, 28 m below a lamp with the usual bias.
     #[test]

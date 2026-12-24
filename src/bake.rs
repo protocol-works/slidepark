@@ -35,6 +35,7 @@ mod cache;
 mod film;
 mod mirror;
 mod model;
+mod record;
 mod shown;
 
 use std::path::Path;

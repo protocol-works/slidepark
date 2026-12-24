@@ -58,6 +58,8 @@ def stage_second_light(assets: Path) -> None:
     manifest = assets / "manifest.txt"
     lines = [line for line in manifest.read_text().splitlines() if "-1936" not in line]
     for source in sorted(SECOND_LIGHT.glob("*-1936*")):
+        if source.suffix == ".txt":  # what it was made of, for a test
+            continue
         path = f"bake/{source.name}"
         (assets / "bake").mkdir(exist_ok=True)
         shutil.copy2(source, assets / path)
