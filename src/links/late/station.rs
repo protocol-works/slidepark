@@ -24,15 +24,33 @@ pub(crate) struct Heavens {
     /// By what angle the station is turned against the hill, and where the last light is there.
     turned: f32,
     west: Vec3,
+    /// Where the station is.
+    place: Transform,
 }
 
 impl Heavens {
     /// Hangs them in `scene`, in which the tram stands facing `-Z`, with the light there is.
     pub(crate) fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        Self::placed(scene, ctx, Transform::default())
+    }
+
+    /// Where the last light is for a station at `place`.
+    pub(crate) fn west_from(place: Transform) -> Vec3 {
+        let (_, way) = line::car(1.0);
+        place.rotation * Quat::from_rotation_y(-(-way.x).atan2(-way.z)) * GOLDEN.sun_dir
+    }
+
+    /// The same round a station that is at `place`, turned about the vertical.
+    pub(crate) fn placed(
+        scene: &mut Scene,
+        ctx: &mut BuildCtx<'_>,
+        place: Transform,
+    ) -> BuildResult<Self> {
         hill::add_light(scene, ctx, &GOLDEN)?;
         let (_, way) = line::car(1.0);
-        let turned = (-way.x).atan2(-way.z);
-        let west = Quat::from_rotation_y(-turned) * GOLDEN.sun_dir;
+        let on = place.rotation * Vec3::NEG_Z;
+        let turned = (-way.x).atan2(-way.z) - (-on.x).atan2(-on.z);
+        let west = Self::west_from(place);
         let far = |mesh: Mesh, name: &str| {
             mesh.with_name(name)
                 .with_cast_shadow(false)
@@ -56,6 +74,7 @@ impl Heavens {
             top,
             turned,
             west,
+            place,
         })
     }
 
@@ -77,10 +96,12 @@ impl Heavens {
             shader.uniforms[5] = [0.0, LATE, 0.0, self.turned];
         }
         if let Some(shader) = scene.shader_mut(self.top) {
-            shader.uniforms[0] = [0.0, RAILS, 0.0, night];
+            let at = self.place.position;
+            shader.uniforms[0] = [at.x, at.y + RAILS, at.z, night];
             let last = self.west.with_y(0.10).normalize();
             shader.uniforms[1] = last.extend(LATE).to_array();
-            shader.uniforms[2] = [-10.0, 3.0, 4.0, lamps];
+            let glow = at + self.place.rotation * Vec3::new(-10.0, 3.0, 4.0);
+            shader.uniforms[2] = glow.extend(lamps).to_array();
         }
         let mix = |dusk: [f32; 3], night_: [f32; 3]| {
             Vec3::from(dusk).lerp(Vec3::from(night_), night).to_array()
