@@ -9,6 +9,9 @@ use super::super::state::Sky;
 
 /// Its colour.
 pub const COLOUR: Vec3 = Vec3::new(0.44, 0.38, 1.0);
+/// The same for what the engine lights: grass throws back the green of a light first, and would only turn
+/// grey in hers.
+const ON_GREEN: Vec3 = Vec3::new(0.35, 0.23, 1.22);
 /// How much of it there is with none, one, two and three of her stars; awake it is all of it.
 const GROWS: [f32; 4] = [0.03, 0.15, 0.35, 0.60];
 
@@ -96,8 +99,8 @@ impl Hers {
         // Without shadows: all that throws one would be drawn once more for them, and from a lamp of her
         // length they would hardly be seen.
         let mut key = DirectionalLight::new(Vec3::Y, 0.0);
-        key.color = COLOUR.to_array();
-        let heart = PointLight::from_linear(Vec3::ZERO, COLOUR.to_array(), 0.0, HEART.1);
+        key.color = ON_GREEN.to_array();
+        let heart = PointLight::from_linear(Vec3::ZERO, ON_GREEN.to_array(), 0.0, HEART.1);
         Self {
             key: scene.add_directional_light(key),
             heart: scene.add_point_light(heart),
