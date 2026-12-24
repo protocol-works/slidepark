@@ -9,11 +9,18 @@ use super::Works;
 use super::mats::Mats;
 use crate::interact::kit::{Parts, plain};
 use crate::zones::yous::plan::{BALL, HALF, IRIS, ISLAND, JET, MOAT, SHAFT, SURFACE, Side};
+use crate::zones::yous::state::Yous;
 
 /// How far one sees in it, and how far off what is seen through it seems: far enough that the room stands on its
 /// head.
 const CLEAR: f32 = 9.0;
 const BENDS: f32 = 9.0;
+/// The same for whoever is in it, over so many metres before its skin. What the skin shows of the room is the picture
+/// of it, taken from so far behind the skin: from inside, anything nearer than the skin would be in it once more.
+const BENDS_WITHIN: f32 = 0.25;
+const NEAR: f32 = 0.6;
+/// How far its swells reach, as a share of its radius.
+const SKIN: f32 = 1.05;
 /// How much slower light is in it.
 pub const INDEX: f32 = 1.33;
 /// How fast what falls falls, in metres a second.
@@ -298,8 +305,16 @@ impl Waters {
         }
     }
 
-    /// How it all stands at `time`, for whoever is `side`; the iris is `open`.
-    pub fn show(&self, scene: &mut Scene, time: f32, side: Side, open: bool) {
+    /// How it all stands at `time`.
+    pub fn show(&self, scene: &mut Scene, time: f32, yous: &Yous) {
+        let (side, open) = (yous.side, yous.open());
+        let off = ((yous.eye.length() - BALL * SKIN) / NEAR).clamp(0.0, 1.0);
+        let bends = BENDS_WITHIN + (BENDS - BENDS_WITHIN) * off * off * (3.0 - 2.0 * off);
+        if let Some(water) = scene.material_mut(self.ball) {
+            water.thickness = bends;
+            // As clear as ever.
+            water.attenuation_distance = bends * CLEAR / (2.0 * BALL);
+        }
         let slow = Quat::from_rotation_y(time * 0.050)
             * Quat::from_axis_angle(Vec3::new(0.6, 0.2, -0.7).normalize(), time * 0.083);
         let breathes = |k: f32| 1.0 + 0.012 * (time * 0.61 + k * 2.1).sin();

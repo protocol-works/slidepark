@@ -32,6 +32,8 @@ pub const LOOKS: f32 = 1.9;
 pub const BACK: f32 = 1.1;
 /// Seconds after the end of one's time until the lids shut by themselves.
 pub const LINGERS: f32 = 2.8;
+/// Seconds somebody has to be back in their cabin before their turn begins again: nobody means to who only steps back.
+const TURNS_BACK: f32 = 0.4;
 /// So many seconds before that end it begins to tick.
 const TICKS: u32 = 5;
 /// How many times as fast time goes while the tap runs.
@@ -104,7 +106,12 @@ pub struct Yous {
     pub dropped: Option<Side>,
     /// Whether whoever the player is had a turn before this one.
     again: bool,
+    /// Whether it is said now how one begins again, and whether it has been.
+    hint: bool,
+    told: bool,
     pub since: f32,
+    /// Seconds the player has been in their cabin.
+    indoors: f32,
     /// In which seconds the shutter is up, the bridge is down and the blue one on their plate, as far as one can know:
     /// what the clock shows, in the colours of whoever sees to it.
     pub arcs: [[bool; LASTS as usize]; 3],
@@ -153,7 +160,10 @@ impl Default for Yous {
             worths: [None; 3],
             dropped: None,
             again: false,
+            hint: false,
+            told: false,
             since: 99.0,
+            indoors: 0.0,
             arcs: [[false; LASTS as usize]; 3],
             bath: Bath::default(),
             faint: (0..MOST).map(|_| Faint::lasting(LASTS)).collect(),
@@ -434,10 +444,12 @@ impl Machine for Yous {
             tap => tap,
         };
         let inside = in_cabin(self.side, self.feet);
+        self.indoors = if inside { self.indoors + dt } else { 0.0 };
         match &mut self.time {
-            Time::Back { t, .. } => {
-                // Whoever goes out past them is not kept waiting.
-                *t += dt * if inside { 1.0 } else { 3.0 };
+            Time::Back { last, t } => {
+                // Whoever has gone past them, or has taken their hand, is not kept waiting.
+                let met = turns::past(self.side.way(self.feet).z) || self.clapped == Some(*last);
+                *t += dt * if met { 3.0 } else { 1.0 };
                 if *t >= LOOKS + BACK {
                     self.time = Time::Waits;
                 }
@@ -447,7 +459,7 @@ impl Machine for Yous {
                     self.time = Time::Runs { left: !inside };
                 }
             }
-            Time::Runs { left: true } if inside => self.home(acts),
+            Time::Runs { left: true } if self.indoors >= TURNS_BACK => self.home(acts),
             Time::Runs { left } => {
                 *left |= !inside;
                 self.weigh();

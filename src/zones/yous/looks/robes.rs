@@ -7,6 +7,7 @@ use relic::core::color::{hex_rgb, srgb_to_linear};
 use relic::prelude::*;
 
 use super::row::Rooms;
+use crate::interact::kit::{Parts, plain};
 use crate::zones::guests::robe::{self, SHOULDER, SLEEVE};
 use crate::zones::yous::finale::AT_LAST;
 
@@ -40,6 +41,8 @@ pub struct Figure {
     pub own: bool,
     /// It hangs on a hook: flat, narrow, and without slippers.
     pub limp: bool,
+    /// How dark the floor is under it, `0.0..=1.0`: of a crowd nobody throws a real shadow.
+    pub shade: f32,
 }
 
 /// Hands that hang.
@@ -59,6 +62,7 @@ impl Figure {
             size: 1.0,
             own: false,
             limp: false,
+            shade: 0.0,
         }
     }
 
@@ -76,6 +80,7 @@ struct Hangs {
     limbs: [[Mat4; 4]; 2],
     colour: [f32; 3],
     own: bool,
+    shade: Mat4,
 }
 
 /// Bodies, collars, sleeves and slippers, one mesh each.
@@ -89,6 +94,7 @@ struct Rail {
 pub struct Robes {
     here: Rail,
     there: Rail,
+    spots: NodeId,
     hang: Vec<Hangs>,
 }
 
@@ -176,11 +182,60 @@ impl Hangs {
             limbs,
             colour: srgb_to_linear(hex_rgb(figure.colour)),
             own: figure.own,
+            // What is seen in the water is not where it is, and has no floor.
+            shade: if figure.shade > 0.02 && figure.size == 1.0 {
+                stands
+                    * Mat4::from_scale_rotation_translation(
+                        Vec3::new(figure.shade, 1.0, figure.shade),
+                        Quat::IDENTITY,
+                        Vec3::Y * OVER,
+                    )
+            } else {
+                NOWHERE
+            },
         }
     }
 }
 
 const WHITE: u32 = 0xf4_f0_e6;
+/// The soft dark spot under somebody: how large it is, how dark in its middle, and how far over the floor it lies.
+const SPOT: Vec2 = Vec2::new(0.86, 0.72);
+const DARK: f32 = 0.55;
+const OVER: f32 = 0.008;
+
+/// One such spot, darkest in its middle and gone at its edge.
+fn spot(works: &mut super::Works<'_>) -> NodeId {
+    const TEXELS: u32 = 64;
+    let texels = (0..TEXELS * TEXELS)
+        .flat_map(|i| {
+            let to = |k: u32| (k as f32 + 0.5) / TEXELS as f32 * 2.0 - 1.0;
+            let off = Vec2::new(to(i % TEXELS), to(i / TEXELS)).length().min(1.0);
+            let soft = (1.0 - off * off).powi(2);
+            [255, 255, 255, (soft * 255.0) as u8]
+        })
+        .collect::<Vec<u8>>();
+    let map = works
+        .scene
+        .add_texture(Texture2D::from_rgba8(TEXELS, TEXELS, texels));
+    let mut card = Parts::new();
+    card.card(
+        Vec3::ZERO,
+        Vec3::X * SPOT.x,
+        Vec3::NEG_Z * SPOT.y,
+        [0.0, 0.0, 1.0, 1.0],
+    );
+    let dark = plain(0x18_20_2c, 1.0, 0.0)
+        .with_albedo_map(map)
+        .with_opacity(DARK)
+        .with_blend_mode(BlendMode::Alpha)
+        .with_rim(0.0);
+    let mesh = InstancedMesh::new(Geometry::custom(card.mesh()), dark, MOST)
+        .with_name("robe-spot")
+        .with_pickable(false)
+        .with_cast_shadow(false)
+        .with_frustum_culled(true);
+    works.crowd(mesh)
+}
 
 impl Rail {
     /// For `count` robes in the cuts of `cuts`, each from its distance on.
@@ -286,17 +341,18 @@ impl Robes {
         Some(Self {
             here: Rail::new(works, cloth, &here, MOST)?,
             there: Rail::new(works, cloth, &there, OTHERS)?,
+            spots: spot(works),
             hang: Vec::with_capacity(MOST),
         })
     }
 
-    /// Draws `all` in every one of `rooms`, and the player's own sleeve from elbow to hand.
+    /// Draws `all` in this room and in every one of `rooms`, and the player's own sleeve from elbow to hand.
     pub fn show(
         &mut self,
         scene: &mut Scene,
         all: &[Figure],
         sleeve: ([Vec3; 2], u32),
-        rooms: &Rooms,
+        rooms: Option<&Rooms>,
     ) {
         self.hang.clear();
         self.hang.extend(all.iter().take(MOST).map(Hangs::of));
@@ -305,8 +361,14 @@ impl Robes {
         self.here.show(scene, each, each <= FEW, Some(sleeve), |i| {
             Some((Mat4::IDENTITY, hang.get(i).filter(|one| !one.own)?))
         });
+        let crowd = self.hang.iter().any(|one| one.shade != NOWHERE);
+        scene.set_visible(self.spots, crowd);
+        if let Some(mesh) = scene.instanced_mesh_mut(self.spots).filter(|_| crowd) {
+            mesh.set_instance_count(each.max(1));
+            mesh.refit_matrices(|i, m| *m = hang.get(i).map_or(NOWHERE, |one| one.shade));
+        }
         // Of many there are not so many rooms full.
-        let rooms = rooms.for_robes(each, OTHERS);
+        let rooms = rooms.map_or(&[][..], |rooms| rooms.for_robes(each, OTHERS));
         self.there
             .show(scene, each * rooms.len(), false, None, |i| {
                 Some((*rooms.get(i / each.max(1))?, hang.get(i % each.max(1))?))

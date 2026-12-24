@@ -86,9 +86,11 @@ pub fn blue() -> Vec<Step> {
         Step::Hold(5.5),
         Step::LookAt(me([0.0, 1.2, 3.0])),
         Step::Shot("the-bridge"),
-        // Time enough to clap hands with the green one, who comes to their plate just beside.
-        Step::LookAt(me([7.3, 1.7, 8.1])),
-        Step::Wait(5.0),
+        // To the green one, who has come to their plate on the wall just beside, and clap hands.
+        Step::WalkTo(me([6.8, 0.0, 9.6])),
+        Step::LookAt(me([7.6, 1.8, 8.2])),
+        Step::Wait(1.5),
+        Step::Stride(0.35),
         Step::Shot("clap"),
         Step::WalkTo(me([0.0, 0.0, MOAT + 1.6])),
         Step::WalkTo(me([0.0, 0.0, 2.5])),
