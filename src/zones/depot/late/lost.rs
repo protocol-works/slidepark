@@ -468,13 +468,9 @@ pub fn sign(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     sign.card(mid - Vec3::Z * 0.0036, Vec3::NEG_X * size.x, Vec3::Y * size.y, sheet::SIGN);
     let mut labels = Parts::new();
     for (k, x) in ALONG.into_iter().enumerate() {
-        let hook = Vec3::new(TOP.x + x, TOP.y - 0.008, TOP.z - HALF.y - 0.004);
-        labels.card(
-            hook - Vec3::new(0.0, 0.034, 0.002),
-            Vec3::NEG_X * 0.128,
-            Vec3::Y * 0.058,
-            sheet::LABELS[k],
-        );
+        // Flat on the boards, to be read by whoever stands before them, in the light of the lamp.
+        let at = Vec3::new(TOP.x + x, TOP.y + 0.0025, TOP.z - 0.045);
+        labels.card(at, Vec3::NEG_X * 0.20, Vec3::Z * 0.0906, sheet::LABELS[k]);
     }
     [
         sign.spawn(scene, kit.sheet, "lost-sign", still),

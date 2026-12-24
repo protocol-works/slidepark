@@ -291,11 +291,11 @@ fn whose(index: usize, summer: bool) -> (&'static str, Hints) {
             "Somebody is missing these headphones.",
             [
                 "Somebody's music ends in the air.",
-                "They belong to the one with the yellow Walkman, in the queue in August 1988.",
+                "They belong to a Walkman in the queue of August 1988, on somebody in a pink and green tracksuit.",
                 if summer {
-                    "Stand before the one with the yellow Walkman, aim just over the collar and press E."
+                    "Stand before the one in the pink and green tracksuit, aim just over the collar and press E."
                 } else {
-                    "Press V until it is August 1988. Stand before the one with the yellow Walkman, aim just over the collar and press E."
+                    "Press V until it is August 1988. Stand before the one in the pink and green tracksuit, aim just over the collar and press E."
                 },
             ],
         ),
@@ -355,7 +355,7 @@ fn lacks(index: usize, found: Found, year: Year) -> Hints {
             "It did not fit. Things like that belong to one person only.",
             "Whoever has it now holds it out towards whose it is.",
             match index {
-                0 => "In August 1988, take the headphones back with E and hand them to the one with the yellow Walkman.",
+                0 => "In August 1988, take the headphones back with E and hand them to the one in the pink and green tracksuit.",
                 1 => "In August 1988, take the sunglasses back with E and throw them up to the lifeguard.",
                 _ => "In August 1988, take the cap back with E and hand it to the conductor by the red tram.",
             },

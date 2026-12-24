@@ -430,13 +430,13 @@ for x in (10, 502):
     d.ellipse([(x - 2.5) * S, 21.5 * S, (x + 2.5) * S, 26.5 * S], fill=(150, 146, 134))
 put(worn(img, 0.12, 71), 0, 976)
 
-# --- The labels of 1988 on its edge: what lies there one day, and a line for the date that nobody has filled in. ---
+# --- The labels of 1988 on its boards, brown because they lie close under the lamp: what lies there one day, and a line for the date that nobody has filled in. ---
 for i, what in enumerate(("HEADPHONES", "SUNGLASSES", "CAP")):
-    img, d = new(128, 58, (238, 230, 206))
-    box(d, 2, 2, 126, 56, 3, outline=(150, 60, 48), width=1.5)
-    text(d, (64, 20), what, 15, (52, 44, 40), spread=0.5)
-    text(d, (30, 42), "LOST ON", 8, (120, 84, 70), spread=0.5)
-    d.line([(54 * S, 46 * S), (116 * S, 46 * S)], fill=(120, 84, 70), width=S)
+    img, d = new(128, 58, (138, 114, 80))
+    box(d, 2, 2, 126, 56, 3, outline=(92, 34, 28), width=1.5)
+    text(d, (64, 20), what, 15, (26, 20, 18), spread=0.5)
+    text(d, (30, 42), "LOST ON", 8, (58, 38, 30), spread=0.5)
+    d.line([(54 * S, 46 * S), (116 * S, 46 * S)], fill=(58, 38, 30), width=S)
     put(worn(img, 0.12, 72 + i), 896, 848 + 58 * i)
 
 sheet.save(ROOT / "depot/late_albedo.jpg", quality=88, optimize=True)

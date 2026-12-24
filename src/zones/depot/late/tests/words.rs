@@ -52,7 +52,7 @@ fn the_objective_follows_every_step_of_the_way() {
     assert_eq!(room.objective(), "Somebody is missing these headphones.");
     assert!(room.plainly().starts_with("Press V until it is August 1988."));
     room.show(Year::Then);
-    assert!(room.plainly().starts_with("Stand before the one with the yellow Walkman"));
+    assert!(room.plainly().starts_with("Stand before the one in the pink and green tracksuit"));
     assert!(room.hand(PHONES, LISTENER));
     room.run(0.5);
     assert_eq!(room.objective(), "Two are still missing something.");
