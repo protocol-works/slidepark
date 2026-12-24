@@ -78,10 +78,9 @@ const FLIGHTS: [Flight; FLYERS] = [
 
 /// The airbed that the gust carries out over the pool, and lays down on the water.
 pub const CARPET: usize = 0;
-const AFLOAT: Vec3 = Vec3::new(-1.15, 0.12, -4.45);
-/// When it is there, and which way it is turned then.
+const AFLOAT: Vec3 = Vec3::new(-1.75, 0.12, -4.25);
+/// When it is there. It is turned the same way all the time, as what bears people is.
 pub const DOWN: f32 = 15.0;
-const ALONG: f32 = PI * 0.5;
 /// The way it takes, from where it hangs: out through the gap in the rail and once round over the
 /// water, always level, so that whoever stands on it on the way back does so in peace.
 const ROUND: [Vec3; 7] = [
@@ -90,7 +89,7 @@ const ROUND: [Vec3; 7] = [
     Vec3::new(-3.0, 3.0, -1.7),
     Vec3::new(-4.5, 3.0, -2.9),
     Vec3::new(-3.4, 2.5, -4.6),
-    Vec3::new(-1.6, 1.3, -4.9),
+    Vec3::new(-2.1, 1.3, -4.5),
     AFLOAT,
 ];
 
@@ -126,7 +125,7 @@ pub fn flyer(index: usize, t: f32) -> Pose3 {
     if index == CARPET && s >= 0.0 {
         let k = ease(t, GUST, DOWN);
         let sways = 0.04 * (PI * k).sin() * (s * 1.3).sin();
-        let turn = Quat::from_rotation_y(yaw + (ALONG - yaw) * k) * Quat::from_rotation_z(sways);
+        let turn = Quat::from_rotation_y(*yaw) * Quat::from_rotation_z(sways);
         return Pose3::new(round(k), turn);
     }
     let end = if s < 0.0 { from } else { to };

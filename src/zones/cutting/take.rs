@@ -300,7 +300,7 @@ pub fn drop(index: usize, t: f32) -> Option<Drop> {
 pub fn ball(t: f32) -> Pose3 {
     const FLOATS: f32 = 0.62 * BALL;
     const LIES: [Vec3; 3] = [
-        Vec3::new(-1.6, FLOATS, -4.3),
+        Vec3::new(-3.75, FLOATS, -4.95),
         Vec3::new(-1.92, FLOATS, -3.3),
         Vec3::new(-0.98, FLOATS, -2.7),
     ];

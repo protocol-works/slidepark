@@ -44,7 +44,8 @@ impl Cutting {
         let calm = match bay {
             Bay::Pool => CALM,
             Bay::Deck => gust::DOWN + 0.2,
-            Bay::Tower => f32::INFINITY,
+            // There is always something, up to its end.
+            Bay::Tower => take::LONG,
         };
         let by = DIAMOND * dt * (1.0 + HURRY * ease(self.t(bay), calm, calm + 1.2));
         match (self.hold, self.feet.and_then(Self::over_nothing)) {
@@ -54,6 +55,7 @@ impl Cutting {
             (Hold::Flies, _) if bay == Bay::Deck => -by
                 .min(self.reels[bay as usize].turned() - gust::GUST)
                 .max(0.0),
+            _ if bay == Bay::Deck && self.feet.is_some_and(|feet| self.waits(feet)) => 0.0,
             (Hold::Firm, Some(over)) if over == bay && !self.feet.is_some_and(Self::on_water) => {
                 0.0
             }
@@ -88,8 +90,27 @@ impl Cutting {
     /// Whether `feet` are on the airbed that the gust has carried out over the pool.
     fn aboard(&self, feet: Vec3) -> bool {
         let t = self.t(Bay::Deck);
+        t > gust::GUST + 0.02 && Self::on_bed(feet, t, 0.12) && self.off_bed(feet).y > -0.12
+    }
+
+    /// Where `feet` are, seen from the middle of that airbed.
+    fn off_bed(&self, feet: Vec3) -> Vec3 {
+        feet - gust::flyer(gust::CARPET, self.t(Bay::Deck)).position
+    }
+
+    /// Whether `feet` are over that airbed at `t` or `high` over it at most.
+    fn on_bed(feet: Vec3, t: f32, high: f32) -> bool {
         let off = feet - gust::flyer(gust::CARPET, t).position;
-        t > gust::GUST + 0.02 && off.with_y(0.0).length() < 0.62 && off.y.abs() < 0.12
+        let own = Quat::from_rotation_y(-gust::heading(gust::CARPET)) * off;
+        let reach = gust::BED + Vec2::splat(RADIUS * 0.7);
+        own.x.abs() < reach.x && own.z.abs() < reach.y && off.y < high
+    }
+
+    /// Whether that airbed lies there and somebody is about to get onto it: it does not go without them.
+    fn waits(&self, feet: Vec3) -> bool {
+        self.t(Bay::Deck) >= gust::DOWN
+            && Self::over_nothing(feet) == Some(Bay::Pool)
+            && self.off_bed(feet).length() < 2.2
     }
 
     /// Where the upper side of thing `index` is and how far it reaches, if it bears somebody now.
@@ -118,8 +139,7 @@ impl Cutting {
             // The water may do what it likes under that.
             Hold::Firm if self.aboard(feet) && self.stands(Bay::Deck) => Hold::Firm,
             Hold::Flies => {
-                let off = feet - gust::flyer(gust::CARPET, self.t(Bay::Deck)).position;
-                let on = off.with_y(0.0).length() < 0.45 + RADIUS + 0.05 && off.y > -0.25;
+                let on = Self::on_bed(feet, self.t(Bay::Deck), 1.2) && self.off_bed(feet).y > -0.25;
                 match (on, self.stands(Bay::Deck)) {
                     (true, stands) if beside || !stands => Hold::Flies,
                     (false, false) if over.is_some() => Hold::LetDown(feet.y, 0.0),

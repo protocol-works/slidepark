@@ -526,6 +526,24 @@ fn the_airbed_flies_back_up_with_whoever_stands_on_it() {
         Step::Wait(0.4),
     ]);
     play(&mut game, steps);
+    let there = game.player().feet;
+    assert!((there - bed).length() < 0.35, "{there} {bed}");
+    // It does not go without them.
+    play(
+        &mut game,
+        vec![Step::WalkTo(bed.with_y(0.0) + Vec3::Z * 1.7)],
+    );
+    press(&mut game);
+    play(&mut game, vec![Step::Wait(4.0)]);
+    press(&mut game);
+    play(
+        &mut game,
+        vec![
+            Step::Wait(0.5),
+            Step::WalkTo(bed.with_y(0.0)),
+            Step::Wait(0.4),
+        ],
+    );
     let was = *game.player();
     assert!((was.feet - bed).length() < 0.35, "{} {bed}", was.feet);
     press(&mut game);
