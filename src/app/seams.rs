@@ -37,7 +37,7 @@ const AROUND: usize = 90;
 /// Ticks written at the start of a ride and at its end.
 const EDGE: usize = 240;
 /// Longest ride, in ticks, and the evening before the late tram.
-const LIMIT: usize = 60 * 480;
+const LIMIT: usize = 60 * 900;
 
 /// How much two pictures differ, in 8-bit levels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -133,7 +133,8 @@ fn rehearse(game: &mut Game, walk: &mut Option<ScriptRunner>, ride: usize) -> Bu
             return Ok((changes, tick + 1));
         }
     }
-    Err(format!("the ride on {} did not arrive", LINKS[ride].name).into())
+    let stuck = walk.as_ref().map_or(&[][..], ScriptRunner::stuck);
+    Err(format!("the ride on {} did not arrive: {:?} at {}, {stuck:?}", LINKS[ride].name, game.mode(), game.player().feet).into())
 }
 
 /// Plays ride `ride` and measures its two seams, writing frames under `out` when given.
@@ -389,7 +390,8 @@ mod tests {
                 ..LoadOptions::default()
             })
             .expect("every zone and link builds");
-            let rides: Vec<usize> = (0..LINKS.len()).collect();
+            // The late tram first, whose way out is the longest, and the others in their order.
+            let rides: Vec<usize> = [LATE_TRAM].into_iter().chain((0..LINKS.len()).filter(|ride| *ride != LATE_TRAM)).collect();
             let seams =
                 measure(world, &rides, None, (480, 270), rendering).expect("every ride arrives");
             assert_eq!(seams.len(), LINKS.len() * 2, "{seams:?}");

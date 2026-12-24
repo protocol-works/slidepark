@@ -5,7 +5,7 @@ use relic::prelude::*;
 
 use super::super::super::TRAM_Z;
 use super::super::queue;
-use super::{LIFT, ease};
+use super::ease;
 use crate::interact::film::Departs;
 use crate::links::late::night;
 
@@ -79,7 +79,7 @@ mod tests {
         assert!((closes(THERE) - 1.0).abs() < 1e-6 && lamps(THERE) < 1e-6);
         assert!(departs(THERE, Vec3::ZERO).gone && !departs(THERE - 0.05, Vec3::ZERO).gone);
         assert!((0..queue::CAST).all(|who| sits(who, THERE - 4.0)));
-        const { assert!(LIFT > 1.0) };
+        const { assert!(super::super::LIFT > 1.0) };
         // The walls are below the windows of the car before that is among them.
         let front = |t: f32| TRAM_Z - tram::HALF_LEN - far(t);
         let t = (0..200).map(|k| k as f32 * 0.05).find(|t| front(*t) < -HALF_L).expect("it gets there");

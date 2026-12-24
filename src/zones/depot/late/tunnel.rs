@@ -29,6 +29,7 @@ pub const TURNS: f32 = 84.0;
 const LARGER: f32 = 1.7;
 const MIDDLE: Vec2 = Vec2::new(0.0, 3.6);
 /// How far its panes are from the middle.
+#[cfg(test)]
 pub const RADIUS: f32 = ROUND * LARGER;
 /// The rows: how many there are, how many of those stand before the doors, and where the first in the shed is.
 pub const ROWS: usize = 6;

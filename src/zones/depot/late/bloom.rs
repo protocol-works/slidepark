@@ -50,7 +50,7 @@ const ABOARD: usize = 1;
 const REACHES: f32 = 3.4;
 const CHANGES: f32 = 34.0;
 /// The colour of the tubes nearest to the car when the ride takes over.
-const NEAR: f32 = 0.67;
+const NEAR: f32 = 0.70;
 
 /// All of it.
 pub struct Blooms {
@@ -355,7 +355,7 @@ impl Blooms {
                     let [r, g, b, _] = hue(own + (NEAR - own) * closes);
                     light.color = [r, g, b];
                 }
-                let stays = if i == ABOARD { 1.0 + 0.6 * ease((drives - 7.0) / 3.4) } else { 1.0 - ease((drives - 1.0) / 4.0) };
+                let stays = if i == ABOARD { 1.0 - 0.2 * ease((drives - 7.0) / 3.4) } else { 1.0 - ease((drives - 1.0) / 4.0) };
                 light.intensity = WANDERS * bright * ease((t - from) / 5.0) * stays;
             }
         }
