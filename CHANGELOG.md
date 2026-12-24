@@ -14,13 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a beach ball one can bat away, and then uphill through the air into a sun that is a rose of five hundred petals.
 - The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
   a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
-  backwards. What stands still in the picture bears whoever climbs it: the crown of a splash is a stair, and so is what
-  a gust takes along. What is taken out of the picture keeps its moment. The film on the walls lights up turn by turn
+  backwards. What stands still in the picture bears whoever climbs it: the crown of a splash bears whoever climbs
+  it, and what a gust takes along hangs as a stair. What is taken out of the picture keeps its moment. The film on the walls lights up turn by turn
   as one winds. What a take has gone through stays in the air as film-coloured pictures of itself, a train of bathing
   costumes, crowns inside a crown, pages along their own way, and opens like a fan once all three stand still. Whoever
-  stands on the pool where water has fallen in, and looks through the diamond, goes up with it. When the padlock opens the
+  stands on the pool where water has fallen in, and looks through the diamond, goes up with it, high enough for the
+  sun deck; an airbed takes one there too, once round over the pool. When the padlock opens the
   afternoon lets go: all that the wind had winds up into the reel, and the slide turns into a tunnel of film.
   Wheels that run freely and floors that come and go are there for any room.
+- The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
+  like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
+  place in August 1988. Three in a row, and the whole vortex turns over. Four strips of film come down across the way,
+  one with somebody waving in the hole that one slides through, and the last picture is the Cutting Room, until it
+  ripples and is a way in. And back, on the film itself: a ribbon without sides over sprocket wheels eight metres high,
+  past the strip that the Cutting Room is one picture of, through the gate and the lens of a projector as large as a
+  house, and then on nothing but its beam, towards one's own shadow on a screen that shows Terminus.
 - Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
   Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
   into a hall of iron and leaded glass that the two of them build together. The tram has caught
@@ -622,6 +630,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
   version was started for the first time. `--pace` now times the frames after every such change one by one, and
   says how much of the slowest was the game's own work.
+- Shapes that were missing a strip because one corner was not a number are whole: the slats of the
+  Picture House's fire shutter, one eave of the tram's roof, one side of the Pier's boat, the cages of
+  the Cistern's lamps, its net floats, and the lamp outside its slide. A test looks for such corners
+  in every room and on every ride.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the

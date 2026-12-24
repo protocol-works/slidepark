@@ -9,6 +9,8 @@ use crate::interact::kit::Parts;
 use crate::zone::Collider;
 use crate::zones::cinema::{hash, shash};
 
+/// How high it is: over the lawn that rises behind it.
+const HIGH: f32 = 2.3;
 /// Half of how wide it is, and how far its shoulders are clipped.
 const HALF: f32 = 0.45;
 const SHOULDER: f32 = 0.10;
@@ -57,17 +59,17 @@ pub fn build(works: &mut Works<'_>, left: f32, right: f32) {
     let (from, to) = (ARM.0.x - 0.12, ARM.1.x + 0.12);
     // Over the water it is clipped short from below.
     for ((a, b), foot, high) in [
-        (line(left - 0.75, from), 0.0, 1.9),
-        (line(from, to), 0.34, 1.9),
-        (line(to, 5.0), 0.0, 1.9),
-        (line(7.0, right + 0.95), 0.0, 1.9),
+        (line(left - 0.75, from), 0.0, HIGH),
+        (line(from, to), 0.34, HIGH),
+        (line(to, 5.0), 0.0, HIGH),
+        (line(7.0, right + 0.95), 0.0, HIGH),
         (
             (
                 Vec3::new(left - 0.3, 0.0, 0.0),
                 Vec3::new(left - 0.3, 0.0, back),
             ),
             0.0,
-            2.05,
+            HIGH + 0.1,
         ),
         (
             (
@@ -75,7 +77,7 @@ pub fn build(works: &mut Works<'_>, left: f32, right: f32) {
                 Vec3::new(right + 0.5, 0.0, 0.0),
             ),
             0.0,
-            2.05,
+            HIGH + 0.1,
         ),
     ] {
         own.run(a, b, foot, high);
@@ -111,8 +113,17 @@ impl Hedge {
         let out = along.cross(Vec3::Y);
         let long = a.distance(b);
         let shape = round(foot, high);
-        let point = |s: f32, k: usize| {
-            let (off, up, round) = shape[k.min(shape.len() - 1)];
+        // `k` counts the points of its outline, and what is between two of them is there too, so that every
+        // side of it is lit as what it is.
+        let point = |s: f32, k: f32| {
+            let low = (k.max(0.0) as usize).min(shape.len() - 2);
+            let ((a0, b0, c0), (a1, b1, c1)) = (shape[low], shape[low + 1]);
+            let part = (k - low as f32).clamp(0.0, 1.0);
+            let (off, up, round) = (
+                a0 + (a1 - a0) * part,
+                b0 + (b1 - b0) * part,
+                c0 + (c1 - c0) * part,
+            );
             // Uneven as leaves are, and not at the ends, where the next piece begins.
             let at = a.x + a.z + along.x * s + along.z * s;
             let ends = (s.min(long - s) / 0.4).clamp(0.0, 1.0);
@@ -126,13 +137,24 @@ impl Hedge {
         };
         let cells = (long * 3.0).ceil().max(2.0) as u32;
         let rows = shape.len() - 1;
-        self.body.sheet(cells, rows as u32, |u, v| {
-            point(long * u, (v * rows as f32).round() as usize)
-        });
+        self.body
+            .sheet(cells, rows as u32, |u, v| point(long * u, v * rows as f32));
+        // Its two ends, or the sun would shine in there and out at the other side.
+        for end in [false, true] {
+            self.body.sheet(2, 7, |u, v| {
+                let u = if end { u } else { 1.0 - u };
+                let s = if end { long } else { 0.0 };
+                let (front, back) = (point(s, 7.0 * v).0, point(s, 14.0 - 7.0 * v).0);
+                let at = front.lerp(back, u);
+                (at, [2.0 * HALF * u / LEAVES, at.y / LEAVES])
+            });
+        }
         if foot > 0.0 {
             // Its lower side, over the water.
             self.body.sheet(cells, 1, |u, v| {
-                point(long * (1.0 - u), if v < 0.5 { 0 } else { 14 })
+                let ((front, uv), (back, _)) =
+                    (point(long * (1.0 - u), 0.0), point(long * (1.0 - u), 14.0));
+                (front.lerp(back, v), [uv[0], uv[1] + v * 0.6])
             });
         } else {
             // Earth along the foot of it.

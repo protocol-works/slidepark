@@ -127,7 +127,11 @@ impl FilmState {
         let decks = set
             .decks
             .iter()
-            .map(|deck| DeckState::new(&deck.solids, walkers, props))
+            .enumerate()
+            .map(|(index, deck)| {
+                let props = (index >= set.wet).then_some(&mut *props);
+                DeckState::new(&deck.solids, walkers, props)
+            })
             .collect();
         let sizes: Vec<f32> = (gameplay.items.iter())
             .map(|item| {

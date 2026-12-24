@@ -10,13 +10,19 @@
 //!   rings under the rider's hand;
 //! - `lucid/again.rs`: the last slide, down the hillside of the first lap once more and up into the sun.
 //!
+//! - `lucid/vortex.rs`: the film vortex, to the Cutting Room; `lucid/projector.rs`: the way
+//!   back, on the film itself; `lucid/film.rs`: film with light behind it.
+//!
 //! The others are plain closed tubes for now.
 
 mod again;
 mod down;
+mod film;
 mod kit;
+mod projector;
 pub mod strike;
 mod through;
+mod vortex;
 
 use relic::prelude::*;
 
@@ -25,7 +31,7 @@ use super::rail::{Pace, Rail, RideSpec};
 use super::slides::course::Course;
 use super::tube::{Form, Section, TubeStyle, Wear, add_tube};
 use super::{Bore, Link, RideMark};
-use crate::interact::kit::find;
+use crate::interact::kit::{find, find_all};
 use crate::shared::Shared;
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 
@@ -84,6 +90,9 @@ struct Ride {
     marks: &'static [(f32, &'static str)],
     /// The stretch without a roof, as fractions of its length.
     open: Option<(f32, f32)>,
+    /// The stretch without any tube at all, where what bears the rider comes from [`Self::dress`]. The way is
+    /// straight at both ends of it.
+    bare: Option<(f32, f32)>,
     /// How fast it goes where, if not by its fall alone.
     pace: &'static [Pace],
     bank: (f32, f32),
@@ -101,12 +110,54 @@ const fn plain(middle: fn(Course) -> Course, color: u32) -> Ride {
         color,
         marks: &[(0.5, "half-way")],
         open: None,
+        bare: None,
         pace: &[],
         bank: BANK,
         corners: 1.0,
         dress: None,
         hand: None,
     }
+}
+
+/// Lays the tube of a ride that has none from `bare.0` to `bare.1`, fractions of `rail`: a length at either end
+/// that is open towards the middle.
+fn ends(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    rail: &Rail,
+    style: &TubeStyle,
+    bare: (f32, f32),
+) -> BuildResult<()> {
+    let length = rail.length();
+    for (from, to) in [(0.0, bare.0 * length), (bare.1 * length, length)] {
+        const POINTS: u32 = 40;
+        let points = (0..=POINTS)
+            .map(|k| rail.position(from + (to - from) * k as f32 / POINTS as f32))
+            .collect();
+        let part = Rail::from_curve(&CatmullRomCurve::new(points), 0.3);
+        add_tube(scene, ctx, &part, style, &|_, _| Section {
+            color: ENDS,
+            form: Form::Closed,
+        })?;
+        // The tube builder shuts both ends of what it lays; this one is open.
+        let (at, out) = if from == 0.0 {
+            (rail.position(to), rail.tangent(to))
+        } else {
+            (rail.position(from), -rail.tangent(from))
+        };
+        let shut = find_all(scene, |name| matches!(name, "tube-sleeve" | "tube-end"));
+        for node in shut {
+            let beyond = scene.node_world_aabb(node).is_some_and(|b| {
+                let off = (b.min + b.max) * 0.5 - at;
+                let along = off.dot(out);
+                (2.0..=9.5).contains(&along) && (off - out * along).length() < 2.5
+            });
+            if beyond {
+                scene.remove_node(node);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
@@ -116,13 +167,13 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
         Rail::from_curve(&CatmullRomCurve::new(points), 0.3).banked(ride.bank.0, ride.bank.1);
     let length = rail.length();
     let style = TubeStyle {
-        seen: ride.open.is_some(),
+        seen: ride.open.is_some() || ride.bare.is_some(),
         ..style()
     };
     let own = ride.open.unwrap_or((END, 1.0 - END));
     let mut scene = blank_scene(0x000000);
     scene.ambient_light = AmbientLight::new(0xf0e8ff, 0.05);
-    add_tube(&mut scene, ctx, &rail, &style, &|_, mid| Section {
+    let plan = |mid: f32| Section {
         color: if (own.0..own.1).contains(&(mid / length)) {
             ride.color
         } else {
@@ -132,7 +183,12 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             Some((from, to)) if (from..to).contains(&(mid / length)) => Form::Open,
             _ => Form::Closed,
         },
-    })?;
+    };
+    if let Some(bare) = ride.bare {
+        ends(&mut scene, ctx, &rail, &style, bare)?;
+    } else {
+        add_tube(&mut scene, ctx, &rail, &style, &|_, mid| plan(mid))?;
+    }
     let aboard = Shared::<Aboard>::default();
     let animate = match ride.dress {
         Some(dress) => dress(&mut scene, ctx, &rail, &aboard)?,
@@ -141,7 +197,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
     let carriage = find(&scene, kit::RIDER).first().copied();
     let mut spec = RideSpec::slide(style.radius);
     // In the open there is a horizon, and it stays level.
-    spec.level = ride.open.is_some();
+    spec.level = style.seen;
     // Without contact shadows, as in the Deep Sky, for the same reason.
     let mut post = crate::vision::without_ghosts(crate::look::base())
         .with_exposure(1.05)
@@ -216,6 +272,7 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.908, "the-sea-in-it"),
         ],
         open: Some(down::OPEN),
+        bare: None,
         pace: &[
             Pace {
                 at: 0.0,
@@ -314,6 +371,7 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.815, "her-side"),
         ],
         open: Some(through::OPEN),
+        bare: None,
         pace: &[
             Pace {
                 at: 0.0,
@@ -371,18 +429,46 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
 
 /// To the Cutting Room.
 pub(super) fn terminus_to_cutting(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    build(
-        ctx,
-        &plain(
-            |course| course.arc(9.0, -110.0, 4.0).arc(9.0, -80.0, 3.0),
-            0xb8704a,
-        ),
-    )
+    let ride = Ride {
+        middle: vortex::course,
+        color: 0x7c4a34,
+        marks: vortex::MARKS,
+        open: Some(vortex::OPEN),
+        bare: None,
+        pace: vortex::PACE,
+        bank: BANK,
+        corners: 1.0,
+        dress: Some(vortex::dress),
+        hand: Some(Hand {
+            verb: "Turn over",
+            object: "slide",
+            within: vortex::REACH,
+            scripted: vortex::TOUCHES,
+        }),
+    };
+    build(ctx, &ride)
 }
 
-/// And back.
+/// And back, on the film itself.
 pub(super) fn cutting_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    build(ctx, &plain(|course| course.arc(10.0, 130.0, 4.6), 0xc8904a))
+    let ride = Ride {
+        middle: projector::course,
+        color: ENDS,
+        marks: projector::MARKS,
+        open: None,
+        bare: Some(projector::BARE),
+        pace: projector::PACE,
+        bank: BANK,
+        corners: 1.0,
+        dress: Some(projector::dress),
+        hand: Some(Hand {
+            verb: "Slap",
+            object: "film",
+            within: projector::REACH,
+            scripted: projector::TOUCHES,
+        }),
+    };
+    build(ctx, &ride)
 }
 
 /// To the Other Yous.

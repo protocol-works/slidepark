@@ -8,7 +8,7 @@ use relic::prelude::*;
 
 use super::gust;
 use super::mats::{Works, place, slab};
-use super::plan::{Bay, DEEP as BACK, GATE};
+use super::plan::{Bay, DEEP as BACK, GATE, LEDGE, LEDGE_AT};
 use super::splash::Splash;
 use super::state::{BALL, Cutting, FLYERS};
 use super::take::{self, ARM, BOARD, DEEP, ENTRY, POOL, RIM, WIDE};
@@ -152,7 +152,14 @@ pub fn build(works: &mut Works<'_>) -> Set {
         works.solid(a, b);
     }
     works.fix(lining, m.lining, "cutting-pool");
-    let dark = m.lining.with_color_hex(0x7a8c86).with_roughness(0.08);
+    // And so are those on the wall next to it, before which the splash stands.
+    let (wall, foot) = (LEDGE_AT.0, LEDGE_AT.1.y - 0.15);
+    slab(
+        &mut wet,
+        Vec3::new(wall.x + 0.036, 0.0, wall.y),
+        Vec3::new(wall.x + 0.06, LEDGE - 0.24, foot),
+    );
+    let dark = m.lining.with_color_hex(0x35727a).with_roughness(0.10);
     works.trinket(wet, dark, "cutting-wet");
     // The paving round it, and its rounded edge.
     let mut paving = Parts::new();

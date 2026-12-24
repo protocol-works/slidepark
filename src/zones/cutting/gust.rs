@@ -11,8 +11,9 @@ use super::plan::{LEDGE, ease};
 use crate::interact::spec::Pose3;
 use crate::zones::cinema::{hash, shash};
 
-/// The moments worth stopping at: everybody lies in the sun, and everything hangs in the air.
-pub const MOMENTS: [f32; 2] = [1.6, GUST];
+/// The moments worth stopping at: everybody lies in the sun, everything hangs in the air, and one of the
+/// airbeds has come down on the pool.
+pub const MOMENTS: [f32; 3] = [1.6, GUST, DOWN];
 /// When everything the gust took is at its highest.
 pub const GUST: f32 = 9.5;
 /// How hard things fall in this wind, in metres per second squared.

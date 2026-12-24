@@ -56,8 +56,8 @@ fn whoever_stands_where_water_falls_back_up_is_lifted_and_stands_there() {
             let mut game = game();
             let mut steps = until("calm");
             steps.extend([
-                Step::WalkTo(Vec3::new(-1.2, 0.0, 2.4)),
-                Step::WalkTo(Vec3::new(-2.1, 0.0, 0.0)),
+                Step::WalkTo(Vec3::new(-3.1, 0.0, 1.7)),
+                Step::WalkTo(Vec3::new(-3.1, 0.0, 0.0)),
                 Step::WalkTo(from + off),
                 Step::Wait(0.3),
             ]);
@@ -112,8 +112,8 @@ fn time_runs_back_under_whoever_walks_on_the_water_and_the_water_bears_them() {
     let mut game = game();
     let mut steps = until("calm");
     steps.extend([
-        Step::WalkTo(Vec3::new(-1.2, 0.0, 2.4)),
-        Step::WalkTo(Vec3::new(-2.1, 0.0, 0.0)),
+        Step::WalkTo(Vec3::new(-3.1, 0.0, 1.7)),
+        Step::WalkTo(Vec3::new(-3.1, 0.0, 0.0)),
         Step::WalkTo(Vec3::new(-1.0, 0.0, -1.0)),
         Step::Goggles,
     ]);
@@ -129,17 +129,21 @@ fn time_runs_back_under_whoever_walks_on_the_water_and_the_water_bears_them() {
 #[test]
 fn the_airbed_flies_back_up_with_whoever_stands_on_it() {
     let mut game = game();
-    let bed = gust::flyer(gust::CARPET, LONG).position;
+    let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
     let mut steps = until("calm");
     steps.push(Step::WalkTo(super::super::plan::stand(Bay::Deck)));
     steps.push(Step::LookAt(
         super::super::plan::HUBS[1] + Vec3::new(0.0, 1.8, -3.0),
     ));
-    steps.extend(super::super::play::wind(Bay::Deck, 0.0, LONG));
+    steps.extend(super::super::play::wind(
+        Bay::Deck,
+        gust::MOMENTS[0],
+        gust::DOWN,
+    ));
     steps.extend([
         Step::Wait(1.0),
-        Step::WalkTo(Vec3::new(-0.2, 0.0, 2.4)),
-        Step::WalkTo(Vec3::new(-1.6, 0.0, 0.0)),
+        Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
+        Step::WalkTo(Vec3::new(-0.9, 0.0, 0.0)),
         Step::WalkTo(Vec3::new(-1.3, 0.0, -2.0)),
         Step::WalkTo(bed.with_y(0.0)),
         Step::Wait(0.4),
@@ -199,8 +203,8 @@ fn whoever_steps_off_the_water_that_rises_is_let_down_and_walks_out() {
     let mut game = game();
     let mut steps = until("calm");
     steps.extend([
-        Step::WalkTo(Vec3::new(-1.2, 0.0, 2.4)),
-        Step::WalkTo(Vec3::new(-2.1, 0.0, 0.0)),
+        Step::WalkTo(Vec3::new(-3.1, 0.0, 1.7)),
+        Step::WalkTo(Vec3::new(-3.1, 0.0, 0.0)),
         Step::WalkTo(from),
         Step::Goggles,
     ]);
@@ -236,4 +240,142 @@ fn whoever_steps_off_the_water_that_rises_is_let_down_and_walks_out() {
     // And the water bears again.
     play(&mut game, vec![Step::WalkTo(ENTRY), Step::Wait(0.3)]);
     assert!(game.player().feet.y.abs() < 0.02);
+}
+
+/// The room with its three takes wound to `at`, in seconds of their wheels, and how far these have been
+/// turned for that.
+fn set_to(at: [f32; 3]) -> (Cutting, Acts, [f32; 3]) {
+    let (mut room, mut acts) = (Cutting::default(), Acts::default());
+    let to: [f32; 3] = std::array::from_fn(|k| (at[k] - Bay::ALL[k].start()) / ROUND);
+    for k in 0..=400 {
+        let turns = to.map(|to| to * (k as f32 / 400.0));
+        turn(&mut room, &mut acts, turns, None, Year::Today);
+    }
+    for _ in 0..240 {
+        turn(&mut room, &mut acts, to, None, Year::Today);
+    }
+    (room, acts, to)
+}
+
+/// Lets time run back for `seconds` with somebody in the room who is at `feet` of it.
+fn look_back(
+    (room, acts, turns): &mut (Cutting, Acts, [f32; 3]),
+    seconds: f32,
+    feet: impl Fn(&Cutting) -> Vec3,
+) -> [f32; 3] {
+    for _ in 0..(seconds / DT) as u32 {
+        let feet = feet(room);
+        turn(room, acts, *turns, Some(feet), Year::Beside);
+    }
+    Bay::ALL.map(|bay| room.t(bay))
+}
+
+/// Whether `now` is `then`, by the takes.
+fn same(now: f32, then: f32) -> bool {
+    (now - then).abs() < 0.03
+}
+
+#[test]
+fn whoever_rides_flies_or_climbs_finds_the_other_takes_as_they_were() {
+    let index = take::CLOTS - 1;
+    let up = |room: &Cutting| {
+        let at = take::lump(index, room.t(Bay::Pool).min(take::lands(index)));
+        at.with_y(at.y.max(0.0))
+    };
+    // Up with the water.
+    let mut all = set_to([11.4, gust::GUST, tower::WATER]);
+    let [pool, deck, slide] = look_back(&mut all, 5.0, up);
+    assert!(same(pool, SPRING), "{pool}");
+    assert!(
+        same(deck, gust::GUST) && same(slide, tower::WATER),
+        "{deck} {slide}"
+    );
+    // On to the ledge with the goggles on: what hangs there goes on hanging.
+    let ledge = Vec3::new(0.15, LEDGE, -2.5);
+    let [pool, deck, slide] = look_back(&mut all, 6.0, |_| ledge);
+    assert!(same(pool, SPRING), "{pool}");
+    assert!(
+        same(deck, gust::GUST) && same(slide, tower::WATER),
+        "{deck} {slide}"
+    );
+    // Up on it, and on the platform.
+    for feet in [
+        gust::flyer(gust::TOWEL, gust::GUST).position,
+        Vec3::new(4.8, TOP, -6.5),
+    ] {
+        let now = look_back(&mut all, 6.0, |_| feet);
+        assert!(same(now[0], SPRING) && same(now[1], gust::GUST), "{now:?}");
+        assert!(same(now[2], tower::WATER), "{now:?}");
+    }
+
+    // With the airbed, from the water up to where it hangs as a step.
+    let mut all = set_to([CROWN, gust::DOWN, tower::WATER]);
+    let bed = |room: &Cutting| gust::flyer(gust::CARPET, room.t(Bay::Deck)).position;
+    let now = look_back(&mut all, 9.0, bed);
+    assert!(same(now[0], CROWN) && same(now[1], gust::GUST), "{now:?}");
+    assert!(same(now[2], tower::WATER), "{now:?}");
+
+    // On a lump of the crown nothing goes back at all.
+    let mut all = set_to([CROWN, gust::DOWN, tower::REACHED]);
+    let lump = take::clot(2, CROWN).expect("it is up");
+    let now = look_back(&mut all, 4.0, |_| lump);
+    assert!(same(now[0], CROWN) && same(now[1], gust::DOWN), "{now:?}");
+    assert!(same(now[2], tower::REACHED), "{now:?}");
+}
+
+#[test]
+fn from_the_floor_of_the_drum_all_three_go_back_and_up_there_only_to_what_takes_one_on() {
+    let mut all = set_to([12.0, 14.0, 12.0]);
+    let now = look_back(&mut all, 24.0, |_| Vec3::new(0.0, 0.0, 4.0));
+    assert!(now.iter().all(|t| *t < 0.1), "{now:?}");
+    // A gust that has gone by hangs again for whoever looks back on the deck.
+    let mut all = set_to([12.0, 13.0, 12.0]);
+    let now = look_back(&mut all, 12.0, |_| Vec3::new(0.15, LEDGE, -2.5));
+    assert!(same(now[1], gust::GUST), "{now:?}");
+    assert!(now[0] > 11.5 && now[2] > 11.5, "{now:?}");
+    // And up by the slide its water runs again.
+    let mut all = set_to([12.0, gust::GUST, 12.0]);
+    let now = look_back(&mut all, 14.0, |_| Vec3::new(4.8, TOP, -6.5));
+    assert!(same(now[2], tower::WATER), "{now:?}");
+}
+
+#[test]
+fn both_ways_up_go_all_the_way_from_the_floor_to_the_slide() {
+    // On the water, up with it, and by what hangs in the wind, all of it with the goggles on.
+    let mut game = game();
+    let mut steps = until("calm");
+    steps.push(Step::WalkTo(super::super::plan::stand(Bay::Deck)));
+    steps.push(Step::LookAt(
+        super::super::plan::HUBS[1] + Vec3::new(0.0, 1.8, -3.0),
+    ));
+    steps.extend(super::super::play::wind(
+        Bay::Deck,
+        gust::MOMENTS[0],
+        gust::GUST,
+    ));
+    let index = take::CLOTS - 1;
+    let ball = take::ball(SPRING).position;
+    steps.extend([
+        Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
+        Step::WalkTo(Vec3::new(-0.9, 0.0, 0.0)),
+        Step::WalkTo(take::lump(index, take::lands(index)).with_y(0.0)),
+        Step::Goggles,
+        Step::Wait(4.5),
+        Step::LookAt(Vec3::new(0.15, LEDGE, -2.5)),
+        Step::Jump,
+        Step::WalkTo(ball),
+        Step::Wait(0.6),
+        Step::Jump,
+        Step::WalkTo(Vec3::new(0.15, LEDGE, -2.5)),
+    ]);
+    steps.extend((0..gust::FLYERS).map(|k| Step::WalkTo(gust::flyer(k, gust::GUST).position)));
+    steps.extend([Step::Jump, Step::WalkTo(Vec3::new(4.75, TOP, -6.6))]);
+    play(&mut game, steps);
+    let feet = game.player().feet;
+    assert!((feet.y - TOP).abs() < 0.03, "{feet}");
+    // The other way is the one of the script, up to the platform.
+    let mut game = super::game();
+    play(&mut game, until("top"));
+    let feet = game.player().feet;
+    assert!((feet.y - TOP).abs() < 0.03, "{feet}");
 }

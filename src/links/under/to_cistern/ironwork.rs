@@ -39,7 +39,7 @@ fn lamp(iron: &mut Batch, glass: &mut Batch, at: Vec3, out: Vec3) {
             .map(|i| {
                 let t = i as f32 / 8.0 * PI;
                 Vec3::new(a.cos(), 0.0, a.sin()) * (-0.14 * t.cos())
-                    + Vec3::Y * (0.078 + 0.108 * t.sin().powf(0.8))
+                    + Vec3::Y * (0.078 + 0.108 * t.sin().max(0.0).powf(0.8))
             })
             .collect();
         body.bent(&line, 0.005, 6);
