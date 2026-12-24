@@ -1,4 +1,4 @@
-//! The river: one surface of real water from the tube to the rose, and the bed under it. What stands on
+//! The river: one surface of real water from the tube to the sea, and the bed under it. What stands on
 //! both sides of it is in `rim.rs`.
 
 use relic::core::Vertex;
@@ -12,6 +12,8 @@ use crate::zone::{BuildCtx, BuildResult};
 const SECTION: f32 = 2.0;
 /// Metres after which the pictures on it begin again: eight tiles of the stone, and many of the enamel.
 const WRAPS: f32 = 32.0;
+/// How fast it flows, metres a second.
+const FLOW: f32 = 3.2;
 /// How far the water goes into its rim.
 const TUCKED: f32 = 0.22;
 
@@ -35,9 +37,9 @@ fn surface(flow: f32) -> WaterSurface {
         .with_shoreline_foam(0.55)
 }
 
-/// The course of the water from the mouth of the tube to the rose.
+/// The course of the water from the mouth of the tube to the sea.
 fn course(way: &Way) -> WaterCourse {
-    let (from, to) = (way.stops.mouth - 0.3, way.stops.rose + 0.2);
+    let (from, to) = (way.stops.mouth - 0.3, way.stops.sea + 0.2);
     let count = ((to - from) / SECTION).ceil() as usize;
     WaterCourse::new((0..=count).map(|k| {
         let s = from + (to - from) * k as f32 / count as f32;
@@ -68,7 +70,7 @@ const HULL: [(f32, f32, f32); 4] = [
 /// The meshes of a strip under the river all along it, through the places that `line` tells.
 fn strip(way: &Way, line: &[(f32, f32, f32)], down: bool) -> MeshData {
     let stops = &way.stops;
-    let (from, to) = (stops.mouth - 0.6, stops.rose);
+    let (from, to) = (stops.mouth - 0.6, stops.sea);
     let rows = ((to - from) / SECTION).ceil() as usize;
     let place = |s: f32| -> Vec<(Vec3, f32)> {
         let (at, _, right) = way.water(s);
@@ -119,12 +121,25 @@ fn strip(way: &Way, line: &[(f32, f32, f32)], down: bool) -> MeshData {
     mesh
 }
 
+/// Has the river lose its colours: it is so far `pale`.
+pub fn pale(scene: &mut Scene, river: NodeId, pale: f32) {
+    if let Some(river) = scene.water_mut(river) {
+        let own = surface(FLOW);
+        let last = own.with_colors_hex(0xe2e4dc, 0x7c8a8b);
+        let mix = |a: [f32; 3], b: [f32; 3]| Vec3::from(a).lerp(Vec3::from(b), pale).to_array();
+        river.surface.shallow_color = mix(own.shallow_color, last.shallow_color);
+        river.surface.deep_color = mix(own.deep_color, last.deep_color);
+        river.surface.reflectivity = own.reflectivity * (1.0 - 0.75 * pale);
+        river.surface.shoreline_foam = own.shoreline_foam * (1.0 - pale);
+    }
+}
+
 /// Lays the river, and what it runs in.
-pub fn lay(scene: &mut Scene, ctx: &mut BuildCtx<'_>, way: &Way) -> BuildResult<()> {
-    scene.add_water(
+pub fn lay(scene: &mut Scene, ctx: &mut BuildCtx<'_>, way: &Way) -> BuildResult<NodeId> {
+    let river = scene.add_water(
         Water::along(course(way))
             .with_name("again-river")
-            .with_surface(surface(3.2)),
+            .with_surface(surface(FLOW)),
     );
     // Pale stone without joints: at this speed they would flicker.
     let stone = (ctx.assets)
@@ -141,7 +156,7 @@ pub fn lay(scene: &mut Scene, ctx: &mut BuildCtx<'_>, way: &Way) -> BuildResult<
                 .with_cast_shadow(false),
         );
     }
-    Ok(())
+    Ok(river)
 }
 
 const _: () = assert!(UNDER < 0.85, "the water is over the floor of the tube");

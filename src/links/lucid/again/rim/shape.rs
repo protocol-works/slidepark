@@ -114,7 +114,7 @@ fn petals() -> impl Iterator<Item = Vec2> {
     (0..10).map(|k| Vec2::from_angle((k as f32 + 0.5) / 10.0 * TAU))
 }
 
-/// The four stars between the roses, and how large they are: along, and up.
+/// The stars between the roses, and how large they are: along, and up.
 const STARS: [f32; 1] = [2.0];
 const STAR: (f32, f32) = (0.17, 0.36);
 
@@ -332,61 +332,40 @@ fn stone(mesh: &mut MeshData, paint: usize, round: &[Vec3], high: f32, table: bo
     }
 }
 
-/// Every stone, with the paints of one of two `kind`s of piece.
+/// The stones, with the paints of one of two `kind`s of piece: one in the heart of every rose, one in every
+/// star, and a small one on the clasp.
 pub fn stones(detail: Detail, kind: usize) -> MeshData {
     let mut mesh = empty();
     let whole = detail == Detail::Whole;
-    for (n, z) in ROSES.into_iter().enumerate() {
-        // Which paints go together: the petals in turn, the heart, and the ring outside.
-        let set = [[0, 1, 4], [2, 3, 0], [5, 0, 3], [3, 4, 1]][2 * kind + n];
-        if detail == Detail::Line {
-            let round = oval(Vec2::ZERO, Vec2::X, (0.36, 0.36), 4);
-            let round: Vec<Vec3> = round.into_iter().map(|p| by(z, p, 0.02)).collect();
-            stone(&mut mesh, set[0], &round, 0.02, false);
-        } else {
-            for (k, way) in petals().enumerate() {
-                let round = oval(way * 0.262, way, (0.112, 0.060), if whole { 9 } else { 4 });
-                let round: Vec<Vec3> = round.into_iter().map(|p| by(z, p, 0.006)).collect();
-                stone(&mut mesh, set[k % 2], &round, 0.030, false);
-            }
-            let heart = oval(
-                Vec2::ZERO,
-                Vec2::X,
-                (0.115, 0.115),
-                if whole { 8 } else { 4 },
-            );
-            let heart: Vec<Vec3> = heart.into_iter().map(|p| by(z, p, 0.012)).collect();
-            stone(&mut mesh, set[2], &heart, 0.060, whole);
-        }
-        // Outside, where the next bend sees it.
-        let many = if whole { 10 } else { 6 };
-        let round: Vec<Vec3> = (0..many)
-            .map(|k| {
-                let a = Vec2::from_angle(-(k as f32) / many as f32 * TAU) * 0.46;
-                Vec3::new(OUTER + 0.012, -0.30 + a.y, z + a.x)
-            })
-            .collect();
-        stone(&mut mesh, set[1], &round, 0.09, false);
+    let hearts = [[4, 2], [3, 0]][kind];
+    for (z, paint) in ROSES.into_iter().zip(hearts) {
+        let r = if detail == Detail::Line { 0.20 } else { 0.115 };
+        let heart = oval(Vec2::ZERO, Vec2::X, (r, r), if whole { 8 } else { 4 });
+        let heart: Vec<Vec3> = heart.into_iter().map(|p| by(z, p, 0.012)).collect();
+        stone(&mut mesh, paint, &heart, 0.060, whole);
     }
     if detail == Detail::Line {
         return mesh;
     }
     for z in STARS {
         let round = star().map(|p| by(z, p * 0.92, 0.010));
-        stone(&mut mesh, [2, 1][kind], &round, 0.055, whole);
+        stone(&mut mesh, [0, 5][kind], &round, 0.055, whole);
+        // Outside, where the next bend sees it.
+        let many = if whole { 10 } else { 6 };
+        for z in ROSES {
+            let round: Vec<Vec3> = (0..many)
+                .map(|k| {
+                    let a = Vec2::from_angle(-(k as f32) / many as f32 * TAU) * 0.20;
+                    Vec3::new(OUTER + 0.012, -0.30 + a.y, z + a.x)
+                })
+                .collect();
+            stone(&mut mesh, [0, 5][kind], &round, 0.06, false);
+        }
     }
     if whole {
-        // One on each clasp, and a small one in the eye of every scroll.
         let round = oval(Vec2::ZERO, Vec2::Y, (0.085, 0.048), 6);
         let round: Vec<Vec3> = round.into_iter().map(|p| by(0.0, p, 0.062)).collect();
-        stone(&mut mesh, [3, 0][kind], &round, 0.030, true);
-        for z in [0.36, 1.64, 2.36, 3.64] {
-            for up in [-1.0_f32, 1.0] {
-                let round = oval(Vec2::new(0.0, up * 0.295), Vec2::X, (0.030, 0.030), 5);
-                let round: Vec<Vec3> = round.into_iter().map(|p| by(z, p, 0.008)).collect();
-                stone(&mut mesh, 4, &round, 0.022, false);
-            }
-        }
+        stone(&mut mesh, [2, 4][kind], &round, 0.030, true);
     }
     mesh
 }

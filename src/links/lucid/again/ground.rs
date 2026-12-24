@@ -1,12 +1,13 @@
-//! The valley the river goes down into: a hillside in terraces with grass and flowers, a few palms, and
-//! mushrooms of every size. The largest stand at the river's edge, and it goes by under their caps.
+//! The valley the river goes down to the sea: a hillside in terraces with grass and flowers, a few palms,
+//! and mushrooms of every size. The largest stand at the river's edge, and it goes by under their caps. The
+//! nearer the sea, the fewer there are of anything.
 
 use std::f32::consts::TAU;
 
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::caps::{Kind, grow};
+use super::caps::{Kind, glow, grow};
 use super::course::{Way, along};
 use super::palms;
 use crate::links::hill::{Hour, Sprig, Sprout, sow};
@@ -19,10 +20,10 @@ const CELL: f32 = 2.5;
 /// How much further apart they are far away.
 const WIDER: f32 = 6.0;
 /// Where the close-meshed part of it begins, and where that ends.
-const CORE: [(f32, f32); 2] = [(-150.0, 100.0), (-270.0, 230.0)];
+const CORE: [(f32, f32); 2] = [(-135.0, 95.0), (-190.0, 200.0)];
 
 /// Where the middle of the valley is, from west to east.
-const MIDST: f32 = -27.0;
+const MIDST: f32 = -17.0;
 
 /// How far the ground is under the water at the river's edge.
 const UNDER: f32 = 1.25;
@@ -33,8 +34,8 @@ const STEP: f32 = 3.2;
 /// How far the channel reaches past the water.
 const RIM: f32 = 1.5;
 
-/// A place on the river: its middle on the water, half its width, and how much it lies on the hill.
-type Bank = (Vec3, f32, f32);
+/// A place on the river: its middle on the water, and half its width.
+type Bank = (Vec3, f32);
 
 /// The ground, for whoever stands something on it.
 pub struct Ground {
@@ -42,6 +43,9 @@ pub struct Ground {
     river: Vec<Bank>,
     /// How high the hill is by metres down the valley.
     falls: Vec<(f32, f32)>,
+    /// How far down the valley the hills come to their end, and how high the sea is there.
+    shore: f32,
+    sea: f32,
 }
 
 impl Ground {
@@ -49,40 +53,49 @@ impl Ground {
         let river: Vec<Bank> = (0..=way.rail.length() as u32)
             .map(|k| {
                 let s = k as f32;
-                (way.water(s).0, way.half(s), way.grounded(s))
+                (way.water(s).0, way.half(s))
             })
             .collect();
-        let (start, low) = (way.water(0.0).0, way.water(way.stops.lift).0);
+        let (start, sea) = (way.water(0.0).0, way.water(way.stops.sea).0);
         let mut falls = vec![(start.z - 260.0, start.y + 46.0)];
         falls.extend(
             (river.iter())
                 .step_by(12)
-                .take_while(|(at, ..)| at.z < low.z)
-                .map(|(at, ..)| (at.z, at.y - DAM)),
+                .take_while(|(at, _)| at.z < sea.z - 60.0)
+                .map(|(at, _)| (at.z, at.y - DAM)),
         );
-        falls.push((low.z + 80.0, low.y - DAM - 3.0));
-        falls.push((low.z + 600.0, low.y - 40.0));
-        Self { river, falls }
+        // There the land ends.
+        falls.push((sea.z - 10.0, sea.y - 7.0));
+        falls.push((sea.z + 500.0, sea.y - 30.0));
+        Self {
+            river,
+            falls,
+            shore: sea.z - 30.0,
+            sea: sea.y,
+        }
     }
 
-    /// How far `(x, z)` is from the edge of the river, how high that is and how much it lies on the hill.
-    fn river(&self, x: f32, z: f32) -> Bank {
+    /// How far `(x, z)` is from the edge of the river, and how high that is.
+    fn river(&self, x: f32, z: f32) -> (f32, f32) {
         /// Further away than this nobody asks how far.
         const REACH: f32 = 62.0;
-        let first = self.river.partition_point(|(at, ..)| at.z < z - REACH);
-        let last = self.river.partition_point(|(at, ..)| at.z < z + REACH);
+        let first = self.river.partition_point(|(at, _)| at.z < z - REACH);
+        let last = self.river.partition_point(|(at, _)| at.z < z + REACH);
         (self.river[first..last].iter())
-            .map(|(at, half, lies)| {
-                let off = (at.x - x).hypot(at.z - z) - half;
-                (Vec3::new(off, at.y, 0.0), *half, *lies)
-            })
-            .min_by(|a, b| a.0.x.total_cmp(&b.0.x))
-            .unwrap_or((Vec3::new(REACH, 0.0, 0.0), 0.0, 0.0))
+            .map(|(at, half)| ((at.x - x).hypot(at.z - z) - half, at.y))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap_or((REACH, 0.0))
     }
 
-    /// How far `(x, z)` is from the water where the river lies on the hill, or where it goes over it.
+    /// How far `(x, z)` is from the river.
     pub fn off(&self, x: f32, z: f32) -> f32 {
-        self.river(x, z).0.x
+        self.river(x, z).0
+    }
+
+    /// How much still grows at `(x, z)`: all of it up in the valley, and next to nothing by the sea.
+    fn lives(&self, x: f32, z: f32) -> f32 {
+        let dry = smooth(1.0, 3.0, self.height(x, z) - self.sea);
+        smooth(self.shore + 10.0, self.shore - 160.0, z).max(0.12) * dry
     }
 
     /// Its height at `(x, z)`.
@@ -91,20 +104,15 @@ impl Ground {
         let aside = (x - MIDST).abs();
         let sides = 46.0 * smooth(95.0, 330.0, aside) + 7.0 * smooth(45.0, 95.0, aside);
         let rough = 9.0 * fbm(x / 70.0, z / 70.0, 903) + 0.9 * fbm(x / 13.0, z / 13.0, 904);
-        let hill = along(&self.falls, z) + sides + rough;
-        let (
-            Vec3 {
-                x: off, y: level, ..
-            },
-            _,
-            lies,
-        ) = self.river(x, z);
+        let land = smooth(self.shore + 150.0, self.shore - 50.0, z + 1.6 * rough);
+        let hill = along(&self.falls, z) + (sides + rough) * land;
+        let (off, level) = self.river(x, z);
         // Somebody once laid terraces here, in some places better than in others.
         let rows = hill / STEP;
         let laid = STEP * (rows.floor() + smooth(0.66, 0.98, rows - rows.floor()));
         let there = smooth(-0.22, 0.0, fbm(x / 85.0, z / 85.0, 905)) * smooth(6.0, 20.0, off);
         let high = hill + (laid - hill) * there;
-        high + (level - UNDER - high) * smooth(30.0, 3.5, off) * lies
+        high + (level - UNDER - high) * smooth(30.0, 3.5, off)
     }
 }
 
@@ -208,7 +216,7 @@ pub fn turf(
         let off = ground.off(x, z);
         let bed = fbm(x / 26.0 + 9.0, z / 26.0, 953);
         let near = smooth(20.0, 2.0, off).powi(2);
-        let thick = near.max(0.30 * smooth(0.02, 0.26, bed));
+        let thick = near.max(0.30 * smooth(0.02, 0.26, bed)) * ground.lives(x, z);
         if off < RIM + 0.9 || hash1(k, 933) > thick {
             continue;
         }
@@ -238,18 +246,21 @@ struct Giant {
     /// Where its foot is on the ground, and how high it is.
     at: Vec3,
     high: f32,
+    /// Where along the river it stands.
+    by: f32,
 }
 
-/// The great ones, on both sides in turn: their caps reach out over the water.
+/// The great ones, on both sides in turn and further and further apart: their caps reach out over the
+/// water.
 fn giants(way: &Way, ground: &Ground) -> Vec<Giant> {
-    let (from, to) = (way.stops.bends[0] + 44.0, way.stops.lift - 4.0);
+    let (from, to) = (way.stops.bends[0] + 16.0, way.stops.bends[4] + 14.0);
     let mut all = Vec::new();
     let mut s = from;
     let mut k = 0;
     while s < to {
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
         let kind = [Kind::Fly, Kind::Gold, Kind::Fly, Kind::Ink, Kind::Gold][k as usize % 5];
-        let high = 12.5 + 10.0 * hash1(k, 981) + if kind == Kind::Ink { 8.0 } else { 0.0 };
+        let high = 12.5 + 9.0 * hash1(k, 981) + if kind == Kind::Ink { 7.0 } else { 0.0 };
         let (at, _, right) = way.water(s);
         let aside = way.half(s) + RIM + kind.foot() * high + 0.5 + 1.6 * hash1(k, 982);
         let foot = at + right * (side * aside);
@@ -257,31 +268,57 @@ fn giants(way: &Way, ground: &Ground) -> Vec<Giant> {
             kind,
             at: foot.with_y(drawn(ground, foot.x, foot.z) - 0.4),
             high,
+            by: s,
         });
-        s += 19.0 + 9.0 * hash1(k, 983);
+        s += 14.0 + 30.0 * smooth(from, to, s) + 5.0 * hash1(k, 983);
         k += 1;
     }
     all
 }
 
+/// The light in the gills of the great ones, which goes out one by one.
+pub struct Lights {
+    /// For each its mesh, which one it is there, its colour, and from where on the river it is out.
+    all: Vec<(NodeId, usize, Vec3, f32)>,
+}
+
+impl Lights {
+    /// For a rider at `s`.
+    pub fn show(&self, scene: &mut Scene, s: f32) {
+        for (node, slot, color, out) in &self.all {
+            // It takes three seconds or four.
+            let lit = 0.03 + 0.97 * smooth(*out, *out - 42.0, s);
+            if let Some(mesh) = scene.instanced_mesh_mut(*node) {
+                mesh.set_color_at(*slot, (*color * lit).to_array());
+            }
+        }
+    }
+}
+
 /// Mushrooms, from as high as a knee to as high as a house.
-pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) {
+///
+/// Returns the light of the great ones.
+pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) -> Lights {
     let mut places: [Vec<Mat4>; 4] = Default::default();
     let mut plant = |kind: Kind, at: Vec3, high: f32, k: u32| {
         let lean = Quat::from_rotation_z(0.12 * (hash1(k, 915) - 0.5))
             * Quat::from_rotation_y(TAU * hash1(k, 916));
-        places[kind as usize].push(Mat4::from_scale_rotation_translation(
-            Vec3::splat(high),
-            lean,
-            at,
-        ));
+        let place = Mat4::from_scale_rotation_translation(Vec3::splat(high), lean, at);
+        places[kind as usize].push(place);
+        place
     };
+    let mut gills: [Vec<Mat4>; 3] = Default::default();
+    let mut lights = Vec::new();
     // Whether a cap that is `wide` stays off the river there.
     let free = |x: f32, z: f32, wide: f32| ground.off(x, z) > wide + RIM + 0.4;
     let giants = giants(way, ground);
     for (n, giant) in giants.iter().enumerate() {
         let n = n as u32;
-        plant(giant.kind, giant.at, giant.high, 7000 + n);
+        let place = plant(giant.kind, giant.at, giant.high, 7000 + n);
+        // The first three stay as they are; each of the others is out by the time one has come to it.
+        let out = if n < 3 { f32::MAX } else { giant.by - 4.0 };
+        lights.push((giant.kind, gills[giant.kind as usize].len(), out));
+        gills[giant.kind as usize].push(place);
         // Its young ones stand round it.
         for j in 0..7_u32 {
             let k = 8000 + n * 16 + j;
@@ -303,6 +340,9 @@ pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) {
     let mut groups = 0;
     for n in 0..400_u32 {
         let (x, z) = somewhere(n, 911);
+        if hash1(n, 990) > ground.lives(x, z) {
+            continue;
+        }
         let kind = [Kind::Fly, Kind::Ink, Kind::Gold, Kind::Ink][(hash1(n, 919) * 3.99) as usize];
         let tall = 5.0 + 15.0 * hash1(n, 913).powi(2);
         let near = (giants.iter()).any(|giant| {
@@ -327,7 +367,7 @@ pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) {
             }
         }
         groups += 1;
-        if groups == 34 {
+        if groups == 30 {
             break;
         }
     }
@@ -335,7 +375,8 @@ pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) {
     for n in 0..90_u32 {
         let (x, z) = somewhere(n, 941);
         let round = 1.6 + 2.0 * hash1(n, 943);
-        if ground.off(x, z) > 18.0 || !free(x, z, round + 0.8) {
+        if hash1(n, 946) > ground.lives(x, z) || ground.off(x, z) > 18.0 || !free(x, z, round + 0.8)
+        {
             continue;
         }
         let count = (round * 3.6) as u32;
@@ -348,6 +389,11 @@ pub fn mushrooms(scene: &mut Scene, way: &Way, ground: &Ground) {
         }
     }
     grow(scene, places);
+    let nodes = glow(scene, gills);
+    let all = (lights.into_iter())
+        .map(|(kind, slot, out)| (nodes[kind as usize], slot, kind.light(), out))
+        .collect();
+    Lights { all }
 }
 
 /// A few palms on the terraces.
@@ -356,7 +402,7 @@ pub fn trees(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ground: &Ground) -> Buil
     for k in 0..200_u32 {
         let (x, z) = somewhere(k, 961);
         let off = ground.off(x, z);
-        if !(9.0..46.0).contains(&off) {
+        if !(9.0..46.0).contains(&off) || hash1(k, 965) > ground.lives(x, z) {
             continue;
         }
         let size = 0.75 + 0.5 * hash1(k, 963);
@@ -365,7 +411,7 @@ pub fn trees(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ground: &Ground) -> Buil
             Quat::from_rotation_y(TAU * hash1(k, 964)),
             Vec3::new(x, drawn(ground, x, z) - 0.3, z),
         ));
-        if places.len() == 30 {
+        if places.len() == 22 {
             break;
         }
     }
@@ -402,7 +448,10 @@ mod tests {
             over += u32::from(covered);
         }
         println!("{} great ones, {over} of them over the river", giants.len());
-        assert!(giants.len() > 10 && over > 5, "{over} of {}", giants.len());
+        assert!(giants.len() > 6 && over > 4, "{over} of {}", giants.len());
+        // Fewer and fewer.
+        let apart: Vec<f32> = giants.windows(2).map(|g| g[1].by - g[0].by).collect();
+        assert!(apart[apart.len() - 1] > 1.7 * apart[0], "{apart:?}");
     }
 
     /// The river is never under the ground, and the hill is one mesh.
@@ -414,7 +463,7 @@ mod tests {
         println!("{} points of the hill", mesh.vertices.len());
         assert!(mesh.vertices.len() < 65_000, "{}", mesh.vertices.len());
         let mut s = way.stops.mouth;
-        while s < way.stops.rose {
+        while s < way.stops.sea {
             let (at, _, right) = way.water(s);
             for aside in [-1.0, -0.5, 0.0, 0.5, 1.0] {
                 let p = at + right * (aside * (way.half(s) + 1.2));

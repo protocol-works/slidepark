@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The last slide of the fourth lap, in its first shape: a river out of the clouds and down the hillside of the first
-  lap, through the dome, the greenhouse and across the cinema's screen, with the bathers, the late tram, the whale and
-  a beach ball one can bat away, and then uphill through the air into a sun that is a rose of five hundred petals.
+- The last slide of the fourth lap: a river in a gilt channel, out of a dark tube and down an evening valley of
+  mushrooms as high as houses towards a sun that is a rose of glass. On the way down there is less and less of it all:
+  the lights under the caps go out one by one and the evening pales, until there is only the still sea of the last door.
 - The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
   a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
   backwards. What stands still in the picture bears whoever climbs it: the crown of a splash bears whoever climbs

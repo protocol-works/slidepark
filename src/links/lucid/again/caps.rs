@@ -7,7 +7,7 @@ use relic::core::Vertex;
 use relic::prelude::*;
 
 use crate::assets::register;
-use crate::links::meshkit::{hash1, noise, smooth};
+use crate::links::meshkit::{hash1, noise, smooth, tint};
 
 /// What grows here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +126,11 @@ impl Kind {
                 ],
             ],
         }
+    }
+
+    /// The light in its gills when they are lit.
+    pub fn light(self) -> Vec3 {
+        Vec3::from(tint(self.glows(), 1.5))
     }
 
     /// How far its foot, its cap and the height of its hem are, as shares of how high it is.
@@ -282,9 +287,17 @@ fn skin(kind: Kind) -> Texture2D {
 
 /// One of `kind`, a metre high, with `round` sides.
 fn mushroom(kind: Kind, round: u16) -> MeshData {
+    shape(kind, round, 0..3)
+}
+
+/// Those `parts` of it: 0 is the stem, 1 the gills, and 2 the cap.
+fn shape(kind: Kind, round: u16, parts: std::ops::Range<usize>) -> MeshData {
     let (deep, often) = kind.sags();
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for (part, line) in kind.line().into_iter().enumerate() {
+        if !parts.contains(&part) {
+            continue;
+        }
         let first = mesh.vertices.len() as u16;
         for (j, (r, y, v)) in line.iter().enumerate() {
             let a = line[j.saturating_sub(1)];
@@ -333,6 +346,32 @@ pub fn grow(scene: &mut Scene, places: [Vec<Mat4>; 4]) {
                 .with_pickable(false),
         );
     }
+}
+
+/// The gills of the great ones once more, a hair under their own, with light in them: one mesh for each of
+/// the first three kinds, at `places`. How much light there is each one's colour tells.
+pub fn glow(scene: &mut Scene, places: [Vec<Mat4>; 3]) -> [NodeId; 3] {
+    let mut kinds = Kind::ALL.into_iter();
+    places.map(|places| {
+        let kind = kinds.next().unwrap_or(Kind::Fly);
+        let picture = register(scene, &skin(kind));
+        let mut mesh = shape(kind, 40, 1..2);
+        for v in &mut mesh.vertices {
+            let at = Vec3::from(v.pos) + Vec3::from(v.normal) * 0.0015;
+            v.pos = at.to_array();
+        }
+        let look = StandardMaterial::new([1.0; 3], 0.0, 0.7)
+            .with_albedo_map(picture)
+            .with_emissive_map(picture)
+            .with_emissive(1.0)
+            .with_double_sided(true);
+        scene.add_instanced_mesh(
+            InstancedMesh::from_matrices(Geometry::custom(mesh), look, places)
+                .with_name("again-gills")
+                .with_cast_shadow(false)
+                .with_pickable(false),
+        )
+    })
 }
 
 #[cfg(test)]

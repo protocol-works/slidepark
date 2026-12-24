@@ -1,20 +1,21 @@
-//! The last slide: a river out of the dark, down a valley of mushrooms as high as houses, and up into a
-//! sun that is a rose of glass. Behind it lies the still sea of the last door.
+//! The last slide: a river out of the dark and down a valley of mushrooms as high as houses to the sea. It
+//! begins with all it has, and from then on there is less and less: the light in the mushrooms goes out, the
+//! evening loses its colours, and in the end there is nothing but the still sea of the last door.
 //!
-//! - `again/course.rs`: the way, its height, its times, and everything that is told by metres along it;
+//! - `again/course.rs`: the way, its height, its times, and how pale it is where;
 //! - `again/river.rs`: the water and its bed; `again/rim.rs`: the gilt channel it runs in;
 //! - `again/ground.rs`: the valley, and where everything in it grows; `again/caps.rs`: mushrooms;
 //!   `again/palms.rs`: palms;
-//! - `again/rose.rs`: the sun; `again/sky.rs`: the evening round it; `again/heart.rs`: what is behind it.
+//! - `again/rose.rs`: the sun, a rose of glass; `again/sky.rs`: the evening; `again/sea.rs`: the sea.
 
 mod caps;
 pub mod course;
 mod ground;
-mod heart;
 mod palms;
 mod rim;
 mod river;
 mod rose;
+mod sea;
 mod sky;
 
 use relic::prelude::*;
@@ -28,8 +29,8 @@ use crate::links::{Bore, Link, RideMark};
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 use course::{Way, looks, spec, way};
 use ground::Ground;
-use heart::Heart;
 use rose::Rose;
+use sea::Sea;
 use sky::{Sky, evening};
 
 /// The tube at one end of the ride, from `from` to `to` metres along it, open towards the river.
@@ -92,16 +93,13 @@ fn tube(
 fn marks(way: &Way) -> Vec<RideMark> {
     let s = way.stops;
     [
-        (s.mouth + 14.0, "out-over-it-all"),
-        (s.bends[0] + 20.0, "down-the-river"),
-        (s.bends[1], "under-the-caps"),
-        (0.5 * (s.bends[1] + s.bends[2]), "the-valley"),
-        (s.bends[2], "between-the-stems"),
+        (s.mouth + 13.0, "out-over-it-all"),
+        (s.bends[0] + 30.0, "under-the-caps"),
+        (s.bends[1], "the-valley"),
+        (s.bends[2], "their-light-goes-out"),
         (s.bends[3], "the-last-bend"),
-        (s.lift + 30.0, "off-the-ground"),
-        (s.lift + 110.0, "up-into-the-sun"),
-        (s.rose - 34.0, "it-opens"),
-        (s.rose + 14.0, "still-water"),
+        (s.bends[4] + 20.0, "out-to-the-sea"),
+        (s.sea + 12.0, "still-water"),
     ]
     .into_iter()
     .map(|(at, name)| RideMark {
@@ -117,7 +115,8 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let stops = way.stops;
     let hour = evening();
     let mut scene = blank_scene(hour.haze);
-    let sky = Sky::new(&mut scene, ctx, &hour)?;
+    let dawn = sea::dawn(way);
+    let sky = Sky::new(&mut scene, ctx, (&hour, dawn))?;
     let look = TubeStyle {
         sun_dir: hour.sun_dir,
         seen: true,
@@ -128,49 +127,42 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
 
     let ground = Ground::new(way);
     ground::hill(&mut scene, ctx, &ground)?;
-    ground::mushrooms(&mut scene, way, &ground);
+    let lights = ground::mushrooms(&mut scene, way, &ground);
     ground::turf(&mut scene, ctx, &hour, &ground)?;
     ground::trees(&mut scene, ctx, &ground)?;
-    river::lay(&mut scene, ctx, way)?;
+    let river = river::lay(&mut scene, ctx, way)?;
     rim::raise(&mut scene, way);
-    let heart = Heart::new(&mut scene, way);
-    // In the still water nobody sees any of it any more, nor is it mirrored there: only the rose is.
-    let behind: Vec<NodeId> = (scene.meshes().iter().map(|entry| entry.node))
+    let sea = Sea::new(&mut scene, way);
+    // The sea mirrors the sky: what stands in the valley is too far away from it.
+    let land: Vec<NodeId> = (scene.meshes().iter().map(|entry| entry.node))
         .chain(scene.instanced_meshes().iter().map(|entry| entry.node))
         .filter(|node| {
             (scene.graph().node(*node)).is_some_and(|n| {
-                n.name == "meadow"
-                    || n.name.starts_with("again-")
-                        && !matches!(n.name.as_str(), "again-heart" | "again-veil")
+                n.name == "meadow" || n.name.starts_with("again-") && n.name != "again-sky"
             })
         })
         .collect();
-    for node in &behind {
-        if let Some(mut node) = scene.node_mut_by_id(*node) {
+    for node in land {
+        if let Some(mut node) = scene.node_mut_by_id(node) {
             node.set_reflect_in_mirrors(false);
         }
     }
-    let mut hidden = false;
-    let mut rose = Rose::new(&mut scene, way);
+    let rose = Rose::new(&mut scene);
     let carriage = scene.add_group(RIDER, Transform::from_translation(way.rail.position(0.0)));
 
     let mut s = 0.0;
     let animate = move |scene: &mut Scene, time: f32| {
         let at = (scene.transform_mut(carriage)).map_or(Vec3::ZERO, |t| t.position);
         s = along(&way.rail, s, at);
-        sky.show(scene, at, (rose.at, 2.0 * rose::WIDE), time);
-        heart.show(scene, way, s, time);
-        let past = s > way.stops.rose + 2.0;
-        if past != hidden {
-            hidden = past;
-            for node in &behind {
-                scene.set_visible(*node, !past);
-            }
-        }
-        rose.show(scene, way, s, time);
+        let pale = way.pale(s);
+        let sun = rose::stands(dawn, pale);
+        sky.show(scene, at, sun, pale, time);
+        rose.show(scene, at, sun, pale, time);
+        sea.show(scene, pale, time);
+        river::pale(scene, river, pale);
+        lights.show(scene, s);
     };
 
-    let length = way.rail.length();
     let post = crate::vision::without_ghosts(crate::look::base())
         .with_exposure(1.05)
         .with_contact_shadows(ContactShadowConfig::disabled());
@@ -247,14 +239,14 @@ mod tests {
         let way = way();
         let mut animate = link.animate.take().expect("it moves");
         let rider = link.carriage.expect("somebody rides");
-        let mut looks = [4.0, 8.0, 16.0, 26.0, 36.0, 46.0, 54.0]
+        let mut looks = [3.0, 7.0, 13.0, 21.0, 29.0, 37.0, 43.0]
             .into_iter()
             .peekable();
-        for step in 0..290 {
+        for step in 0..240 {
             let time = step as f32 * 0.2;
-            let s = (0..780).find(|s| way.when(*s as f32) >= time);
+            let s = (0..460).find(|s| way.when(*s as f32) >= time);
             if let Some(t) = link.scene.transform_mut(rider) {
-                t.position = way.rail.position(s.unwrap_or(780) as f32);
+                t.position = way.rail.position(s.unwrap_or(460) as f32);
             }
             animate(&mut link.scene, time);
             if looks.next_if(|at| time >= *at).is_none() {
@@ -263,7 +255,7 @@ mod tests {
             let scene = &link.scene;
             let mut all = std::collections::BTreeMap::<String, [usize; 3]>::new();
             let mut count = |node: NodeId, faces: usize, casts: bool| {
-                if scene.world_visible(node) {
+                if scene.graph().world_visible(node) {
                     let name = scene.graph().node(node).map(|n| n.name.to_string());
                     let sum = all.entry(name.unwrap_or_default()).or_default();
                     sum[0] += faces;

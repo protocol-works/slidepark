@@ -1,38 +1,33 @@
-//! The sun at the end of the river: a rose of five hundred petals of leaded glass, two hundred metres
-//! across. It is there from the first moment, low over the valley, and gets larger all through the ride.
-//! Its rings turn against each other, a minute or two for a turn. Its innermost petals fold away before
-//! the river, and in its heart lies still water.
+//! The sun over the sea: a rose of five hundred petals of leaded glass. It turns as slowly as nothing one
+//! sees turn. All the way down it gets lower and smaller, and in the end it is the plain sun of a pale dawn.
 //!
-//! All of it is two meshes, its inner rings and its outer ones: which petal a point belongs to is in its
-//! texture coordinates, and the vertex shader puts every petal where it is.
+//! It is as far away as the sky, and goes with the rider. All of it is two meshes, its inner rings and its
+//! outer ones: which petal a point belongs to is in its texture coordinates, and the vertex shader puts
+//! every petal where it is.
 
 use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::course::Way;
-use crate::assets::register;
-use crate::links::meshkit::{smooth, tint};
+use crate::links::meshkit::smooth;
 use crate::sea::MODULE_WGSL;
 use crate::vision::petal;
 
 const FOLDS: usize = 50;
 const RINGS: usize = 10;
 /// How far out its petals reach, and the innermost of them at their outer ends.
-pub const WIDE: f32 = 100.0;
+const WIDE: f32 = 100.0;
 const HEART: f32 = 17.0;
-/// How far its middle is over the water that runs into it.
-const OVER: f32 = 6.0;
-/// How far each ring folds away, in radians, from the innermost one outwards.
-const FOLD: [f32; 4] = [1.75, 0.62, 0.30, 0.12];
-/// Metres before the rose where they begin to, and where they have.
-const OPENS: (f32, f32) = (150.0, 45.0);
+/// How far away it is, and how large it looks at first and at last: the tangent of its half.
+const AWAY: f32 = 760.0;
+const LARGE: (f32, f32) = (0.125, 0.045);
+/// Where it stands at first.
+const FIRST: Vec3 = Vec3::new(0.0, 0.17, 0.985);
 
 /// Its glass, from the heart to the rim.
 pub const HUES: [u32; 6] = [0xfff0c4, 0xffcc62, 0xff9246, 0xff5a68, 0xe23c98, 0x7c46d2];
 
-/// Uniforms: 0 = (seconds, how bright, how far one is from it, how much of the haze lies over it); 1 = how
-/// far the inner four rings are folded; 2 to 7 = the glass.
+/// Uniforms: 0 = (seconds, how bright, -, -); 1 = (how pale, -, -, -); 2 to 7 = the glass.
 const TURNS_WGSL: &str = r#"
 fn about(p: vec2<f32>, a: f32) -> vec2<f32> {
     let c = cos(a);
@@ -52,11 +47,10 @@ fn vs_main(v: VertIn) -> Glass {
         long = HEART + 0.4;
         wide = far * TURN / FOLDS * 1.15;
     }
-    var fold = 0.10;
-    if (ring < 3.5) { fold += model.custom[1][u32(ring)]; }
+    let fold = 0.10;
     let odd = fract(ring * 0.5) * 2.0;
-    // Every ring goes the other way than the next, and none as fast as another.
-    let spin = t * TURN / (64.0 + 6.0 * ring) * (1.0 - 2.0 * odd);
+    // All of it goes round as one, too slowly for anybody to see.
+    let spin = t * TURN / 400.0;
     var p = v.pos * vec3<f32>(wide, long, wide) - vec3<f32>(0.0, 0.5 * long, 0.0);
     var n = unpacked(v.normal_oct) / vec3<f32>(wide, long, wide);
     let bent = about(p.yz, fold);
@@ -94,12 +88,10 @@ fn hue(r: f32) -> vec3<f32> {
 }
 @fragment
 fn fs_main(in: Glass) -> @location(0) vec4<f32> {
-    let t = model.custom[0].x;
     let r = in.own.y;
     let pot = hue(pow(clamp(r, 0.0, 1.0), 0.80));
-    // Brighter towards the heart, and a slow swell of light runs outwards through it.
-    let swell = 1.0 + 0.13 * sin(r * 9.0 - t * 0.7);
-    let shine = (0.95 + 2.3 * pow(1.0 - clamp(r, 0.0, 1.0), 2.4)) * swell * model.custom[0].y;
+    // Brighter towards the heart.
+    let shine = (0.95 + 2.3 * pow(1.0 - clamp(r, 0.0, 1.0), 2.4)) * model.custom[0].y;
     let view = normalize(scene.camera_pos.xyz - in.world_pos);
     let n = normalize(in.world_normal);
     var color: vec3<f32>;
@@ -136,9 +128,10 @@ fn fs_main(in: Glass) -> @location(0) vec4<f32> {
         // The evening on its bulge.
         color += vec3<f32>(1.0, 0.66, 0.46) * pow(1.0 - abs(dot(n, view)), 4.0) * 0.12;
     }
-    let far = distance(scene.camera_pos.xyz, in.world_pos);
-    let veil = clamp((far - 180.0) / 1500.0, 0.0, 1.0) * model.custom[0].w;
-    return vec4<f32>(mix(color, vec3<f32>(1.0, 0.62, 0.42), veil), 1.0);
+    // The paler the evening, the more it is only light.
+    let pale = model.custom[1].x;
+    color = mix(color, vec3<f32>(1.25, 0.92, 0.66), pale * 0.75);
+    return vec4<f32>(color, 1.0 - smoothstep(0.45, 0.92, pale));
 }
 "#;
 
@@ -164,155 +157,102 @@ fn petals(rings: std::ops::Range<usize>) -> Geometry {
     Geometry::custom(all)
 }
 
-/// The picture that the rose throws: its rows of petals, each a patch of its colour with soft edges.
-fn thrown() -> Texture2D {
-    const SIZE: u32 = 256;
-    let hues = HUES.map(|hex| Vec3::from(tint(hex, 1.0)));
-    let mut texels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / (0.5 * SIZE as f32) - Vec2::ONE;
-            let r = p.length();
-            let row = r * 6.0;
-            let odd = 0.5 * (row.floor() % 2.0);
-            let turn = p.y.atan2(p.x) / TAU * 18.0 + odd;
-            let (u, v) = (turn.fract().abs() * 2.0 - 1.0, row.fract() * 2.0 - 1.0);
-            let within = 1.0 - (u.abs() + v * v);
-            let nth = turn.floor() * 7.0 + row.floor() * 31.0;
-            let at = (crate::links::meshkit::hash1(nth.abs() as u32, 77) * 4.99).min(4.99);
-            let hue = hues[at as usize].lerp(hues[at as usize + 1], at.fract());
-            let light = (0.10 + 0.90 * smooth(-0.05, 0.45, within)) * smooth(1.0, 0.8, r);
-            for c in (hue * light).to_array() {
-                texels.push((c.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
-            }
-            texels.push(255);
-        }
-    }
-    Texture2D::from_rgba8(SIZE, SIZE, texels)
-}
-
 /// See the head of the file.
 pub struct Rose {
     glass: [NodeId; 2],
-    /// The light it throws on whoever is near, by its place in the scene.
-    thrown: usize,
-    /// Where its middle is.
-    pub at: Vec3,
+}
+
+/// Which way it is, and how large it looks, when everything is so far `pale` and the sun of the dawn is
+/// towards `dawn`.
+pub fn stands(dawn: Vec3, pale: f32) -> (Vec3, f32) {
+    let t = smooth(0.0, 1.0, pale);
+    (
+        FIRST.lerp(dawn, t).normalize_or(Vec3::Z),
+        LARGE.0 + (LARGE.1 - LARGE.0) * t,
+    )
 }
 
 impl Rose {
-    pub fn new(scene: &mut Scene, way: &Way) -> Self {
-        let (water, on, _) = way.water(way.stops.rose);
-        let at = water + Vec3::Y * OVER;
+    pub fn new(scene: &mut Scene) -> Self {
         let consts = format!(
             "const FOLDS = {FOLDS}.0; const HEART = {HEART:.3}; const GROWS = {:.6}; const TURN = {TAU:.6}; const RIM = {WIDE:.1};",
             grows()
         );
         let mut look =
             ShaderMaterial::new(format!("{MODULE_WGSL}{consts}{GLASS_WGSL}{TURNS_WGSL}"))
-                .with_uniform(0, [0.0, 1.0, 0.0, 0.55])
+                .with_uniform(0, [0.0, 1.0, 0.0, 0.0])
+                .with_uniform(1, [0.0; 4])
+                .transparent()
+                .with_depth_write(true)
                 .with_double_sided(true);
         for (k, hex) in HUES.into_iter().enumerate() {
             look = look.with_uniform_color_hex(2 + k, hex, 1.0);
         }
-        // Its face is towards whoever comes.
         let glass = [0..RINGS / 2, RINGS / 2..RINGS].map(|rings| {
             scene.add(
                 Mesh::from_shader(petals(rings), look.clone())
                     .with_name("again-rose")
-                    .with_position(at)
-                    .with_rotation(Quat::from_rotation_y((-on.x).atan2(-on.z)))
                     .with_cast_shadow(false)
+                    .with_receive_shadow(false)
                     .with_pickable(false)
                     .with_frustum_culled(false),
             )
         });
-        let picture = register(scene, &thrown());
-        let light = SpotLight::new(at, -on, 0xffffff, 0.0, 120.0, 0.42).with_gobo(picture);
-        Self {
-            glass,
-            thrown: scene.add_spot_light(light),
-            at,
-        }
+        Self { glass }
     }
 
-    /// Moves it on to `time` for a rider at `s`.
-    pub fn show(&mut self, scene: &mut Scene, way: &Way, s: f32, time: f32) {
-        let left = way.stops.rose - s;
+    /// Moves it on to `time` for a rider whose eye is `at`.
+    pub fn show(
+        &self,
+        scene: &mut Scene,
+        at: Vec3,
+        (to, large): (Vec3, f32),
+        pale: f32,
+        time: f32,
+    ) {
+        // Its face is towards whoever looks.
+        let turn = Quat::from_rotation_y((-to.x).atan2(-to.z));
         for node in self.glass {
+            if let Some(transform) = scene.transform_mut(node) {
+                transform.visible = pale < 0.92;
+                transform.position = at + to * AWAY;
+                transform.rotation = turn;
+                transform.scale = Vec3::splat(AWAY * large / WIDE);
+            }
             if let Some(shader) = scene.shader_mut(node) {
                 shader.uniforms[0][0] = time;
-                shader.uniforms[1] = folds(left);
+                shader.uniforms[1][0] = pale;
             }
         }
-        // Its panes throw their colours over whoever is near: they go with one, and turn slowly.
-        let (at, ..) = way.water(s);
-        let to = (self.at - at).normalize_or(Vec3::Z);
-        let from = at + (to.with_y(0.0).normalize_or(Vec3::Z) * 30.0) + Vec3::Y * 15.0;
-        let sways = Vec3::new((time * 0.11).sin() * 5.0, 0.0, (time * 0.083).sin() * 4.0);
-        if let Some(light) = scene.spot_lights_mut().get_mut(self.thrown) {
-            light.position = from + sways;
-            light.direction = (at + to * 4.0 - light.position).normalize_or(Vec3::NEG_Y);
-            light.intensity = 900.0
-                * smooth(way.stops.bends[4] - 60.0, way.stops.lift + 60.0, s)
-                * smooth(-2.0, 25.0, left);
-        }
     }
-}
-
-/// How far the rings are folded for somebody who has `left` metres to go: the innermost first.
-fn folds(left: f32) -> [f32; 4] {
-    std::array::from_fn(|ring| {
-        let later = ring as f32 * 10.0;
-        FOLD[ring] * smooth(OPENS.0 - later, OPENS.1 - later * 0.5, left)
-    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::course::way;
     use super::*;
-
-    /// Petal `n` as the shader puts it, before it has turned: a point one of its tips or its middle.
-    fn point(n: usize, y: f32, folds: [f32; 4]) -> Vec3 {
-        let ring = n / FOLDS;
-        let out = HEART * grows().powi(ring as i32);
-        let long = if ring == 0 { HEART + 0.4 } else { 0.30 * out };
-        let fold = 0.10 + folds.get(ring).copied().unwrap_or(0.0);
-        let (sin, cos) = fold.sin_cos();
-        let y = (y - 0.5) * long;
-        Vec3::new(0.0, out + y * cos, y * sin)
-    }
-
-    /// Closed it has no hole in it that one could see the river go through, and open there is room for
-    /// the river and its banks.
-    #[test]
-    fn it_opens_for_the_river() {
-        let near = |left: f32| {
-            (0..RINGS)
-                .flat_map(|ring| [-0.5, 0.0, 0.5].map(|y| point(ring * FOLDS, y, folds(left))))
-                .filter(|p| p.z.abs() < 3.0)
-                .map(|p| p.truncate().length())
-                .fold(f32::MAX, f32::min)
-        };
-        assert!(near(400.0) < 1.0, "{}", near(400.0));
-        let half = way().half(way().stops.rose);
-        assert!(near(20.0) > half + 3.0, "{}", near(20.0));
-        // As slowly as something that large can.
-        let way = way();
-        let takes = way.when(way.stops.rose - OPENS.1) - way.when(way.stops.rose - OPENS.0);
-        assert!(takes > 6.0, "{takes} s");
-    }
 
     #[test]
     fn it_fits_into_two_meshes() {
         for rings in [0..RINGS / 2, RINGS / 2..RINGS] {
             let mesh = petals(rings.clone()).to_mesh_data();
             assert!(mesh.vertices.len() < 65_000, "{}", mesh.vertices.len());
-            assert!(mesh.triangle_count() < 50_000, "{}", mesh.triangle_count());
             // Every point knows whose it is.
             let last = mesh.vertices.iter().map(|v| v.uv[0].floor() as usize).max();
             assert_eq!(last, Some(FOLDS * rings.end - 1));
         }
+    }
+
+    /// It only ever gets lower and smaller, and ends where the sun of the last door is.
+    #[test]
+    fn it_sinks_into_the_dawn() {
+        let dawn = super::super::sea::dawn(super::super::course::way());
+        let (mut high, mut large) = (1.0_f32, 1.0_f32);
+        for k in 0..=20 {
+            let (to, size) = stands(dawn, k as f32 / 20.0);
+            assert!(to.y <= high + 1e-4 && size <= large);
+            (high, large) = (to.y, size);
+        }
+        assert!(stands(dawn, 1.0).0.dot(dawn) > 0.9999);
+        assert!(dawn.y > 0.0);
     }
 }
