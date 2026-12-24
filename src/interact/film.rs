@@ -274,6 +274,9 @@ pub struct FilmSet {
     /// Whether the room itself lays down what is let go of without its colour, so that nothing need be
     /// said about how little that weighs.
     pub settles: bool,
+    /// Whether every wheel here is turned with one hand, while the other keeps what it has. Elsewhere only
+    /// those are that run freely, and any other goes on by one state.
+    pub one_handed: bool,
     /// Whether 1988 and the world next door are years of their own here, with things of their own.
     /// Everywhere else the goggles show today's things in them.
     pub apart: bool,
@@ -483,6 +486,8 @@ pub struct Acts {
     pub refuses: Option<&'static str>,
     /// The objective, where the puzzle's own does not do.
     pub objective: Option<&'static str>,
+    /// What the switch of the goggles leads to here, where the usual words do not do.
+    pub leads_to: Option<&'static str>,
     /// Why the way out is shut, where the puzzle's own words do not do.
     pub shut: Option<&'static str>,
     /// Why nothing that still has its colour changes places here, where the usual words do not do.
@@ -555,6 +560,7 @@ impl Acts {
         self.carry = Vec3::ZERO;
         self.onward = false;
         self.shut = None;
+        self.leads_to = None;
         self.bright = None;
         self.remarks.clear();
         self.leaks.clear();

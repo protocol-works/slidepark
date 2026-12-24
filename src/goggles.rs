@@ -164,10 +164,9 @@ impl Goggles {
                 shows: View::Beside,
                 since,
             } => *since = 0.0,
-            Self::Off {
-                was: View::Beside,
-                since,
-            } if *since >= FALLEN => *since = FALLEN,
+            Self::Off { was, since } if *since >= COOL_DOWN || (*was == View::Beside && *since >= FALLEN) => {
+                (*was, *since) = (View::Beside, FALLEN);
+            }
             _ => {}
         }
     }

@@ -178,10 +178,17 @@ impl Play {
                         }
                         Target::Toy(toy) => {
                             // A large wheel takes one hand, and the other keeps what it has.
-                            if gameplay.toys.get(toy).is_some_and(Toy::runs_free) {
+                            let one = (gameplay.film.as_ref()).is_some_and(|set| set.one_handed);
+                            let def = (gameplay.toys.get(toy))
+                                .filter(|toy| toy.runs_free() || (one && toy.wheel.is_some()));
+                            if let Some(def) = def {
                                 hands = Hands::Using {
                                     what: Handle::Toy(toy),
-                                    rim: Rim::on_flywheel(),
+                                    rim: if def.runs_free() {
+                                        Rim::on_flywheel()
+                                    } else {
+                                        Rim::on_dial()
+                                    },
                                     turned: 0.0,
                                     keeps: Some((item, *grip)),
                                 };

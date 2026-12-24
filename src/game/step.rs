@@ -97,8 +97,13 @@ impl Game {
             Stage::Zone(zone) => self.goggles.next(self.route.views(zone)),
             Stage::Link(_) => None,
         };
+        let leads_to = match stage {
+            Stage::Zone(zone) => (self.play.film(zone)).and_then(|film| film.acts.leads_to),
+            Stage::Link(_) => None,
+        };
         let hud = self.play.hud_mut();
         (hud.viewer, hud.turns_to) = (self.goggles.viewer(), turns_to);
+        hud.leads_to = leads_to;
         (hud.chapter, hud.depth) = self.route.chapter();
         if let Stage::Zone(zone) = stage
             && hud.phase == Phase::Playing
