@@ -66,7 +66,7 @@ fn the_stars_leave_her_before_ones_eyes() {
             }
         }
     }
-    assert!(LEFT < 20.0, "{LEFT} s");
+    const { assert!(LEFT < 20.0) };
 }
 
 /// A star that was lost waits where somebody can fetch it by night, wherever it was let go.
@@ -181,7 +181,7 @@ fn every_state_has_its_line_and_its_hints() {
 #[test]
 fn what_went_wrong_is_explained_and_then_forgotten() {
     let mut sky = fallen(0);
-    sky.told.step(TICK, true, &sky.things[..STARS].to_vec());
+    sky.told.step(TICK, true, &sky.things[..STARS]);
     let mut time = 0.0;
     while sky.line().contains("it falls") {
         let stars = sky.things;
@@ -206,7 +206,6 @@ fn wrong_ways() -> Vec<Step> {
     let beach = ISLANDS[BEACH].at;
     let rock = ISLANDS[NET].at;
     let board = plan::BOARD;
-    let sinks = Vec3::new(16.6, 5.0, 12.3);
     let catch = state::SOON + plan::NEAREST - 0.12;
     vec![
         // They look on until the last of them has gone.
@@ -246,7 +245,7 @@ fn wrong_ways() -> Vec<Step> {
         Step::SwimTo(Vec3::new(1.0, 5.0, 4.0)),
         Step::SwimTo(stand + EYES + Vec3::Y * 0.6),
         // She is shut, held out to her in the sea.
-        Step::SwimTo(stand + EYES + Vec3::Y * 4.4),
+        Step::SwimTo(stand + EYES + Vec3::Y * 5.1),
         Step::Shot("shut"),
         Step::SwimTo(stand + EYES + Vec3::Y * 0.6),
         Step::Goggles,
@@ -311,18 +310,22 @@ fn wrong_ways() -> Vec<Step> {
         Step::Shot("slipped"),
         Step::Wait(catch),
         Step::Goggles,
-        Step::SwimTo(sinks + Vec3::new(-0.4, 0.0, 2.1)),
+        // They let it sink, and find it on the bed.
+        Step::Wait(48.0),
+        Step::Shot("on-the-bed"),
+        Step::SwimTo(Vec3::new(11.6, 0.0, 13.4)),
+        Step::SwimTo(Vec3::new(14.6, plan::BED + 2.2, 13.6)),
         Step::LookAtItem(FALLING),
-        Step::WalkToItem(FALLING),
         Step::Interact,
         Step::Wait(0.5),
+        Step::SwimTo(Vec3::new(20.0, 4.0, 9.0)),
         // Let go of in the sea, it comes back to the diving board by which that was.
         Step::SwimTo(board + EYES + Vec3::new(4.0, 2.0, 6.0)),
         Step::SwimTo(board + EYES + Vec3::new(0.0, 0.5, 3.6)),
         Step::Drop,
         Step::Wait(15.0),
-        Step::LookAtItem(FALLING),
         Step::WalkToItem(FALLING),
+        Step::LookAtItem(FALLING),
         Step::Interact,
         Step::Wait(0.4),
         Step::SwimTo(board + EYES + Vec3::new(0.0, 0.5, 2.6)),
@@ -372,6 +375,7 @@ fn whoever_goes_every_wrong_way_still_gets_through() {
                 near(&run, 0, state::home(0), 0.6);
             }
             "back-on-the-lawn" => near(&run, 1, plan::waits_at(1, LAMP), 0.6),
+            "on-the-bed" => println!("on the bed: {:?}", run.game.item_at(FALLING)),
             "it-falls" => near(&run, 1, ISLANDS[plan::STAND].at, 5.0),
             _ => {}
         }

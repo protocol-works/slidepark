@@ -122,6 +122,7 @@ pub fn solve() -> Vec<Step> {
         Step::Wait(1.0),
         Step::SwimTo(rock + EYES + Vec3::new(-0.6, 1.2, 0.8)),
         Step::LookAt(plan::streak(plan::NEAREST - 0.4)),
+        Step::Shot("by-the-net"),
         Step::Goggles,
         Step::Wait(state::SOON + plan::NEAREST - 0.12),
         Step::Shot("falling-star"),

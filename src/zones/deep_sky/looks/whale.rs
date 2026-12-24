@@ -432,7 +432,7 @@ impl Whale {
                 1.0 - ((star.distance(at) - plan::DRAWS) / 3.0).clamp(0.0, 1.0)
             });
             ease(&mut self.parts[k], near, 2.2);
-            let shut = (shuts.max(no) - 0.16 * no * *shuts) * (1.0 - 0.34 * self.parts[k] * *shuts);
+            let shut = (shuts.max(no) - 0.16 * no * *shuts) * (1.0 - 0.30 * self.parts[k] * *shuts);
             socket.lean(scene, k, (at, turn), shut, self.lit[k]);
         }
         let drawn = !alive && self.drawn > 0.01;

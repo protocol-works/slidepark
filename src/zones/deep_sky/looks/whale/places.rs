@@ -38,7 +38,7 @@ impl Socket {
         // shut: it looks at whoever swims past.
         let eye = hole == plan::EYE;
         let back = lit * if eye { 1.0 } else { 0.5 };
-        let shut = shut * if eye { 0.52 } else { 1.0 };
+        let shut = shut * if eye { 0.62 } else { 1.0 };
         let out = plan::hole(hole).1;
         let foot = at + turn * out * lifts(hole);
         let stands = turn * Quat::from_rotation_arc(Vec3::Y, out);
@@ -46,7 +46,7 @@ impl Socket {
             let round = Quat::from_rotation_y(-(n as f32) / LEAVES as f32 * TAU);
             // Every other one goes in under its neighbours.
             let under = if n % 2 == 0 { 0.0 } else { 0.11 };
-            let leans = (2.28 + under) * shut - 0.72 * back;
+            let leans = (1.84 + under) * shut - 0.72 * back;
             if let Some(place) = scene.transform_mut(leaf) {
                 place.position = foot + stands * round * Vec3::new(HINGE, 0.04, 0.0);
                 place.rotation = stands * round * Quat::from_rotation_z(leans);
@@ -128,7 +128,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let look = normalize(in.world_pos - scene.camera_pos.xyz);
     let q = in.uv * 2.0 - 1.0;
     let r = length(q);
-    let p = look.xz / max(abs(look.y), 0.3) * 2.2 + q * 1.4;
+    let p = q * 1.7 + look.xz * 1.1;
     var c = mix(vec3<f32>(0.012, 0.020, 0.072), vec3<f32>(0.034, 0.050, 0.150), noise2(p * 1.7));
     for (var layer = 0; layer < 2; layer++) {
         let cells = p * (4.0 + 5.0 * f32(layer));

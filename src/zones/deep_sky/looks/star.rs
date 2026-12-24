@@ -372,7 +372,7 @@ impl Glows {
                 lasts: 13.0,
                 far: 0.5,
                 wide: (0.10, 0.45),
-                size: 0.062,
+                size: 0.15,
                 tail: plan::streak_way() * -34.0,
             }),
         );

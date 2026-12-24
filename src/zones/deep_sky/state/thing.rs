@@ -35,6 +35,8 @@ const GOES_ON: f32 = 11.0;
 /// over the bed it comes to rest.
 const RINGS: f32 = 3.0;
 const RESTS: f32 = 0.9;
+/// From how near somebody knows that it was slow, and is no longer.
+const SEEN: f32 = 12.0;
 /// How far from the middle of the hole in the beach, and how high over it, a star that rises is taken down
 /// with the sand all the same, and how fast.
 const WELL: (f32, f32) = (FUNNEL_RADIUS + 0.45, 2.1);
@@ -367,7 +369,8 @@ impl Thing {
             At::Sinks(rings) => {
                 if !around.wet {
                     self.at = At::Falls(-SOON);
-                    self.slipped = true;
+                    // Often somebody has caught it without having seen it: they are not told.
+                    self.slipped = facts.eye.distance(self.pose.position) < SEEN;
                     acts.drives.push((index, Drive::Away));
                     return;
                 }
