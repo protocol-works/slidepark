@@ -58,6 +58,10 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     ));
     scene.environment_intensity = 0.55;
     scene.set_studio_fill_intensity(0.0);
+    // The sun is a lamp behind the round windows. The game shows no shafts in a room whose own sun is down, so this one
+    // is up, and gives no light.
+    scene.directional_light.cast_shadow = false;
+    scene.directional_light.intensity = 1e-6;
     scene.fog = Some(Fog::new(looks::HAZE, 26.0, 300.0));
     let stuff = Stuff::new(ctx, &mut scene);
     let looks::Built {
@@ -94,9 +98,9 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     .with_volume(Side::Pink.own(-within), Side::Pink.own(within));
     zone.baked = baked;
     zone.post = crate::vision::without_ghosts(crate::look::with_shafts(
-        crate::look::base().with_exposure(1.2),
-        0.55,
-        0.006,
+        crate::look::base().with_exposure(1.32),
+        1.5,
+        0.012,
     ));
     zone.shots = shots();
 

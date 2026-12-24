@@ -17,7 +17,7 @@ pub use cast::bath as reflected;
 /// How far off the sun's lamp is.
 const FAR: f32 = 70.0;
 /// What the ball throws, and the walls it does so on.
-const THROWS: f32 = 74.0;
+const THROWS: f32 = 96.0;
 const WALLS: [Vec3; 6] = [
     Vec3::NEG_Z,
     Vec3::Z,
@@ -49,28 +49,28 @@ const fn hour(side: Side) -> Hour {
         Side::Pink => Hour {
             sun: Vec3::new(1.0, 0.42, 0.30),
             colour: 0xff_c8_a2,
-            bright: 23.0,
+            bright: 34.0,
             sky: (0xff_e4_da, 2.6),
             haze: 0xe2_c6_cc,
-            walls: (0xff_f4_ee, 1.0),
+            walls: (0xff_e4_da, 0.74),
         },
         // Noon: it stands over the windows in the roof, white, and the walls send back the green of the water.
         Side::Green => Hour {
             sun: Vec3::new(1.0, 0.34, 0.15),
             colour: 0xff_fb_ea,
-            bright: 26.0,
+            bright: 27.0,
             sky: (0xf2_fd_ff, 3.2),
             haze: 0xc4_e6_d8,
-            walls: (0xf2_ff_f4, 1.12),
+            walls: (0xea_ff_f0, 0.86),
         },
         // Evening: the last of it, amber and nearly level, in a room that is blue already.
         Side::Blue => Hour {
             sun: Vec3::new(1.0, -0.34, -0.14),
             colour: 0xff_a8_5c,
-            bright: 24.0,
+            bright: 40.0,
             sky: (0xff_c0_8a, 2.0),
             haze: 0x7c_9c_d0,
-            walls: (0xc8_da_ff, 0.80),
+            walls: (0xb8_ce_ff, 0.60),
         },
     }
 }
@@ -118,7 +118,7 @@ fn over() -> SpotLight {
         light + way * far,
         -way,
         0xff_e2_b8,
-        9.0 * far * far,
+        8.0 * far * far,
         far * 1.6,
         0.085,
     )
@@ -322,7 +322,7 @@ impl Lights {
                     cast_shadow: lamp.cast_shadow,
                     shadow_bias: lamp.shadow_bias,
                     // The roof of the way out has a hole in it, which is as good.
-                    gobo: Some(gobo).filter(|_| !(out && index == self.sun)),
+                    gobo: (!(out && index == self.sun)).then_some(gobo),
                     ..stands
                 };
             }
