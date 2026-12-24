@@ -16,7 +16,7 @@ use super::plan::{Bay, LEDGE, ease};
 use super::splash::{HIDDEN, sheet_of_it};
 use super::state::Cutting;
 use super::take::{self, ENTRY};
-use super::{slide, tower};
+use super::{fittings, tower};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::zones::cinema::{hash, shash};
@@ -224,8 +224,12 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
         "cutting-hats",
         false,
     );
-    let (brass, _) = slide::key_parts();
-    let gold = m.brass.with_metallic(0.4).with_emissive(0.7).with_rim(0.8);
+    let (brass, _) = fittings::key_parts();
+    let gold = StandardMaterial::from_hex(0xffffff)
+        .with_metallic(0.55)
+        .with_roughness(0.28)
+        .with_emissive(0.16)
+        .with_rim(0.5);
     let keys = many(brass, gold, KEYS * WAYS, "cutting-keys", false);
     Echo {
         divers,

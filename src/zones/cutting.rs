@@ -7,6 +7,7 @@
 //! their moment and of nothing else; [`state`] is what the hands on the wheels make of them. The rest
 //! is what there is to be seen.
 
+mod boat;
 mod cast;
 mod cone;
 mod deck;
@@ -14,6 +15,7 @@ mod desk;
 mod drum;
 mod echo;
 mod film;
+mod fittings;
 mod gust;
 mod hedge;
 mod kiosk;
@@ -78,6 +80,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let deck = deck::build(&mut works, ctx, heads)?;
     let slide = slide::build(&mut works);
     let echo = echo::build(&mut works, deck.paper);
+    let boat = boat::build(&mut works, deck.paper);
     let tunnel = tunnel::build(&mut works, ctx)?;
     let cone = cone::build(&mut works);
     park::build(&mut works, ctx)?;
@@ -86,7 +89,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let Works { solids, loose, .. } = works;
 
     let home = tower::key(f32::INFINITY).unwrap_or(mats::STILL);
-    let key = slide::key(&mut scene, m.brass, home);
+    let key = fittings::key(&mut scene, m.brass, home);
     let from = gust::ball(0.0).unwrap_or(mats::STILL);
     let toy = things::beach_ball(&mut scene, &stuff, [0xf0a828, 0x2f8f9a], from);
     let mut neon = Neon::default();
@@ -128,6 +131,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         deck.draw(scene, &room, &heads);
         slide.draw(scene, &room);
         echo.draw(scene, &room);
+        boat::draw(boat, scene, &room);
         tunnel::draw(tunnel, scene, &room);
         cone.draw(scene, &room);
         desk.draw(scene, &room);

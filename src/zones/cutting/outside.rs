@@ -26,6 +26,9 @@ pub fn sky_uv(at: Vec3) -> [f32; 2] {
     // The sky is painted once over the half with the lawn, and this half is its mirror image.
     let round = way.x.atan2(way.z.abs().max(1e-4)) / PI + 0.5;
     let v = ((way.y.clamp(-1.0, 1.0).asin() + 0.16) / 1.72).clamp(0.0, 1.0);
+    // Only clouds: the hills would be in the wrong place for whoever stands somewhere else.
+    const HILLS: f32 = 0.19;
+    let v = HILLS + (v - HILLS).abs();
     let u = 0.5 + 0.5 * (2.0 * (0.11 + 0.78 * round) - 1.0);
     let across = 1.0 - (2.0 * u - 1.0).abs();
     [
@@ -71,7 +74,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         (left - 0.01, right + 0.01, -2.43),
     ] {
         goes_on.sheet(30, 40, |u, v| {
-            let low = if z < -1.0 { over } else { -0.4 };
+            let low = if z < -1.0 { over + 0.6 } else { -0.4 };
             let at = Vec3::new(to + (from - to) * u, low + (TALL - low) * v.powf(1.5), z);
             (at, sky_uv(at))
         });

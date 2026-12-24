@@ -1,17 +1,17 @@
 //! The slide of the third take: its platform, its mouth, the water, the valve and the chain.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::lawn;
 use super::mats::{Works, place, plank, slab};
 use super::plan::{Bay, TOP, TOP_AT, WAY_OUT};
 use super::state::Cutting;
-use super::tower::{self, HOOK, PADLOCK, VALVE};
+use super::tower::{self, VALVE};
+use super::{fittings, lawn};
 use crate::interact::kit::{Parts, plain};
-use crate::interact::spec::{Item, Nature, Pose3};
-use crate::zones::cinema::shash;
+use crate::interact::spec::Pose3;
+use crate::zones::cinema::{hash, shash};
 
 const LEVEL: Quat = Quat::IDENTITY;
 /// The middle of the mouth, and its radius.
@@ -185,9 +185,9 @@ pub fn build(works: &mut Works<'_>) -> Slide {
     );
 
     mouth(works);
-    let valve = pipe(works);
-    let chain = chain(works);
-    chair(works);
+    let valve = fittings::pipe(works);
+    let chain = fittings::chain(works);
+    fittings::chair(works);
 
     // The water that does not fit into the slide comes down at the front.
     let look = StandardMaterial::refractive_glass(0xe6f6f5, 1.33, 0.05)
@@ -197,30 +197,48 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         .with_emissive(0.04)
         .with_rim(0.5);
     let mut fall = Parts::new();
-    fall.sheet(26, 60, |u, v| {
-        // It falls outwards, gathers, and is torn into ropes further down.
-        let drop = v;
-        let x = (u - 0.5) * FALL * (1.0 - 0.34 * drop.powf(0.7));
-        let ropes = 0.055 * drop * (u * 34.0 + 3.0 * (drop * 5.0).sin()).sin()
-            + 0.03 * (u * 13.0 - drop * 9.0).sin() * drop;
-        let out = 0.62 * drop.sqrt() + ropes;
-        (Vec3::new(x, -drop * (TOP - 0.02), out), [u, v])
-    });
+    const STRANDS: u32 = 6;
+    for k in 0..STRANDS {
+        let id = k + 300;
+        let from = (k as f32 + 0.5) / STRANDS as f32 - 0.5;
+        // It leaves the gutter as one sheet, and tears into strands that come together again further
+        // down, each with necks of its own and an end where it has turned into drops.
+        let ends = 0.86 + 0.14 * hash(id, 1);
+        fall.sheet(12, 72, |u, v| {
+            let (s, c) = (u * TAU).sin_cos();
+            let drop = v * ends;
+            let tears = (drop / 0.16).min(1.0);
+            let wide = FALL / STRANDS as f32 * (0.62 - 0.30 * tears - 0.12 * drop);
+            let necks = 0.18 * (drop * 23.0 + 6.0 * hash(id, 2)).sin() * tears;
+            let thick = 0.014 + 0.030 * tears * (1.0 - 0.4 * drop);
+            let tip = (1.0 - ((v - 0.96) / 0.04).max(0.0).powi(2)).max(0.0).sqrt();
+            let sways = 0.05 * drop * (drop * 5.0 + 6.3 * hash(id, 3)).sin();
+            let x = from * FALL * (1.0 - 0.38 * drop.powf(0.7)) + sways;
+            let out = 0.62 * drop.sqrt() + 0.07 * drop * shash(id, 4);
+            let round = Vec2::new(-c * wide, s * thick) * (1.0 + necks) * tip;
+            (
+                Vec3::new(x + round.x, -drop * (TOP - 0.02), out + round.y),
+                [u, v],
+            )
+        });
+    }
     let fall = works.mover(fall, look, "cutting-fall", SPILL);
     // It lies in the bottom of the bore, and goes round the bend with it.
     let mut run = Parts::new();
-    run.sheet(24, 150, |u, v| {
+    run.sheet(28, 170, |u, v| {
         let across = 2.0 * u - 1.0;
         let runs = 1.0 - (1.0 - v / 0.03).max(0.0).powi(2);
-        let wide = runs * (0.30 + 0.05 * (v * 23.0).sin() + 0.02 * (v * 61.0).sin());
+        // As a skin of water that climbs the wall a little on the outside of the bend.
+        let wide = runs * (0.62 + 0.07 * (v * 23.0).sin() + 0.03 * (v * 61.0).sin());
+        let a = across * wide - 0.16 * (v / 0.3).min(1.0);
         let (at, side, up) = bore(0.36 * v);
-        let deep = 1.0 - across * across;
-        let waves = 0.010 * (v * 190.0 + 5.0 * across * across).sin()
-            + 0.007 * (v * 83.0 + across * 9.0).sin()
-            + 0.012 * (across * 11.0 + (v * 17.0).sin() * 2.0).sin();
-        let low = -((BORE - 0.012).powi(2) - (wide * across).powi(2)).sqrt();
-        let y = low + deep * (0.05 + waves);
-        (at - MOUTH + side * (wide * across) + up * y, [u, v])
+        let deep = (1.0 - across.powi(4)).max(0.0);
+        let waves = 0.007 * (v * 150.0 + 4.0 * across * across).sin()
+            + 0.005 * (v * 83.0 + across * 9.0).sin()
+            + 0.006 * (across * 13.0 + (v * 17.0).sin() * 2.0).sin();
+        let r = BORE - 0.052 - deep * (0.022 + waves);
+        let (s, c) = a.sin_cos();
+        (at - MOUTH + side * (r * s) - up * (r * c), [u, v])
     });
     let run = works.mover(run, look, "cutting-run", MOUTH);
     let mut splash = Parts::new();
@@ -349,226 +367,6 @@ fn mouth(works: &mut Works<'_>) {
         Vec3::new(TOP_AT.0.x, TOP, MOUTH.z - 0.5),
         Vec3::new(TOP_AT.1.x, TOP + 2.6, MOUTH.z - 0.05),
     );
-}
-
-/// The pipe that feeds it, and the wheel of its valve.
-fn pipe(works: &mut Works<'_>) -> NodeId {
-    let mut pipe = Parts::new();
-    let up = VALVE - Vec3::Z * 0.12;
-    pipe.bent(
-        &[
-            Vec3::new(up.x, 0.0, up.z),
-            Vec3::new(up.x, 2.0, up.z),
-            up,
-            up + Vec3::new(0.0, 0.75, 0.0),
-            up + Vec3::new(-0.25, 1.15, 0.0),
-            up + Vec3::new(-0.75, 1.15, 0.05),
-            up + Vec3::new(-0.95, 0.95, 0.1),
-        ],
-        0.055,
-        16,
-    );
-    for y in [-0.12, 0.12] {
-        pipe.turned(
-            &[(0.0, 0.0), (0.095, 0.0), (0.095, 0.03), (0.0, 0.03)],
-            20,
-            up + Vec3::Y * y,
-            LEVEL,
-        );
-    }
-    pipe.rod(up, VALVE + Vec3::Z * 0.02, 0.02, 10);
-    works.trinket(pipe, works.m.white.with_color_hex(0x6fb0b4), "cutting-pipe");
-    let mut wheel = Parts::new();
-    wheel.ring(Vec3::ZERO, Vec3::Z, tower::GRIP, 0.016);
-    for k in 0..5 {
-        let (s, c) = (TAU * k as f32 / 5.0).sin_cos();
-        wheel.rod(Vec3::ZERO, Vec3::new(s, c, 0.0) * tower::GRIP, 0.009, 8);
-    }
-    wheel.bead(0.028, Vec3::ZERO, LEVEL);
-    // One of its spokes has a knob, by which one sees how far round it is.
-    wheel.rod(
-        Vec3::Y * tower::GRIP,
-        Vec3::new(0.0, tower::GRIP, 0.075),
-        0.013,
-        10,
-    );
-    let red = works.m.white.with_color_hex(0xc8321e);
-    works.mover(wheel, red, "cutting-valve", VALVE)
-}
-
-/// The chain across the mouth: each half with its end at the origin and hanging along X, and the
-/// padlock on the left one.
-fn chain(works: &mut Works<'_>) -> [NodeId; 2] {
-    let steel = plain(0xc8c4ba, 0.28, 0.9);
-    [-1.0_f32, 1.0].map(|side| {
-        let mut half = Parts::new();
-        const LINKS: usize = 17;
-        let far = tower::EYE.x;
-        let at = |k: f32| {
-            let u = k / LINKS as f32;
-            Vec3::new(-side * far * u, -0.26 * (1.0 - (1.0 - u).powi(2)), 0.0)
-        };
-        for k in 0..LINKS {
-            let (a, b) = (at(k as f32), at(k as f32 + 1.0));
-            let along = (b - a).normalize_or(Vec3::X);
-            let twist = if k % 2 == 0 { 0.4 } else { 0.4 + PI * 0.5 };
-            let turn =
-                Quat::from_axis_angle(along, twist) * Quat::from_rotation_arc(Vec3::X, along);
-            let link: Vec<Vec3> = (0..=10)
-                .map(|n| {
-                    let (s, c) = (TAU * n as f32 / 10.0).sin_cos();
-                    a.midpoint(b) + turn * Vec3::new(c * 0.039, s * 0.021, 0.0)
-                })
-                .collect();
-            half.bent(&link, 0.0065, 6);
-        }
-        let end = Vec3::new(WAY_OUT.x + side * far, PADLOCK.y + tower::EYE.y, PADLOCK.z);
-        if side < 0.0 {
-            let lock = at(LINKS as f32) - Vec3::Y * 0.055;
-            half.block(Vec3::new(0.085, 0.075, 0.032), 0.008, lock, LEVEL);
-            half.bent(
-                &[
-                    lock + Vec3::new(-0.026, 0.03, 0.0),
-                    lock + Vec3::new(-0.026, 0.07, 0.0),
-                    lock + Vec3::new(0.0, 0.092, 0.0),
-                    lock + Vec3::new(0.026, 0.07, 0.0),
-                    lock + Vec3::new(0.026, 0.03, 0.0),
-                ],
-                0.007,
-                8,
-            );
-        }
-        // The eye it is fastened to.
-        let mut eye = Parts::new();
-        eye.ring(end, Vec3::X, 0.03, 0.008);
-        eye.rod(end, end - Vec3::Z * 0.3, 0.014, 8);
-        works.trinket(eye, steel, "cutting-eye");
-        works.mover(half, steel, "cutting-chain", end)
-    })
-}
-
-/// The lifeguard's chair, with the hook for the key.
-fn chair(works: &mut Works<'_>) {
-    let at = Vec3::new(4.95, 0.0, -3.15);
-    let mut chair = Parts::new();
-    let corner = |x: f32, z: f32, y: f32| {
-        // The legs lean together.
-        let k = 1.0 - 0.18 * y / 1.7;
-        at + Vec3::new(x * 0.40 * k, y, z * 0.40 * k)
-    };
-    for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-        chair.rod(corner(x, z, 0.0), corner(x, z, 1.72), 0.032, 10);
-    }
-    for k in 0..5 {
-        let y = 0.28 + 0.29 * k as f32;
-        chair.rod(corner(-1.0, 1.0, y), corner(1.0, 1.0, y), 0.02, 8);
-        if k % 2 == 1 {
-            for x in [-1.0, 1.0] {
-                chair.rod(corner(x, -1.0, y), corner(x, 1.0, y), 0.018, 8);
-            }
-        }
-    }
-    chair.block(
-        Vec3::new(0.62, 0.05, 0.56),
-        0.015,
-        at + Vec3::Y * 1.74,
-        LEVEL,
-    );
-    chair.block(
-        Vec3::new(0.62, 0.42, 0.04),
-        0.015,
-        at + Vec3::new(0.0, 2.10, -0.29),
-        Quat::from_rotation_x(-0.16),
-    );
-    for x in [-0.31, 0.31] {
-        chair.rod(
-            at + Vec3::new(x, 1.75, 0.22),
-            at + Vec3::new(x, 1.98, 0.22),
-            0.016,
-            8,
-        );
-        chair.rod(
-            at + Vec3::new(x, 1.98, 0.25),
-            at + Vec3::new(x, 1.98, -0.3),
-            0.02,
-            8,
-        );
-        chair.rod(
-            at + Vec3::new(x * 0.95, 1.7, -0.27),
-            at + Vec3::new(x * 0.95, 2.3, -0.35),
-            0.018,
-            8,
-        );
-    }
-    works.trinket(chair, works.m.white, "cutting-chair");
-    works.solid(at - Vec3::new(0.4, 0.0, 0.4), at + Vec3::new(0.4, 2.3, 0.4));
-    let mut hook = Parts::new();
-    let top = HOOK + Vec3::Y * 0.075;
-    hook.bent(
-        &[
-            top + Vec3::new(0.03, 0.03, -0.2),
-            top + Vec3::new(0.0, 0.02, -0.03),
-            top + Vec3::new(0.0, -0.012, 0.0),
-            top + Vec3::new(0.0, 0.015, 0.028),
-        ],
-        0.006,
-        8,
-    );
-    works.trinket(hook, works.m.brass, "cutting-hook");
-}
-
-/// The key of the chain: large, of brass, on a red cork float, as keys are at a pool.
-pub fn key(scene: &mut Scene, brass: StandardMaterial, home: Pose3) -> Item {
-    let (key, float) = key_parts();
-    let parts = vec![
-        key.spawn(scene, brass, "cutting-key", home),
-        float.spawn(scene, plain(0xd23a22, 0.6, 0.0), "cutting-key-float", home),
-    ];
-    Item {
-        name: "key",
-        parts,
-        half: Vec3::new(0.07, 0.085, 0.03),
-        home,
-        mass: 0.12,
-        hold: Quat::IDENTITY,
-        nature: Nature::PLAIN,
-    }
-}
-
-/// Its brass and its float.
-pub fn key_parts() -> (Parts, Parts) {
-    let mut key = Parts::new();
-    key.ring(Vec3::Y * 0.045, Vec3::Z, 0.032, 0.007)
-        .rod(Vec3::Y * 0.014, Vec3::Y * -0.075, 0.0075, 12)
-        .block(
-            Vec3::new(0.034, 0.012, 0.008),
-            0.002,
-            Vec3::new(0.018, -0.066, 0.0),
-            LEVEL,
-        )
-        .block(
-            Vec3::new(0.026, 0.012, 0.008),
-            0.002,
-            Vec3::new(0.014, -0.046, 0.0),
-            LEVEL,
-        );
-    let mut float = Parts::new();
-    float
-        .egg(
-            Vec3::new(0.030, 0.052, 0.030),
-            Vec3::new(-0.052, -0.02, 0.012),
-            Quat::from_rotation_z(-0.4),
-        )
-        .bent(
-            &[
-                Vec3::new(0.0, 0.070, 0.0),
-                Vec3::new(-0.03, 0.068, 0.010),
-                Vec3::new(-0.036, 0.026, 0.012),
-            ],
-            0.0025,
-            6,
-        );
-    (key, float)
 }
 
 impl Slide {
