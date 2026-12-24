@@ -185,6 +185,15 @@ fn trees(works: &mut Works<'_>) {
         };
         tree(&mut limes, at, kind, 0.95 + 0.35 * hash(k, 43), k + 70);
     }
+    // Low ones where the wall begins, or it would stand on the lawn like a slab for all to see.
+    for (k, x, z, grown) in [
+        (0_u32, -10.2, -1.5, 0.66),
+        (1, -12.4, -1.9, 0.82),
+        (2, -15.2, -1.6, 0.90),
+    ] {
+        let at = Vec3::new(x, lawn::rise(x, z), z);
+        tree(&mut limes, at, 3 + k as usize % 2, grown, k + 110);
+    }
     for k in 0..34_u32 {
         let round = PI * (1.03 + 0.94 * k as f32 / 33.0);
         let far = 44.0 + 1.4 * shash(k, 16);

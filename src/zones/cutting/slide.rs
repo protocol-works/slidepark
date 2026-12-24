@@ -236,7 +236,7 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         let waves = 0.007 * (v * 150.0 + 4.0 * across * across).sin()
             + 0.005 * (v * 83.0 + across * 9.0).sin()
             + 0.006 * (across * 13.0 + (v * 17.0).sin() * 2.0).sin();
-        let r = BORE - 0.062 - deep * (0.022 + waves);
+        let r = BORE - 0.084 - deep * (0.022 + waves);
         let (s, c) = a.sin_cos();
         (at - MOUTH + side * (r * s) - up * (r * c), [u, v])
     });

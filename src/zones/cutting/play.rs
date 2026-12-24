@@ -157,7 +157,7 @@ pub fn script() -> Vec<Step> {
         Step::LookAt(WAY_OUT + Vec3::Y * 1.0),
         Step::Wait(3.0),
         Step::Shot("ends-3"),
-        Step::WalkTo(WAY_OUT + Vec3::Z * 0.45),
+        Step::WalkTo(WAY_OUT + Vec3::Z * 0.32),
     ]);
     steps
 }

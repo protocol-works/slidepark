@@ -33,7 +33,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeI
     ring.sheet(56, 2, |u, v| {
         let (s, c) = (u * TAU).sin_cos();
         // It bends in a little at both edges, as film does.
-        let r = BORE - 0.018 - 0.008 * (2.0 * v - 1.0).powi(2);
+        let r = BORE - 0.036 - 0.008 * (2.0 * v - 1.0).powi(2);
         // Eight pictures round, of one of the four strips on the sheet.
         // It lies about its own middle, so that it keeps to the bend and under the water.
         (

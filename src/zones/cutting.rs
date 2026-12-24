@@ -105,7 +105,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut exit = Exit::new(WAY_OUT + Vec3::Y * 1.12, Vec3::NEG_Z, TOP);
     // Only past where the chain hangs: whoever has just opened it stays to see what comes of it.
     exit.trigger_center.z = WAY_OUT.z;
-    exit.trigger_half.z = 0.52;
+    exit.trigger_half.z = 0.60;
     let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = solids;
     zone.baked = baked;
