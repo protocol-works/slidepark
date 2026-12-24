@@ -28,7 +28,7 @@ fn evening(dir: vec3<f32>, lod: f32) -> vec3<f32> {
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let away = scene.camera_pos.xyz - in.world_pos;
     let far = length(away);
-    let near = smoothstep(5.5, 2.4, far);
+    let near = smoothstep(5.8, 2.5, far);
     if (near < 0.004) { discard; }
     let view = away / max(far, 0.01);
     let sun = model.custom[1].xyz;
@@ -55,7 +55,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // No brighter than water is that has the sun in it here and there.
     let glitter = all / (1.0 + 0.9 * max(all.r, max(all.g, all.b)));
     let body = model.custom[0].rgb * (model.custom[2].rgb * max(sun.y, 0.0) + evening(vec3<f32>(0.0, 1.0, 0.0), 5.0) * model.custom[1].w);
-    return vec4<f32>(sky * mirrors + glitter + body * (1.0 - mirrors) * 0.6, 0.68 * near);
+    return vec4<f32>(sky * mirrors + glitter + body * (1.0 - mirrors) * 0.6, 0.72 * near);
 }
 "#;
 

@@ -663,6 +663,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The slides of the last lap go past more quietly: the net of light in the last tube of the Deep Sky's slide, the rings
+  of the two open troughs, and on the last river the glitter of the water and the gilt and stones of the bank are calmer
+  right beside the rider, where they blinked more than three times a second. In the distance they are as they were.
 - The goggles hold the picture up far less when they go over to another year: what a room has in its other years is
   kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
   version was started for the first time. `--pace` now times the frames after every such change one by one, and

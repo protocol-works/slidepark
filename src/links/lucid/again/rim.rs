@@ -20,9 +20,10 @@ const LONG: f32 = 4.0;
 /// How much light is in its stones: as much as shines through them.
 const LIT: f32 = 0.45;
 
-/// How much of its own colour each part of the rim has right beside the rider: gilt, enamel, scales and stones. There
-/// a wheel or a stone passes several times a second, and none of them may be a blink.
-const BESIDE: [f32; 4] = [0.74, 1.45, 1.0, 0.55];
+/// How much of its own colour each stuff of the rim has right beside the rider: gilt, enamel and stones. There a
+/// wheel or a stone passes several times a second, and none of them may be a blink. At first the sun lies full on the
+/// enamel, and the rest is dark on it; later it is the other way round.
+const BESIDE: [[f32; 2]; 3] = [[1.30, 0.74], [0.88, 1.45], [1.30, 0.55]];
 
 /// How far the rim has gone down into the still water at `s`.
 pub fn sinks(way: &Way, s: f32) -> f32 {
@@ -73,20 +74,32 @@ fn pieces(way: &Way) -> Vec<(Mat4, f32)> {
 
 /// The rim as it goes by.
 pub struct Rim {
-    /// Its parts: which of [`BESIDE`] is theirs, and of each piece how far along the way it is and how lit.
-    parts: Vec<(NodeId, usize, Vec<(f32, f32)>)>,
+    /// From where to where along the way the sun goes off the enamel.
+    turns: (f32, f32),
+    parts: Vec<Part>,
+}
+
+/// All its pieces of one stuff.
+struct Part {
+    node: NodeId,
+    /// How much of its own colour it has beside the rider: see [`BESIDE`].
+    beside: [f32; 2],
+    /// Of each piece how far along the way it is, and how lit.
+    pieces: Vec<(f32, f32)>,
 }
 
 impl Rim {
     /// For a rider at `s`.
     pub fn show(&self, scene: &mut Scene, s: f32) {
-        for (node, part, pieces) in &self.parts {
-            let Some(mesh) = scene.instanced_mesh_mut(*node) else {
+        let turned = smooth(self.turns.0, self.turns.1, s);
+        for part in &self.parts {
+            let Some(mesh) = scene.instanced_mesh_mut(part.node) else {
                 continue;
             };
-            for (n, (at, lit)) in pieces.iter().enumerate() {
+            let beside = part.beside[0] + (part.beside[1] - part.beside[0]) * turned;
+            for (n, (at, lit)) in part.pieces.iter().enumerate() {
                 let by = smooth(10.0, 4.5, (at - s).abs());
-                mesh.set_color_at(n, [lit * (1.0 + (BESIDE[*part] - 1.0) * by); 3]);
+                mesh.set_color_at(n, [lit * (1.0 + (beside - 1.0) * by); 3]);
             }
         }
     }
@@ -135,7 +148,12 @@ pub fn raise(scene: &mut Scene, way: &Way) -> Rim {
         all.clone(),
         false,
     );
-    let mut parts = vec![(gilt, 0, whole.clone()), (plate, 1, whole)];
+    let part = |node, stuff: usize, pieces| Part {
+        node,
+        beside: BESIDE[stuff],
+        pieces,
+    };
+    let mut parts = vec![part(gilt, 0, whole.clone()), part(plate, 1, whole)];
     // Two kinds of it in turn, so that no paint comes round too soon. Towards the end they go out.
     let lit = |s: f32| 1.0 - 0.85 * smooth(way.stops.bends[2], way.stops.bends[4], s);
     for kind in 0..2 {
@@ -150,9 +168,11 @@ pub fn raise(scene: &mut Scene, way: &Way) -> Rim {
             places,
             false,
         );
-        parts.push((stones, 3, lights));
+        parts.push(part(stones, 2, lights));
     }
-    let rim = Rim { parts };
+    let shade = way.stops.bends[0] + 26.0;
+    let turns = (shade - 16.0, shade);
+    let rim = Rim { turns, parts };
     rim.show(scene, 0.0);
     rim
 }

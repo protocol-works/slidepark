@@ -14,10 +14,12 @@ use crate::zones::deep_sky::looks::water::sunken;
 /// A node that goes with the rider, by which what is round a ride knows where that is.
 pub const RIDER: &str = "rider";
 
+/// Where the shader of a tube's fittings has their colour, and lights it.
+const LIT: &str = "    let color = albedo * lit * (1.0 - metal)";
+
 /// Has a trough go past more quietly between `from` and `to` metres along the ride: close by its rings are nearly as
 /// pale as its walls, and these lose most of their stains. Dark, each of them would be a blink.
 pub fn quiet_rings(scene: &mut Scene, (from, to): (f32, f32)) {
-    const LIT: &str = "    let color = albedo * lit * (1.0 - metal)";
     const STAINED: &str = "    // Underground the wall keeps the texture's stains";
     let beside = format!(
         "    let beside = smoothstep(3.4, 1.5, distance(scene.camera_pos.xyz, in.world_pos))
@@ -36,6 +38,25 @@ pub fn quiet_rings(scene: &mut Scene, (from, to): (f32, f32)) {
                     shader.wgsl = shader.wgsl.replacen(at, &calmer, 1).into();
                 }
             }
+        }
+    }
+}
+
+/// Paints the steel fittings of the tubes like their wall within `far` metres of `end`, where a ride goes over into the
+/// next tube: a bare flange would be one blink more between the lamps. That flange comes with the next tube and takes
+/// its look from any of the fittings, so all of them know of it.
+pub fn paint_end(scene: &mut Scene, end: Vec3, far: f32) {
+    let [r, g, b] = tint(ENDS, 0.8);
+    let painted = format!(
+        "    if (distance(in.world_pos, vec3<f32>({:.2}, {:.2}, {:.2})) < {far:.2}) {{
+        albedo = vec3<f32>({r:.3}, {g:.3}, {b:.3}) * (0.9 + 0.1 * grain); metal = 0.0; gloss = 0.05;
+    }}
+{LIT}",
+        end.x, end.y, end.z
+    );
+    for node in find_all(scene, |name| name.starts_with("tube-")) {
+        if let Some(shader) = scene.shader_mut(node) {
+            shader.wgsl = shader.wgsl.replacen(LIT, &painted, 1).into();
         }
     }
 }

@@ -22,7 +22,7 @@ mod sky;
 
 use relic::prelude::*;
 
-use super::kit::{RIDER, along};
+use super::kit::{RIDER, along, paint_end};
 use super::{ENDS, style};
 use crate::interact::kit::{find, plain};
 use crate::links::rail::Rail;
@@ -127,6 +127,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     };
     tube(&mut scene, ctx, way, (0.0, stops.mouth), &look)?;
     tube(&mut scene, ctx, way, (stops.tail, way.rail.length()), &look)?;
+    paint_end(&mut scene, way.rail.position(way.rail.length()), 9.0);
 
     let ground = Ground::new(way);
     ground::hill(&mut scene, ctx, &ground)?;
