@@ -40,6 +40,12 @@ impl Cutting {
         }
     }
 
+    /// Where lump `index` is at `t`, or where in the surface it has fallen in.
+    fn bobs(index: usize, t: f32) -> Vec3 {
+        let at = take::lump(index, t.min(take::lands(index)));
+        at.with_y(at.y.max(0.0))
+    }
+
     /// The lump that comes up out of the water under `feet` when time runs back from now.
     fn lifts(&self, feet: Vec3) -> Option<usize> {
         let t = self.t(Bay::Pool);
@@ -47,9 +53,9 @@ impl Cutting {
             return None;
         }
         let near = |index: usize| {
-            let at = take::lump(index, t.min(take::lands(index)));
+            let at = Self::bobs(index, t);
             let apart = (feet - at).with_y(0.0).length();
-            let on = apart < WIDE.1 + 0.12 && (feet.y - at.y.max(0.0)).abs() < 0.12;
+            let on = apart < WIDE.1 + 0.12 && (feet.y - at.y).abs() < 0.12;
             on.then_some((index, apart))
         };
         (RIM..CLOTS)
@@ -85,9 +91,9 @@ impl Cutting {
                 _ => Hold::Firm,
             },
             Hold::Rides(index) => {
-                let at = take::lump(index, self.t(Bay::Pool));
+                let at = Self::bobs(index, self.t(Bay::Pool));
                 let on = (feet - at).with_y(0.0).length() < WIDE.1 + RADIUS + 0.05
-                    && feet.y > at.y.max(0.0) - 0.25;
+                    && feet.y > at.y - 0.25;
                 match (on, self.stands(Bay::Pool)) {
                     (true, stands) if beside || !stands => Hold::Rides(index),
                     (_, true) => Hold::Firm,

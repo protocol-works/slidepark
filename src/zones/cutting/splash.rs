@@ -66,7 +66,7 @@ pub fn build(works: &mut Works<'_>) -> Splash {
     let (clots, lips) = (made.map(|pair| pair.0), made.map(|pair| pair.1));
 
     let mut many = |mesh: MeshData, look: StandardMaterial, count: usize, name: &str| {
-        let shadow = name != "cutting-rings";
+        let shadow = name == "cutting-stems";
         works.scene.add_instanced_mesh(
             InstancedMesh::new(Geometry::custom(mesh), look, count)
                 .with_name(name)
@@ -84,7 +84,7 @@ pub fn build(works: &mut Works<'_>) -> Splash {
         )
     });
     let mut drop = Parts::new();
-    drop.sheet(10, 7, |u, v| {
+    drop.sheet(9, 6, |u, v| {
         let (s, c) = (u * TAU).sin_cos();
         let (out, up) = (PI * v).sin_cos();
         (Vec3::new(s * out, -up, c * out), [u, v])
@@ -179,7 +179,7 @@ fn lump(index: usize) -> (MeshData, Parts) {
 fn strand(kind: u32) -> Parts {
     let mut strand = Parts::new();
     let own = 1.9 * kind as f32;
-    strand.sheet(18, 64, |u, v| {
+    strand.sheet(14, 56, |u, v| {
         let (a, y) = (u * TAU, 1.0 - v);
         let bows = 0.20 * (y.max(1e-4).powf(0.45) - y);
         let necks = (y * 17.0 + own).sin() + 0.55 * (y * 31.0 + 2.0 * own).sin();

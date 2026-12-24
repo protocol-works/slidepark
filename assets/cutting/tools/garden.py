@@ -1,7 +1,7 @@
 """Makes what grows and what one treads on in the picture, out of the project's own textures:
 `hedge.jpg` (clipped leaves), `planks.jpg` (sun-bleached boards, one in each of eight rows),
 `ground.jpg` (all of the lawn from above), `turf.jpg` (its blades, as a detail map) and `trees.png`
-(three poplars and two limes).
+(three poplars and two limes) and `sprigs.png` (what has grown out of the hedge since).
 
     python3 assets/cutting/tools/garden.py
 """
@@ -212,9 +212,41 @@ def trees() -> None:
     Image.fromarray(a).save(HERE / "trees.png", optimize=True)
 
 
+def sprigs() -> None:
+    """Four sprigs that the shears have missed, side by side, each up from the middle of its foot."""
+    bush = Image.open(ASSETS / "greenhouse/bush.png").convert("RGBA")
+    bush = bush.resize((bush.width * 3 // 5, bush.height * 3 // 5), Image.LANCZOS)
+    alpha = np.asarray(bush)[:, :, 3]
+    pick = random.Random(41)
+    made = Image.new("RGBA", (1024, 256), (46, 66, 24, 0))
+    for k in range(4):
+        for _ in range(26):
+            v = pick.random()
+            side = pick.randint(34, 60)
+            while True:
+                sx, sy = pick.randint(0, bush.width - side), pick.randint(8, int(bush.height * 0.7) - side)
+                if alpha[sy:sy + side, sx:sx + side].mean() > 130:
+                    break
+            leaf = bush.crop((sx, sy, sx + side, sy + side)).rotate(pick.uniform(0, 360))
+            ys, xs = np.mgrid[0:side, 0:side] - side / 2 + 0.5
+            edge = 0.70 + 0.22 * np.sin(np.arctan2(ys, xs) * 5 + pick.uniform(0, 6.3))
+            mask = (np.asarray(leaf)[:, :, 3] > 110) & (np.hypot(xs, ys) < side / 2 * edge)
+            x = k * 256 + 128 + pick.gauss(0, 1) * (14 + 40 * math.sin(math.pi * min(1, v * 0.9 + 0.1)))
+            x = min(k * 256 + 220, max(k * 256 + 36, x))
+            shade = (0.75 + 0.5 * v) * pick.uniform(0.85, 1.2)
+            leaf = leaf.convert("RGB").point(lambda c: min(255, int(c * shade)))
+            made.paste(leaf.convert("RGBA"), (int(x - side / 2), int(256 - 36 - v * 180 - side / 2)),
+                       Image.fromarray((mask * 255).astype("uint8")))
+    a = np.asarray(made).copy()
+    near = np.asarray(Image.fromarray(a[:, :, :3]).filter(ImageFilter.GaussianBlur(6)))
+    a[a[:, :, 3] == 0, :3] = near[a[:, :, 3] == 0]
+    Image.fromarray(a).save(HERE / "sprigs.png", optimize=True)
+
+
 if __name__ == "__main__":
     hedge()
     planks()
     ground()
     turf()
     trees()
+    sprigs()

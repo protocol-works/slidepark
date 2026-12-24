@@ -23,7 +23,7 @@ use crate::zones::cinema::{hash, shash};
 
 /// Pictures of the diver from the board to the water, and how many of these there are side by side
 /// once the fan is open.
-const DIVES: usize = 17;
+const DIVES: usize = 14;
 const ARMS: usize = 6;
 /// When the diver leaves the board, and when they meet the water.
 const DIVE: (f32, f32) = (3.02, 4.98);
@@ -70,68 +70,85 @@ fn turn_of(index: usize, many: usize) -> f32 {
     turned as f32 / (1 << bits) as f32
 }
 
+/// Which picture is number `slot` of the `late` half of all rows of `many`, or of the early one.
+const fn half(slot: usize, many: usize, late: bool) -> usize {
+    let own = many / 2;
+    slot / own * many + slot % own + if late { own } else { 0 }
+}
+
 /// How large picture `index` of `many` is, that was taken at `then`, when it is `now` and the room has
 /// come so far with its pictures of the past.
 fn shown(index: usize, many: usize, then: f32, now: f32, past: f32) -> f32 {
     ease(now - then, 0.02, 0.14) * ease(past * 1.12 - turn_of(index, many), 0.0, 0.12)
 }
 
-/// What the picture of a bathing costume is made of: rigid, with its arms up, as it dives.
+/// The picture of a bathing costume, striped all the way round, with nobody in it: from the seams of its
+/// short legs to its shoulders, and a strap over each of these.
 fn costume() -> Parts {
     let mut parts = Parts::new();
-    // Rings round a line from `a` to `b`, so and so wide at each, as cloth is that nobody is in.
-    let mut tube = |across: u32, stops: &[(Vec3, Vec2)]| {
-        let last = (stops.len() - 1) as f32;
-        parts.sheet(across, (stops.len() - 1) as u32 * 2, |u, v| {
-            let at = v * last;
-            let low = (at as usize).min(stops.len() - 2);
+    // Rings round a line of middles, so and so wide across and deep, smoothly from one to the next.
+    let mut tube = |across: u32, along: u32, stops: &[(Vec3, Vec2)]| {
+        parts.sheet(across, along, |u, v| {
+            let last = stops.len() - 1;
+            let at = v * last as f32;
+            let low = (at as usize).min(last - 1);
+            let get = |n: usize| stops[n.min(last)];
+            let (a, b, c, d) = (
+                get(low.saturating_sub(1)),
+                get(low),
+                get(low + 1),
+                get(low + 2),
+            );
             let k = at - low as f32;
-            let k = k * k * (3.0 - 2.0 * k) * 0.5 + k * 0.5;
-            let middle = stops[low].0.lerp(stops[low + 1].0, k);
-            let wide = stops[low].1.lerp(stops[low + 1].1, k);
+            let blend = |a: f32, b: f32, c: f32, d: f32| {
+                0.5 * (2.0 * b
+                    + (c - a) * k
+                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * k * k
+                    + (3.0 * b - a - 3.0 * c + d) * k * k * k)
+            };
+            let x = blend(a.0.x, b.0.x, c.0.x, d.0.x);
+            let y = blend(a.0.y, b.0.y, c.0.y, d.0.y);
+            let wide = blend(a.1.x, b.1.x, c.1.x, d.1.x);
+            let deep = blend(a.1.y, b.1.y, c.1.y, d.1.y);
             let (s, c) = (u * TAU).sin_cos();
-            let out = Vec3::new(s * wide.x, 0.0, c * wide.y);
-            (middle + out, [u * 1.3, middle.y * 1.5 + v * 0.02])
+            // The stripes go round it.
+            (Vec3::new(x + s * wide, y, c * deep), [y * 2.6, u * 0.8])
         });
     };
     let at = |x: f32, y: f32| Vec3::new(x, y, 0.0);
     tube(
-        20,
+        18,
+        10,
         &[
-            (at(0.0, -0.02), Vec2::new(0.175, 0.120)),
-            (at(0.0, 0.10), Vec2::new(0.160, 0.105)),
-            (at(0.0, 0.28), Vec2::new(0.185, 0.118)),
-            (at(0.0, 0.44), Vec2::new(0.200, 0.112)),
-            (at(0.0, 0.54), Vec2::new(0.150, 0.085)),
-            (at(0.0, 0.57), Vec2::new(0.075, 0.070)),
+            (at(0.0, -0.10), Vec2::new(0.120, 0.080)),
+            (at(0.0, 0.00), Vec2::new(0.178, 0.122)),
+            (at(0.0, 0.14), Vec2::new(0.156, 0.102)),
+            (at(0.0, 0.28), Vec2::new(0.172, 0.112)),
+            (at(0.0, 0.42), Vec2::new(0.186, 0.108)),
+            (at(0.0, 0.50), Vec2::new(0.160, 0.088)),
         ],
     );
     for side in [-1.0_f32, 1.0] {
         tube(
             12,
+            4,
             &[
-                (at(side * 0.100, -0.36), Vec2::new(0.092, 0.105)),
-                (at(side * 0.092, -0.18), Vec2::new(0.090, 0.108)),
-                (at(side * 0.075, -0.01), Vec2::new(0.098, 0.114)),
+                (at(side * 0.106, -0.27), Vec2::new(0.092, 0.104)),
+                (at(side * 0.096, -0.14), Vec2::new(0.090, 0.108)),
+                (at(side * 0.080, 0.00), Vec2::new(0.084, 0.104)),
             ],
         );
-        tube(
-            12,
-            &[
-                (at(side * 0.150, 0.44), Vec2::new(0.070, 0.075)),
-                (at(side * 0.185, 0.58), Vec2::new(0.062, 0.068)),
-                (at(side * 0.170, 0.74), Vec2::new(0.060, 0.064)),
-            ],
-        );
-        // The socks.
-        tube(
-            10,
-            &[
-                (at(side * 0.080, -0.86), Vec2::new(0.036, 0.050)),
-                (at(side * 0.080, -0.76), Vec2::new(0.036, 0.040)),
-                (at(side * 0.085, -0.58), Vec2::new(0.050, 0.052)),
-            ],
-        );
+    }
+    for side in [-1.0_f32, 1.0] {
+        // Its strap, a band from the front over the shoulder to the back.
+        parts.sheet(2, 10, |u, v| {
+            let (s, c) = (PI * v).sin_cos();
+            let x = side * (0.105 + 0.045 * (u - 0.5));
+            (
+                Vec3::new(x, 0.485 + 0.105 * s, 0.092 * c),
+                [0.02, 0.1 + 0.1 * u],
+            )
+        });
     }
     parts
 }
@@ -158,7 +175,8 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
             .with_emissive(glow)
             .with_rim(0.7)
             .transparent(dense);
-        look.depth_write = false;
+        // One sees the front of each and not all of it at once.
+        look.depth_write = true;
         look
     };
     let cloth = m.canvas.with_normal_scale(0.0);
@@ -166,8 +184,8 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
         Some(map) => cloth.with_emissive_map(map),
         None => cloth,
     };
-    let count = DIVES * ARMS;
-    let divers = [(0.62, 0.42), (0.36, 0.34)].map(|(dense, glow)| {
+    let count = DIVES * ARMS / 2;
+    let divers = [(0.72, 0.30), (0.44, 0.26)].map(|(dense, glow)| {
         many(
             costume(),
             gel(cloth, dense, glow),
@@ -179,7 +197,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     let veil = StandardMaterial::from_hex(0xffffff);
     let crowns = many(
         sheet_of_it(230, 12),
-        gel(veil, 0.24, 0.22).with_roughness(0.2),
+        gel(veil, 0.17, 0.16).with_roughness(0.2),
         CROWNS,
         "cutting-crowns",
         true,
@@ -194,7 +212,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
         many(
             sheet_of_paper(4, 3),
             gel(paper, dense, glow),
-            PAGES * FLUTTERS,
+            PAGES * FLUTTERS / 2,
             "cutting-flutters",
             false,
         )
@@ -247,7 +265,7 @@ fn screw(k: f32, round: f32) -> Vec3 {
     let side = ahead
         .cross(Vec3::new(0.35, 0.1, -0.93))
         .normalize_or(Vec3::X);
-    let turn = Quat::from_axis_angle(ahead, round + 9.0 * k);
+    let turn = Quat::from_axis_angle(ahead, round + 13.0 * k);
     middle + turn * side * wide
 }
 
@@ -259,9 +277,11 @@ pub fn let_go(own: u32, from: (Pose3, f32), since: f32) -> (Pose3, f32) {
     }
     // One after the other, those that hang highest in the list last.
     let k = ease(since - 1.6 * hash(own, 71), 0.0, 4.2);
-    let far = (hash(own, 72) + 0.026 * (since - 2.0).max(0.0)).fract();
+    let far = (own as f32 * 0.618_034 + 0.026 * (since - 2.0).max(0.0)).fract();
     let whole = ease(far, 0.0, 0.05) * (1.0 - ease(far, 0.93, 1.0));
-    let at = screw(far, TAU * 0.12 * since + 0.35 * shash(own, 73));
+    // Two threads of them, one across from the other.
+    let thread = PI * (own % 2) as f32 + 0.16 * shash(own, 73);
+    let at = screw(far, TAU * 0.05 * since + thread);
     let turn = Quat::from_axis_angle(
         Vec3::new(shash(own, 74), 0.6, shash(own, 75)).normalize_or(Vec3::Y),
         0.5 * since + TAU * hash(own, 76),
@@ -290,7 +310,7 @@ impl Echo {
                 };
                 // Nobody has one in the face: it makes itself small.
                 let near = room.near(pose.position);
-                let size = size * ease(near, 0.45, 1.25);
+                let size = size * ease(near, 0.7, 1.9);
                 let at = Mat4::from_scale_rotation_translation(size, pose.rotation, pose.position);
                 mesh.set_matrix_at(slot, at);
                 mesh.set_color_at(slot, dye(back));
@@ -319,21 +339,22 @@ impl Echo {
             ))
         };
         for (which, node) in self.divers.into_iter().enumerate() {
-            put(node, &mut |slot| {
-                let late = slot % DIVES >= DIVES / 2;
-                dive(slot).filter(|_| late == (which == 0))
-            });
+            put(node, &mut |slot| dive(half(slot, DIVES, which == 0)));
         }
         put(self.crowns, &mut |slot| {
             let k = slot as f32 / (CROWNS - 1) as f32;
             let then = 5.32 + 0.98 * k;
             let size = shown(slot, CROWNS, then, t, past);
             let (wide, high) = take::crown(then)?;
-            // Each comes up out of the last, as the leaves of a bud do.
-            let up = fan * (1.0 - k) * 1.5;
+            // Each comes up out of the last, as the leaves of a bud do, over the middle of the water and
+            // inside of what one climbs.
+            let up = fan * (1.0 - k) * 2.3;
             let turn = Quat::from_rotation_y(spin * (1.0 + 0.5 * (1.0 - k)) + 0.4 * slot as f32);
-            let grows = 1.0 + 0.25 * fan;
-            let size = Vec3::new(wide * grows, high * grows, wide * grows) * size;
+            let grows = (0.80 - 0.42 * fan * (1.0 - k)) * size;
+            // Whoever comes near has none of it in the face.
+            let apart = room.apart(ENTRY) - 1.35 * wide * grows;
+            let grows = grows * ease(apart, 0.0, 0.9);
+            let size = Vec3::new(wide, high * 1.2, wide) * grows;
             Some((
                 Pose3::new(ENTRY + Vec3::Y * up, turn),
                 size,
@@ -362,10 +383,7 @@ impl Echo {
             Some((pose, Vec3::splat(size), 1.0 - k))
         };
         for (which, node) in self.pages.into_iter().enumerate() {
-            put(node, &mut |slot| {
-                let late = slot % FLUTTERS >= FLUTTERS / 2;
-                flutter(slot).filter(|_| late == (which == 0))
-            });
+            put(node, &mut |slot| flutter(half(slot, FLUTTERS, which == 0)));
         }
         put(self.hats, &mut |slot| {
             let (own, index) = (slot / FLUTTERS, slot % FLUTTERS);

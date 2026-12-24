@@ -280,7 +280,7 @@ pub fn build(works: &mut Works<'_>) -> Set {
                     .with_max_draw_distance(26.0)
                     .with_cache_motion_threshold(0.01, 0.005)
                     .with_redraw_interval(2)
-                    .with_caustics(0.45)
+                    .with_caustics(0.30)
                     .with_shoreline_foam(0.0),
             ),
     );

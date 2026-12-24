@@ -185,11 +185,6 @@ impl Cutting {
         self.reels[bay as usize].stands()
     }
 
-    /// How far time has set in `bay`, `0.0..=1.0`: for the looks of it only.
-    pub fn set(&self, bay: Bay) -> f32 {
-        self.reels[bay as usize].set()
-    }
-
     /// How far thing `index` has given.
     pub fn low(&self, index: usize) -> f32 {
         self.springs.get(index).map_or(0.0, |spring| spring.low)
@@ -213,6 +208,12 @@ impl Cutting {
     /// How far that has opened like a fan, and how far round it has turned since.
     pub fn fan(&self) -> f32 {
         ease(self.fan, 0.0, 1.0)
+    }
+
+    /// How far to the side of `at` whoever is here has their eyes.
+    pub fn apart(&self, at: Vec3) -> f32 {
+        self.feet
+            .map_or(f32::INFINITY, |feet| (feet - at).with_y(0.0).length())
     }
 
     /// See [`Self::fan`].

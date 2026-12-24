@@ -10,10 +10,10 @@ Every file in this folder was made for this project; nothing is third-party.
 - `sky.jpg`: the sky of the last afternoon: the painted clouds of `assets/links/reel_backdrop.jpg`, with
   blue in the gaps between them, made by `tools/sky.py`.
 - `boards.jpg`: the two enamel boards of the kiosk, painted by `tools/boards.py`.
-- `hedge.jpg`, `planks.jpg`, `ground.jpg`, `turf.jpg`, `trees.png`: clipped leaves, bleached boards, the lawn
-  from above, its blades and five trees, all put together by `tools/garden.py` out of textures of the
+- `hedge.jpg`, `planks.jpg`, `ground.jpg`, `turf.jpg`, `trees.png`, `sprigs.png`: clipped leaves, bleached boards, the lawn
+  from above, its blades, five trees and four sprigs, all put together by `tools/garden.py` out of textures of the
   first lap (`assets/greenhouse`, `assets/cinema`).
-- `strip.png`: the back of the gate, laid out by `tools/strip.py` from two pictures that the game made of
+- `strip.jpg`, `strip_fades.png`: the back of the gate, laid out by `tools/strip.py` from two pictures that the game made of
   this room.
 
 The other materials come from the folders of the first three laps and are listed there.

@@ -223,9 +223,11 @@ mod tests {
         let mut edges = std::collections::HashMap::new();
         for three in mesh.indices.chunks(3) {
             let at = |k: usize| Vec3::from(mesh.vertices[three[k] as usize].pos);
-            let out = Vec3::from(mesh.vertices[three[0] as usize].normal);
             let face = (at(1) - at(0)).cross(at(2) - at(0));
-            assert!(face.length() < 1e-5 || face.normalize().dot(out) > 0.0);
+            let out: Vec3 = (0..3)
+                .map(|k| Vec3::from(mesh.vertices[three[k] as usize].normal))
+                .sum();
+            assert!(face.length() < 1e-6 || face.dot(out) > 0.0);
             for k in 0..3 {
                 *edges.entry((three[k], three[(k + 1) % 3])).or_insert(0) += 1;
             }

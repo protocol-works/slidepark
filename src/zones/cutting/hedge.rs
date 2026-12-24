@@ -91,12 +91,7 @@ pub fn build(works: &mut Works<'_>, left: f32, right: f32) {
     );
     let m = works.m;
     works.fix(own.body, m.leaves, "cutting-hedge");
-    works.fix(
-        own.shade,
-        m.leaves.with_color_hex(0x6e7466),
-        "cutting-hedge-foot",
-    );
-    let sprigs = works.trinket(own.sprigs, m.bush, "cutting-bushes");
+    let sprigs = works.trinket(own.sprigs, m.sprigs, "cutting-bushes");
     works.unshaded(sprigs);
     works.fix(own.earth, m.grass.with_color_hex(0x8a7458), "cutting-kerb");
 }
@@ -105,8 +100,6 @@ pub fn build(works: &mut Works<'_>, left: f32, right: f32) {
 #[derive(Default)]
 struct Hedge {
     body: Parts,
-    /// Its lowest part, which never gets much light.
-    shade: Parts,
     sprigs: Parts,
     earth: Parts,
 }
@@ -132,21 +125,13 @@ impl Hedge {
             )
         };
         let cells = (long * 3.0).ceil().max(2.0) as u32;
-        // The lowest pieces of the front and the back in the shade, all the rest in the light.
-        for (first, last, dark) in [(0, 2, true), (2, 12, false), (12, 14, true)] {
-            let parts = if dark {
-                &mut self.shade
-            } else {
-                &mut self.body
-            };
-            let rows = last - first;
-            parts.sheet(cells, rows as u32, |u, v| {
-                point(long * u, first + (v * rows as f32).round() as usize)
-            });
-        }
+        let rows = shape.len() - 1;
+        self.body.sheet(cells, rows as u32, |u, v| {
+            point(long * u, (v * rows as f32).round() as usize)
+        });
         if foot > 0.0 {
             // Its lower side, over the water.
-            self.shade.sheet(cells, 1, |u, v| {
+            self.body.sheet(cells, 1, |u, v| {
                 point(long * (1.0 - u), if v < 0.5 { 0 } else { 14 })
             });
         } else {
@@ -169,23 +154,22 @@ impl Hedge {
             let (at, size) = if k % 2 == 0 {
                 let side = if k % 4 == 0 { 1.0 } else { -1.0 };
                 let at = out * (side * (HALF - 0.07)) + Vec3::Y * (high - 0.01);
-                (at, 0.16 + 0.12 * hash(id, 4))
+                (at, 0.20 + 0.14 * hash(id, 4))
             } else {
                 let up = foot + 0.12 + (high - foot - 0.3) * hash(id, 5);
                 (
                     out * (HALF - 0.01) + Vec3::Y * up,
-                    0.17 + 0.13 * hash(id, 4),
+                    0.20 + 0.14 * hash(id, 4),
                 )
             };
             let turn = Quat::from_axis_angle(out, shash(id, 6) * 1.3)
                 * Quat::from_axis_angle(Vec3::Y, shash(id, 8) * 0.8);
-            // A few leaves out of the middle of the bush.
-            let from = [0.25 + 0.35 * hash(id, 9), 0.12 + 0.35 * hash(id, 10)];
+            let kind = (hash(id, 9) * 3.99).floor();
             self.sprigs.card(
                 a + along * s + at,
                 turn * -along * size,
                 turn * Vec3::Y * size,
-                [from[0], from[1], from[0] + 0.15, from[1] + 0.15],
+                [kind * 0.25, 0.0, kind * 0.25 + 0.25, 1.0],
             );
         }
     }

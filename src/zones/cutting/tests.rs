@@ -490,13 +490,12 @@ fn whoever_steps_off_the_water_that_rises_is_let_down_and_walks_out() {
         assert!(ticks < 1200, "it does not lift them");
     }
     let aside = game.player().feet.with_y(0.0) + Vec3::Z * 1.6;
-    let mut fastest = 0.0_f32;
-    let mut last = game.player().feet;
-    for at in play(&mut game, vec![Step::WalkTo(aside), Step::Wait(2.0)]) {
-        fastest = fastest.max(at.distance(last) / DT);
-        last = at;
+    // Over a tenth of a second, as a step down is taken in one tick.
+    let way = play(&mut game, vec![Step::WalkTo(aside), Step::Wait(2.0)]);
+    for pair in way.windows(13) {
+        let fast = pair[0].distance(pair[12]) / (12.0 * DT);
+        assert!(fast < 6.0, "{fast} m/s from {} to {}", pair[0], pair[12]);
     }
-    assert!(fastest < 6.0, "{fastest} m/s");
     // Time stands still again: wherever they are, they get to the steps and out.
     let foot = Vec3::new(POOL.1.x - 0.55, 0.0, POOL.1.z - 1.6);
     play(

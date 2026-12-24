@@ -17,12 +17,12 @@ const TALL: f32 = 58.0;
 const FILM: (f32, f32) = (-8.6, 10.6);
 const HIGH: f32 = 26.0;
 /// Where it bends forward over the gate, as the inside of the wall is round, and how far.
-const BENDS: (f32, f32) = (6.6, 8.6);
+const BENDS: (f32, f32) = (6.0, 8.0);
 const OUT: f32 = 2.24;
 
 /// Where the painted sky shows what somebody in the picture sees in the direction of `at`.
 pub fn sky_uv(at: Vec3) -> [f32; 2] {
-    let way = (at - Vec3::new(1.0, 1.6, -4.0)).normalize_or(Vec3::Z);
+    let way = (at - Vec3::new(2.0, 4.2, -5.0)).normalize_or(Vec3::Z);
     // The sky is painted once over the half with the lawn, and this half is its mirror image.
     let round = way.x.atan2(way.z.abs().max(1e-4)) / PI + 0.5;
     let v = ((way.y.clamp(-1.0, 1.0).asin() + 0.16) / 1.72).clamp(0.0, 1.0);
@@ -81,7 +81,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     works.unshaded(goes_on);
 
     // The film. Its picture is alone in the middle above the gate, its two edges go down to the ground.
-    let map = ctx.texture(works.scene, "strip.png", TexKind::Color)?;
+    let map = ctx.texture(works.scene, "strip.jpg", TexKind::Color)?;
     let mut film = Parts::new();
     let wide = FILM.1 - FILM.0;
     for (from, to, low, rows) in [
@@ -101,9 +101,10 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             )
         });
     }
+    // Black, and thinner and thinner on its way up.
+    let fades = ctx.texture(works.scene, "strip_fades.png", TexKind::Color)?;
     let look = glows(works.scene, map, 0.62)
-        .with_albedo_map(map)
-        .with_color_hex(0x000000)
+        .with_albedo_map(fades)
         .with_roughness(0.32)
         .transparent(1.0);
     let film = works.trinket(film, look, "cutting-back-of-the-film");

@@ -81,11 +81,6 @@ impl Reel {
         self.rests >= SETS
     }
 
-    /// How far time has set, `0.0..=1.0`.
-    pub fn set(&self) -> f32 {
-        ((self.rests - SETS) * 4.0).clamp(0.0, 1.0)
-    }
-
     /// How far the hand has turned the wheel since it was last asked, where it stands at `turns` now.
     pub fn moved(&mut self, turns: f32) -> f32 {
         let was = self.hand.replace(turns);

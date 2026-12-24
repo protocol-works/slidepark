@@ -41,6 +41,8 @@ pub struct Mats {
     pub leaves: StandardMaterial,
     pub trees: StandardMaterial,
     pub bush: StandardMaterial,
+    /// Four sprigs side by side.
+    pub sprigs: StandardMaterial,
 }
 
 /// How much ground `ground.jpg` shows, across and back from the front edge of the picture, in metres.
@@ -57,7 +59,7 @@ pub fn plank(parts: &mut Parts, at: Vec3, size: Vec3, id: u32) {
     let row = (id * 5 % 8) as f32;
     let starts = crate::zones::cinema::hash(id, 91);
     let (thick, half) = (size.y, size.z * 0.5);
-    // Down one side, over the top with its edges taken off, and down the other.
+    // Along the lower side, up one edge, over the top with its corners taken off, and down the other.
     let round = [
         (-half, -thick),
         (-half, -0.007),
@@ -69,6 +71,7 @@ pub fn plank(parts: &mut Parts, at: Vec3, size: Vec3, id: u32) {
         (half - 0.002, -0.002),
         (half, -0.007),
         (half, -thick),
+        (-half, -thick),
     ];
     let last = round.len() - 1;
     parts.sheet(last as u32, 1, |u, v| {
@@ -160,7 +163,7 @@ impl Mats {
             .with_albedo_map(planks)
             .with_rim(0.0);
         let hedge = ctx.texture(scene, "hedge.jpg", crate::assets::TexKind::Color)?;
-        let leaves = StandardMaterial::from_hex(0xffffff)
+        let leaves = StandardMaterial::from_hex(0xd2d6cc)
             .with_roughness(0.8)
             .with_albedo_map(hedge)
             .with_emissive_map(hedge)
@@ -186,6 +189,7 @@ impl Mats {
         };
         let trees = cut("cutting", "trees.png")?;
         let bush = cut("greenhouse", "bush.png")?;
+        let sprigs = cut("cutting", "sprigs.png")?;
         let grain = ctx.assets.grain(scene, Grain::Stone);
         let white = Surface::grain(Grain::Stone, 0.4, 0.22, 0.2).fit(
             StandardMaterial::from_hex(0xefe8da)
@@ -216,6 +220,7 @@ impl Mats {
             leaves,
             trees,
             bush,
+            sprigs,
         })
     }
 }

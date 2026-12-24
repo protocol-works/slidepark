@@ -1,4 +1,4 @@
-"""Makes `strip.png`, the back of the gate as one sees it from inside the picture: a film as wide as the
+"""Makes `strip.jpg` and `strip_fades.png`, the back of the gate as one sees it from inside the picture: a film as wide as the
 wall, of which the gate is one frame. Above it are two more, of the same afternoon at other moments,
 and higher up it fades away.
 
@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
+HERE = Path(__file__).resolve().parents[1]
 # As in `src/zones/cutting/outside.rs`: metres across and up, and where the pictures are.
 WIDE, TALL = 19.2, 26.0
 EDGE = 2.6
@@ -30,8 +31,10 @@ def main() -> None:
         wide, tall = int((WIDE - 2 * EDGE) * SCALE), int((high - low) * SCALE)
         picture = Image.open(path).convert("RGB")
         w, h = picture.size
-        cut = int(h * wide / tall)
-        picture = picture.crop(((w - cut) // 2, 0, (w + cut) // 2, h)).resize((wide, tall), Image.LANCZOS)
+        # As much of its lower part goes as there is too much of it.
+        high_ = min(h, int(w * tall / wide))
+        cut = int(high_ * wide / tall)
+        picture = picture.crop(((w - cut) // 2, 0, (w + cut) // 2, high_)).resize((wide, tall), Image.LANCZOS)
         r, g, b = ImageEnhance.Color(picture).enhance(1.15).split()
         picture = Image.merge("RGB", (r.point(lambda v: min(255, int(v * 1.05 + 6))), g,
                                       b.point(lambda v: int(v * 0.86))))
@@ -58,9 +61,12 @@ def main() -> None:
                            fill=(186, 104, 40))
     up = TALL - (np.arange(size[1]) + 0.5) / SCALE
     k = np.clip((up - FADES[0]) / (FADES[1] - FADES[0]), 0, 1)
-    alpha = np.repeat(((1 - k * k * (3 - 2 * k)) * 255).astype("uint8")[:, None], size[0], axis=1)
-    made.putalpha(Image.fromarray(alpha))
-    made.save(Path(__file__).resolve().parents[1] / "strip.png", optimize=True)
+    made.save(HERE / "strip.jpg", quality=90)
+    # It is black where no light comes through, and lets more and more through on its way up.
+    alpha = np.repeat(((1 - k * k * (3 - 2 * k)) * 255).astype("uint8")[:, None], 8, axis=1)
+    fades = Image.new("RGB", (8, size[1]), (8, 5, 3))
+    fades.putalpha(Image.fromarray(alpha))
+    fades.save(HERE / "strip_fades.png", optimize=True)
 
 
 if __name__ == "__main__":
