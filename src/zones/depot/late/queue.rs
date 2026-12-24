@@ -41,6 +41,9 @@ pub const CHAIR: Vec3 = Vec3::new(3.6, 0.0, 6.6);
 const HIGH: f32 = 1.59;
 /// How far apart people queue, in metres.
 const APART: f32 = 0.78;
+/// How high the benches of the car are over its floor, and how far from the middle those kneel who look out.
+const BENCH: f32 = 0.462;
+const KNEELS: f32 = 0.80;
 /// How fast they walk to the door, and seconds from one of them to the next.
 const PACE: f32 = 1.35;
 const NEXT: f32 = 0.70;
@@ -59,6 +62,11 @@ enum Way {
     Walks(usize),
     /// In their seat.
     Sits,
+}
+
+/// The windows of the car when that hangs `lift` high, for whoever waves to somebody in it.
+pub fn car(lift: f32) -> Vec3 {
+    Vec3::new(TRACKS[1], tram::WAIST + 0.5 + lift, TRAM_Z)
 }
 
 /// Everybody, and how far those who queue have got.
@@ -108,6 +116,22 @@ fn seat(who: usize) -> (Vec3, f32) {
     let (side, z) = aboard::SEATS[who];
     let at = Vec3::new(TRACKS[1] + side * aboard::SIDE, FLOOR, TRAM_Z + z * SHORTER);
     (at, side * FRAC_PI_2)
+}
+
+/// Where `who` kneels to look out, and which way: those who sat on the left all along the front half of that bench, one
+/// beside the other, so that the rest of the windows and the way to them are free; and the others at their own window.
+fn window(who: usize) -> (Vec3, f32) {
+    let (at, _) = seat(who);
+    let (side, own) = aboard::SEATS[who];
+    let z = if side < 0.0 {
+        let left = |other: &usize| aboard::SEATS[*other].0 < 0.0;
+        let before = |other: &usize| aboard::SEATS[*other].1 < own;
+        let nth = (FIRST..CAST).filter(left).filter(before).count();
+        TRAM_Z - 3.25 + 0.60 * nth as f32
+    } else {
+        at.z
+    };
+    (Vec3::new(TRACKS[1] + side * KNEELS, at.y, z), -side * FRAC_PI_2)
 }
 
 /// The way of `who` from the queue to their seat: up the step, onto the platform, through the door
@@ -315,17 +339,16 @@ impl Queue {
                     // When the ground is far enough below, they get up one by one to see it.
                     let sees = LIFT * (0.45 + 0.5 * who as f32 / CAST as f32);
                     if lift > sees {
-                        let row = if yaw > 0.0 { -0.40 } else { -0.74 };
-                        // They move up from the door, so that whoever comes in there sees out past them.
-                        let along = 0.84 * (at.z - TRAM_Z) - 0.75;
-                        let by = Vec3::new(TRACKS[1] + row, at.y + lift, TRAM_Z + along);
-                        guest.look_out(by, FRAC_PI_2, dt);
-                        // Then somebody sees where it goes, and shows the others.
+                        let (by, yaw) = window(who);
+                        guest.look_out(by + Vec3::Y * lift, BENCH, yaw, dt);
+                        // Then somebody sees where it goes, and shows the others. The rest hold on to the sill.
                         let open = lift > LIFT * 0.94;
+                        let out = Quat::from_rotation_y(yaw) * Vec3::NEG_Z;
+                        let sill = by + out * 0.27 + Vec3::new(0.0, lift + tram::WAIST + 0.04 - FLOOR, 0.10);
                         guest.act(match who % 4 {
                             1 if !open => Act::Wave,
-                            0 | 1 if open => Act::Point(SIGHT),
-                            _ => Act::Hang,
+                            1 => Act::Point(if yaw > 0.0 { SIGHT } else { by + out * 9.0 + Vec3::new(0.0, 6.0, -6.0) }),
+                            k => Act::Take { left: k == 2, at: sill },
                         });
                     } else {
                         guest.settle(at + Vec3::Y * lift, yaw, dt);

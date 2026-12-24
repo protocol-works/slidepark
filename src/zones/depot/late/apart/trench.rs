@@ -104,6 +104,11 @@ impl Trench {
         Self { built: group, round, lids }
     }
 
+    /// What is round the holes, and what is over them.
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.round.iter().chain(self.lids.iter().flatten()).copied()
+    }
+
     /// Shows it when the `tear` has run so far, or whole if it has not begun.
     pub fn draw(&self, scene: &mut Scene, tear: Option<Tear>) {
         scene.set_visible(self.built, tear.is_none());

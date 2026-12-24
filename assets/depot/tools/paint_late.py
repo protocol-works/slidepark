@@ -329,6 +329,41 @@ def enamel(at, colour, seed):
 enamel((512, 848), (222, 210, 182), 41)
 enamel((704, 848), (46, 112, 118), 51)
 
+# --- The sheet beside the curtain: the same with two bands down it, worn by a summer of thumbs and shoulders. ---
+W, H = 96, 300
+y, x = np.mgrid[0 : H * S, 0 : W * S].astype(np.float32) / S
+cream, teal, red = (np.array(c, np.float32) for c in ((222, 210, 182), (46, 112, 118), (196, 62, 58)))
+a = np.zeros((H * S, W * S, 3), np.float32) + cream
+for x0, x1, colour in ((62, 78, teal), (81, 85, red)):
+    band = np.clip((x - x0) * 2, 0, 1) * np.clip((x1 - x) * 2, 0, 1)
+    # Brushed on by hand: thin here and there, down to the cream.
+    band *= 0.94 - 0.35 * np.clip(noise(W * S, H * S, 40, 61) * 2 - 0.5, 0, 1)
+    a = a * (1 - band[..., None]) + colour * band[..., None]
+a *= (1 + 0.07 * noise(W * S, H * S, 5, 62) - 0.10 * np.clip((y - 210) / 90, 0, 1))[..., None]
+runs = np.clip(noise(W * S, H * S, 40, 63).mean(0) * 6, 0, 1)[None, :] * np.exp(-y / 110)
+# The button and the slot are where everybody reaches; below, where knees and bags go by.
+grime = 0.55 * np.exp(-(((x - 46) / 20) ** 2) - ((y - 134) / 26) ** 2) + 0.35 * np.exp(-(((x - 46) / 30) ** 2) - ((y - 190) / 40) ** 2)
+grime = np.clip(grime * (0.8 + 1.1 * noise(W * S, H * S, 16, 64)), 0, 0.6) + 0.24 * runs
+a = a * (1 - grime[..., None]) + np.array([104, 84, 62], np.float32) * grime[..., None]
+# Scratches, most of them level, and rust where they went through.
+scratch = Image.new("L", (W * S, H * S), 0)
+m = ImageDraw.Draw(scratch)
+rng = np.random.default_rng(65)
+for _ in range(46):
+    sx, sy = rng.random() * W, 120 + rng.normal() * 62
+    long, tilt = 3 + rng.random() ** 2 * 26, rng.normal() * 0.35
+    m.line([sx * S, sy * S, (sx + long) * S, (sy + long * tilt) * S], fill=int(60 + 150 * rng.random()), width=1)
+cut = np.asarray(scratch, np.float32)[..., None] / 255
+a = a * (1 - 0.6 * cut) + np.array([120, 84, 58], np.float32) * 0.6 * cut
+edge = np.minimum(np.minimum(x, W - x), np.minimum(y, H - y) * 1.3)
+for cx, cy, r in ((12, 246, 3.4), (30, 268, 2.0), (88, 176, 2.6), (70, 232, 1.6), (22, 90, 1.5), (58, 286, 3.0)):
+    edge = np.minimum(edge, np.hypot(x - cx, (y - cy) * 1.15) - r)
+ragged = edge - 5.6 * np.clip(noise(W * S, H * S, 26, 66) * 1.6 - 0.32, 0, 1)
+halo, chip = np.clip(1.8 - ragged, 0, 1)[..., None], np.clip((0.4 - ragged) * 3, 0, 1)[..., None]
+a = a * (1 - 0.5 * halo) + np.array([146, 92, 54], np.float32) * 0.5 * halo
+a = a * (1 - chip) + np.array([52, 40, 34], np.float32) * chip
+put(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), 512, 160)
+
 # --- The boombox from the front. ------------------------------------------------------------------
 img, d = new(384, 192, (150, 152, 156))
 box(d, 3, 3, 381, 189, 10, outline=(92, 94, 98), width=3)

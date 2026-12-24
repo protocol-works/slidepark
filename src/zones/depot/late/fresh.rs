@@ -26,8 +26,9 @@ pub struct Coats {
 const BRICKS: usize = 2;
 
 /// `own` under a `coat` of enamel in the colour `hex`: brushed on thick, chipped, and not washed often.
+/// The enamel has no mirror in it: as smooth as that, one lamp would stand on the ceiling as a patch of the sky.
 fn enamel(own: StandardMaterial, coat: &StandardMaterial, hex: u32) -> StandardMaterial {
-    let own = own.with_metallic(0.0).with_clearcoat(0.22, 0.32).with_color_hex(hex);
+    let own = own.with_metallic(0.0).with_clearcoat(0.22, 0.42).with_color_hex(hex);
     StandardMaterial {
         albedo_map: coat.albedo_map,
         normal_map: coat.normal_map,
@@ -73,6 +74,7 @@ impl Coats {
             sheets: repainted(mats.corrugated, 0xb4bab2, 0.6),
             timber: mats.wood,
             steel: enamel(mats.rust, &coat, 0x55695e),
+            iron: enamel(mats.iron, &coat, 0x35423f),
         };
         let all = vec![
             (scrubbed(mats.brick, 1.5), brick),
@@ -92,7 +94,7 @@ impl Coats {
             (mats.gear, enamel(mats.gear, &coat, 0x292724)),
             (
                 scrubbed(mats.joinery, 1.4),
-                repainted(mats.joinery, 0x5b7362, 0.42).with_normal_scale(0.35),
+                enamel(mats.joinery, &coat, 0x5b7362),
             ),
             (mats.tram_glass_dead, polished(mats.tram_glass)),
             (mats.tram_glass, polished(mats.tram_glass)),

@@ -47,6 +47,39 @@ impl Room {
     }
 }
 
+/// The two ways through the whole evening, as the game plays them: somebody who sees it from the floor, and somebody who
+/// gets in when they are asked to.
+#[test]
+fn both_ways_through_the_evening_end_on_the_ride() {
+    use crate::app::playthrough::{Playthrough, Route};
+    use crate::route::Later;
+    use crate::world::{LoadOptions, World};
+    for lit in 0..2 {
+        let depot = crate::world::zone_index("depot").expect("there is a depot");
+        let options = LoadOptions {
+            quality: crate::bake::BakeQuality::Off,
+            cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+            only_zone: Some(depot),
+            only_link: None,
+            ..LoadOptions::default()
+        };
+        let world = World::load(&options).expect("the depot builds");
+        let run = Playthrough::new(world, Route::Zone(depot)).expect("starts");
+        let mut run = run.at_later(Some(Later::Late(lit)));
+        let mut aboard = 0;
+        while !run.advance().expect("it does not get stuck").done {
+            let late = LATEST.with(|latest| latest.borrow().clone()).expect("joined");
+            let late = late.borrow();
+            let Some((night, _)) = late.night() else { continue };
+            let within = night.risen() > 1.0 && night.aboard(Some(night.eye - Vec3::Y * 1.62));
+            aboard += u32::from(within);
+        }
+        assert!(run.warnings().is_empty(), "{lit}: {:?}", run.warnings());
+        let seconds = aboard as f32 / 60.0;
+        assert!(if lit == 0 { seconds < 4.0 } else { seconds > 18.0 }, "{lit}: {seconds} s in the car");
+    }
+}
+
 #[test]
 fn whoever_walks_in_goes_up_with_the_car() {
     let mut room = Room::new();
@@ -60,22 +93,26 @@ fn whoever_walks_in_goes_up_with_the_car() {
     assert!((player.feet.y - floor).abs() < 0.03, "{} is not in the car", player.feet);
     let mut left = None;
     let here = player.feet;
-    for tick in 0..(20.0 / room.dt) as u32 {
+    for tick in 0..(28.0 / room.dt) as u32 {
         room.walk(&mut player, here, room.dt * 1.5);
         let lift = room.night().lift();
         let off = player.feet.y - floor - lift;
         assert!(off.abs() < 0.03, "{off} m off the floor at {lift}");
+        if room.night().risen() < super::state::SEEN - 0.5 {
+            assert_ne!(room.way(), Some(true), "there is more to see from in here, too");
+        }
         if room.way() == Some(true) && left.is_none() {
             left = Some(tick);
             assert!((lift - LIFT).abs() < 0.01, "the way opens at {lift}");
         }
     }
     let left = left.expect("they can leave") as f32 * room.dt;
-    assert!((11.0..15.5).contains(&left), "they wait {left} s");
+    assert!((21.5..24.8).contains(&left), "they wait {left} s");
     // Under the car there is nothing any more.
     for z in [-17.0_f32, -14.0, -12.0, -9.0, -7.6] {
-        let from = Vec3::new(TRACKS[1], 0.9, z);
-        let hit = room.walkers.sweep_sphere(from, 0.1, Vec3::NEG_Y, 0.6, None);
+        // The torn ground is shut off a little below where its floor was.
+        let from = Vec3::new(TRACKS[1], 0.95, z);
+        let hit = room.walkers.sweep_sphere(from, 0.1, Vec3::NEG_Y, 0.2, None);
         assert!(hit.is_none(), "something is left at {z}");
     }
     // And it comes down with whoever takes the goggles off.
@@ -89,15 +126,51 @@ fn whoever_stays_outside_waits_for_the_step() {
     room.feet = Vec3::new(0.2, 0.0, DOOR_Z);
     room.all_is_done();
     room.until_invited();
+    room.feet.x = -0.4;
     room.run(12.0);
     assert!(matches!(room.night().call, Call::Rises(_)));
     assert_eq!(room.way(), Some(false), "the step is not down");
-    room.run(6.0);
+    room.run(7.0);
+    assert!(room.night().ready(), "the step is down");
+    assert_eq!(room.way(), Some(false), "there is more to see");
+    room.run(9.0);
     assert_eq!(room.way(), Some(true));
     let mut player = Player::at(crate::zone::Pose::new(room.feet, 0.0));
     room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, DOOR_Z), 4.0);
     let up = player.feet.y - queue::FLOOR - LIFT;
     assert!(up.abs() < 0.05, "{} is not in the car", player.feet);
+}
+
+/// Whoever only stands on the platform goes on standing there.
+#[test]
+fn nobody_is_carried_off_from_where_they_stand() {
+    let mut room = Room::new();
+    room.feet = Vec3::new(0.3, 0.0, DOOR_Z);
+    room.all_is_done();
+    room.until_invited();
+    let mut player = Player::at(crate::zone::Pose::new(room.feet, 0.0));
+    let door = Vec3::new(TRACKS[1] - 0.2, 0.0, DOOR_Z);
+    room.walk(&mut player, door, 30.0);
+    assert!(room.night().risen() > super::super::apart::DONE + 1.0);
+    assert_eq!(room.way(), Some(false), "{}", player.feet);
+    room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, TRAM_Z + 2.4), 1.5);
+    assert_eq!(room.way(), Some(true), "{}", player.feet);
+}
+
+/// The step does not come down round anybody's legs.
+#[test]
+fn the_step_waits_for_whoever_stands_under_it() {
+    let mut room = Room::new();
+    room.feet = Vec3::new(0.3, 0.0, DOOR_Z);
+    room.all_is_done();
+    room.until_invited();
+    room.feet = Vec3::new(1.2, 0.0, DOOR_Z);
+    room.run(24.0);
+    let steps = room.night().steps;
+    assert!(steps > 0.0 && steps < 0.5 && !room.night().ready(), "{steps}");
+    room.feet = Vec3::new(-0.4, 0.0, DOOR_Z);
+    room.run(4.0);
+    assert!(room.night().ready());
 }
 
 #[test]

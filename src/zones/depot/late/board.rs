@@ -126,33 +126,51 @@ const JAMB: Vec3 = Vec3::new(
 );
 const WIDTH: f32 = tram::DOORWAY.1 - tram::DOORWAY.0;
 
+/// A gate of brass lattice, from the jamb on.
+fn lattice() -> Parts {
+    let mut lattice = Parts::new();
+    let bars = 7;
+    let step = WIDTH / bars as f32;
+    for k in 0..=bars {
+        let z = step * k as f32;
+        lattice.rod(Vec3::new(0.0, 0.04, z), Vec3::new(0.0, 1.24, z), 0.011, 7);
+    }
+    for k in 0..bars {
+        let (a, b) = (step * k as f32, step * (k + 1) as f32);
+        for (low, high) in [(0.12, 0.62), (0.68, 1.18)] {
+            lattice.rod(
+                Vec3::new(0.007, low, a),
+                Vec3::new(0.007, high, b),
+                0.007,
+                5,
+            );
+            lattice.rod(
+                Vec3::new(-0.007, high, a),
+                Vec3::new(-0.007, low, b),
+                0.007,
+                5,
+            );
+        }
+    }
+    lattice
+}
+
+/// Gates across the three doorways nobody leaves by, for as long as the car hangs in the air.
+pub fn other_gates(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
+    let one = lattice().mesh();
+    let mut all = Parts::new();
+    let out = tram::HALF_WID + 0.075;
+    for (side, end) in [(1.0_f32, 1.0_f32), (1.0, -1.0), (-1.0, -1.0)] {
+        let from = if end > 0.0 { tram::DOORWAY.0 } else { -tram::DOORWAY.1 };
+        let at = Vec3::new(TRACKS[1] + side * out, JAMB.y, TRAM_Z + from);
+        all.add(&one, Mat4::from_translation(at));
+    }
+    vec![all.spawn(scene, kit.brass, "late-other-gates", Pose3::new(Vec3::ZERO, Quat::IDENTITY))]
+}
+
 impl Gate {
     pub fn new(scene: &mut Scene, kit: &Kit) -> Self {
-        let mut lattice = Parts::new();
-        let bars = 7;
-        let step = WIDTH / bars as f32;
-        for k in 0..=bars {
-            let z = step * k as f32;
-            lattice.rod(Vec3::new(0.0, 0.04, z), Vec3::new(0.0, 1.24, z), 0.011, 7);
-        }
-        for k in 0..bars {
-            let (a, b) = (step * k as f32, step * (k + 1) as f32);
-            for (low, high) in [(0.12, 0.62), (0.68, 1.18)] {
-                lattice.rod(
-                    Vec3::new(0.007, low, a),
-                    Vec3::new(0.007, high, b),
-                    0.007,
-                    5,
-                );
-                lattice.rod(
-                    Vec3::new(-0.007, high, a),
-                    Vec3::new(-0.007, low, b),
-                    0.007,
-                    5,
-                );
-            }
-        }
-        let lattice = lattice.spawn(
+        let lattice = lattice().spawn(
             scene,
             kit.brass,
             "late-gate",
@@ -207,7 +225,8 @@ impl Gate {
     }
 }
 
-/// The office's papers of the last evening: a film poster and the calendar.
+/// The papers of the last evening: a film poster and the calendar in the office, and the poster again on the pier
+/// beside the nose of the car, for whoever wonders what belongs there.
 pub fn papers(scene: &mut Scene, kit: &Kit) -> NodeId {
     let mut paper = Parts::new();
     // On the plaster of the east wall, which looks towards -X.
@@ -219,6 +238,8 @@ pub fn papers(scene: &mut Scene, kit: &Kit) -> NodeId {
     };
     let (r, u) = lean(0.012, 0.62, 0.93);
     paper.card(Vec3::new(wall, 1.62, 15.98), r, u, sheet::POSTER);
+    let (r, u) = lean(-0.016, 0.70, 1.05);
+    paper.card(Vec3::new(6.712, 2.02, -5.0), r, u, sheet::POSTER);
     let (r, u) = lean(-0.02, 0.27, 0.36);
     // Pinned over the notices nobody reads, at the end next to the lamp.
     paper.card(Vec3::new(wall - 0.03, 1.72, 16.72), r, u, sheet::CALENDAR);

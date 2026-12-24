@@ -24,6 +24,8 @@ const TAKES: f32 = 1.5;
 const NEXT: f32 = 0.55;
 /// Seconds until the last of them is down.
 pub const DOWN: f32 = TAKES + NEXT * (TREADS - 1) as f32;
+/// So long the first of them has been on its way when it first looks out from under the car.
+pub const PEEPS: f32 = 0.35;
 /// How thick a tread is.
 const THICK: f32 = 0.045;
 
@@ -88,9 +90,9 @@ impl Steps {
         // A strip of light under its edge, so that nobody misses it in the dark.
         let mut edge = Parts::new();
         edge.block(
-            Vec3::new(0.012, 0.012, HALF * 2.0 - 0.10),
+            Vec3::new(0.022, 0.014, HALF * 2.0 - 0.10),
             0.005,
-            Vec3::new(-DEEP * 0.5 + 0.004, -THICK - 0.007, 0.0),
+            Vec3::new(-DEEP * 0.5 + 0.012, -THICK - 0.003, 0.0),
             Quat::IDENTITY,
         );
         // One metre of chain.
@@ -99,7 +101,7 @@ impl Steps {
             let turn = if i % 2 == 0 { Vec3::X } else { Vec3::Z };
             chain.ring(Vec3::Y * (i as f32 + 0.5) / 22.0, turn, 0.016, 0.0045);
         }
-        let glow = plain(0xffc27a, 0.6, 0.0).with_emissive(7.0);
+        let glow = plain(0xffc27a, 0.6, 0.0).with_emissive(2.2);
         Self {
             treads: many(board, kit.wood, TREADS, "late-treads"),
             edges: many(edge, glow, TREADS, "late-tread-lights"),

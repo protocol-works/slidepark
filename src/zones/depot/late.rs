@@ -10,12 +10,15 @@
 
 mod bloom;
 mod apart;
+mod blind;
 mod board;
 mod booth;
 mod bunting;
 mod dust;
 mod fresh;
+mod glass;
 mod lost;
+mod lid;
 mod loose;
 mod office;
 mod path;
@@ -25,11 +28,14 @@ mod queue;
 mod rails;
 mod rubble;
 mod scene;
-mod sheet;
+pub(super) mod sheet;
 mod sky;
+mod sparing;
 mod stage;
 mod state;
 mod steps;
+mod tunnel;
+mod walk;
 mod worn;
 #[cfg(test)]
 mod tests;
@@ -42,11 +48,10 @@ use crate::interact::fall::Fall;
 use crate::interact::film::{Cradle, Deck, FilmSet, Thing, Year, run_by};
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Mark, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
-use crate::script::Step;
 use crate::shared::Shared;
-use crate::zone::{BuildCtx, BuildResult, Collider, Visit, Zone};
+use crate::zone::{BuildCtx, BuildResult, Collider, Zone};
 pub(super) use apart::{Built, Groups};
-use queue::{CAST, CHAIR, CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, Queue};
+use queue::{CAST, CONDUCTOR, DOOR_Z, LIFEGUARD, Queue};
 use state::{
     BALL, BRACKET, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
 };
@@ -96,6 +101,8 @@ struct Kit {
 pub(super) struct Today {
     /// The meshes of the tram that leaves.
     pub car: Vec<NodeId>,
+    /// Those of them with its roof in it.
+    pub lid: [Vec<NodeId>; 3],
     /// Where the car stands that is a wreck today.
     pub wreck: Mat4,
     /// What is in the arched windows, where they are, and the leaves of the doors.
@@ -176,7 +183,7 @@ pub(super) fn join(
         show.replace(Some(add(scene, &kit, then, &mut gameplay, &late)));
         gameplay
     }));
-    zone.revisit = Some(revisit);
+    zone.revisit = Some(walk::revisit);
     Ok(())
 }
 
@@ -279,7 +286,8 @@ fn add(
 
     let mut years = vec![Thing::today(1.5).unmarked(); OLD];
     years.extend([Thing::today(1.2).waiting().unmarked(); 3]);
-    years.push(Thing::prop(1.0).waiting().unmarked());
+    // White letters on black enamel: a grey patch round it would be seen through the dash it hangs on.
+    years.push(Thing::prop(1.0).waiting().unmarked().black_and_white());
     years.extend([Thing::of(Year::Then).waiting().unmarked(); 2]);
     let wall = |(from, to): (Vec3, Vec3)| Collider::aabb(from, to);
     let gate_x = TRACKS[1] - tram::HALF_WID - 0.03;
@@ -343,11 +351,12 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
 }
 
 /// The ground the rails came out of, where nobody goes while they hang over it: the empty track, and before
-/// the nose of the car.
-fn open_ground() -> [(Vec3, Vec3); 2] {
+/// the nose of the car, and all along under that, no higher than its floor.
+fn open_ground() -> [(Vec3, Vec3); 3] {
     [
         (Vec3::new(-4.65, 0.0, -20.5), Vec3::new(-1.78, 2.4, path::TORN[0] + 0.6)),
         (Vec3::new(2.05, 0.0, -6.95), Vec3::new(4.5, 1.4, path::TORN[1] + 0.35)),
+        (Vec3::new(2.05, 0.0, -20.5), Vec3::new(4.5, 0.6, -6.95)),
     ]
 }
 
@@ -364,230 +373,4 @@ pub(super) fn wreck_solids() -> [(Vec3, Vec3); 3] {
             Vec3::new(TRACKS[0] + 0.1, 1.335, z1 + 0.22),
         ),
     ]
-}
-
-/// The way of somebody who knows: the things of today, the queue of 1988, the board of 1936.
-fn revisit(visit: &Visit) -> Vec<Step> {
-    let step = TRACKS[1] - tram::HALF_WID;
-    if visit.lit.is_none() {
-        // Nobody waits here on any other lap: to the tram, and in.
-        return vec![
-            Step::Wait(0.6),
-            Step::WalkTo(Vec3::new(0.8, 0.0, 8.6)),
-            Step::WalkTo(Vec3::new(1.2, 0.0, -3.0)),
-            Step::WalkTo(Vec3::new(-0.2, 0.0, -6.4)),
-            Step::WalkTo(Vec3::new(0.9, 0.0, DOOR_Z + 0.6)),
-            Step::WalkTo(Vec3::new(step - 0.9, 0.0, DOOR_Z)),
-            Step::LookAt(Vec3::new(TRACKS[1] + 0.5, 1.7, DOOR_Z - 2.6)),
-            Step::Shot("again"),
-            Step::WalkTo(Vec3::new(TRACKS[1] - 0.3, 0.0, DOOR_Z)),
-        ];
-    }
-    let people = Queue::default();
-    let chest = |who: usize| people.all[who].head() - Vec3::Y * 0.3;
-    let beside = |who: usize| people.all[who].manner.feet() + Vec3::X * -1.15;
-    let gate = Vec3::new(step, 1.5, DOOR_Z);
-    let aisle = [Vec3::new(0.6, 0.0, 8.6), Vec3::new(0.0, 0.0, -3.0)];
-    let shelf = Vec3::new(6.1, 0.0, 12.15);
-    let office = Vec3::new(4.9, 0.0, 12.2);
-    let mut steps = vec![
-        Step::Wait(0.6),
-        Step::Shot("late"),
-        // Today: the shelf, and what lies on it.
-        Step::WalkTo(Vec3::new(0.9, 0.0, 10.4)),
-        Step::WalkTo(office),
-        Step::WalkTo(Vec3::new(5.5, 0.0, 12.0)),
-        Step::LookAt(lost::TOP + Vec3::new(-0.06, 0.02, 0.0)),
-        Step::Wait(0.3),
-        Step::Shot("late-shelf"),
-        Step::WalkTo(shelf),
-        Step::LookAtItem(PHONES),
-        Step::Interact,
-        Step::Wait(0.3),
-        Step::WalkTo(office),
-        Step::WalkTo(aisle[0]),
-        Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
-        Step::LookAt(Vec3::new(2.3, 1.3, -7.0)),
-        Step::Shot("late-gate"),
-        // 1988: everybody is there.
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::Goggles,
-        Step::Wait(0.6),
-        Step::Shot("late-queue"),
-        Step::WalkTo(Vec3::new(0.9, 0.0, 4.1)),
-        Step::LookAt(people.all[LIFEGUARD].head() - Vec3::Y * 0.35),
-        Step::Shot("late-lifeguard"),
-        Step::WalkTo(beside(LISTENER)),
-        Step::LookAt(chest(LISTENER)),
-        Step::Shot("late-walkman"),
-        Step::Interact,
-        Step::Wait(1.6),
-        Step::Shot("late-headphones"),
-        Step::LookAt(people.all[CONDUCTOR].head() - Vec3::Y * 0.1),
-        Step::Wait(1.0),
-        Step::Shot("late-conductor"),
-    ];
-    // While they wait: the ball, the boombox and the photo booth.
-    let dancer = people.all[queue::DANCER].manner.feet();
-    steps.extend([
-        Step::WalkToItem(BALL),
-        Step::LookAtItem(BALL),
-        Step::Interact,
-        Step::Wait(0.3),
-        Step::WalkTo(Vec3::new(-0.5, 0.0, -2.6)),
-        Step::LookAt(people.all[queue::FIRST + 4].head()),
-        Step::Throw,
-        Step::Film {
-            name: "late-ball",
-            frames: 12,
-            every: 0.3,
-        },
-        Step::Wait(1.4),
-        Step::Shot("late-ball"),
-        Step::Wait(3.0),
-        Step::WalkTo(booth::BOX - Vec3::X * 1.1),
-        Step::LookAt(booth::BOX),
-        Step::Interact,
-        Step::Wait(1.2),
-        Step::Shot("late-music"),
-        Step::LookAt(booth::BOX),
-        Step::Interact,
-        Step::WalkTo(dancer - Vec3::X * 2.4),
-        Step::LookAt(dancer + Vec3::Y * 0.9),
-        Step::Film {
-            name: "late-spin",
-            frames: 12,
-            every: 0.3,
-        },
-        Step::Wait(1.0),
-        Step::Shot("late-spin"),
-        Step::WalkTo(aisle[0]),
-        Step::WalkTo(Vec3::new(4.9, 0.0, 11.5)),
-        Step::LookAt(booth::BUTTON),
-        Step::Interact,
-        Step::Wait(2.8),
-        Step::Shot("late-booth"),
-        Step::Wait(6.0),
-        Step::LookAtItem(STRIP),
-        Step::Wait(0.3),
-        Step::Shot("late-strip"),
-        Step::Interact,
-        Step::Wait(1.2),
-        Step::Shot("late-photo"),
-        Step::Wait(2.2),
-        Step::Drop,
-        Step::Wait(0.4),
-        Step::WalkTo(Vec3::new(4.7, 0.0, 12.3)),
-        Step::WalkTo(Vec3::new(4.7, 0.0, 14.3)),
-        Step::LookAt(Vec3::new(6.95, 1.55, 16.6)),
-        Step::Wait(0.3),
-        Step::Shot("late-office"),
-        Step::WalkTo(Vec3::new(4.7, 0.0, 12.3)),
-        Step::WalkTo(aisle[0]),
-    ]);
-    // Back to today for the other two.
-    steps.extend([
-        Step::Goggles,
-        Step::WalkTo(aisle[0]),
-        Step::WalkTo(office),
-        Step::WalkTo(shelf),
-        Step::LookAtItem(SHADES),
-        Step::Interact,
-        Step::Wait(0.3),
-        Step::WalkTo(office),
-        Step::WalkTo(Vec3::new(1.0, 0.0, CHAIR.z)),
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::Goggles,
-        Step::Wait(0.5),
-        Step::LookAt(people.all[LIFEGUARD].head() + Vec3::Y * 0.12),
-        Step::Wait(0.2),
-        Step::Throw,
-        Step::Wait(1.8),
-        Step::Shot("late-sunglasses"),
-        Step::Goggles,
-        Step::WalkTo(Vec3::new(-2.2, 0.0, 5.5)),
-        Step::LookAtItem(CAP),
-        Step::Wait(0.2),
-        Step::Shot("late-cap"),
-        Step::Interact,
-        Step::Wait(0.3),
-        Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
-        Step::WalkTo(aisle[1]),
-        Step::WalkTo(Vec3::new(0.1, 0.0, -8.4)),
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::Goggles,
-        Step::Wait(0.5),
-        Step::LookAt(chest(CONDUCTOR)),
-        Step::Interact,
-        Step::Wait(1.2),
-        Step::Shot("late-capped"),
-        Step::WalkTo(Vec3::new(-1.3, 0.0, -4.4)),
-        Step::LookAt(gate),
-        Step::Wait(3.05),
-        Step::Shot("late-boarding"),
-        // 1936: the only thing in the shed that says where to.
-        Step::Goggles,
-        Step::Wait(1.0),
-        Step::Goggles,
-        Step::WalkTo(Vec3::new(-1.5, 0.0, -11.6)),
-        Step::LookAt(stage::BOARD),
-        Step::Wait(0.4),
-        Step::Shot("late-stage"),
-        Step::WalkTo(Vec3::new(-2.4, 0.0, -15.3)),
-        Step::LookAtItem(SKY),
-        Step::Wait(0.3),
-        Step::Shot("late-sky"),
-        Step::Interact,
-        Step::Wait(0.3),
-        Step::WalkTo(Vec3::new(-1.5, 0.0, -11.6)),
-        Step::WalkTo(Vec3::new(-0.2, 0.0, -6.0)),
-        Step::Goggles,
-        Step::Wait(0.6),
-        Step::LookAt(state::NOSE - Vec3::Y * 0.2),
-        Step::Shot("late-bracket"),
-        Step::WalkTo(Vec3::new(1.9, 0.0, -5.3)),
-        Step::LookAt(state::NOSE),
-        Step::Interact,
-        // From where it all comes together: the rails out of the floor, the car, and the way out.
-        Step::WalkTo(Vec3::new(-0.6, 0.0, -3.5)),
-        Step::LookAt(Vec3::new(-0.4, 2.9, -20.0)),
-        // The conductor asks everybody in first; the car lets go at about 3.6 seconds.
-        Step::Wait(2.6),
-        Step::Shot("late-asks"),
-        Step::Wait(3.0),
-        Step::Shot("late-rise-2"),
-        Step::Wait(3.0),
-        Step::Shot("late-rise-5"),
-        Step::Wait(3.0),
-        Step::Shot("late-rise-8"),
-        Step::Wait(3.0),
-        Step::Shot("late-rise-11"),
-        // Back into the shed, whose roof has begun to go.
-        Step::LookAt(Vec3::new(0.6, 6.0, 20.0)),
-        Step::Wait(2.6),
-        Step::Shot("late-rise-14"),
-        Step::LookAt(Vec3::new(-0.4, 4.4, -20.0)),
-        Step::Wait(5.4),
-        Step::Shot("late-rise-20"),
-        Step::WalkTo(Vec3::new(-1.0, 0.0, -10.4)),
-        Step::LookAt(Vec3::new(TRACKS[0], 3.4, -20.6)),
-        Step::Wait(0.4),
-        Step::Shot("late-rails"),
-        Step::WalkTo(Vec3::new(-1.0, 0.0, -15.5)),
-        Step::LookAt(Vec3::new(2.4, 2.8, -4.0)),
-        Step::Wait(0.4),
-        Step::Shot("late-hangs"),
-        Step::Wait(9.0),
-        Step::LookAt(Vec3::new(-1.6, 3.4, 8.0)),
-        Step::Wait(0.4),
-        Step::Shot("late-35"),
-        Step::WalkTo(Vec3::new(-0.9, 0.0, DOOR_Z)),
-        Step::LookAt(Vec3::new(TRACKS[1], 2.7, DOOR_Z)),
-        Step::Shot("late-aboard"),
-        Step::WalkTo(Vec3::new(TRACKS[1] - 0.3, 0.0, DOOR_Z)),
-    ]);
-    steps
 }

@@ -1,6 +1,7 @@
 //! Pictures of the evening as the car leaves, and how long a frame of it takes.
 
 use super::*;
+use super::super::super::TRAM_Z;
 
 /// What there is to draw in `scene`: how many triangles each name has, how often it is drawn, and in which passes.
 /// One line a name, the dearest first.
@@ -45,7 +46,7 @@ fn listing(scene: &Scene) -> String {
 }
 
 /// Writes pictures of the evening as the car leaves to `out/dusk`, at draft light: `SHOTS` names those that are
-/// wanted, or all; `FINAL` bakes the light for good. `cargo test dusk -- --ignored`
+/// wanted, or all; `FINAL` bakes the light for good, and `DRY` leaves out what surfaces mirror. `cargo test dusk -- --ignored`
 #[test]
 #[ignore = "writes pictures"]
 fn dusk() {
@@ -95,6 +96,9 @@ fn dusk() {
         show("inside", Vec3::new(3.1, eye + 0.79, -9.4), Vec3::new(1.2, 2.2, -7.6)),
         // Aboard, and forward: out of the front windows, where the ride goes.
         show("inside-fore", Vec3::new(3.0, eye + 0.79, -8.5), Vec3::new(1.0, 3.3, -20.0)),
+        show("inside-seat", Vec3::new(3.25, eye + 0.79, TRAM_Z + 1.1), Vec3::new(2.3, 3.4, -21.0)),
+        show("inside-up", Vec3::new(3.25, eye + 0.79, TRAM_Z + 0.6), Vec3::new(3.0, 9.5, TRAM_Z - 1.2)),
+        show("inside-back", Vec3::new(3.25, eye + 0.79, TRAM_Z - 1.0), Vec3::new(0.6, 4.6, 10.0)),
     ];
     let wanted = std::env::var("SHOTS").unwrap_or_default();
     let rendering = Rendering::of(QualityPreset::High, TemporalAa::Native);
@@ -120,7 +124,12 @@ fn dusk() {
             }
             let mut view = game.view(headless.aspect()).expect("a view");
             view.camera = shot_camera(&shot, headless.aspect());
-            (headless.capture_to(&view, &out.join(format!("{name}.png")))).expect("written");
+            let dry = std::env::var_os("DRY").is_some();
+            if dry {
+                view.post.ssr.enabled = false;
+            }
+            let file = out.join(format!("{name}{}.png", if dry { "-dry" } else { "" }));
+            headless.capture_to(&view, &file).expect("written");
             let stats = headless.stats();
             println!("{name}: {} draws, {} tris", stats.draw_calls, stats.triangles);
         }
@@ -139,11 +148,11 @@ fn dusk() {
             game.step(1.0 / 60.0, &still);
             game.prepare_frame();
         }
-        if matches!(second, 2 | 5 | 8 | 11 | 14 | 20 | 35) {
+        if matches!(second, 2 | 5 | 8 | 11 | 14 | 17 | 20 | 24 | 35) {
             take(&mut game, second);
         }
-        if second == 20 {
-            list(&game, "20");
+        if matches!(second, 2 | 20) {
+            list(&game, &format!("{second}"));
         }
     }
     // How long a frame takes back down the shed with everything open, drawn as a window draws it.

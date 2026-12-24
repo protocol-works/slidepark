@@ -21,6 +21,9 @@ enum Limb {
     Thigh(usize),
     Shin(usize),
     Foot(usize),
+    /// The right glove of somebody with a hat: open, or round the brim of it.
+    Open,
+    Grip,
     Held(Held),
 }
 
@@ -210,18 +213,19 @@ impl Holiday {
         wear(scene, linen, white, those(&body, &staff), false);
         wear(
             scene,
-            shapes::glove(1.0),
+            shapes::glove(1.0, 0.0),
             white,
-            those(&fore[..1], &hands),
+            [those(&fore[..1], &|o| o.gloves), those(&[Limb::Open], &staff)].concat(),
             false,
         );
         wear(
             scene,
-            shapes::glove(-1.0),
+            shapes::glove(-1.0, 0.0),
             white,
             those(&fore[1..], &hands),
             false,
         );
+        wear(scene, shapes::glove(1.0, 1.0), white, those(&[Limb::Grip], &staff), false);
 
         // The sleeve of a blouson has the second colour above the elbow.
         let long = |o: &Outfit| yoke(o).or(uniform(o));
@@ -272,6 +276,10 @@ impl Holiday {
         wear(scene, shapes::shoe(), leather, those(&foot, &shod), false);
         let socks = |o: &Outfit| o.socks.then_some(uniform(o).map_or(0xf6f4ee, |_| 0x20222c));
         wear(scene, shapes::sock(), jersey, those(&foot, &socks), false);
+        let legs = [thigh, shin].concat();
+        let [white, stripes] = shapes::stocking();
+        wear(scene, white, jersey, those(&legs, &|o| o.stockings.map(|_| 0xf6f4ee)), true);
+        wear(scene, stripes, jersey, those(&legs, &|o| o.stockings), false);
         let ring = |o: &Outfit| o.ring;
         wear(
             scene,
@@ -365,6 +373,9 @@ impl Holiday {
                         }
                         Limb::Dress(_) => pose.body,
                         Limb::Upper(i) => pose.arms.get(i)?.upper,
+                        Limb::Grip if !pose.grips => return None,
+                        Limb::Open if pose.grips => return None,
+                        Limb::Grip | Limb::Open => pose.arms[0].fore,
                         Limb::Fore(i) => pose.arms.get(i)?.fore,
                         Limb::Thigh(i) => *pose.thighs.get(i)?,
                         Limb::Shin(i) => *pose.shins.get(i)?,

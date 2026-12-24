@@ -66,3 +66,19 @@ fn grey_things_stay_grey_where_the_room_says_so() {
         assert_eq!(film.colour_at(Vec3::ZERO), 1.0, "all the rest is in colour");
     }
 }
+
+#[test]
+fn what_is_black_and_white_by_itself_makes_nothing_round_it_grey() {
+    let (mut gameplay, mut walkers, _) = stage();
+    let set = gameplay.film.as_mut().expect("a film set");
+    (set.stays_grey, set.apart) = (true, true);
+    set.things[BAG] = set.things[BAG].black_and_white();
+    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
+    rt.show_film(&gameplay, true);
+    rt.pick_up(BAG).expect("it lies there");
+    rt.show_year(&gameplay, Year::Then);
+    run(&mut rt, &gameplay, 1.0, DT);
+    let film = rt.film.as_ref().expect("a film set");
+    assert_eq!(film.patches(Vec3::ZERO).1, 0);
+    assert!(!rt.is_real(BAG), "it still weighs nothing");
+}

@@ -343,6 +343,10 @@ pub const BURN: [Vec3; 3] = [
 /// Their light: its colour, how bright it is and how far it goes.
 pub const BURNS: (u32, f32, f32) = (0xffb870, 13.0, 13.0);
 
+/// The light on the cap: from where, seen from that, its colour, how bright and how far it is.
+pub const BY_THE_CAP: Vec3 = Vec3::new(0.30, 0.42, 0.80);
+pub const SMOULDERS: (u32, f32, f32) = (0xffb060, 1.5, 2.3);
+
 /// Those of `bulbs` that are next to [`BURN`].
 pub fn burning(bulbs: &[Vec3]) -> [Vec3; BURN.len()] {
     BURN.map(|near| {
@@ -358,6 +362,12 @@ pub fn lit(scene: &mut Scene, kit: &Kit) -> NodeId {
     for bulb in kit.bulbs {
         glass.egg(Vec3::splat(0.052), bulb, Quat::IDENTITY);
     }
+    // And the one in the lamp of the wreck.
+    glass.egg(
+        Vec3::splat(0.022),
+        Vec3::new(TRACKS[0], 1.165, WRECK_Z + tram::HALF_LEN + 0.03 + 0.150),
+        Quat::IDENTITY,
+    );
     glass.spawn(
         scene,
         kit.stuff.matt(0xffd9a0).with_emissive(6.0),

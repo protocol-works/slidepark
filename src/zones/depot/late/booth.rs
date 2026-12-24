@@ -347,7 +347,7 @@ fn booth(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
         Vec3::new(w * 0.64, 1.30, front - 0.008),
         Vec3::X * (w * 0.72 - 0.04),
         Vec3::Y * 1.14,
-        sheet::CREAM,
+        sheet::FRONT,
     );
     panel(
         Vec3::new(w * 0.64, 0.425, front),

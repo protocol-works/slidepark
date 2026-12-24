@@ -226,6 +226,12 @@ impl Loose {
             many(slats, kit.wood, &seats, "late-benches"),
             many(legs, kit.stuff.paint(0x2f3b38), &seats, "late-bench-legs"),
         ];
+        // What lies on a drum is in the shadow of that already, and the benches stand in the shade of the wall.
+        for node in [lids, benches[0], benches[1]] {
+            if let Some(mesh) = scene.instanced_mesh_mut(node) {
+                mesh.cast_shadow = false;
+            }
+        }
         let radio_ = Thing {
             home: super::booth::BOX,
             turn: Quat::from_rotation_y(super::booth::BOX_YAW),

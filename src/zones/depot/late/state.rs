@@ -75,9 +75,8 @@ pub const LIFT: f32 = 1.10;
 /// Seconds it holds on to the rails when it is to rise, and those the rise takes.
 const HOLDS: f32 = 1.4;
 const RISES: f32 = 6.5;
-/// Seconds after which whoever is aboard may set out: not before the wall is open and the roof over the car has
-/// gone, or they would miss it.
-const SEEN: f32 = super::apart::ROOF_GOES + 6.4;
+/// Seconds after which one may set out: not before the shed has become a tunnel, or they would miss it.
+pub(super) const SEEN: f32 = super::apart::DONE;
 /// Seconds the conductor waits at the most for somebody who is on the way to the door, and how close they are then.
 const PATIENT: f32 = 8.0;
 const COMES: f32 = 7.0;
@@ -87,13 +86,16 @@ const FLOATS: f32 = 3.0;
 const AFTER_YOU: f32 = 3.4;
 /// Seconds after which its step begins to come down.
 pub const STEPS: f32 = 9.4;
-/// Seconds until one may get in.
+/// Seconds until one may get in, if nobody stands under the step.
 const READY: f32 = STEPS + super::steps::DOWN;
+const _: () = assert!(SEEN > READY);
 /// Seconds the gate takes to fold.
 const FOLDS: f32 = 2.2;
 /// Seconds without any progress until the nearest guest points, and until the conductor shows
 /// what to do.
-const HELPS: f32 = 50.0;
+const HELPS: f32 = 35.0;
+/// Seconds after which he points by turns to where the board of the film hangs.
+const HINTS: f32 = 60.0;
 const SHOWS: f32 = 120.0;
 /// Seconds until something that was left where it is no use is back where it came from: in a year
 /// that is not on show, and anywhere.
@@ -150,6 +152,11 @@ pub struct Night {
     pub queue: Queue,
     /// Seconds each track has been tearing: it waits for whoever stands on it.
     pub tears: [f32; 2],
+    /// Seconds the step has been coming down: it waits for whoever stands under it.
+    pub steps: f32,
+    /// Whether the player has been anywhere else than on the platform since the bell: nobody is carried off who
+    /// only stands there.
+    free: bool,
     /// Where the player's eye is.
     pub eye: Vec3,
     /// Whether the board hangs on the nose, and for how long it has.
@@ -183,6 +190,8 @@ impl Default for Night {
             call: Call::Waits,
             queue: Queue::default(),
             tears: [0.0; 2],
+            steps: 0.0,
+            free: false,
             eye: Vec3::ZERO,
             named: false,
             hung: 0.0,
@@ -306,8 +315,8 @@ pub const FILM_WALLS: [u32; 5] = [5, 6, 7, 8, 9];
 /// The four leaves of the doors, which are folded away outside in 1988.
 pub const LEAVES: u32 = 10;
 /// The ground the rails came out of, and the step that comes down from the car.
-pub const OPEN_GROUND: [u32; 2] = [14, 15];
-pub const STAIRS: u32 = 16;
+pub const OPEN_GROUND: [u32; 3] = [14, 15, 16];
+pub const STAIRS: u32 = 17;
 /// The floors that move: the car, and the step one gets in by.
 const CAR: [usize; 2] = [0, 1];
 /// And two that are taken away: the drums, and the benches and crates of 1988.
@@ -377,7 +386,7 @@ impl Night {
 
     /// Whether the step is down.
     pub fn ready(&self) -> bool {
-        matches!(self.call, Call::Rises(t) if t > READY)
+        matches!(self.call, Call::Rises(_)) && self.steps > super::steps::DOWN
     }
 
     /// How far the tear has run along the tracks.
