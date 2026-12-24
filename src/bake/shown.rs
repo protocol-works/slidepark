@@ -1,15 +1,20 @@
 //! The second light of a room in the game: which of its atlases, probes and reflections are in the
 //! scene, and what the lamps have still to add to them.
 
+mod level;
+
 use relic::prelude::*;
 
 use super::BakedLight;
 use super::mirror::Mirror;
+use level::Level;
 
 /// How much brighter than it was baked a lamp must burn before the rest is added to the scene.
 const MARGIN: f32 = 1.05;
 /// How much of what was baked of it a lamp must burn with for the light it is in to be shown.
 const BURNS: f32 = 0.5;
+/// The same for the light that is shown already: a lamp that flickers does not change it to and fro.
+const BURNS_ON: f32 = 0.35;
 /// How much of the light a room takes from its walls alone they keep, for its lamps are in it.
 const KEPT: f32 = 0.65;
 /// What is left of a lamp and too little to be seen.
@@ -36,44 +41,6 @@ struct Lamp {
 impl Lamp {
     fn new(at: Vec3, intensity: f32) -> Option<Self> {
         (intensity > 0.0).then_some(Self { at, intensity })
-    }
-}
-
-/// What a room makes of its baked light: some turn it down and up again. A room knows only the light
-/// it was built with, so what it writes is a share of `full`, that of today.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Level {
-    full: f32,
-    share: f32,
-    left: f32,
-}
-
-impl Level {
-    const fn new(full: f32) -> Self {
-        Self {
-            full,
-            share: 1.0,
-            left: full,
-        }
-    }
-
-    /// Reads what is there `now`. Whether the room has written it since [`Self::write`].
-    fn read(&mut self, now: f32) -> bool {
-        let fresh = now.to_bits() != self.left.to_bits();
-        if fresh {
-            self.share = now / self.full.max(1e-6);
-            self.left = now;
-        }
-        fresh
-    }
-
-    /// What to put there for a light as strong as `full` with this `share` of it. For the light of
-    /// 1936 it is the number next to it, which no room writes itself: a room that goes back to all
-    /// of its light would write just what is there, and seem to have written nothing.
-    fn write(&mut self, full: f32, share: f32, film: bool) -> f32 {
-        let level = full * share;
-        self.left = if film { level.next_up() } else { level };
-        self.left
     }
 }
 
@@ -175,11 +142,12 @@ impl Look {
         }
     }
 
-    /// Whether the lamps of `scene` that are in this light all burn, where they were baked.
-    fn burns_in(&self, scene: &Scene) -> bool {
+    /// Whether the lamps of `scene` that are in this light all burn where they were baked, with at least
+    /// this `part` of what was baked.
+    fn burns_in(&self, scene: &Scene, part: f32) -> bool {
         let there = |lamp: &Option<Lamp>, at: Vec3, now: f32| {
             lamp.is_none_or(|lamp| {
-                now >= lamp.intensity * BURNS && lamp.at.distance_squared(at) < SAME * SAME
+                now >= lamp.intensity * part && lamp.at.distance_squared(at) < SAME * SAME
             })
         };
         let spots = scene.spot_lights().iter().zip(&self.spots);
@@ -193,7 +161,7 @@ impl Look {
 /// The second light of a scene that is ready to be shown.
 #[derive(Clone, Debug)]
 pub struct FilmLight {
-    /// Today, then the lights of 1936: each with fewer lamps than the one before.
+    /// Today, then the lights of 1936.
     looks: Vec<Look>,
     /// Which of them is in the scene.
     shown: usize,
@@ -339,12 +307,29 @@ impl FilmLight {
         scene.environment_intensity = to.mirror.1 * if film { walls } else { 1.0 };
     }
 
-    /// The light of 1936 whose lamps all burn in `scene`, the one with the most lamps first, and not
-    /// one that is much darker than the room still is. If there is none, it stays as it is.
+    /// The light of 1936 whose lamps all burn in `scene`, not one that is much darker than the room
+    /// still is, and of those the one that leaves the least to the lamps: the first of them if several do.
+    /// If there is none, it stays as it is.
     fn fitting(&self, scene: &Scene) -> usize {
-        let dim = |look: &Look| self.walls.share <= look.daylight * DIM;
+        let left = |look: usize| -> f32 {
+            let Look { spots, points, .. } = &self.looks[look];
+            let of = |lamps, at, place, now| self.left((look, lamps), at, place, now);
+            let spot = |(at, l): (usize, &SpotLight)| of(spots, at, l.position, l.intensity);
+            let point = |(at, l): (usize, &PointLight)| of(points, at, l.position, l.intensity);
+            (scene.spot_lights().iter().enumerate().map(spot))
+                .chain(scene.point_lights().iter().enumerate().map(point))
+                .sum()
+        };
+        let fits = |at: &usize| {
+            let (look, part) = match &self.looks[*at] {
+                look if *at == self.shown => (look, BURNS_ON),
+                look => (look, BURNS),
+            };
+            self.walls.share <= look.daylight * DIM && look.burns_in(scene, part)
+        };
         (1..self.looks.len())
-            .find(|at| dim(&self.looks[*at]) && self.looks[*at].burns_in(scene))
+            .filter(fits)
+            .min_by(|a, b| left(*a).total_cmp(&left(*b)))
             .unwrap_or_else(|| self.shown.max(1))
     }
 
@@ -370,20 +355,27 @@ impl FilmLight {
     /// What the spot light number `at`, which is at `place` and burns with `now`, has still to add
     /// to the light on the walls.
     pub fn spot_left(&self, at: usize, place: Vec3, now: f32) -> f32 {
-        self.left(&self.looks[self.shown].spots, at, place, now)
+        self.left((self.shown, &self.looks[self.shown].spots), at, place, now)
     }
 
     /// Like [`Self::spot_left`] for the point light number `at`.
     pub fn point_left(&self, at: usize, place: Vec3, now: f32) -> f32 {
-        self.left(&self.looks[self.shown].points, at, place, now)
+        self.left((self.shown, &self.looks[self.shown].points), at, place, now)
     }
 
-    fn left(&self, lamps: &[Option<Lamp>], at: usize, place: Vec3, now: f32) -> f32 {
+    /// The same in the light number `look`, which has these `lamps`.
+    fn left(
+        &self,
+        (look, lamps): (usize, &[Option<Lamp>]),
+        at: usize,
+        place: Vec3,
+        now: f32,
+    ) -> f32 {
         match lamps.get(at).copied().flatten() {
             Some(lamp) if lamp.at.distance_squared(place) < SAME * SAME => {
                 // What a shadow takes from the walls alone is not missing in the air.
                 let level = self.walls.share.max(self.air.share);
-                let share = (level / self.looks[self.shown].daylight).min(1.0);
+                let share = (level / self.looks[look].daylight).min(1.0);
                 (now - lamp.intensity * share * MARGIN - NOTHING).max(0.0)
             }
             _ => now,

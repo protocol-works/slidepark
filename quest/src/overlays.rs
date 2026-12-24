@@ -12,7 +12,7 @@ use slidepark::audio::Audio;
 use slidepark::game::{Game, Mode, Stage};
 use slidepark::hud::model::MARKERS;
 use slidepark::links::LINKS;
-use slidepark::streaming::{StreamEvent, ZoneStreamer};
+use slidepark::streaming::ZoneStreamer;
 use slidepark::zone::BuildResult;
 use slidepark::zones::OBSERVATORY;
 
@@ -401,20 +401,7 @@ fn make_ready(
 ) -> BuildResult<()> {
     if let Some(streamer) = streamer {
         let events = streamer.ensure_zone_ready(zone, player.game_mut())?.to_vec();
-        install_stream_events(player, &events);
+        player.install_streamed(&events);
     }
     Ok(())
-}
-
-/// Installs VR hand, toolbelt, and comfort-vignette overlay nodes onto newly streamed-in scenes
-/// and forgets those of evicted ones.
-pub fn install_stream_events(player: &mut Player, events: &[StreamEvent]) {
-    for &ev in events {
-        match ev {
-            StreamEvent::ZoneInstalled(z) => player.install_streamed_zone_visuals(z),
-            StreamEvent::LinkInstalled(l) => player.install_streamed_link_visuals(l),
-            StreamEvent::ZoneEvicted(z) => player.evict_streamed_visuals(Some(z), None),
-            StreamEvent::LinkEvicted(l) => player.evict_streamed_visuals(None, Some(l)),
-        }
-    }
 }

@@ -17,6 +17,9 @@ pub enum Part {
     Shadows,
     /// Lamps that are not baked.
     Lamps,
+    /// The spot lights: where each shines there is a small round lamp instead, for which the shader
+    /// has a shorter way.
+    Spots,
     /// Normal, roughness and occlusion maps.
     Maps,
     /// Coats, wetness, relief and detail: what needs the larger shaders.
@@ -73,11 +76,12 @@ impl Less {
 
 impl Part {
     /// Every part, with the name it is switched off by.
-    pub const ALL: [(&'static str, Self); 17] = [
+    pub const ALL: [(&'static str, Self); 18] = [
         ("prepass", Self::Prepass),
         ("mirrors", Self::Mirrors),
         ("shadows", Self::Shadows),
         ("lamps", Self::Lamps),
+        ("spots", Self::Spots),
         ("maps", Self::Maps),
         ("coats", Self::Coats),
         ("relief", Self::Relief),
@@ -196,10 +200,33 @@ pub fn leave_out(world: &mut World, parts: &[Part]) {
     }
 }
 
+/// Puts out the spot lights of `scene` and lights a small round lamp on the way of each that burns.
+/// Call it before each frame, once the lamps are chosen.
+pub fn round_lamps(scene: &mut Scene) {
+    const REACH: f32 = 1.0;
+    let lamps: Vec<(Vec3, f32)> = (scene.spot_lights_mut().iter_mut())
+        .map(|spot| {
+            let half_way = spot.position + spot.direction * (spot.range * 0.5);
+            (half_way, std::mem::replace(&mut spot.intensity, 0.0))
+        })
+        .collect();
+    let round = |l: &PointLight| l.range.to_bits() == REACH.to_bits();
+    let first = scene.point_lights().iter().position(round);
+    let first = first.unwrap_or(scene.point_lights().len());
+    for (at, (place, burns)) in lamps.into_iter().enumerate() {
+        let intensity = if burns > 0.0 { 1.0 } else { 0.0 };
+        if let Some(lamp) = scene.point_lights_mut().get_mut(first + at) {
+            (lamp.position, lamp.intensity) = (place, intensity);
+        } else {
+            scene.add_point_light(PointLight::new(place, 0xffffff, intensity, REACH));
+        }
+    }
+}
+
 fn strip(scene: &mut Scene, part: &Part) {
     match part {
-        // The painter's business.
-        Part::Prepass => {}
+        // The painter's business, and that of [`round_lamps`].
+        Part::Prepass | Part::Spots => {}
         Part::Mirrors => {
             let nodes: Vec<_> = scene.reflectors().iter().map(|r| r.node).collect();
             for node in nodes {
@@ -467,6 +494,30 @@ mod tests {
         assert!(scene.instanced_mesh(node).is_some(), "another name");
         reduce(&mut scene, Less::All, "guests");
         assert!(scene.instanced_mesh(node).is_none());
+    }
+
+    #[test]
+    fn round_lamps_burn_for_the_spots_that_do() {
+        let mut scene = Scene::new();
+        scene.add_point_light(PointLight::new(Vec3::ZERO, 0xffffff, 2.0, 4.0));
+        for power in [0.0, 5.0] {
+            scene.add_spot_light(SpotLight::look_at(
+                Vec3::Y * 9.0,
+                Vec3::ZERO,
+                0xffffff,
+                power,
+                10.0,
+                0.1,
+            ));
+        }
+        for burning in [5.0, 0.0] {
+            scene.spot_lights_mut()[1].intensity = burning;
+            round_lamps(&mut scene);
+            let lamps: Vec<f32> = scene.point_lights().iter().map(|l| l.intensity).collect();
+            assert_eq!(lamps, [2.0, 0.0, burning.min(1.0)]);
+            assert!(scene.spot_lights().iter().all(|l| l.intensity == 0.0));
+        }
+        assert_eq!(scene.point_lights()[2].position, Vec3::Y * 4.0);
     }
 
     #[test]

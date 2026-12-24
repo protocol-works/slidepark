@@ -15,7 +15,8 @@ pub struct OnePass {
     color: wgpu::Texture,
     /// Pixels of one eye, across and down.
     pub extent: [u32; 2],
-    formats: TargetFormats,
+    /// What it is made of.
+    pub formats: TargetFormats,
 }
 
 impl OnePass {
@@ -24,7 +25,11 @@ impl OnePass {
         let options = GpuContextOptions::new()
             .with_multiview(true)
             .with_texture_compression(true);
-        let gpu = GpuContext::headless_with(options)?;
+        Self::on(GpuContext::headless_with(options)?, [w, h], samples)
+    }
+
+    /// The same on `gpu`.
+    pub fn on(gpu: GpuContext, [w, h]: [u32; 2], samples: u32) -> BuildResult<Option<Self>> {
         if !supports_multiview_samples(&gpu.device, samples) {
             return Ok(None);
         }

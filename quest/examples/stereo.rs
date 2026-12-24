@@ -263,6 +263,9 @@ fn main() -> BuildResult<()> {
                     stats.shadow_tiles - stats.cached_shadow_tiles,
                     stats.shadow_tiles,
                 );
+                if shots % 30 == 0 {
+                    print!("{}", weigh::lit(view.scene, eye));
+                }
                 if tick.done {
                     let [all, kept] = shadows;
                     println!("{shots} pictures, {kept} of {all} shadows kept from the one before");

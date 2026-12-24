@@ -20,6 +20,7 @@ pub mod rig;
 pub mod toolbelt;
 pub mod trial;
 pub mod visuals;
+pub mod warm;
 pub mod weigh;
 
 #[cfg(target_os = "android")]

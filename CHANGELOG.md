@@ -551,7 +551,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   things no longer hand their colour there and back.
 - On the headset a ride begun while looking down faces along the slide.
 - On the headset the picture house keeps its frame rate better on its last evening: its hundred guests and
-  their seats have fewer triangles, and the picture is a little smaller while the house is full.
+  their seats have fewer triangles, and the picture is a little smaller while the house is full, and
+  the light of the screen over the applause is baked instead of two lamps that reach every guest.
 - The Picture House is lit again after a jump from its ending.
 - In the miniature the coat of the giant outside no longer hangs into the loft when the player stands
   at the table: on the headset it covered half the view.

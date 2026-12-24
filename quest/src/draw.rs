@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 use relic::render::{
-    GpuOcclusionStats, ShadowQuality, SpaceWarpMotionTarget, TargetFormats, WarmBudget,
+    GpuOcclusionStats, ShadowQuality, SpaceWarpMotionTarget, TargetFormats, WarmBudget, WarmProgress,
 };
 use relic_xr::{Renderer, StereoComposer, StereoTarget, XrStereoViews, wgpu};
 use slidepark::quality::QualityPreset;
@@ -11,6 +11,7 @@ pub use slidepark::vr::VrFinish as Finish;
 use slidepark::vr::VrShadowQuality;
 
 use crate::layers::EyeLayers;
+use crate::warm::Warming;
 
 /// Stereo scene painter backed by a single shared [`Renderer`] across all zones and links.
 pub struct Painter {
@@ -158,54 +159,27 @@ impl Painter {
         }
     }
 
-    /// Pre-uploads textures, geometry batches, and render pipelines for `view` on the shared
-    /// renderer while loading so the first gameplay frame avoids lazy upload/compile spikes.
+    /// Puts what `scene` needs on the GPU, as much of it as `budget` allows, for a frame that will be
+    /// drawn like those `to` is for. What is there already stays there.
     pub fn warm_scene(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        formats: TargetFormats,
-        view: &FrameView<'_>,
-        multiview: bool,
-    ) {
-        let _ = self.warm_scene_raw(
-            device,
-            queue,
-            formats,
-            view.scene,
-            view.post.exposure,
-            multiview,
-            WarmBudget::unlimited(),
-        );
-    }
-
-    /// Staged GPU pre-warming / keepalive touch for a background-streamed `scene`. Returns `true`
-    /// once all textures, geometry batches, and pipelines for `scene` are resident on the GPU.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "device + queue + formats + scene + exposure + multiview + budget"
-    )]
-    pub fn warm_scene_raw(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        formats: TargetFormats,
+        to: Warming<'_>,
         scene: &Scene,
         exposure: f32,
-        multiview: bool,
         budget: WarmBudget,
-    ) -> bool {
+    ) -> WarmProgress {
         let direct = matches!(self.finish, Finish::Direct);
-        let renderer = self.ensure_renderer(device, formats);
+        let renderer = self.ensure_renderer(to.device, to.formats);
         if direct {
             renderer.set_direct_exposure(exposure);
-            if multiview
-                && renderer.can_encode_stereo_multiview_with_samples(device, scene, formats.samples)
+            let samples = to.formats.samples;
+            if to.multiview
+                && renderer.can_encode_stereo_multiview_with_samples(to.device, scene, samples)
             {
-                renderer.configure_stereo_multiview(device, formats);
+                renderer.configure_stereo_multiview(to.device, to.formats);
             }
         }
-        renderer.warm_scene(device, queue, scene, budget).complete
+        renderer.warm_scene(to.device, to.queue, scene, budget)
     }
 
     /// Keeps `texture` on the GPU until its last handle is dropped, and releases the pixels of this

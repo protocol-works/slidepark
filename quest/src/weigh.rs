@@ -88,6 +88,13 @@ pub fn list(scene: &Scene, camera: &Camera) -> String {
             text.push('\n');
         }
     }
+    text.push_str(&lit(scene, camera.eye));
+    text
+}
+
+/// The lamps that burn in `scene`, how far they are from `eye`, and the patches of colour in its film.
+pub fn lit(scene: &Scene, eye: Vec3) -> String {
+    let mut text = String::new();
     let sun = scene.directional_light;
     let _ = writeln!(
         text,
@@ -98,8 +105,13 @@ pub fn list(scene: &Scene, camera: &Camera) -> String {
         if lamp.intensity > 0.0 {
             let _ = writeln!(
                 text,
-                "  spot {at} {:.1} to {:.0} m shadow {}",
-                lamp.intensity, lamp.range, lamp.cast_shadow
+                "  spot {at} {:.1} to {:.0} m, {:.2} wide, at {:.1}, {:.1} m away, shadow {}",
+                lamp.intensity,
+                lamp.range,
+                lamp.outer_angle,
+                lamp.position,
+                lamp.position.distance(eye),
+                lamp.cast_shadow
             );
         }
     }
@@ -107,10 +119,18 @@ pub fn list(scene: &Scene, camera: &Camera) -> String {
         if lamp.intensity > 0.0 {
             let _ = writeln!(
                 text,
-                "  point {at} {:.2} to {:.1} m",
-                lamp.intensity, lamp.range
+                "  point {at} {:.2} to {:.1} m, at {:.1}, {:.1} m away",
+                lamp.intensity,
+                lamp.range,
+                lamp.position,
+                lamp.position.distance(eye)
             );
         }
+    }
+    if let Some(film) = scene.film {
+        let on = |patch: &&FilmPatch| patch.radius > 0.0 && patch.strength != 0.0;
+        let patches = film.patches.iter().filter(on).count();
+        let _ = writeln!(text, "  film with {patches} patches");
     }
     text
 }

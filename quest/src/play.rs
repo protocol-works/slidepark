@@ -6,6 +6,7 @@ use slidepark::files::Files;
 use slidepark::game::{Event, Game, Mode};
 use slidepark::input::Input;
 use slidepark::route::Later;
+use slidepark::streaming::StreamEvent;
 use slidepark::world::World;
 use slidepark::zone::BuildResult;
 use slidepark::zones::OBSERVATORY;
@@ -259,6 +260,19 @@ impl Player {
             state
                 .visuals
                 .install_streamed_link(link, &mut loaded.link.scene);
+        }
+    }
+
+    /// Installs the VR hand, toolbelt, and comfort-vignette overlay nodes into newly streamed-in scenes
+    /// and forgets those of evicted ones.
+    pub fn install_streamed(&mut self, events: &[StreamEvent]) {
+        for &event in events {
+            match event {
+                StreamEvent::ZoneInstalled(z) => self.install_streamed_zone_visuals(z),
+                StreamEvent::LinkInstalled(l) => self.install_streamed_link_visuals(l),
+                StreamEvent::ZoneEvicted(z) => self.evict_streamed_visuals(Some(z), None),
+                StreamEvent::LinkEvicted(l) => self.evict_streamed_visuals(None, Some(l)),
+            }
         }
     }
 

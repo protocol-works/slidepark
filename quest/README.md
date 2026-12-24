@@ -23,6 +23,7 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 | `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
 | `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
 | `bake_vr.py`, `transcode_astc.py` | Offline Mac VR procedural LUT baker (`cache/vr-bake/`) & cached ASTC KTX2 transcoder (`cache/quest-astc/`) |
+| `src/warm.rs`, `examples/arrivals.rs` | Puts scenes on the GPU before they are seen; plays the script on the desktop with streaming, and names every frame that takes long and all that is made for it |
 | `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture (with `every`, a picture for each tick, to look for flashes) and 5-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
 | `examples/hands.rs` | Pictures of a room of the third lap played with two hands, with the gloves and the HUD |
 
@@ -91,9 +92,10 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
   `dust=0..1`, `turn=snap|snap45|smooth`, `move=smooth|teleport`, `comfort=0|1`, `streaming=0|1`,
   `script=0|1`, `mute=0|1`, `still=0|1`, `flip=<seconds>`, `without=<comma-separated parts>`,
-  (parts for measuring, such as `lamps`, `dust` or `layers`; `mesh:NAME` is what has this name,
-  `shape:NAME`, `cloth:NAME` and `near:NAME` only its triangles, its maps and coats, or all but the
-  coarsest of its shapes; a name may end in `*`),
+  (parts for measuring, such as `lamps`, `dust` or `layers`; `spots` puts a small round lamp where
+  each spot light shines; `mesh:NAME` is what has this name, `shape:NAME`, `cloth:NAME` and
+  `near:NAME` only its triangles, its maps and coats, or all but the coarsest of its shapes; a name
+  may end in `*`),
   `film=off|0..8` (for measuring, like `flip`, which changes the year every so many seconds: the grey picture of 1936 left out, or with so many patches of colour),
   `lamps=0..16`, `thin=0|1` and `clusters=0|1` (for measuring: at most so many lamps at once in the
   third lap, whether its meshes are thinned, and whether the engine sorts five lamps or more into
@@ -121,7 +123,8 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   miniature has no shadow map either: its table throws a baked shadow, and what lies loose throws
   none. Where a puzzle or the evening changes the lamps, there is another such light (`-1936-2` and
   so on; `src/bake/shown.rs` chooses): one for each way the lamp over the hoist blinks, one for
-  the house with its lamps down, and one for the pier once its lantern burns. The flat game knows nothing of it.
+  the house with its lamps down, two for the heights at which they stay on its last evening, and one for
+  the pier once its lantern burns. The flat game knows nothing of it.
   The bake lets light through where the lamp's shadow map does: far from the lamp its bias is metres
   deep, and the rooms were lit that way. The shine on brass and lacquer comes from a picture of the
   room with its lamps that everything reflects (`src/bake/mirror.rs`, the `.hdr`); the even light that

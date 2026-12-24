@@ -159,6 +159,12 @@ pub fn visitor(who: usize) -> (Dress, Style) {
     cast::person(who * 5 + who / 9 + 3)
 }
 
+/// How far up the lamps of the house stay on the last evening, for a while: until somebody has bowed, and
+/// once the picture goes on.
+pub fn stay_up() -> [f32; 2] {
+    [bow::WAITING, bow::AFTER].map(smooth)
+}
+
 fn smooth(k: f32) -> f32 {
     let k = k.clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
