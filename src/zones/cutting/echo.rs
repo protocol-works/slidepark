@@ -228,7 +228,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     let gold = StandardMaterial::from_hex(0xffffff)
         .with_metallic(0.55)
         .with_roughness(0.28)
-        .with_emissive(0.42)
+        .with_emissive(0.5)
         .with_rim(0.5);
     let keys = many(brass, gold, KEYS * WAYS, "cutting-keys", false);
     Echo {
@@ -428,7 +428,7 @@ impl Echo {
             let glints = Quat::from_rotation_y(2.0 * PI * k);
             Some((
                 Pose3::new(at, turn * glints * pose.rotation),
-                Vec3::splat(size * 1.5),
+                Vec3::splat(size * 2.1),
                 0.4 * (1.0 - k),
             ))
         });

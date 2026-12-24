@@ -230,10 +230,10 @@ pub fn build(works: &mut Works<'_>) -> Slide {
 /// The strands of what falls: where each leaves the gutter, how thick it is, how far it is thrown to the
 /// side, and up to which share of the way down it holds together.
 const STRANDS: [(f32, f32, f32, f32); 4] = [
-    (-0.40, 0.030, -0.10, 0.60),
-    (-0.10, 0.056, -0.20, 0.74),
-    (0.14, 0.036, -0.46, 0.68),
-    (0.40, 0.024, -0.20, 0.52),
+    (-0.40, 0.040, -0.10, 0.62),
+    (-0.10, 0.078, -0.20, 0.78),
+    (0.14, 0.050, -0.46, 0.70),
+    (0.40, 0.031, -0.20, 0.54),
 ];
 
 /// The middle of strand `index` after a share `drop` of the way down, from the gutter. The second and the

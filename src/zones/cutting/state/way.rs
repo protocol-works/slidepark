@@ -89,7 +89,11 @@ impl Cutting {
         if !open {
             acts.remarks.push(Remark {
                 of: "chain",
-                says: "Locked. Somebody took it off before they went home",
+                says: if kept {
+                    "Locked, with a padlock in the middle of it"
+                } else {
+                    "Locked. Somebody took it off before they went home"
+                },
                 at: tower::PADLOCK,
                 radius: 0.55,
                 reach: 9.0,
