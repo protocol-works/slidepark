@@ -41,6 +41,16 @@ pub fn solve() -> Vec<Step> {
         Step::Wait(0.6),
         Step::LookAt(Vec3::new(2.0, 13.0, -14.0)),
         Step::Shot("arrival"),
+        // She loses her stars, one after the other.
+        Step::Film {
+            name: "stars-leave",
+            frames: 16,
+            every: 1.4,
+        },
+        Step::Wait(12.0),
+        Step::Shot("one-on-the-lamp"),
+        Step::Wait(plan::LEFT - 10.0),
+        Step::Shot("three-places"),
         Step::Goggles,
         Step::Wait(1.0),
         Step::Shot("the-sea"),
@@ -65,10 +75,17 @@ pub fn solve() -> Vec<Step> {
         Step::SwimTo(stand + EYES + Vec3::Y * 0.6),
         Step::LookAt(hole(BELLY) + Vec3::Z * 3.0),
         Step::Shot("alive"),
+        // Held out to her in the sea: the leaves part a little, but it does not go in.
+        Step::SwimTo(hole(BELLY) + Vec3::new(0.0, -2.6, 1.1)),
+        Step::LookAt(hole(BELLY)),
+        Step::Wait(1.6),
+        Step::Shot("shut"),
+        Step::SwimTo(stand + EYES + Vec3::Y * 0.6),
         Step::Goggles,
         Step::Wait(1.4),
         Step::WalkTo(stand),
         Step::LookAt(hole(BELLY)),
+        Step::Shot("open"),
         // The first star let go in the air: it falls up.
         Step::Film {
             name: "falls-up",

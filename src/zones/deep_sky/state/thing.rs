@@ -28,6 +28,9 @@ const DRIFTS: f32 = 0.75;
 /// Seconds a star takes to go into a hole, and what is lost to come back.
 const GOES_IN: f32 = 1.1;
 const COMES_BACK: f32 = 2.6;
+/// Seconds a star goes on for that was let go of and gets to no place of hers, until it is lost: in the
+/// sea it would take a minute to the top.
+const GOES_ON: f32 = 11.0;
 /// Seconds from one note to the next with which the star that was caught says where it is, and how high
 /// over the bed it comes to rest.
 const RINGS: f32 = 3.0;
@@ -51,8 +54,8 @@ pub enum At {
     Sinks(f32),
     /// In a hand.
     Held,
-    /// Let go.
-    Loose,
+    /// Let go, and for how many seconds it has been going somewhere since.
+    Loose(f32),
     /// On its way into a hole.
     Drawn { hole: usize, from: Vec3, t: f32 },
     /// In a hole, for good.
@@ -284,6 +287,16 @@ impl Thing {
                 acts.drives.push((index, Drive::Away));
             }
             At::Home => {
+                if index < STARS {
+                    // It hangs where it is until a hand takes it: nothing else moves it.
+                    let at = self.waits.unwrap_or_else(|| home(index));
+                    self.pose = Pose3::new(at, lies(index));
+                    if elsewhere {
+                        acts.drives.push((index, Drive::Away));
+                    }
+                    acts.drives.push((index, Drive::Offer(self.pose)));
+                    return;
+                }
                 // It may have been kicked about.
                 self.pose = item.pose;
                 if self.is_lost(around.wet) {
@@ -295,12 +308,14 @@ impl Thing {
                     bring(acts, self.pose, Some(Vec3::ZERO));
                 }
             }
-            At::Held | At::Loose => {
-                self.at = At::Loose;
+            At::Held | At::Loose(_) => {
+                let gone = if let At::Loose(t) = was { t } else { 0.0 };
+                let moves = index < STARS && self.velocity.length() > 0.2;
+                self.at = At::Loose(if moves { gone + dt } else { gone });
                 if !item.gone() {
                     let moved = (item.pose.position - self.pose.position) / dt.max(1e-4);
                     // In the tick it was let go it has only just left the hand.
-                    if was == At::Loose && moved.length() < 40.0 {
+                    if was != At::Held && moved.length() < 40.0 {
                         self.velocity = moved;
                     }
                     self.pose = item.pose;
@@ -313,7 +328,7 @@ impl Thing {
                     acts.cue(name, self.pose.position, 1.0);
                 }
                 self.flies(dt, index, acts, around, was == At::Held);
-                if self.at == At::Loose && elsewhere {
+                if matches!(self.at, At::Loose(_)) && elsewhere {
                     bring(acts, self.pose, Some(self.velocity));
                 }
             }
@@ -531,7 +546,8 @@ impl Thing {
             self.velocity *= (-DRAG * dt).exp();
             acts.drives.push((index, Drive::Free(self.velocity)));
         }
-        if self.is_lost(around.wet) {
+        let late = matches!(self.at, At::Loose(t) if t > GOES_ON);
+        if late || self.is_lost(around.wet) {
             acts.cue("sky-lost", at, 0.6);
             self.losses = self.losses.saturating_add(1);
             self.at = At::Returns { from: at, t: 0.0 };

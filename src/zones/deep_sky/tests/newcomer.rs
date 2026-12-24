@@ -211,7 +211,12 @@ fn wrong_ways() -> Vec<Step> {
     vec![
         // They look on until the last of them has gone.
         Step::LookAt(Vec3::new(2.0, 13.0, -14.0)),
-        Step::Wait(LEFT + 1.0),
+        // The goggles go on and off while the first one is on its way.
+        Step::Wait(3.5),
+        Step::Goggles,
+        Step::Wait(2.0),
+        Step::Goggles,
+        Step::Wait(LEFT - 3.5),
         // The one on the lamp post is too high.
         Step::WalkTo(LAMP + Vec3::new(1.4, 0.0, 0.4)),
         Step::LookAt(lamp),
@@ -227,7 +232,7 @@ fn wrong_ways() -> Vec<Step> {
         Step::Wait(0.4),
         Step::Shot("took-it"),
         Step::Drop,
-        Step::Wait(32.0),
+        Step::Wait(15.0),
         Step::Shot("back-on-the-lawn"),
         // Taken by night, it falls: under her belly that does not help.
         Step::SwimTo(lawn + Vec3::new(0.0, 1.0, 2.2)),
@@ -315,7 +320,7 @@ fn wrong_ways() -> Vec<Step> {
         Step::SwimTo(board + EYES + Vec3::new(4.0, 2.0, 6.0)),
         Step::SwimTo(board + EYES + Vec3::new(0.0, 0.5, 3.6)),
         Step::Drop,
-        Step::Wait(32.0),
+        Step::Wait(15.0),
         Step::LookAtItem(FALLING),
         Step::WalkToItem(FALLING),
         Step::Interact,
