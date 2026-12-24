@@ -381,7 +381,7 @@ impl Clock {
         set.lit(glass, clear, "terminus-great-glass", 3);
 
         // The way out behind it begins where its case ends.
-        let way = super::arches::course(at - Vec3::Z * 0.36, Vec3::NEG_Z, 1.0);
+        let way = super::arches::course(at - Vec3::Z * 0.36, Vec3::NEG_Z);
         super::arches::lining(set, &way, 3);
         dais(set);
 

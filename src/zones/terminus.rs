@@ -14,6 +14,7 @@
 //! of the last two visits, `hands.rs` says what becomes of what somebody takes, and `tells.rs` has every word that is said
 //! about any of it. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
 
+mod apse;
 mod arches;
 mod board;
 mod cast;

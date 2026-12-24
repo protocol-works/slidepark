@@ -120,7 +120,7 @@ pub fn build(set: &mut Set<'_>) {
     set.put(mould, dressed, "terminus-tower-mouldings", 2);
     lived_in(set);
     let mouth = TOWER + Vec3::new(0.0, HATCH, 0.02);
-    super::arches::lining(set, &super::arches::course(mouth, Vec3::Z, 1.0), 2);
+    super::arches::lining(set, &super::arches::course(mouth, Vec3::Z), 2);
 }
 
 /// A steep roof of lead with a ball on it.
