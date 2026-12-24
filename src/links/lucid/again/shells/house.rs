@@ -27,27 +27,30 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let edge = pow(1.0 - max(dot(n, view), 0.0), 4.0);
     var color: vec3<f32>;
     if (in.uv.x < 0.0) {
-        // The trunk: a coil of dark green bottle glass with light in it.
-        let ring = abs(fract(in.uv.y * 1.6) - 0.5) * 2.0;
+        // The trunk: a coil of smoked glass with a thread of amber light in it.
+        let ring = mix(0.75, abs(fract(in.uv.y * 0.9) - 0.5) * 2.0, smoothstep(0.35, 0.10, fwidth(in.uv.y * 0.9)));
         let core = pow(max(dot(n, view), 0.0), 2.0);
-        color = mix(vec3<f32>(0.020, 0.075, 0.040), vec3<f32>(0.16, 0.36, 0.12), core) * (0.45 + 0.75 * smoothstep(0.0, 0.5, ring));
+        color = mix(vec3<f32>(0.014, 0.026, 0.018), vec3<f32>(0.26, 0.15, 0.035), core * core) * (0.62 + 0.45 * smoothstep(0.0, 0.7, ring));
         color += vec3<f32>(0.9, 0.66, 0.30) * edge * 0.25;
     } else {
         let id = floor(in.uv.x);
         let x = fract(in.uv.x) * 2.0 - 1.0;
         let y = in.uv.y;
         // Panes from the rib outwards, in lead.
-        let along = (y + 0.22 * abs(x)) * 5.0;
+        let along = (y + 0.22 * abs(x)) * 3.0;
         let vein = 0.5 - abs(fract(along) - 0.5);
         let e = max(fwidth(along), 0.001);
         let ex = max(fwidth(x), 0.001);
-        let lead = mix(1.0, smoothstep(0.05, 0.05 + e, vein), smoothstep(0.4, 0.12, e)) * mix(1.0, smoothstep(0.05, 0.05 + ex, abs(x)), smoothstep(0.4, 0.12, ex));
+        let lead = mix(1.0, smoothstep(0.03, 0.03 + e, vein), smoothstep(0.4, 0.12, e)) * mix(1.0, smoothstep(0.05, 0.05 + ex, abs(x)), smoothstep(0.4, 0.12, ex));
         let cell = hash21(vec2<f32>(id, floor(along) * 2.0 + step(0.0, x)));
-        let glass = mix(mix(vec3<f32>(0.03, 0.34, 0.13), vec3<f32>(0.22, 0.66, 0.16), cell), vec3<f32>(1.0, 0.60, 0.09), smoothstep(0.62, 0.95, cell * 0.6 + y * 0.55));
+        // Whole leaves are of one glass: most are green, one in four has begun to turn gold.
+        let own = hash21(vec2<f32>(id, 5.0));
+        let green = mix(vec3<f32>(0.010, 0.11, 0.040), vec3<f32>(0.11, 0.30, 0.045), 0.6 * own + 0.4 * cell);
+        let glass = mix(green, vec3<f32>(0.62, 0.34, 0.05), smoothstep(0.70, 0.90, own) * (0.35 + 0.65 * y));
         // The light comes through it from behind, and more the straighter one looks into it.
         let through = 0.42 + 0.9 * pow(max(dot(-view, sun), 0.0), 3.0) + 0.35 * abs(dot(n, sun));
         let hot = exp(-pow(fract(along) - 0.5, 2.0) * 7.0);
-        color = glass * through * (0.6 + 0.8 * hot) * mix(0.12, 1.0, lead) * 1.35;
+        color = glass * through * (0.6 + 0.8 * hot) * mix(0.45, 1.0, lead) * 1.35;
         color += model.custom[1].rgb * edge * 0.20;
     }
     let r = reflect(-view, n);
@@ -69,7 +72,8 @@ fn leaf(mesh: &mut MeshData, id: u32, (a, b): (Vec3, Vec3), half: f32, up: Vec3)
         for u in [-1.0_f32, 0.0, 1.0] {
             let at = a.lerp(b, t) + side * (u * wide) - up * (0.35 * wide * u.abs());
             let normal = (up + side * (0.35 * u)).normalize_or(Vec3::Y);
-            let uv = [id as f32 + 0.5 + 0.49 * u, t];
+            // Of eight kinds: larger numbers have no room for how far across one is.
+            let uv = [(id % 8) as f32 + 0.5 + 0.49 * u, t];
             mesh.vertices
                 .push(Vertex::new(at.to_array(), normal.to_array(), uv));
         }
@@ -167,7 +171,7 @@ fn dapples() -> Texture2D {
                 let there = smooth(0.62, 0.30, finger * (0.7 + 0.5 * r))
                     * smooth(1.05, 0.75, r)
                     * smooth(0.04, 0.2, r);
-                let glass = Vec3::new(0.16, 0.85, 0.30)
+                let glass = Vec3::new(0.30, 0.80, 0.16)
                     .lerp(Vec3::new(1.0, 0.72, 0.16), smooth(0.4, 0.6, hash1(n, 964)));
                 light = light.max(glass * there);
             }
@@ -197,7 +201,7 @@ impl House {
     ) -> BuildResult<Self> {
         let (water, on, _) = way.water(0.5 * (way.stops.nave.0 + way.stops.nave.1));
         // In at one gable and out at the other, with nothing in the way between them.
-        let hole = Hole::arch(water, on, (-70.0, 70.0), 5.2, (-1.4, 4.4));
+        let hole = Hole::arch(water, on, (-70.0, 70.0), 5.2, (-1.9, 4.4));
         let place =
             Mat4::from_scale_rotation_translation(Vec3::splat(TIMES), Quat::IDENTITY, site.at);
         raise(scene, ctx, hour, Building::Greenhouse, place, &[hole])?;
@@ -225,15 +229,14 @@ impl House {
     pub fn show(&self, scene: &mut Scene, way: &Way, s: f32, rose: Vec3) {
         let nave = way.stops.nave;
         let lit = smooth(nave.0 - 14.0, nave.0 + 8.0, s) * smooth(nave.1 + 6.0, nave.1 - 8.0, s);
-        // The leaves stay where they are: only by whole steps would they be seen to go along, so the light
-        // comes from far ahead and turns by itself.
+        // It hangs over the rider and sways, as if it came through one crown after the other.
         let (at, on, right) = way.water(s);
         let from = at + Vec3::Y * 17.0 + on * 4.0 + right * (2.5 * (s * 0.07).sin());
         if let Some(light) = scene.spot_lights_mut().get_mut(self.light) {
             light.position = from;
             light.direction =
                 (at + on * (3.0 + 2.0 * (s * 0.11).sin()) - from).normalize_or(Vec3::NEG_Y);
-            light.intensity = 1500.0 * lit;
+            light.intensity = 620.0 * lit;
         }
         if let Some(shader) = scene.shader_mut(self.palms) {
             let sun = (rose - at).normalize_or(Vec3::Z);

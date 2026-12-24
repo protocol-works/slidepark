@@ -6,10 +6,11 @@ use relic::prelude::*;
 
 use super::borrowed::{Hole, cut, raise};
 use super::{Site, TIMES, bx};
+use crate::assets::register;
 use crate::interact::kit::Parts;
 use crate::links::hill::{Building, Hour};
 use crate::links::lucid::again::course::Way;
-use crate::links::meshkit::{Batch, add_batch, smooth};
+use crate::links::meshkit::{Batch, add_batch, hash1, smooth};
 use crate::zone::{BuildCtx, BuildResult};
 
 /// The screen: half its width, its lower edge and its upper one over the ground, and where it hangs.
@@ -19,12 +20,42 @@ const HALL: (f32, f32, f32) = (19.7, 26.4, 20.8);
 /// The projector runs along the far bank beside the rider, as for a shot of somebody who walks: so their
 /// shadow goes with them, all across the screen. Its lens: metres behind the rider, over the water and
 /// aside. It is so low and so near that the shadow is as high as a house.
-const LENS: (f32, f32, f32) = (1.2, 0.4, 2.55);
+const LENS: (f32, f32, f32) = (0.45, 0.10, 1.15);
 /// The rows before the screen: how far down the hall, how high their floor is, and how many seats there
 /// are to either side of the middle one.
-pub const ROWS: [(f32, f32, i32); 2] = [(-11.4, 0.9, 3), (-15.2, 0.0, 3)];
+pub const ROWS: [(f32, f32, i32); 2] = [(-12.2, 2.8, 3), (-15.9, 3.0, 3)];
 /// Metres from seat to seat.
 pub const SEATS: f32 = 4.7;
+
+/// The picture on the screen: the rose, as a film of long ago has it, warm and a little scratched. Its lower
+/// part is dark: there the beam would fall on the rows.
+fn film() -> Texture2D {
+    const SIZE: u32 = 512;
+    let mut texels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / (0.5 * SIZE as f32) - Vec2::ONE;
+            // Its middle is where the shadow of a head comes to be.
+            let off = p - Vec2::new(0.0, -0.32);
+            let (r, a) = (off.length(), off.y.atan2(off.x));
+            let ring = (r * 11.0).max(0.01).sqrt() * 3.2;
+            let petals = (a / std::f32::consts::TAU * 24.0 + 0.5 * (ring.floor() % 2.0)).fract();
+            let edge = (petals - 0.5).abs() * 2.0 + (ring.fract() * 2.0 - 1.0).powi(2);
+            let glass = smooth(1.15, 0.55, edge);
+            let grain = 0.94 + 0.12 * hash1(x * 7 + y * 911, 331);
+            let light = (0.62 + 0.30 * glass) * (1.0 - 0.28 * smooth(0.2, 1.0, r)) * grain;
+            let warm =
+                Vec3::new(1.0, 0.80, 0.52).lerp(Vec3::new(1.0, 0.52, 0.38), smooth(0.1, 0.9, r));
+            let there =
+                smooth(0.17, 0.04, p.y) * smooth(1.0, 0.9, p.x.abs()) * smooth(-1.0, -0.9, p.y);
+            for c in (warm * light * there).to_array() {
+                texels.push((c.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
+            }
+            texels.push(255);
+        }
+    }
+    Texture2D::from_rgba8(SIZE, SIZE, texels)
+}
 
 /// See the head of the file.
 pub struct Cinema {
@@ -233,16 +264,16 @@ impl Cinema {
                     Quat::IDENTITY,
                 );
                 seats.block(
-                    Vec3::new(3.0, 2.7, 0.55),
+                    Vec3::new(3.0, 1.1, 0.45),
                     0.25,
-                    at + Vec3::new(0.0, 1.75, 1.45),
+                    at + Vec3::new(0.0, 1.30, 1.45),
                     Quat::from_rotation_x(0.12),
                 );
                 for side in [-1.0_f32, 1.0] {
                     seats.block(
-                        Vec3::new(0.35, 1.5, 2.3),
+                        Vec3::new(0.35, 0.9, 2.3),
                         0.12,
-                        at + Vec3::new(side * 1.72, 0.9, 0.1),
+                        at + Vec3::new(side * 1.72, 1.1, 0.1),
                         Quat::IDENTITY,
                     );
                 }
@@ -260,10 +291,12 @@ impl Cinema {
             [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
             Vec3::Z,
         );
-        let white = crate::interact::kit::plain(0xf4efe4, 0.9, 0.0);
+        // A little light of its own, or its lower edge, where the rows are, is a hole.
+        let white = crate::interact::kit::plain(0xa89878, 0.9, 0.0).with_emissive(0.05);
         add_batch(scene, screen, white, "again-screen", false);
 
-        let mut light = SpotLight::new(c, Vec3::NEG_Z, 0xffe2b4, 0.0, 60.0, 0.95);
+        let film = register(scene, &film());
+        let mut light = SpotLight::new(c, Vec3::NEG_Z, 0xffffff, 0.0, 60.0, 0.95).with_gobo(film);
         light.cast_shadow = true;
         let mut case = Parts::new();
         case.block(
@@ -293,7 +326,7 @@ impl Cinema {
             light.position = at;
             light.direction =
                 (on.cross(Vec3::NEG_Y) + on * 0.2 + Vec3::Y * 0.42).normalize_or(Vec3::Y);
-            light.intensity = 260.0 * lit;
+            light.intensity = 1300.0 * lit;
         }
         if let Some(transform) = scene.transform_mut(self.case) {
             transform.visible = lit > 0.0;

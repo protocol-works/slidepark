@@ -79,7 +79,7 @@ fn vs_main(v: VertIn) -> Glass {
     out.clip_pos = scene.view_proj * vec4<f32>(at, 1.0);
     out.world_pos = at;
     out.world_normal = normalize((model.world * vec4<f32>(n, 0.0)).xyz);
-    out.uv = vec2<f32>(fract(v.uv.x) / 0.998, v.uv.y);
+    out.uv = vec2<f32>(v.pos.x + 0.5, v.uv.y);
     out.own = vec3<f32>(id, length(p.xy) / RIM, wide);
     return out;
 }
@@ -99,10 +99,7 @@ fn fs_main(in: Glass) -> @location(0) vec4<f32> {
     let view = normalize(scene.camera_pos.xyz - in.world_pos);
     let n = normalize(in.world_normal);
     var color: vec3<f32>;
-    if (in.uv.y > 1.5) {
-        // The lead, with the light of the panes on its edges.
-        color = pot * shine * 0.05 + vec3<f32>(0.030, 0.022, 0.026);
-    } else {
+    {
         // Each petal is leaded: a rib down its middle, and veins from it to the edge.
         let x = in.uv.x * 2.0 - 1.0;
         let y = in.uv.y;
@@ -126,7 +123,12 @@ fn fs_main(in: Glass) -> @location(0) vec4<f32> {
         let streak = 0.90 + 0.10 * sin(x * 19.0 + 2.6 * sin(y * 9.0 + cell) + cell);
         color = stained * own * streak * (0.42 + 0.95 * hot) + pot * hot * hot * 0.35;
         color = mix(color, vec3<f32>(1.0, 0.95, 0.84) * dot(color, vec3<f32>(0.35, 0.5, 0.15)) * 1.5, hot * hot * 0.22);
-        color *= shine * mix(0.10, 1.0, veins * rib);
+        // The lead all round it, as broad as a hand and a little broader on the large ones.
+        let edge = (1.0 - abs(across)) * half * 0.5 * in.own.z;
+        let broad = 0.10 + 0.012 * in.own.z;
+        let eb = max(fwidth(edge), 0.001);
+        let round = mix(1.0, smoothstep(broad, broad + eb, edge), smoothstep(1.6, 0.35, eb / broad * 0.5));
+        color *= shine * mix(0.08, 1.0, veins * rib * round);
         // The evening on its bulge.
         color += vec3<f32>(1.0, 0.66, 0.46) * pow(1.0 - abs(dot(n, view)), 4.0) * 0.12;
     }
@@ -144,22 +146,16 @@ fn grows() -> f32 {
 /// The petals of `rings`, each one metre long and wide about its own middle.
 fn petals(rings: std::ops::Range<usize>) -> Geometry {
     let mut all = MeshData::new(Vec::new(), Vec::new());
+    let own = petal(false, 12);
     for id in FOLDS * rings.start..FOLDS * rings.end {
-        for iron in [false, true] {
-            let own = petal(iron, 8);
-            let first = all.vertices.len() as u16;
-            all.vertices.extend(own.vertices.into_iter().map(|mut v| {
-                let [u, along] = v.uv;
-                v.uv = if iron {
-                    [id as f32 + 0.5, 2.0]
-                } else {
-                    [id as f32 + u.clamp(0.0, 1.0) * 0.998, along.clamp(0.0, 1.0)]
-                };
-                v
-            }));
-            all.indices
-                .extend(own.indices.into_iter().map(|i| first + i));
-        }
+        let first = all.vertices.len() as u16;
+        // Texture coordinates are kept with eleven bits: a part of a whole would be lost in them.
+        all.vertices.extend(own.vertices.iter().map(|v| {
+            let mut v = *v;
+            v.uv[0] = id as f32 + 0.5;
+            v
+        }));
+        all.indices.extend(own.indices.iter().map(|i| first + i));
     }
     Geometry::custom(all)
 }
@@ -309,7 +305,7 @@ mod tests {
         for rings in [0..RINGS / 2, RINGS / 2..RINGS] {
             let mesh = petals(rings.clone()).to_mesh_data();
             assert!(mesh.vertices.len() < 65_000, "{}", mesh.vertices.len());
-            assert!(mesh.triangle_count() < 45_000, "{}", mesh.triangle_count());
+            assert!(mesh.triangle_count() < 50_000, "{}", mesh.triangle_count());
             // Every point knows whose it is.
             let last = mesh.vertices.iter().map(|v| v.uv[0].floor() as usize).max();
             assert_eq!(last, Some(FOLDS * rings.end - 1));

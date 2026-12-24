@@ -91,7 +91,7 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
     const WIDE: u32 = 384;
     const HIGH: u32 = 192;
     let hues = HUES.map(|hex| Vec3::from(tint(hex, 1.0)));
-    let ground = Vec3::from(tint(0x7a5a3c, 0.6));
+    let ground = Vec3::from(tint(0x7a4a86, 0.7));
     let haze = Vec3::from(tint(hour.haze, 1.0)).lerp(Vec3::from(tint(hour.sun_color, 1.0)), 0.5);
     let mut pixels = Vec::with_capacity((WIDE * HIGH) as usize);
     for y in 0..HIGH {
@@ -103,7 +103,8 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
                 polar.cos(),
                 polar.sin() * azimuth.sin(),
             );
-            let sky = painted(picture, hour.sky_gain, dir);
+            // Water has the colder half of the evening in it.
+            let sky = painted(picture, hour.sky_gain, dir) * Vec3::new(0.94, 0.80, 1.06);
             let base = sky.lerp(
                 haze.lerp(ground, smooth(0.1, 0.7, -dir.y)),
                 smooth(0.02, -0.12, dir.y),

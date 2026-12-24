@@ -34,6 +34,7 @@ impl Audience {
         let who = |k: usize| 1 + (k * 5 + 2) % (CAST - 1);
         let cast: Vec<Outfit> = (0..MANY).map(|k| OUTFITS[who(k)]).collect();
         let crowd = Holiday::new(scene, &cast);
+        crowd.shade(scene, false);
         // What they throw on the screen is the light's, and nobody else's.
         let mut places = ROWS.iter().flat_map(|(z, y, many)| {
             (-many..=*many).map(move |k| Vec3::new(k as f32 * SEATS, *y, *z))

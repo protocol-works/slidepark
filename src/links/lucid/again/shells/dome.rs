@@ -45,7 +45,7 @@ impl Dome {
             sun_dir: -on,
             ..*hour
         };
-        let hole = Hole::arch(water, on, (-27.0, 27.0), 4.6, (-0.7, 2.8));
+        let hole = Hole::arch(water, on, (-27.0, 27.0), 4.6, (-1.9, 3.4));
         let place =
             Mat4::from_scale_rotation_translation(Vec3::splat(TIMES), Quat::IDENTITY, site.at);
         let parts = raise(scene, ctx, &turned, Building::Observatory, place, &[hole])?;

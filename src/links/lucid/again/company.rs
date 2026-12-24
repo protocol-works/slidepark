@@ -29,17 +29,30 @@ use crate::links::meshkit::smooth;
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::guests::summer::aboard::{OUTFITS, like};
-use crate::zones::guests::summer::{Casual, Holiday, Outfit};
+use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
 use crate::zones::guests::{Act, Bearing};
 use audience::{Audience, LIFTS};
 use floats::{Float, balloon, vinyl};
-use guests::{ABOARD, Berth, GUESTS, HOLDS, MANY, RIDERS, Sight, berth, boarded, made};
+use guests::{
+    ABOARD, ASHORE, Berth, GUESTS, HOLDS, MANY, RIDERS, SITS, Sight, ashore, berth, boarded, made,
+    sit,
+};
 use tram::Tram;
 use whale::Whale;
 
 /// Who the rider came as, and what they lie on: how far ahead of their eye its middle is.
 const YOURS: usize = 6;
 const YOUR_BED: f32 = 0.34;
+/// What the rider has on in the light of the projector.
+const DARK: Outfit = Outfit::new(
+    Top::Shirt {
+        cloth: 0x0b090d,
+        trim: None,
+    },
+    Bottom::Trousers(0x0b090d),
+)
+.shoes(0x0b090d)
+.gloves(0x0b090d);
 /// How fast a balloon goes up, in metres a second.
 const RISES: f32 = 1.1;
 
@@ -53,8 +66,11 @@ enum Balloon {
 /// All who go along.
 pub struct Company {
     crowd: Holiday,
+    /// The rider's clothes as they are between the projector and the screen: against its light.
+    shade: Holiday,
     afloat: [Casual; MANY],
     aboard: [Casual; ABOARD],
+    ashore: [(Casual, Vec3); ASHORE],
     you: Casual,
     berths: [Berth; MANY],
     beds: [NodeId; MANY],
@@ -68,6 +84,8 @@ pub struct Company {
     ball: Vec<NodeId>,
     game: Ball,
     cord: Shared<Aboard>,
+    /// Whether they were in it the last time.
+    beam: bool,
     heard: u32,
     then: f32,
 }
@@ -82,10 +100,14 @@ impl Company {
     ) -> BuildResult<Self> {
         let cast: Vec<Outfit> = (GUESTS.iter().map(|g| g.who))
             .chain(RIDERS.iter().map(|r| r.0))
+            .chain(SITS.iter().map(|g| g.0))
             .chain([YOURS])
             .map(|who| OUTFITS[who])
             .collect();
         let crowd = Holiday::new(scene, &cast);
+        // Water takes no shadows, and what else they would fall on nobody sees.
+        crowd.shade(scene, false);
+        let shade = Holiday::new(scene, &[DARK]);
         let vinyl = vinyl(scene);
         let mut float = |mesh: MeshData, name: &str| {
             scene.add(
@@ -108,8 +130,10 @@ impl Company {
         head(scene, way);
         Ok(Self {
             crowd,
+            shade,
             afloat: std::array::from_fn(made),
             aboard: std::array::from_fn(boarded),
+            ashore: std::array::from_fn(|k| ashore(way, k)),
             you: like(Casual::new(Vec3::ZERO, 0.0, Bearing::Seated), YOURS),
             berths: [Berth::NOWHERE; MANY],
             beds,
@@ -122,6 +146,7 @@ impl Company {
             ball,
             game: Ball::new(),
             cord,
+            beam: true,
             heard: 0,
             then: 0.0,
         })
@@ -192,6 +217,9 @@ impl Company {
             for (k, guest) in self.aboard.iter_mut().enumerate() {
                 self.tram.step(guest, k, you, time, dt);
             }
+            for (k, guest) in self.ashore.iter_mut().enumerate() {
+                sit(guest, k, you, dt);
+            }
             self.lifted += dt;
             let up = self.lifted < LIFTS;
             rest(
@@ -215,12 +243,20 @@ impl Company {
         self.audience.draw(scene);
 
         let (afloat, aboard, me) = (&self.afloat, &self.aboard, &self.you);
+        let ashore = &self.ashore;
         let (berths, there) = (&self.berths, self.tram.there);
+        let wide = s > stops.hall.1 && s < stops.lift + 60.0;
+        let beam = (stops.hall.0 - 1.0..stops.hall.1 + 1.0).contains(&s);
         self.crowd.draw(scene, |who| match who.checked_sub(MANY) {
             None => afloat.get(who).copied().filter(|_| berths[who].there),
             Some(k) if k < ABOARD => aboard.get(k).copied().filter(|_| there),
-            _ => (s > stops.mouth - 6.0 && s < stops.tail + 4.0).then_some(*me),
+            Some(k) if k < ABOARD + ASHORE => ashore.get(k - ABOARD).map(|g| g.0).filter(|_| wide),
+            _ => (s > stops.mouth - 6.0 && s < stops.tail + 4.0 && !beam).then_some(*me),
         });
+        if beam || self.beam {
+            self.shade.draw(scene, |_| beam.then_some(*me));
+        }
+        self.beam = beam;
         for (node, place) in (self.beds.iter().zip(&self.berths)).chain([(&self.your_bed, &own)]) {
             if let Some(transform) = scene.transform_mut(*node) {
                 transform.visible = place.there;
@@ -245,7 +281,7 @@ impl Company {
     fn fly(&mut self, scene: &mut Scene, gone: f32, time: f32) {
         let palm = self.afloat[HOLDS].palm();
         self.balloon.1 = match self.balloon.1 {
-            _ if gone < 2.0 => Balloon::Held,
+            _ if gone < -20.0 => Balloon::Held,
             Balloon::Held => Balloon::Flies {
                 from: palm,
                 since: time,

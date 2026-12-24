@@ -36,7 +36,6 @@ const PAINTS: [(u32, u32); 13] = [
     (0xe03a34, 0xe03a34),
     (0xd8d0c4, 0xd8d0c4),
 ];
-pub const GREEN: usize = 6;
 const ENAMEL: usize = 8;
 const BRASS: usize = 9;
 const FOAM: usize = 10;
@@ -245,9 +244,9 @@ fn bath() -> MeshData {
     });
     all.add(&shell, Mat4::IDENTITY);
     let mut foam = Parts::new();
-    for k in 0..64_u32 {
+    for k in 0..22_u32 {
         let (a, r) = (hash1(k, 5) * TAU, hash1(k, 6).sqrt() * 0.88);
-        let size = 0.045 + 0.075 * hash1(k, 7);
+        let size = 0.07 + 0.08 * hash1(k, 7);
         foam.egg(
             Vec3::splat(size),
             Vec3::new(

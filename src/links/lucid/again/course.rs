@@ -139,13 +139,16 @@ const FALL: f32 = 0.1;
 const HIGH: f32 = 118.0;
 
 /// How high the way is, by metres in plan.
-fn heights(stops: &Stops) -> [(f32, f32); 10] {
+fn heights(stops: &Stops) -> [(f32, f32); 12] {
     let level = 44.0;
     [
         (-100.0, HIGH + 100.0 * FALL),
         (level, HIGH - level * FALL),
+        // Nearly level all through the dome, whatever the river does before it and after.
+        (stops.dome.0 - 14.0, 80.5),
         (stops.dome.0, 80.0),
-        (stops.dome.1, 77.5),
+        (stops.dome.1, 78.0),
+        (stops.dome.1 + 14.0, 77.0),
         (stops.nave.0, 45.5),
         (stops.nave.1, 45.0),
         (stops.hall.0, 33.5),
@@ -185,17 +188,17 @@ pub struct Way {
     pub stops: Stops,
 }
 
-/// How fast it goes where: metres along the rail, metres per second.
+/// How fast it goes where: metres along the rail, metres per second. The ride has no room for more.
 fn paces(stops: &Stops) -> [(f32, f32); 12] {
     [
         (0.0, 4.5),
         (stops.mouth + 35.0, 10.0),
         (stops.dome.0, 9.0),
         (0.5 * (stops.dome.1 + stops.nave.0), 14.0),
-        (stops.nave.0, 13.5),
-        (0.5 * (stops.nave.1 + stops.hall.0), 13.8),
         (stops.hall.0, 10.5),
-        (stops.wide, 8.0),
+        (stops.hall.1 + 4.0, 11.0),
+        (stops.hall.1 + 36.0, 13.5),
+        (stops.wide, 9.0),
         (stops.lift, 8.5),
         (stops.lift + 60.0, 13.5),
         (stops.rose - 45.0, 12.0),
@@ -271,8 +274,9 @@ impl Way {
         along(
             &[
                 (stops.mouth, 0.95),
-                (stops.mouth + 14.0, 1.5),
-                (stops.dome.0 - 8.0, 2.4),
+                // Narrow up there: one looks down past it.
+                (stops.dome.0 - 40.0, 1.15),
+                (stops.dome.0 - 8.0, 2.2),
                 (stops.dome.1 + 10.0, 2.4),
                 (stops.nave.0 - 15.0, 4.0),
                 (stops.nave.1 + 12.0, 4.0),
@@ -324,7 +328,7 @@ pub fn looks() -> &'static [(f32, f32, f32)] {
             (0.0, 0.0, 0.0),
             // The rose is ahead and the whole way to it lies below, to the left.
             (s.mouth - 4.0, 0.0, 0.0),
-            (s.mouth + 16.0, 0.34, -0.16),
+            (s.mouth + 14.0, 0.44, -0.20),
             (s.mouth + 58.0, 0.62, -0.20),
             (s.dome.0 - 6.0, 0.0, 0.08),
             (s.dome.0 + 16.0, -0.25, 0.34),
@@ -338,9 +342,9 @@ pub fn looks() -> &'static [(f32, f32, f32)] {
             (s.hall.0 - 4.0, 0.0, 0.08),
             (s.hall.0 + 16.0, 1.10, 0.14),
             (s.hall.1 - 6.0, 0.90, 0.12),
-            (s.hall.1 + 24.0, -0.28, -0.04),
-            (s.wide + 22.0, 0.24, 0.06),
-            (s.wide + 48.0, -0.16, 0.08),
+            (s.hall.1 + 26.0, -0.60, -0.02),
+            (s.wide + 4.0, -0.22, 0.03),
+            (s.wide + 40.0, 0.06, 0.06),
             (s.wide + 78.0, 0.12, 0.36),
             (s.lift + 30.0, 0.24, 0.18),
             (s.lift + 100.0, -0.10, 0.16),

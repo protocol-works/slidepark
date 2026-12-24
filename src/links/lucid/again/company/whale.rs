@@ -167,11 +167,11 @@ impl Whale {
                 .with_name("again-whale")
                 .with_scale(Vec3::splat(SIZE)),
         ));
-        let water = plain(0xffd9b0, 0.06, 0.0).with_emissive(0.25);
+        let water = plain(0xe6a8c0, 0.06, 0.0).with_emissive(0.10);
         let mut drop = Parts::new();
         drop.egg(Vec3::new(0.030, 0.085, 0.030), Vec3::ZERO, Quat::IDENTITY);
         let mut ring = Parts::new();
-        ring.ring(Vec3::ZERO, Vec3::Y, 1.0, 0.035);
+        ring.ring(Vec3::ZERO, Vec3::Y, 1.0, 0.014);
         let mut many = |parts: Parts, name: &str| {
             scene.add_instanced_mesh(
                 InstancedMesh::new(Geometry::custom(parts.mesh()), water, DROPS)

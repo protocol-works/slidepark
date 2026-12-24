@@ -18,12 +18,13 @@ use crate::zones::guests::Act;
 use crate::zones::guests::summer::Casual;
 
 /// How far the tram is ahead of the rider by metres from where the river is widest.
-const AHEAD: [(f32, f32); 7] = [
-    (-90.0, -40.0),
-    (-20.0, -14.0),
-    (12.0, 4.0),
-    (45.0, 7.0),
-    (72.0, 14.0),
+const AHEAD: [(f32, f32); 8] = [
+    (-90.0, -14.0),
+    (-62.0, 0.0),
+    (-30.0, 10.0),
+    (12.0, 14.0),
+    (45.0, 15.0),
+    (72.0, 20.0),
     (110.0, 40.0),
     (160.0, 90.0),
 ];
@@ -136,7 +137,7 @@ impl Tram {
     pub fn show(&mut self, scene: &mut Scene, way: &Way, s: f32, time: f32) {
         let from = way.stops.hall.1 + FROM;
         let on = s + along(&AHEAD, s - way.stops.wide) - from;
-        self.there = (6.0..self.rails.length() - 6.0).contains(&on) && s > way.stops.nave.1;
+        self.there = (6.0..self.rails.length() - 6.0).contains(&on) && s > way.stops.hall.1 + 4.0;
         self.ahead = on + from - s;
         // On both its bogies.
         let (front, back) = (self.rails.position(on + 1.6), self.rails.position(on - 1.6));

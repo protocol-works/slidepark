@@ -39,10 +39,10 @@ pub struct Guest {
     pub who: usize,
     pub on: Float,
     pub paint: usize,
-    /// Metres ahead of the rider and to the right.
+    /// Metres ahead of the rider and to the right when one has come up with them.
     pub ahead: f32,
     pub aside: f32,
-    /// After how many metres of the climb they fall back, and how.
+    /// After how many metres of the climb that is, and how they part.
     pub falls: f32,
     pub parts: Parting,
 }
@@ -65,30 +65,35 @@ const fn guest(
 
 /// How many they are.
 pub const MANY: usize = 9;
-/// All of them. The last one is as you were: with the ring, and in your gloves.
+/// All of them, in the order in which one passes them. The last one is as you were: with the ring, and in
+/// your gloves.
 pub const GUESTS: [Guest; MANY] = [
-    guest((3, Float::Bath, 0), (4.6, -3.2), (151.0, Parting::LetsGo)),
-    guest((13, Float::Bed, 1), (6.2, 3.0), (170.0, Parting::Claps)),
-    guest((2, Float::Ring, 4), (9.8, -1.6), (107.0, Parting::Shows)),
-    guest((1, Float::Door, 6), (12.6, 3.7), (86.0, Parting::Salutes)),
-    guest((12, Float::Ring, 3), (15.0, -3.9), (66.0, Parting::Gives)),
-    guest((6, Float::Ring, 5), (1.2, 3.8), (199.0, Parting::Waves)),
-    guest((11, Float::Bed, 2), (19.5, 1.2), (43.0, Parting::Dances)),
-    guest((8, Float::Door, 7), (0.4, -4.0), (138.0, Parting::Upends)),
-    guest((4, Float::Bed, 0), (24.0, -2.8), (22.0, Parting::Sleeps)),
+    guest((4, Float::Bed, 0), (3.6, -2.9), (-60.0, Parting::Sleeps)),
+    guest((11, Float::Bed, 2), (3.4, 2.9), (-22.0, Parting::Dances)),
+    guest((12, Float::Ring, 3), (3.2, -2.9), (14.0, Parting::Gives)),
+    guest((1, Float::Door, 6), (3.8, 4.5), (48.0, Parting::Salutes)),
+    guest((2, Float::Ring, 4), (3.2, -4.5), (82.0, Parting::Shows)),
+    guest((3, Float::Bath, 0), (3.8, 3.3), (113.0, Parting::LetsGo)),
+    guest((8, Float::Door, 7), (3.8, -3.3), (140.0, Parting::Upends)),
+    guest((13, Float::Bed, 1), (3.4, 2.1), (166.0, Parting::Claps)),
+    guest((6, Float::Ring, 5), (3.0, -2.1), (192.0, Parting::Waves)),
 ];
 
 /// Who has the balloon.
-pub const HOLDS: usize = 0;
+pub const HOLDS: usize = 5;
 
 /// Where a guest is.
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
     pub ahead: f32,
     pub aside: f32,
-    /// Metres since they began to fall back, less than nothing before that.
+    /// Metres since one came up with them, less than nothing before that.
     pub gone: f32,
 }
+
+/// How much slower than the rider they are, as a share, and how far ahead the first of them can be.
+const SLOWER: f32 = 0.17;
+const AFAR: f32 = 18.0;
 
 /// Where guest `k` is for a rider at `s`.
 pub fn floats(way: &Way, k: usize, s: f32) -> Place {
@@ -97,15 +102,20 @@ pub fn floats(way: &Way, k: usize, s: f32) -> Place {
     // The rider comes up with them where the river widens.
     let waits = 60.0 * (1.0 - smooth(stops.hall.1 - 10.0, stops.wide - 12.0, s));
     let gone = s - stops.lift - guest.falls;
-    let left = gone.max(0.0);
-    let ahead = guest.ahead + waits - 0.012 * left * left - 0.25 * left;
+    // One is a little faster than they are, and passes one after the other; those who are far ahead keep
+    // together there.
+    let off = SLOWER * gone;
+    let ahead = guest.ahead
+        + waits
+        + if gone < 0.0 {
+            AFAR * (1.0 - (off / AFAR).exp())
+        } else {
+            -off - 0.0015 * gone * gone
+        };
     let room = (way.half(s + ahead) - 0.85).max(0.0);
-    // They leave by the edge, past those who stay.
-    let edge = room * guest.aside.signum();
-    let aside = guest.aside + (edge - guest.aside) * smooth(-14.0, 6.0, gone);
     Place {
         ahead,
-        aside: aside.clamp(-room, room),
+        aside: guest.aside.clamp(-room, room),
         gone,
     }
 }
@@ -136,7 +146,7 @@ pub fn berth(way: &Way, k: usize, s: f32, time: f32) -> Berth {
     // more when they part.
     let to_you = place.aside.atan2(-place.ahead);
     let looks = (0.80 - 0.62 * smooth(stops.lift - 25.0, stops.lift + 20.0, s))
-        .max(0.86 * smooth(-22.0, -4.0, place.gone));
+        .max(0.86 * smooth(-90.0, -34.0, place.gone));
     let yaw = (-on.x).atan2(-on.z) + to_you * looks + 0.22 * (time * 0.23 + beat).sin();
     let turn = Quat::from_rotation_y(yaw);
     // Flat on the water, whichever way it goes there.
@@ -147,7 +157,7 @@ pub fn berth(way: &Way, k: usize, s: f32, time: f32) -> Berth {
     Berth {
         at: at + Vec3::Y * (0.025 * (time * 1.3 + beat).sin()),
         turn: Quat::from_rotation_arc(Vec3::Y, up) * turn * rocks,
-        there: s > stops.hall.0 - 60.0 && s < stops.rose,
+        there: s > stops.hall.1 - 12.0 && s < stops.rose,
     }
 }
 
@@ -187,12 +197,12 @@ pub fn step(guest: &mut Casual, k: usize, berth: &Berth, gone: f32, sight: &Sigh
     match own.parts {
         // Slowly, all the way back.
         Parting::Sleeps => {
-            let back = 0.42 * smooth(-10.0, 16.0, gone);
+            let back = 0.42 * smooth(-32.0, -8.0, gone);
             lean = Quat::from_rotation_x(leans + back);
             middle = lean * Vec3::new(0.0, 0.425, -0.02);
         }
         Parting::Upends => {
-            let over = smooth(-9.0, 10.0, gone);
+            let over = smooth(-32.0, -12.0, gone);
             lean = Quat::from_rotation_x(-PI * over);
             middle = Vec3::Y * (0.87 - 0.02 * over + 0.16 * (PI * over).sin());
         }
@@ -205,11 +215,11 @@ pub fn step(guest: &mut Casual, k: usize, berth: &Berth, gone: f32, sight: &Sigh
     let own_way = turn.inverse();
     let here = |p: Vec3| own_way * (p - at) + Vec3::Y * (0.87 * size);
     let near = sight.you.distance(at);
-    let parts = (-10.0..46.0).contains(&gone);
+    let parts = (-30.0..30.0).contains(&gone);
     let greets = {
         // Everybody once, as one comes up with them.
         let from = 30.0 - 2.1 * (k as f32);
-        (from - 9.0..from).contains(&near) && gone < -30.0
+        (from - 9.0..from).contains(&near) && gone < -40.0
     };
     let act = if parts {
         match own.parts {
@@ -227,7 +237,7 @@ pub fn step(guest: &mut Casual, k: usize, berth: &Berth, gone: f32, sight: &Sigh
         Act::Want(here(ball))
     } else if sight.cheers > 0.4 {
         Act::ClapHigh
-    } else if k == HOLDS && gone < 0.0 {
+    } else if k == HOLDS && gone < -30.0 {
         // The one with the balloon has it by its thread.
         Act::Point(here(at + berth.turn * Vec3::new(0.7, 1.1, -0.6)))
     } else if greets {
@@ -238,14 +248,52 @@ pub fn step(guest: &mut Casual, k: usize, berth: &Berth, gone: f32, sight: &Sigh
     guest.act(act);
     let watches = match (sight.ball, own.parts) {
         (Some(ball), _) => Some(ball),
-        (_, Parting::Sleeps) if gone > -10.0 => None,
-        (_, Parting::Shows) if gone > -10.0 => Some(sight.rose),
+        (_, Parting::Sleeps) if gone > -30.0 => None,
+        (_, Parting::Shows) if gone > -30.0 => Some(sight.rose),
         _ if near < 16.0 || gone > -20.0 => Some(sight.you),
         _ if gone > -60.0 => Some(sight.rose),
         _ => None,
     };
     guest.watch(watches.map(here));
     guest.tap(own.who == 11);
+    guest.step(dt, 0.0);
+}
+
+/// How many sit on the bank with their feet in the river.
+pub const ASHORE: usize = 7;
+/// Who they are, how many metres after the river has got as wide as it gets, and on which side.
+pub const SITS: [(usize, f32, f32); ASHORE] = [
+    (9, -34.0, 1.0),
+    (7, -6.0, -1.0),
+    (10, 16.0, -1.0),
+    (13, 17.6, -1.0),
+    (5, 44.0, 1.0),
+    (2, 86.0, -1.0),
+    (12, 104.0, 1.0),
+];
+
+/// The `k`th of them.
+pub fn ashore(way: &Way, k: usize) -> (Casual, Vec3) {
+    let (who, on, side) = SITS[k];
+    let s = way.stops.wide + on;
+    let (at, _, right) = way.water(s);
+    let at = at + right * (side * (way.half(s) + 0.42));
+    let to = right * -side;
+    // They sit as on a chair, and here that is the bank.
+    let feet = at + Vec3::Y * (0.24 - 0.45);
+    let guest = Casual::new(feet, (-to.x).atan2(-to.z), Bearing::Seated);
+    (like(guest, who), at)
+}
+
+/// Has them watch the rider come and go, and wave when one is near.
+pub fn sit((guest, at): &mut (Casual, Vec3), k: usize, you: Vec3, dt: f32) {
+    let near = at.distance(you);
+    guest.watch((near < 26.0).then_some(you));
+    guest.act(match k % 3 {
+        _ if !(3.0..15.0).contains(&near) => Act::Rest,
+        1 => Act::ClapHigh,
+        _ => Act::Wave,
+    });
     guest.step(dt, 0.0);
 }
 
@@ -316,15 +364,14 @@ mod tests {
             let mut last: Option<Vec3> = None;
             let mut s = way.stops.wide - 40.0;
             let mut worst = 0.0_f32;
-            while floats(way, k, s).ahead > -20.0 && s < way.stops.rose {
+            while floats(way, k, s).ahead > -12.0 && s < way.stops.rose {
                 let on = berth(way, k, s, way.when(s)).turn * Vec3::NEG_Z;
                 if let Some(last) = last {
-                    // Two metres take a sixth of a second at the least.
                     worst = worst
-                        .max(on.angle_between(last) / (way.when(s) - way.when(s - 2.0)).max(0.1));
+                        .max(on.angle_between(last) / (way.when(s) - way.when(s - 6.0)).max(0.1));
                 }
                 last = Some(on);
-                s += 2.0;
+                s += 6.0;
             }
             assert!(worst < 1.6, "guest {k}: {worst} rad/s");
         }

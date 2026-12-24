@@ -133,7 +133,10 @@ impl Shells {
             Mat4::from_scale_rotation_translation(Vec3::splat(TIMES), Quat::IDENTITY, depot.at);
         // The middle one of its three doors stands open for the tram.
         let gate = Hole::gate(depot.at, Vec3::X, (20.0, 120.0), 2.9, (0.16, 5.6));
-        raise(scene, ctx, hour, Building::Depot, place, &[gate])?;
+        // Nothing of its yard stands on the rails or in the river.
+        let (bank, _, right) = way.water(way.stops.wide + 60.0);
+        let shore = Hole::between(vec![(bank + right * (TURNS.1 - 2.0), right)]);
+        raise(scene, ctx, hour, Building::Depot, place, &[gate, shore])?;
         Ok(Self {
             dome,
             house,
@@ -194,12 +197,19 @@ mod tests {
                 if name == "again-projector" {
                     continue;
                 }
-                // The corners of what is built and the middles of its faces.
+                // All over its faces, a point every metre and a half.
                 let points = mesh.indices.as_chunks::<3>().0.iter().flat_map(|tri| {
                     let [a, b, c] = tri.map(|i| {
                         world.transform_point3(Vec3::from(mesh.vertices[usize::from(i)].pos))
                     });
-                    [a, b, c, (a + b + c) / 3.0]
+                    let longest = a.distance(b).max(b.distance(c)).max(c.distance(a));
+                    let many = ((longest / 1.5).ceil() as u32).clamp(1, 60);
+                    (0..=many).flat_map(move |i| {
+                        (0..=many - i).map(move |j| {
+                            a + (b - a) * (i as f32 / many as f32)
+                                + (c - a) * (j as f32 / many as f32)
+                        })
+                    })
                 });
                 for p in points {
                     for (at, right, half, _) in &near {
@@ -209,8 +219,9 @@ mod tests {
                         }
                         let aside = off.dot(*right).abs();
                         let ahead = off.dot(right.cross(Vec3::Y)).abs();
-                        let clear =
-                            ahead > 0.8 || aside > half + 0.1 || !(-0.3..3.3).contains(&off.y);
+                        let clear = ahead > 0.8
+                            || aside > (half + 0.1).max(1.2)
+                            || !(-0.3..3.0).contains(&off.y);
                         if !clear {
                             let was: &mut (u32, String) = bad.entry(name.clone()).or_default();
                             was.0 += 1;

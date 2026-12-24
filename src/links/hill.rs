@@ -51,6 +51,7 @@ pub(super) use buildings::{Building, building};
 pub(super) use clear::KeepClear;
 pub(super) use glass::{OldGlass, add_glass, old_glass};
 pub(super) use lattice::{add_mast, add_towers};
+pub(super) use meadow::{Sprig, Sprout, sow};
 pub(super) use props::lanterns;
 pub(super) use sky::{GOLDEN, Hour, add_light};
 pub(super) use terrain::{ground, track};

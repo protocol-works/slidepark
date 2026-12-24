@@ -153,9 +153,32 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ground = Ground::new(way, &sites);
     ground::hill(&mut scene, ctx, &ground)?;
     ground::mushrooms(&mut scene, &ground);
+    ground::turf(&mut scene, ctx, &hour, &ground)?;
+    ground::paths(&mut scene, ctx, &ground)?;
     river::lay(&mut scene, ctx, way, |x, z| ground.height(x, z))?;
     let heart = Heart::new(&mut scene, way);
     let shells = Shells::new(&mut scene, ctx, (way, &hour), &sites)?;
+    // In the still water nobody sees any of it any more.
+    let behind: Vec<NodeId> = (scene.meshes().iter().map(|entry| entry.node))
+        .chain(scene.instanced_meshes().iter().map(|entry| entry.node))
+        .filter(|node| {
+            (scene.graph().node(*node)).is_some_and(|n| {
+                n.name == "meadow"
+                    || n.name.starts_with("again-")
+                        && !matches!(
+                            n.name.as_str(),
+                            "again-heart" | "again-veil" | "again-projector"
+                        )
+            })
+        })
+        .collect();
+    // Nor does it mirror any of it: only the rose stands over it.
+    for node in &behind {
+        if let Some(mut node) = scene.node_mut_by_id(*node) {
+            node.set_reflect_in_mirrors(false);
+        }
+    }
+    let mut hidden = false;
     let sheen = Sheen::new(&mut scene, way);
     let mut rose = Rose::new(&mut scene, way);
     let stuff = Stuff::new(ctx, &mut scene);
@@ -177,6 +200,13 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         s = along(&way.rail, s, at);
         sky.show(scene, at, (rose.at, 2.0 * rose::WIDE), time);
         heart.show(scene, way, s, time);
+        let past = s > way.stops.rose + 2.0;
+        if past != hidden {
+            hidden = past;
+            for node in &behind {
+                scene.set_visible(*node, !past);
+            }
+        }
         shells.show(scene, way, s, rose.at);
         sheen.show(scene, way, (s, time), company::whale::shadow(way, s));
         rose.show(scene, way, s, time);
@@ -215,4 +245,45 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         bake: BakeSpec::disabled(),
         animate: Some(Box::new(animate)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What there is in the whole ride, by name: triangles, and draws.
+    #[test]
+    fn it_is_not_too_much() {
+        let mut assets = crate::assets::Assets::new().with_max_texels(Some(8));
+        let mut ctx = BuildCtx {
+            assets: &mut assets,
+            dir: "links",
+        };
+        let link = build(&mut ctx).expect("it stands");
+        let mut all = std::collections::BTreeMap::<String, (usize, usize)>::new();
+        let mut count = |node: NodeId, faces: usize| {
+            let name =
+                (link.scene.graph().node(node)).map_or_else(String::new, |n| n.name.to_string());
+            let sum = all.entry(name).or_default();
+            sum.0 += faces;
+            sum.1 += 1;
+        };
+        for entry in link.scene.meshes() {
+            count(entry.node, entry.geometry.to_mesh_data().triangle_count());
+        }
+        for entry in link.scene.instanced_meshes() {
+            count(
+                entry.node,
+                entry.mesh.geometry().to_mesh_data().triangle_count() * entry.mesh.instance_count(),
+            );
+        }
+        let mut all: Vec<_> = all.into_iter().collect();
+        all.sort_by_key(|(_, (faces, _))| std::cmp::Reverse(*faces));
+        for (name, (faces, draws)) in all.iter().take(40) {
+            println!("{faces:>9} faces {draws:>4} draws {name}");
+        }
+        let faces: usize = all.iter().map(|(_, (faces, _))| faces).sum();
+        println!("{faces} faces");
+        assert!(faces < 6_000_000, "{faces}");
+    }
 }
