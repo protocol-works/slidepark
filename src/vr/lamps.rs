@@ -6,6 +6,7 @@
 
 use relic::prelude::*;
 
+use super::air::Filled;
 use crate::bake::FilmLight;
 
 /// What a room or ride may spend on lamps.
@@ -100,7 +101,17 @@ pub struct Dimmer {
     limit: Option<usize>,
     /// Seconds since the last time it chose.
     pub(super) dt: f32,
-    scenes: Vec<(&'static str, [Lamp; MOST])>,
+    scenes: Vec<Chosen>,
+}
+
+/// What was done to the scene called `name`.
+#[derive(Debug)]
+struct Chosen {
+    name: &'static str,
+    lamps: [Lamp; MOST],
+    /// The spot lights, one bit for each, that throw no shadow here but would.
+    unshadowed: u64,
+    air: Filled,
 }
 
 impl Dimmer {
@@ -131,11 +142,22 @@ impl Dimmer {
         let Some(plan) = Plan::of(name) else {
             return;
         };
-        let at = (self.scenes.iter().position(|(known, _)| *known == name)).unwrap_or_else(|| {
-            self.scenes.push((name, [Lamp::default(); MOST]));
+        let at = (self.scenes.iter().position(|known| known.name == name)).unwrap_or_else(|| {
+            self.scenes.push(Chosen {
+                name,
+                lamps: [Lamp::default(); MOST],
+                unshadowed: 0,
+                air: Filled::default(),
+            });
             self.scenes.len() - 1
         });
-        let lamps = &mut self.scenes[at].1;
+        let Chosen {
+            lamps,
+            unshadowed,
+            air,
+            ..
+        } = &mut self.scenes[at];
+        air.fill(scene, name);
         let mut scores = [0.0_f32; MOST];
         let baked = baked.and_then(|(light, film)| {
             light.show(scene, film, (eye, self.dt));
@@ -145,7 +167,10 @@ impl Dimmer {
         let most = baked.map_or(plan.lamps, |_| BESIDE_BAKED);
         let mut free = self.limit.map_or(most, |limit| limit.min(most));
         for (at, light) in scene.spot_lights_mut().iter_mut().enumerate() {
-            light.cast_shadow &= plan.shadow == Some(at);
+            if light.cast_shadow && plan.shadow != Some(at) {
+                light.cast_shadow = false;
+                *unshadowed |= 1_u64.checked_shl(at as u32).unwrap_or(0);
+            }
         }
         let spots = scene.spot_lights().len();
         let idle =
@@ -189,6 +214,35 @@ impl Dimmer {
         let points = scene.point_lights_mut().iter_mut();
         for (light, (lamp, score)) in points.zip(lamps.iter_mut().zip(scores).skip(spots)) {
             light.intensity = lamp.keep(share(score, first_out));
+        }
+    }
+
+    /// Puts back what was done to `scene`, the zone or link called `name`, when its lamps are not
+    /// chosen any longer: many of them are set only once. What the game has set since stays, and so
+    /// does a scene that was built again in the meantime.
+    pub fn release(&mut self, scene: &mut Scene, name: &str) {
+        let Some(at) = self.scenes.iter().position(|known| known.name == name) else {
+            return;
+        };
+        let mut done = self.scenes.swap_remove(at);
+        done.air.clear(scene);
+        let spots = scene.spot_lights().len();
+        for (at, light) in scene.spot_lights_mut().iter_mut().enumerate() {
+            let bit = 1_u64.checked_shl(at as u32).unwrap_or(0);
+            light.cast_shadow |= done.unshadowed & bit != 0;
+        }
+        let spots_of = scene.spot_lights_mut().iter_mut().map(|l| &mut l.intensity);
+        for (now, lamp) in spots_of.zip(&mut done.lamps) {
+            lamp.meet(*now);
+            *now = lamp.full;
+        }
+        let points_of = scene
+            .point_lights_mut()
+            .iter_mut()
+            .map(|l| &mut l.intensity);
+        for (now, lamp) in points_of.zip(done.lamps.iter_mut().skip(spots)) {
+            lamp.meet(*now);
+            *now = lamp.full;
         }
     }
 }
@@ -329,6 +383,28 @@ mod tests {
         assert_eq!(lit(&scene), [1.5, 1.5, 11.0, 1.5]);
         assert_eq!(scene.spot_lights()[0].intensity, 40.0);
         assert!(scene.spot_lights()[0].cast_shadow);
+    }
+
+    #[test]
+    fn lamps_that_are_not_chosen_any_longer_burn_as_they_were_set() {
+        let mut scene = row(12);
+        for _ in 0..2 {
+            let light = SpotLight::look_at(Vec3::Y * 9.0, Vec3::ZERO, 0xffffff, 5.0, 20.0, 0.6);
+            scene.add_spot_light(light.with_cast_shadow(true));
+        }
+        let mut dimmer = Dimmer::default();
+        for x in [0.0, 40.0] {
+            dimmer.choose(&mut scene, RIDE, Vec3::X * x, None);
+        }
+        assert!(lit(&scene).contains(&0.0) && !scene.spot_lights()[1].cast_shadow);
+        // The game switches one off in between.
+        scene.point_lights_mut()[4].intensity = 0.0;
+        for _ in 0..2 {
+            dimmer.release(&mut scene, RIDE);
+            let now = lit(&scene);
+            assert!((now.iter().enumerate()).all(|(at, i)| *i == if at == 4 { 0.0 } else { 1.5 }));
+            assert!((scene.spot_lights().iter()).all(|l| l.cast_shadow && l.intensity == 5.0));
+        }
     }
 
     #[test]

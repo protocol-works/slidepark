@@ -61,12 +61,15 @@ impl VrConfig {
         let chosen = self.cull_specular_only_lamps && lamps::are_chosen(name);
         self.clamp_frame(scene, self.cull_specular_only_lamps && !chosen);
         if chosen {
-            super::super::air::fill(scene, name);
             dimmer.choose(scene, name, eye, baked);
-            super::gather::follow(scene);
-        } else if let Some((light, _)) = baked {
-            light.show(scene, false, (eye, dimmer.dt));
+        } else {
+            // The preset may have changed since the room was built.
+            dimmer.release(scene, name);
+            if let Some((light, _)) = baked {
+                light.show(scene, false, (eye, dimmer.dt));
+            }
         }
+        super::gather::follow(scene);
     }
 
     fn clamp_frame(&self, scene: &mut Scene, cull: bool) {

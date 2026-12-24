@@ -30,16 +30,41 @@ impl Air {
     }
 }
 
-/// Fills the scene called `name` with the air of the year it is in.
-pub(super) fn fill(scene: &mut Scene, name: &str) {
-    if let Some(air) = Air::of(name) {
+/// The air that was put into a scene: what it had before, and what it has instead.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Filled(Option<(Option<Fog>, Fog)>);
+
+impl Filled {
+    /// Fills the scene called `name` with the air of the year it is in.
+    pub fn fill(&mut self, scene: &mut Scene, name: &str) {
+        let Some(air) = Air::of(name) else {
+            return;
+        };
         let color = if scene.film.is_some() {
             Some(air.film)
         } else {
             air.today
         };
-        if let Some(color) = color {
-            scene.fog = Some(Fog::from_linear(color, air.near, air.far));
+        let before = self.before(scene);
+        self.0 = color.map(|color| {
+            let fog = Fog::from_linear(color, air.near, air.far);
+            scene.fog = Some(fog);
+            (before, fog)
+        });
+    }
+
+    /// Lets it out again.
+    pub fn clear(&mut self, scene: &mut Scene) {
+        scene.fog = self.before(scene);
+        self.0 = None;
+    }
+
+    /// The fog that `scene` has without this, or that the game has given it since.
+    fn before(&self, scene: &Scene) -> Option<Fog> {
+        let same = |a: Fog, b: Fog| (a.color, a.near, a.far) == (b.color, b.near, b.far);
+        match self.0 {
+            Some((before, filled)) if scene.fog.is_some_and(|now| same(now, filled)) => before,
+            _ => scene.fog,
         }
     }
 }
@@ -52,13 +77,36 @@ mod tests {
     #[test]
     fn only_rooms_with_light_in_the_air_have_any() {
         let mut scene = blank_scene(0);
-        fill(&mut scene, "whale");
+        let mut air = Filled::default();
+        air.fill(&mut scene, "whale");
         assert!(scene.fog.is_none());
-        fill(&mut scene, "hotel");
+        air.fill(&mut scene, "hotel");
         let today = scene.fog.expect("air").color;
         scene.set_film(Some(Film::default()));
-        fill(&mut scene, "hotel");
+        air.fill(&mut scene, "hotel");
         let film = scene.fog.expect("air").color;
         assert!(today[0] > today[2] && film[0] == film[2]);
+        air.clear(&mut scene);
+        assert!(scene.fog.is_none());
+    }
+
+    #[test]
+    fn the_fog_of_the_game_comes_back() {
+        let mut scene = blank_scene(0);
+        scene.set_film(Some(Film::default()));
+        let own = |at: f32| Some(Fog::from_linear([0.2; 3], at, 50.0));
+        let mut air = Filled::default();
+        for at in [1.0, 2.0] {
+            // The room sets it once, and it is replaced frame after frame.
+            scene.fog = own(at);
+            for _ in 0..3 {
+                air.fill(&mut scene, "pier");
+                assert_ne!(scene.fog, own(at));
+            }
+        }
+        air.clear(&mut scene);
+        assert_eq!(scene.fog, own(2.0));
+        air.clear(&mut scene);
+        assert_eq!(scene.fog, own(2.0));
     }
 }

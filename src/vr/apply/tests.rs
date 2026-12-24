@@ -647,3 +647,48 @@ fn baked_lamps_burn_or_are_baked_with_every_preset() {
         }
     }
 }
+
+/// Another preset is chosen in the menu while a room is there: it has what the game gave it again,
+/// and the guests that were gathered still come and go with the year.
+#[test]
+fn a_room_keeps_nothing_of_the_preset_it_was_built_with() {
+    use crate::vr::lamps::Dimmer;
+
+    let crisp = VrPreset::Quest3Crisp.config();
+    let fidelity = VrPreset::Quest3Fidelity.config();
+    for film in [false, true] {
+        let mut scene = blank_scene(0);
+        let shape = Geometry::custom(BoxGeometry::cube(1.0).to_mesh_data());
+        let guests = [0.0, 3.0].map(|x| {
+            let guest = Mesh::new(shape.clone(), StandardMaterial::from_hex(0x808080))
+                .with_name("hotel-guest")
+                .with_position(Vec3::X * x);
+            scene.add(guest)
+        });
+        for at in 0..24 {
+            let place = Vec3::X * (at as f32 * 4.0);
+            scene.add_point_light(PointLight::new(place, 0xffffff, 1.5, 3.4));
+        }
+        crisp.apply_to_scene(&mut scene, "hotel");
+        assert_eq!(scene.skinned_meshes().len(), 1);
+        let gathered = scene.skinned_meshes()[0].node;
+        let mut dimmer = Dimmer::default();
+        let mut draw = |scene: &mut Scene, config: &VrConfig, film: bool| {
+            scene.set_film(film.then(Film::default));
+            for guest in guests {
+                scene.set_visible(guest, film);
+            }
+            config.clamp_scene_lights(scene, "hotel", Vec3::ZERO, None, &mut dimmer);
+            assert_eq!(scene.graph().world_visible(gathered), film);
+        };
+        draw(&mut scene, &crisp, film);
+        assert!(scene.fog.is_some() && scene.point_lights()[23].intensity == 0.0);
+        for year in [film, !film, film] {
+            draw(&mut scene, &fidelity, year);
+            assert!(scene.fog.is_none());
+            assert!(scene.point_lights().iter().all(|l| l.intensity == 1.5));
+        }
+        draw(&mut scene, &crisp, film);
+        assert!(scene.fog.is_some() && scene.point_lights()[23].intensity == 0.0);
+    }
+}
