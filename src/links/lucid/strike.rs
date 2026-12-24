@@ -49,6 +49,8 @@ pub struct Strikes {
     rings: [Option<Ring>; RINGS],
     since: f32,
     answered: Option<f32>,
+    /// Seconds since the first time: what stays as the answer made it goes by this.
+    first: Option<f32>,
     then: f32,
 }
 
@@ -61,6 +63,7 @@ impl Strikes {
             rings: [None; RINGS],
             since: 0.0,
             answered: None,
+            first: None,
             then: 0.0,
         }
     }
@@ -73,13 +76,13 @@ impl Strikes {
         if pulls < self.heard {
             // Another ride.
             (self.heard, self.row) = (0, 0);
-            (self.rings, self.answered) = ([None; RINGS], None);
+            (self.rings, self.answered, self.first) = ([None; RINGS], None, None);
         }
         self.since += dt;
         for ring in self.rings.iter_mut().flatten() {
             ring.age += dt;
         }
-        if let Some(age) = &mut self.answered {
+        for age in [&mut self.answered, &mut self.first].into_iter().flatten() {
             *age += dt;
         }
         if pulls > self.heard {
@@ -92,6 +95,7 @@ impl Strikes {
             });
             if self.row >= IN_A_ROW && self.answered.is_none_or(|age| age > 6.0) {
                 self.answered = Some(0.0);
+                self.first = self.first.or(self.answered);
             }
         }
     }
@@ -99,6 +103,11 @@ impl Strikes {
     /// Seconds since several in a row were answered, if they were on this ride.
     pub fn answered(&self) -> Option<f32> {
         self.answered
+    }
+
+    /// The same since the first time on this ride: three more later on do not begin it again.
+    pub fn first_answered(&self) -> Option<f32> {
+        self.first
     }
 
     /// Whether nothing was struck yet on this ride.
@@ -173,9 +182,17 @@ mod tests {
         assert!(strikes.answered().is_none());
         pull(&mut strikes, time);
         assert_eq!(strikes.answered(), Some(0.0));
+        // Three more are answered again, but what the first answer changed stays.
+        wait(&mut strikes, &mut time, 7.0);
+        for _ in 0..3 {
+            pull(&mut strikes, time);
+            wait(&mut strikes, &mut time, 1.0);
+        }
+        assert!(strikes.answered().is_some_and(|age| age < 1.5));
+        assert!(strikes.first_answered().is_some_and(|age| age > 9.0));
         *strikes.aboard.borrow_mut() = Aboard::default();
         strikes.step(time, |_| Vec3::X);
-        assert!(strikes.answered().is_none());
+        assert!(strikes.answered().is_none() && strikes.first_answered().is_none());
         assert!(strikes.glows([Vec4::ZERO; 3]).iter().all(|g| g[3] == 0.0));
     }
 }

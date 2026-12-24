@@ -1,0 +1,479 @@
+//! The three hundred slides that wind round the ride, the light behind each of them, and the film that
+//! winds the other way behind them all.
+
+use std::f32::consts::{PI, TAU};
+
+use relic::core::Vertex;
+use relic::prelude::*;
+
+use super::super::super::meshkit::{Batch, hash1, smooth};
+use super::super::film::module;
+use super::super::strike::STRUCK_WGSL;
+use super::{Axis, LONG};
+use crate::zones::deep_sky::looks::sparks::quads;
+use crate::zones::deep_sky::looks::unseen;
+
+/// How many slides there are, how many of them go round once, and how many metres apart they are along
+/// the ride.
+pub const SLIDES: usize = 300;
+pub const ROUND: f32 = 18.0;
+pub const APART: f32 = FAR / SLIDES as f32;
+/// How far they go on, past the picture one slides into and round the tube behind it.
+const FAR: f32 = LONG + 24.0;
+/// How wide a slide is, for how far out it hangs.
+const WIDE: f32 = 0.34;
+/// How high one is for how wide.
+const HIGH: f32 = 0.935;
+/// The pairs of pictures on the sheet that are places, in the order one has been there; after them comes
+/// the pair with somebody on this very slide.
+const PLACES: f32 = 13.0;
+/// The last so many metres show that one.
+const LAST: f32 = 15.0;
+
+/// How far out they hang, and how far along the vortex that is.
+const KEYS: [(f32, f32); 9] = [
+    (-6.0, 7.6),
+    (22.0, 6.6),
+    (46.0, 3.3),
+    (62.0, 3.3),
+    (78.0, 11.0),
+    (100.0, 11.0),
+    (120.0, 5.0),
+    (LONG, 4.2),
+    (FAR, 7.5),
+];
+
+/// How far out the slides hang `x` metres along the vortex: wide where one comes in, close about the
+/// rider, then as wide as a hall, and in the end a funnel.
+pub fn out(x: f32) -> f32 {
+    let mut wide = KEYS[0].1;
+    for pair in KEYS.windows(2) {
+        let ((a, from), (b, to)) = (pair[0], pair[1]);
+        if x > a {
+            wide = from + (to - from) * smooth(a, b, x);
+        }
+    }
+    wide
+}
+
+/// One slide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slide {
+    /// How far along the vortex, how far out and at what angle it hangs before the vortex has turned.
+    pub x: f32,
+    pub out: f32,
+    pub angle: f32,
+    /// Which pair of pictures it shows.
+    pub pair: f32,
+}
+
+impl Slide {
+    /// Number `k`.
+    pub fn new(k: usize) -> Self {
+        let x = (k as f32 + 0.5) * APART;
+        let place = if x > LONG - LAST {
+            // The last of them, and all that are behind the picture.
+            PLACES
+        } else {
+            // Mostly where one was by then, and a little of before and after.
+            let there = x / (LONG - LAST) * PLACES;
+            (there + 3.4 * (hash1(k as u32, 7) - 0.5)).clamp(0.0, PLACES - 0.01)
+        };
+        Self {
+            x,
+            out: out(x),
+            angle: k as f32 / ROUND * TAU,
+            pair: place.floor(),
+        }
+    }
+
+    /// Half of its width.
+    #[cfg(test)]
+    pub fn half(&self) -> f32 {
+        0.5 * WIDE * self.out
+    }
+
+    /// Where its middle is once the vortex has turned by `spin`.
+    pub fn at(&self, axis: &Axis, spin: f32) -> Vec3 {
+        axis.at(self.x, self.out, self.angle + spin)
+    }
+}
+
+/// Where a slide is, for the slides and for the light behind them. A vertex is (how far along, how far
+/// out, at what angle) and (across the slide and 4 for every pair of pictures, up).
+///
+/// Uniform 0 = (how far the vortex has turned, how far along the rider is, how bright, `then` everywhere from
+/// 1.x to 1.y), 2 to 7 = (where a hand has turned them over, how far about it), 8 to 14 = what glows
+/// ([`STRUCK_WGSL`]).
+const HUNG_WGSL: &str = r#"
+struct Hung {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) q: vec2<f32>,
+    @location(1) @interpolate(flat) cell: f32,
+    @location(2) glow: f32,
+    @location(3) world_pos: vec3<f32>,
+    @location(4) slant: f32,
+};
+fn turned_over(base: vec3<f32>, x: f32) -> f32 {
+    var k = smoothstep(model.custom[1].y, model.custom[1].y - 7.0, x) * step(model.custom[1].x, x);
+    for (var i = 2; i < 8; i++) {
+        let place = model.custom[i];
+        if (place.w > 0.01) { k = max(k, smoothstep(place.w, place.w - 1.6, distance(base, place.xyz))); }
+    }
+    return k;
+}
+fn hang(v: VertIn, grown: f32, back: f32) -> Hung {
+    let x = v.pos.x;
+    let far_out = v.pos.y;
+    let pair = floor((v.uv.x + 2.0) / 4.0);
+    let q = vec2<f32>(v.uv.x - 4.0 * pair, v.uv.y);
+    let h = hash22(vec2<f32>(x * 3.1, v.pos.z));
+    let base = ORIGIN + ON * x + (RIGHT * cos(v.pos.z) + UP * sin(v.pos.z)) * far_out;
+    let a = v.pos.z + model.custom[0].x;
+    let outward = RIGHT * cos(a) + UP * sin(a);
+    let t = scene.time.x;
+    // Hung like the cabins of a wheel: always upright. From afar they look at whoever comes, and they turn as
+    // one goes past.
+    let ahead = x - model.custom[0].y;
+    let look = mix(1.36, 0.42, smoothstep(1.0, 13.0, ahead)) + 0.05 * sin(t * 0.7 + h.x * 6.28);
+    let n0 = normalize(-ON * cos(look) - outward * sin(look));
+    var side = normalize(cross(UP, n0));
+    let over = cross(n0, side);
+    // What a hand has touched turns over once about itself, and has the other picture on its back.
+    let k = turned_over(base, x);
+    var turn = 3.14159265 * k;
+    if (k > 0.5) { turn -= 3.14159265; }
+    let n = n0 * cos(turn) + side * sin(turn);
+    side = side * cos(turn) - n0 * sin(turn);
+    let half = 0.5 * WIDE * far_out;
+    // The lamp is flat, and wholly behind it.
+    let curl = select(0.10 * half * (q.x * q.x - 0.4) * (0.4 + h.y), 0.0, back > 0.0);
+    let p = ORIGIN + ON * x + outward * far_out + (side * q.x + over * q.y * HIGH) * half * grown + n * (curl - back * half);
+    var out: Hung;
+    out.clip_pos = scene.view_proj * vec4<f32>(p, 1.0);
+    out.q = q * grown;
+    out.cell = pair * 2.0 + step(0.5, k);
+    out.glow = struck(base) + 0.9 * sin(3.14159265 * k);
+    out.world_pos = p;
+    out.slant = abs(cos(turn));
+    return out;
+}
+"#;
+
+const SLIDE_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> Hung { return hang(v, 1.0, 0.0); }
+@fragment
+fn fs_main(in: Hung) -> @location(0) vec4<f32> {
+    let q = vec2<f32>(in.q.x, in.q.y * HIGH) * 0.5;
+    let pixel = max(fwidth(q.x) + abs(dpdy(q.x)), fwidth(q.y)) * 0.7;
+    let far = distance(in.world_pos, scene.camera_pos.xyz);
+    var c = frame(q, in.cell, pixel, 0.0) * model.custom[0].z * (1.0 + 0.9 * in.glow);
+    c = mix(c, vec3<f32>(0.050, 0.026, 0.013), 1.0 - exp(-far * 0.006));
+    return vec4<f32>(c, 1.0);
+}
+"#;
+
+/// The lamp behind a slide, seen round it: of the colour that its picture has on the whole.
+const BEHIND_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> Hung { return hang(v, 2.1, 0.10); }
+@fragment
+fn fs_main(in: Hung) -> @location(0) vec4<f32> {
+    let q = vec2<f32>(in.q.x, in.q.y * HIGH) * 0.5;
+    let off = max(rounded(q, vec2<f32>(0.47, 0.43), 0.06), 0.0);
+    let far = distance(in.world_pos, scene.camera_pos.xyz);
+    let much = (exp(-off * 11.0) * 0.55 + exp(-off * 60.0) * 0.5) * smoothstep(0.56, 0.0, off);
+    let tint = picture(in.cell, vec2<f32>(0.5), 7.0) + vec3<f32>(0.10, 0.055, 0.025);
+    return vec4<f32>(tint * much * in.slant * model.custom[0].z * (0.55 + 1.2 * in.glow) * exp(-far * 0.012) * smoothstep(1.2, 3.5, far), 1.0);
+}
+"#;
+
+/// Brass with all that light round it.
+const ROD_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let away = scene.camera_pos.xyz - in.world_pos;
+    let far = length(away);
+    let n = normalize(in.world_normal);
+    let off = in.world_pos - ORIGIN;
+    let inward = -normalize(off - ON * dot(off, ON));
+    let r = reflect(-away / max(far, 0.01), n);
+    // Lit from the middle, where all the pictures look, and with one bright line along it.
+    let lit = 0.10 + 0.42 * pow(0.5 + 0.5 * dot(n, inward), 2.0);
+    let line = pow(max(dot(r, normalize(inward - ON * 0.4)), 0.0), 14.0);
+    let c = vec3<f32>(0.62, 0.36, 0.14) * lit + vec3<f32>(1.0, 0.72, 0.40) * line * 0.6;
+    return vec4<f32>(c * exp(-far * 0.012), 1.0);
+}
+"#;
+
+/// The film behind them. A vertex is (how far along, how far out, at what angle) and (pictures along the
+/// film, across it).
+const BAND_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> VertOut {
+    let a = v.pos.z - 0.6 * model.custom[0].x;
+    let p = ORIGIN + ON * v.pos.x + (RIGHT * cos(a) + UP * sin(a)) * v.pos.y;
+    return shown(p, -ON, v.uv);
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let i = floor(in.uv.x);
+    let q = vec2<f32>(fract(in.uv.x) - 0.5, in.uv.y * 0.4675);
+    let pixel = max(fwidth(in.uv.x), fwidth(q.y));
+    let cell = floor(hash21(vec2<f32>(i, 4.0)) * 25.99);
+    let far = distance(in.world_pos, scene.camera_pos.xyz);
+    // Out of focus, as what is behind is.
+    var c = frame(q, cell, min(max(pixel, 0.006), 0.2), 3.2) * 0.34 * model.custom[0].z;
+    c = mix(c, vec3<f32>(0.030, 0.016, 0.009), 1.0 - exp(-far * 0.010));
+    return vec4<f32>(c, 1.0);
+}
+"#;
+
+/// What a ray from near the middle meets of all that, for what mirrors it: `spin` is how far the vortex has
+/// turned. Needs [`film`](super::super::film) and the axis.
+pub fn mirror_wgsl() -> String {
+    let keys: String = KEYS
+        .iter()
+        .map(|(x, wide)| format!("vec2<f32>({x:.3}, {wide:.3}), "))
+        .collect();
+    let many = KEYS.len();
+    format!(
+        r#"
+const APART = {APART:.5};
+const ROUND = {ROUND:.1};
+const LONG = {LONG:.1};
+var<private> OUT: array<vec2<f32>, {many}> = array<vec2<f32>, {many}>({keys});
+fn out_at(x: f32) -> f32 {{
+    var wide = OUT[0].y;
+    for (var i = 1; i < {many}; i++) {{
+        if (x > OUT[i - 1].x) {{ wide = mix(OUT[i - 1].y, OUT[i].y, smoothstep(OUT[i - 1].x, OUT[i].x, x)); }}
+    }}
+    return wide;
+}}
+fn mirrored(p: vec3<f32>, d: vec3<f32>, spin: f32) -> vec3<f32> {{
+    let off = p - ORIGIN;
+    let start = vec3<f32>(dot(off, ON), dot(off, RIGHT), dot(off, UP));
+    let way = vec3<f32>(dot(d, ON), dot(d, RIGHT), dot(d, UP));
+    let across = max(length(way.yz), 0.05);
+    var t = out_at(start.x) / across;
+    t = min(0.5 * (t + out_at(start.x + way.x * t) / across), 60.0);
+    let at = start + way * t;
+    let wide = length(at.yz);
+    let round = (atan2(at.z, at.y) - spin) / 6.2831853 * ROUND;
+    let k0 = at.x / APART - 0.5;
+    let k = round + ROUND * floor((k0 - round) / ROUND + 0.5);
+    let i = floor(k + 0.5);
+    let q = vec2<f32>((k - i) / ROUND * 6.2831853 * wide, at.x - (i + 0.5) * APART) / ({WIDE:.3} * wide);
+    let h = hash21(vec2<f32>(i, 2.0));
+    let pair = floor(clamp(at.x / LONG * 12.0 + 3.4 * (h - 0.5), 0.0, 12.9));
+    let there = step(abs(q.x), 0.5) * step(abs(q.y), 0.4675);
+    let glow = vec3<f32>(0.10, 0.055, 0.026);
+    return mix(glow, frame(q, pair * 2.0, 0.02, 2.0), there) * exp(-t * 0.02);
+}}
+"#
+    )
+}
+
+/// The slides.
+pub struct Slides {
+    all: Vec<Slide>,
+    nodes: [NodeId; 2],
+    bands: Vec<NodeId>,
+    rails: Vec<NodeId>,
+    axis: Axis,
+}
+
+/// How things are with them for one picture.
+pub struct Now<'a> {
+    pub spin: f32,
+    /// How far along the rider is, and how bright it is.
+    pub x: f32,
+    pub bright: f32,
+    /// From where to where they are all turned over.
+    pub over: (f32, f32),
+    /// Where a hand has turned them over, and how far about it.
+    pub touched: &'a [[f32; 4]; 6],
+    pub glows: &'a [[f32; 4]; 6],
+    /// How closely it glows, see [`super::super::strike::glow`].
+    pub close: (f32, f32),
+}
+
+impl Slides {
+    pub fn new(scene: &mut Scene, axis: Axis, sheet: TextureId) -> Self {
+        let all: Vec<Slide> = (0..SLIDES).map(Slide::new).collect();
+        let consts = format!(
+            "{}const WIDE = {WIDE:.4};\nconst HIGH = {HIGH:.4};\n",
+            axis.wgsl()
+        );
+        // Four strips to a slide, for the curl that film has.
+        const STRIPS: usize = 4;
+        let mesh = quads(SLIDES * STRIPS, |k, [x, y]| {
+            let slide = all[k / STRIPS];
+            let across = ((k % STRIPS) as f32 + 0.5 + 0.5 * x) / STRIPS as f32 * 2.0 - 1.0;
+            Vertex::new(
+                [slide.x, slide.out, slide.angle],
+                [0.0, 1.0, 0.0],
+                [across + 4.0 * slide.pair, y],
+            )
+        });
+        let halo = quads(SLIDES, |k, [x, y]| {
+            let slide = all[k];
+            Vertex::new(
+                [slide.x, slide.out, slide.angle],
+                [0.0, 1.0, 0.0],
+                [x + 4.0 * slide.pair, y],
+            )
+        });
+        let look = |own: &str| {
+            ShaderMaterial::new(module(&[&consts, STRUCK_WGSL, HUNG_WGSL, own]))
+                .with_double_sided(true)
+                .with_texture(0, sheet)
+        };
+        let light = look(BEHIND_WGSL).additive().with_depth_write(false);
+        let nodes = [
+            scene.add(unseen(Geometry::custom(mesh), look(SLIDE_WGSL), "slides")),
+            scene.add(unseen(Geometry::custom(halo), light, "slides-light")),
+        ];
+        let look = ShaderMaterial::new(module(&[&consts, BAND_WGSL]))
+            .with_double_sided(true)
+            .with_texture(0, sheet);
+        let bands = (0..2)
+            .map(|k| {
+                let mesh = unseen(Geometry::custom(band(k)), look.clone(), "film-band");
+                scene.add(mesh)
+            })
+            .collect();
+        // What they all hang on: two rods that wind along behind them.
+        const FINE: usize = 4;
+        let mut rods = Batch::new();
+        for off in [-0.10, 0.10] {
+            let at = |k: usize| {
+                let k = k as f32 / FINE as f32;
+                let x = (k + 0.5) * APART;
+                let wide = 1.05 * out(x);
+                axis.across(k / ROUND * TAU) * wide + axis.on * (x + off * wide)
+            };
+            for k in 1..SLIDES * FINE {
+                rods.rod(at(k - 1), at(k), 0.030, 6);
+            }
+        }
+        let metal = ShaderMaterial::from_fragment(format!("{consts}{ROD_WGSL}"));
+        let rails = (rods.finish().into_iter())
+            .map(|mesh| {
+                let mesh = unseen(Geometry::custom(mesh), metal.clone(), "slides-rail");
+                scene.add(mesh.with_position(axis.origin))
+            })
+            .collect();
+        Self {
+            all,
+            nodes,
+            bands,
+            rails,
+            axis,
+        }
+    }
+
+    /// The slide that a hand held out at `x` metres reaches when the vortex has turned by `spin`: a little
+    /// ahead, on the right and then on the left, and never one that is nearly past. Where it was before the
+    /// vortex turned.
+    pub fn reached(&self, x: f32, spin: f32, pull: u32) -> Vec3 {
+        let wanted = if pull.is_multiple_of(2) {
+            0.25
+        } else {
+            PI - 0.25
+        };
+        let ahead = x + (1.25 * out(x + 4.0)).max(4.5);
+        let off = |slide: &Slide| {
+            let turned = (slide.angle + spin - wanted + PI).rem_euclid(TAU) - PI;
+            (slide.x - ahead).abs() * 0.35 + turned.abs() * 3.0
+        };
+        (self.all.iter())
+            .min_by(|a, b| off(a).total_cmp(&off(b)))
+            .map_or(Vec3::ZERO, |slide| slide.at(&self.axis, 0.0))
+    }
+
+    pub fn show(&self, scene: &mut Scene, now: &Now<'_>) {
+        for node in self.nodes {
+            if let Some(shader) = scene.shader_mut(node) {
+                shader.uniforms[0] = [now.spin, now.x, now.bright, 0.0];
+                shader.uniforms[1] = [now.over.0, now.over.1, 0.0, 0.0];
+                shader.uniforms[2..8].copy_from_slice(now.touched);
+            }
+            super::super::strike::glow(scene, node, now.glows, now.close);
+        }
+        for node in &self.bands {
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[0] = [now.spin, now.x, now.bright, 0.0];
+            }
+        }
+        let turn = Quat::from_axis_angle(-self.axis.on, now.spin);
+        for node in &self.rails {
+            if let Some(transform) = scene.transform_mut(*node) {
+                transform.rotation = turn;
+            }
+        }
+    }
+}
+
+/// One of two lengths of film that wind round everything the other way.
+fn band(which: usize) -> MeshData {
+    const STEPS: usize = 760;
+    const TURNS: f32 = 6.5;
+    let point = |k: usize| {
+        let share = k as f32 / STEPS as f32;
+        let x = -4.0 + (FAR + 2.0) * share;
+        let angle = PI * which as f32 - TAU * TURNS * share;
+        (x, 4.2 + 1.18 * out(x), angle)
+    };
+    // How many pictures there are from its start to each of the steps.
+    let mut along = vec![0.0];
+    for k in 1..=STEPS {
+        let ((x0, r, a0), (x1, _, a1)) = (point(k - 1), point(k));
+        let far = Vec2::new(x1 - x0, (a1 - a0) * r).length();
+        along.push(along[k - 1] + far / (0.62 * r));
+    }
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    for (k, along) in along.iter().enumerate() {
+        let (x, r, angle) = point(k);
+        for side in [-1.0f32, 1.0] {
+            // Nearly across the way, as wide as its pictures ask for.
+            let half = 0.5 * 0.62 * r * HIGH;
+            let slope = TAU * TURNS / (FAR + 2.0) * r;
+            let long = (1.0 + slope * slope).sqrt();
+            let at = [
+                x + side * half * slope / long,
+                r,
+                angle + side * half / long / r,
+            ];
+            (mesh.vertices).push(Vertex::new(at, [0.0, 1.0, 0.0], [*along, side]));
+        }
+        if k > 0 {
+            let a = (2 * k - 2) as u16;
+            mesh.indices.extend([a, a + 1, a + 3, a, a + 3, a + 2]);
+        }
+    }
+    mesh
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_slides_keep_clear_of_whoever_rides_and_show_every_place_in_order() {
+        let mut seen = [0usize; PLACES as usize + 1];
+        let mut last = 0.0f32;
+        for k in 0..SLIDES {
+            let slide = Slide::new(k);
+            // Turned any way, its corner is over a metre from the middle of the way.
+            let corner = slide.half() * (1.0 + HIGH * HIGH).sqrt();
+            assert!(slide.out - corner > 1.35, "slide {k} is too near");
+            assert!((0.0..=FAR).contains(&slide.x));
+            seen[slide.pair as usize] += 1;
+            assert!(slide.pair > last - 4.5, "slide {k} is out of order");
+            last = last.max(slide.pair);
+        }
+        assert!(seen.iter().all(|many| *many >= 8), "{seen:?}");
+    }
+}

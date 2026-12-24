@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stands on the pool where water has fallen in, and looks through the diamond, goes up with it. When the padlock opens the
   afternoon lets go: all that the wind had winds up into the reel, and the slide turns into a tunnel of film.
   Wheels that run freely and floors that come and go are there for any room.
+- The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
+  like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
+  place in August 1988. Three in a row, and the whole vortex turns over. Four strips of film come down across the way,
+  one with somebody waving in the hole that one slides through, and the last picture is the Cutting Room, until it
+  ripples and is a way in. And back, on the film itself: a ribbon without sides over sprocket wheels eight metres high,
+  past the strip that the Cutting Room is one picture of, through the gate and the lens of a projector as large as a
+  house, and then on nothing but its beam, towards one's own shadow on a screen that shows Terminus.
 - Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
   Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
   into a hall of iron and leaded glass that the two of them build together. The tram has caught
