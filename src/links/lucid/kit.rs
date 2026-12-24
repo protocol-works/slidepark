@@ -95,6 +95,10 @@ pub fn light_mouths(scene: &mut Scene, mouths: [Vec3; 2]) {
             material.albedo_map = None;
             material.color = tint(ENDS, 0.85);
             material.metallic = 0.0;
+            // Dull, and hardly any grain: close by each grain would glint in the sun as it goes past.
+            material.roughness_map = None;
+            material.roughness = 0.80;
+            material.normal_scale = 0.25;
         }
     }
 }
