@@ -170,9 +170,8 @@ mod tests {
     fn what_baked_lamps_show_wrongly_is_painted() {
         let mut scene = blank_scene(0);
         let black = StandardMaterial::from_hex(0x23252b).with_normal_scale(0.3);
-        let nodes = ["film-drape-foot", "reel", "jug", "shell-plaster"].map(|name| {
-            scene.add(Mesh::new(BoxGeometry::cube(1.0), black.clone()).with_name(name))
-        });
+        let nodes = ["film-drape-foot", "reel", "jug", "shell-plaster"]
+            .map(|name| scene.add(Mesh::new(BoxGeometry::cube(1.0), black).with_name(name)));
         let mut looks = |name: &str| {
             paint(&mut scene, name);
             nodes.map(|node| {
