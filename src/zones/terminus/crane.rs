@@ -29,36 +29,12 @@ pub struct Crane {
 /// The planks, and their straps, hinges, bolts and the ring the rope is made fast to. The origin is the
 /// hinge, at the top.
 fn lid() -> [Parts; 2] {
-    const PLANKS: i32 = 9;
+    const PLANKS: usize = 9;
     const ROUND: f32 = 0.985;
     let (mut wood, mut iron) = (Parts::new(), Parts::new());
     let middle = Vec3::NEG_Y;
     let wide = 2.0 * ROUND / PLANKS as f32;
-    for k in 0..PLANKS {
-        let x = (k as f32 + 0.5) * wide - ROUND;
-        let far = x.abs() + wide * 0.5;
-        let near = (x.abs() - wide * 0.5).max(0.0);
-        let half = |x: f32| (ROUND * ROUND - x * x).max(0.0).sqrt();
-        // Sawn to the round at either end, each its own shade of the same board.
-        let (long, short) = (half(near), half(far));
-        let (inner, outer) = if x > 0.0 {
-            (long, short)
-        } else {
-            (short, long)
-        };
-        let (a, b) = (x - wide * 0.5 + 0.004, x + wide * 0.5 - 0.004);
-        let at = |x: f32, y: f32, z: f32| middle + Vec3::new(x, y, z);
-        let ring = |z: f32| {
-            [
-                at(a, -inner, z),
-                at(b, -outer, z),
-                at(b, outer, z),
-                at(a, inner, z),
-            ]
-        };
-        let lift = 0.003 * (k as f32 * 2.3).sin();
-        super::set::hewn_at(&mut wood, ring(-0.045 + lift), ring(0.02), k as f32 * 0.37);
-    }
+    super::set::sawn(&mut wood, PLANKS, middle, ROUND, (-0.045, 0.02));
     for y in [-0.42, 0.30, 0.78] {
         let half = (ROUND * ROUND - y * y).max(0.0).sqrt() - 0.03;
         super::set::block(

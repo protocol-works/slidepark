@@ -430,39 +430,36 @@ pub fn bench(slats: &mut Parts, iron: &mut Parts, at: Vec3, out: Vec3, long: f32
     let ends = (long / 1.3).ceil().max(1.0) as u32;
     for k in 0..=ends {
         let x = (k as f32 / ends as f32 - 0.5) * (long - 0.16);
-        let leg = |points: &[(f32, f32)]| {
-            points
-                .iter()
-                .map(|(z, y)| place(x, *y, *z))
-                .collect::<Vec<_>>()
+        // Flat iron on edge, bent to its curve.
+        let mut leg = |points: &[(f32, f32)], thick: f32| {
+            let points = points.iter().map(|(z, y)| place(x, *y, *z)).collect();
+            let curve = CatmullRomCurve::new(points).spaced_points(14);
+            iron.strap(&curve, turn * Vec3::X, 0.045, thick);
         };
-        iron.bent(
-            &leg(&[(-0.24, 0.0), (-0.2, 0.16), (-0.23, 0.3), (-0.2, 0.43)]),
-            0.02,
-            8,
+        leg(
+            &[(-0.24, 0.0), (-0.2, 0.16), (-0.23, 0.3), (-0.2, 0.43)],
+            0.014,
         );
-        iron.bent(
-            &leg(&[
+        leg(
+            &[
                 (0.32, 0.0),
                 (0.22, 0.2),
                 (0.21, 0.43),
                 (0.28, 0.7),
                 (0.35, 0.95),
-            ]),
-            0.02,
-            8,
+            ],
+            0.014,
         );
-        iron.bent(&leg(&[(-0.2, 0.425), (0.21, 0.425)]), 0.016, 6);
-        iron.bent(
-            &leg(&[
+        leg(&[(-0.2, 0.425), (0.21, 0.425)], 0.012);
+        leg(
+            &[
                 (-0.24, 0.43),
                 (-0.27, 0.6),
                 (-0.2, 0.67),
                 (0.0, 0.66),
                 (0.26, 0.66),
-            ]),
-            0.016,
-            8,
+            ],
+            0.012,
         );
     }
 }

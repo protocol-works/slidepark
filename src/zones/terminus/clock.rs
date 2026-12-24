@@ -12,7 +12,6 @@ use super::set::{Set, Stick, hewn};
 use super::shelter::column;
 use super::state::Terminus;
 use super::thirds::SOUNDS;
-use crate::assets::register;
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
 
@@ -148,19 +147,32 @@ fn marks() -> Parts {
     marks
 }
 
-/// How brightly the enamel is lit from behind: by lamps round its rim, unevenly, and less towards the
-/// middle.
-fn glow() -> Texture2D {
+/// How brightly the enamel of a dial is lit from behind: by lamps round its rim, unevenly, and less towards
+/// the middle. Dust lies in the foot of the case, the rim is in the shadow of the bezel, and damp has run
+/// down from it here and there.
+pub fn glow() -> Texture2D {
+    use super::clouds::noise;
+    let smooth = |a: f32, b: f32, x: f32| super::state::ease((x - a) / (b - a));
     const WIDE: u32 = 512;
     let mut texels = Vec::with_capacity((WIDE * WIDE * 4) as usize);
     for y in 0..WIDE {
         for x in 0..WIDE {
             let at = Vec2::new(x as f32, y as f32) / WIDE as f32 * 2.0 - 1.0;
             let (r, a) = (at.length(), at.y.atan2(at.x));
-            let lamps = 0.88 + 0.12 * (a * 12.0).cos() * r;
-            let cloudy = 0.95 + 0.05 * ((at.x * 9.0).sin() * (at.y * 7.0 + 1.0).cos());
-            let light = (0.42 + 0.50 * r.powi(3)) * lamps * cloudy;
-            let c = Vec3::new(1.0, 0.86, 0.66) * light;
+            let lamps = 0.90 + 0.10 * (a * 12.0).cos() * r;
+            let blots = 0.5 * noise(at.x * 2.3, at.y * 2.3)
+                + 0.3 * noise(at.x * 5.3 + 7.0, at.y * 5.3)
+                + 0.2 * noise(at.x * 12.7, at.y * 12.7 + 3.0);
+            // Thin runs that wander a little.
+            let w = at.x + 0.03 * noise(at.y * 3.0, at.x * 2.0);
+            let runs = 0.6 * noise(w * 13.0, at.y * 0.8) + 0.4 * noise(w * 31.0 + 5.0, at.y * 1.1);
+            let runs = smooth(0.52, 0.86, runs) * smooth(-0.15, 0.85, -at.y);
+            let rim = 1.0 - 0.55 * smooth(0.90, 1.0, r);
+            let dust = 1.0 - 0.40 * smooth(0.35, 1.0, at.y + 0.16 * noise(at.x * 4.0, 2.0));
+            let grime = smooth(0.62, 1.0, r + 0.25 * (blots - 0.5));
+            let light = (0.62 + 0.34 * r.powi(3)) * lamps * (0.64 + 0.52 * blots) * rim * dust;
+            let brown = Vec3::ONE.lerp(Vec3::new(0.70, 0.52, 0.36), 0.42 * runs + 0.30 * grime);
+            let c = Vec3::new(1.0, 0.86, 0.66) * brown * light;
             let byte = |c: f32| (c.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8;
             texels.extend([byte(c.x), byte(c.y), byte(c.z), 255]);
         }
@@ -283,12 +295,10 @@ impl Clock {
             let p = Vec2::new(x, far + (floor - far) * v);
             (folded(p.x, p.y.min(floor - 1e-4), 0.002), picture(p))
         });
-        let light = register(set.scene, &glow());
-        let enamel = StandardMaterial::from_hex(0xf2e6cc)
+        let enamel = (set.skins.dial)
             .with_roughness(0.28)
             .with_clearcoat(0.6, 0.12)
-            .with_emissive_map(light)
-            .with_emissive(0.62)
+            .with_emissive(0.50)
             .with_rim(0.0);
         set.lit(face, enamel, "terminus-great-dial", 3);
         let black = StandardMaterial::from_hex(0x14100c)

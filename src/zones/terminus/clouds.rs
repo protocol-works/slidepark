@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::plan::{MIDDLE, ROUND, THROUGH, arch};
+use super::plan::{MIDDLE, ROUND, THROUGH, arch, arrival};
 use crate::sea::COMMON_WGSL;
 use crate::zones::cinema::hash;
 
@@ -57,7 +57,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Thick towards its middle, frayed at its edges, and lost in the top of the cloud below.
     let out = vec3<f32>(in.uv.x, sqrt(max(1.0 - dot(in.uv, in.uv), 0.0)), in.uv.y);
     let thick = max(dot(out, view), 0.0);
-    let alpha = smoothstep(0.08, 1.0, thick + (wool - 0.5) * 1.3) * smoothstep(1.2, 9.0, far) * smoothstep(-6.4, -2.6, in.world_pos.y);
+    // One swell goes over into the next: where it turns away from whoever looks there is little of it.
+    let fray = noise2(p.xy * 23.0 + p.z * 13.0) - 0.5;
+    let turns = smoothstep(0.10, 0.72, edge + (wool - 0.5) * 0.8 + fray * 0.22);
+    let alpha = smoothstep(0.08, 1.0, thick + (wool - 0.5) * 1.3) * turns * smoothstep(1.2, 9.0, far) * smoothstep(-6.4, -2.6, in.world_pos.y);
     return vec4<f32>(color, clamp(alpha, 0.0, 1.0));
 }
 "#;
@@ -86,7 +89,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Thin on the setts, thick outside, and gone far out.
     let k = in.uv.x;
     let thick = smoothstep(0.0, 0.16, k) * (1.0 - smoothstep(0.55, 1.0, k));
-    let alpha = smoothstep(0.62 - 0.24 * smoothstep(0.02, 0.24, k), 0.92, wool) * thick * smoothstep(0.6, 3.5, far);
+    // None of them lies in the slide that comes in.
+    let along = clamp(dot(in.world_pos.xz - SLIDE.xy, SLIDE.zw) / dot(SLIDE.zw, SLIDE.zw), 0.0, 1.0);
+    let clear = smoothstep(1.1, 2.4, distance(in.world_pos.xz, SLIDE.xy + SLIDE.zw * along));
+    let alpha = smoothstep(0.62 - 0.24 * smoothstep(0.02, 0.24, k), 0.92, wool) * thick * smoothstep(0.6, 3.5, far) * select(clear, 1.0, layer < 1.5 || layer > 3.5);
     var color = vec3<f32>(0.030, 0.030, 0.072) * (0.5 + wool);
     let last = normalize(vec3<f32>(model.custom[0].x, 0.16, model.custom[0].z));
     let west = max(dot(-to_eye / max(far, 0.01), last), 0.0);
@@ -138,7 +144,15 @@ impl Clouds {
                 .with_pickable(false)
                 .with_frustum_culled(false),
         );
-        let mut shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{WISP_WGSL}"))
+        // From the lip of the slide that comes in to where it is gone.
+        let come = arrival();
+        let ahead = crate::zone::yaw_forward(come.yaw);
+        let (lip, off) = (come.position - ahead * 1.2, -ahead * 6.0);
+        let slide = format!(
+            "const SLIDE = vec4<f32>({:.4}, {:.4}, {:.4}, {:.4});",
+            lip.x, lip.z, off.x, off.z
+        );
+        let mut shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{slide}{WISP_WGSL}"))
             .transparent()
             .with_double_sided(true)
             .with_depth_write(false);
@@ -198,7 +212,7 @@ impl Clouds {
 }
 
 /// Smooth noise in `0.0..1.0` with features about one unit across.
-fn noise(x: f32, z: f32) -> f32 {
+pub fn noise(x: f32, z: f32) -> f32 {
     let (ix, iz) = (x.floor(), z.floor());
     let ease = |t: f32| t * t * (3.0 - 2.0 * t);
     let (tx, tz) = (ease(x - ix), ease(z - iz));
@@ -314,8 +328,8 @@ fn wisps() -> MeshData {
 }
 
 fn banks() -> MeshData {
-    const RINGS: u16 = 13;
-    const SIDES: u16 = 32;
+    const RINGS: u16 = 18;
+    const SIDES: u16 = 40;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for k in 0..HEAPS {
         let (at, radius) = heap(k);

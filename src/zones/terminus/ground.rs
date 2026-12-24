@@ -147,7 +147,8 @@ fn border(parts: &mut Parts) {
 fn plate(set: &mut Set<'_>) {
     let mut parts = Parts::new();
     let at = MIDDLE + Vec3::Y * -0.012;
-    parts.turned(
+    super::set::plate(
+        &mut parts,
         &[
             (0.0, 0.0),
             (0.94, 0.0),
@@ -160,7 +161,6 @@ fn plate(set: &mut Set<'_>) {
         ],
         48,
         at,
-        Quat::IDENTITY,
     );
     for k in 0..12 {
         let turn = Quat::from_rotation_y(k as f32 / 12.0 * TAU);
@@ -190,7 +190,7 @@ fn plate(set: &mut Set<'_>) {
         (at + way + Vec3::Y * y, [way.x / 1.6, way.z / 1.6])
     });
     let slate = (set.skins.stone)
-        .with_color_hex(0x8f8d97)
+        .with_color_hex(0xdcdae2)
         .with_roughness(0.8);
     set.lit(floor, slate, "terminus-star-floor", 0);
     let mut star = Parts::new();

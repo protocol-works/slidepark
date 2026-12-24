@@ -80,22 +80,9 @@ impl Shut {
         let strips = film(set, ctx)?;
         let tin = can(set);
         let (mut boards, mut iron) = (Parts::new(), Parts::new());
-        // Boards side by side, each as long as the round is there. It hangs from the origin along `-Y` and
-        // looks along `-Z`.
-        const BOARDS: usize = 9;
+        // It hangs from the origin along `-Y` and looks along `-Z`.
         let middle = Vec3::NEG_Y * (WIDE + 0.04);
-        for k in 0..BOARDS {
-            let wide = 2.0 * WIDE / BOARDS as f32;
-            let x = -WIDE + wide * (k as f32 + 0.5);
-            let half = (WIDE * WIDE - x * x).max(0.02).sqrt();
-            super::set::block(
-                &mut boards,
-                Vec3::new(wide - 0.008, half * 2.0, 0.040),
-                0.005,
-                middle + Vec3::X * x,
-                Quat::IDENTITY,
-            );
-        }
+        super::set::sawn(&mut boards, 9, middle, WIDE, (-0.020, 0.020));
         iron.ring(middle, Vec3::Z, WIDE + 0.015, 0.022);
         for y in [-0.45, 0.45] {
             let half = (WIDE * WIDE - y * y).sqrt();
@@ -165,7 +152,8 @@ impl Shut {
 /// The lid of a film can as large as the mouth, pressed out of tin: it lies on the origin and looks along `+Y`.
 fn can(set: &mut Set<'_>) -> NodeId {
     let mut parts = Parts::new();
-    parts.turned(
+    super::set::plate(
+        &mut parts,
         &[
             (TIN - 0.025, 0.0),
             (TIN, 0.0),
@@ -184,7 +172,6 @@ fn can(set: &mut Set<'_>) -> NodeId {
         ],
         48,
         Vec3::ZERO,
-        Quat::IDENTITY,
     );
     // The back of it, for whoever sees it from beside.
     parts.turned(
@@ -196,7 +183,10 @@ fn can(set: &mut Set<'_>) -> NodeId {
     // Pale: against a dark mouth one has to see by night that it is a lid.
     let tin = (set.skins.zinc)
         .with_color_hex(0xaab2b4)
-        .with_roughness(0.46);
+        .with_roughness(0.38)
+        .with_metallic(0.4)
+        // The strokes of the paint would make wood of it.
+        .with_normal_scale(0.06);
     set.put(parts, tin, "terminus-cap-tin", 0)
 }
 
