@@ -69,6 +69,8 @@ fn turn(room: &mut Cutting, acts: &mut Acts, turns: [f32; 3], feet: Option<Vec3>
         struck: None,
         used: None,
         stuck: 0.0,
+        waves: false,
+        held: false,
     };
     room.step(DT, &facts, acts);
 }

@@ -288,6 +288,9 @@ pub struct FilmSet {
     /// Whether the room itself lays down what is let go of without its colour, so that nothing need be
     /// said about how little that weighs.
     pub settles: bool,
+    /// Whether every wheel here is turned with one hand, while the other keeps what it has. Elsewhere only
+    /// those are that run freely, and any other goes on by one state.
+    pub one_handed: bool,
     /// Whether 1988 and the world next door are years of their own here, with things of their own.
     /// Everywhere else the goggles show today's things in them.
     pub apart: bool,
@@ -297,6 +300,8 @@ pub struct FilmSet {
     /// The item the lens for the goggles comes in, if it is found here. The goggles take the lens, and
     /// the item stays in the hand.
     pub lens: Option<usize>,
+    /// How far from the eye things can be taken here, in metres, if not as far as everywhere else.
+    pub reach: Option<f32>,
     /// What is special about the room.
     pub machine: Option<Shared<dyn Machine + Send + Sync>>,
 }
@@ -380,6 +385,10 @@ pub struct Facts<'a> {
     pub struck: Option<usize>,
     /// The toy that was used since the last tick.
     pub used: Option<usize>,
+    /// Whether the player reached out with an empty hand and there was nothing there to take: a wave.
+    pub waves: bool,
+    /// Whether the switch of the goggles has now been held down for a second ([`Acts::holds`]).
+    pub held: bool,
     /// Seconds since the player last got any further.
     pub stuck: f32,
 }
@@ -413,6 +422,8 @@ impl Facts<'_> {
 pub enum Drive {
     /// Moves it: nobody can take it, and nothing pushes it.
     To(Pose3),
+    /// Moves it, whichever year is on show, and a hand can take it all the same.
+    Offer(Pose3),
     /// Lets it go at that speed.
     Free(Vec3),
     /// Puts it back where it starts.
@@ -465,7 +476,8 @@ pub struct Departs {
 
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
 /// [`Self::way`], [`Self::decks`], [`Self::gone`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
-/// [`Self::early`], [`Self::absent_toys`], [`Self::absent_fixtures`], [`Self::follows`], [`Self::together`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
+/// [`Self::early`], [`Self::absent_toys`], [`Self::absent_fixtures`], [`Self::follows`], [`Self::together`], [`Self::kept`],
+/// [`Self::refuses`], [`Self::holds`]) stays as it was left; the rest is emptied
 /// before every tick.
 #[derive(Clone, Debug, Default)]
 pub struct Acts {
@@ -509,6 +521,11 @@ pub struct Acts {
     pub refuses: Option<&'static str>,
     /// The objective, where the puzzle's own does not do.
     pub objective: Option<&'static str>,
+    /// Whether it means something here to hold the switch of the goggles down for a second
+    /// ([`Facts::held`]). They are switched only when it is let go before that.
+    pub holds: bool,
+    /// What the switch of the goggles leads to here, where the usual words do not do.
+    pub leads_to: Option<&'static str>,
     /// Why the way out is shut, where the puzzle's own words do not do.
     pub shut: Option<&'static str>,
     /// Why nothing that still has its colour changes places here, where the usual words do not do.
@@ -549,6 +566,9 @@ pub struct Acts {
     /// How high something holds the player's feet that moves and has no solid of its own, for this tick
     /// only and after [`Self::carry`]: they stand there as on any floor.
     pub stands: Option<f32>,
+    /// Whether whatever the player holds is taken out of their hands, in this tick only. It is the
+    /// machine's from there on.
+    pub empties: bool,
     /// Whether the diamond's lids shut and open once more on the same picture: whatever is done to the player
     /// in that tick happens behind them, as when the goggles are switched.
     pub blinks: bool,
@@ -575,9 +595,11 @@ impl Acts {
         self.speed = None;
         self.stands = None;
         self.blinks = false;
+        self.empties = false;
         self.carry = Vec3::ZERO;
         self.onward = false;
         self.shut = None;
+        self.leads_to = None;
         self.bright = None;
         self.remarks.clear();
         self.leaks.clear();

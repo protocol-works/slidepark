@@ -79,6 +79,15 @@ impl FilmState {
                     state.place = Place::Driven;
                     state.pose = pose;
                 }
+                Drive::Offer(pose) => {
+                    state.take_away(props);
+                    state.place = Place::Riding;
+                    state.pose = pose;
+                    // It is there for whoever is to take it.
+                    if let Some(tint) = self.tints.get_mut(index) {
+                        tint.year = self.year;
+                    }
+                }
                 Drive::Free(velocity) => {
                     if !matches!(state.place, Place::Loose(_)) {
                         state.put_down(item, props);

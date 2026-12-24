@@ -18,7 +18,12 @@ use crate::zones::GREENHOUSE;
 
 use super::ending::{self, Looker, Whereabouts};
 use super::eye::Eye;
-use super::{AISLE_SECONDS, DOOR_PACE, ENCORE_SECONDS, Event, FADE_IN_SECONDS, Game, Mode, Stage};
+use super::{
+    AISLE_SECONDS, DOOR_PACE, ENCORE_SECONDS, Event, FADE_IN_SECONDS, Game, Mode, OnSwitch, Stage,
+};
+
+/// Seconds the switch of the goggles is held down for before that means something else than a press.
+const HOLDS_SWITCH: f32 = 1.0;
 
 impl Game {
     /// Advances the game by `dt` seconds.
@@ -135,8 +140,13 @@ impl Game {
             Stage::Zone(zone) => self.goggles.next(self.route.views(zone)),
             Stage::Link(_) => None,
         };
+        let leads_to = match stage {
+            Stage::Zone(zone) => (self.play.film(zone)).and_then(|film| film.acts.leads_to),
+            Stage::Link(_) => None,
+        };
         let hud = self.play.hud_mut();
         (hud.viewer, hud.turns_to) = (self.goggles.viewer(), turns_to);
+        hud.leads_to = leads_to;
         (hud.chapter, hud.depth) = self.route.chapter();
         if let Stage::Zone(zone) = stage
             && hud.phase == Phase::Playing
@@ -179,6 +189,32 @@ impl Game {
             .sense(0.0, self.signals(), &self.world, usize::MAX);
     }
 
+    /// Whether the goggles are to be switched in this tick. Where it means something to hold their switch down
+    /// that is only known once it is let go of, and there no press is lost that comes while they still fade.
+    fn switched(&mut self, zone: usize, dt: f32, input: &Input) -> bool {
+        if !(self.play.film(zone)).is_some_and(|film| film.acts.holds) {
+            self.on_switch = OnSwitch::Free;
+            return input.goggles;
+        }
+        if input.goggles {
+            self.on_switch = OnSwitch::Down(0.0);
+        }
+        if let OnSwitch::Down(t) = &mut self.on_switch {
+            *t += dt;
+            if !input.goggles_held {
+                self.on_switch = OnSwitch::Pressed;
+            } else if *t >= HOLDS_SWITCH {
+                self.on_switch = OnSwitch::Free;
+                self.play.hold(zone);
+            }
+        }
+        let now = self.on_switch == OnSwitch::Pressed && self.goggles.landed();
+        if now {
+            self.on_switch = OnSwitch::Free;
+        }
+        now
+    }
+
     /// What the player does in `dt` seconds.
     fn advance(&mut self, dt: f32, input: &Input) -> Option<Event> {
         if input.restart {
@@ -211,7 +247,9 @@ impl Game {
         if input.flashlight {
             self.flashlight_on = !self.flashlight_on;
         }
-        if let (true, Mode::Walk { zone }) = (input.goggles, self.mode) {
+        if let Mode::Walk { zone } = self.mode
+            && self.switched(zone, dt, input)
+        {
             if let Some(why) = self.play.no_switching(zone, self.player.feet) {
                 self.play.hud_mut().push_toast(why);
             } else {
@@ -271,8 +309,8 @@ impl Game {
                     None => self.player.stand(Footing::default()),
                 }
                 let blinks = self.play.film(zone).is_some_and(|film| film.acts.blinks);
-                if blinks && self.goggles.shows() == Some(View::Beside) && self.goggles.on() {
-                    self.goggles = Goggles::put_on(View::Beside);
+                if blinks {
+                    self.goggles.blinks();
                 }
                 if curtain >= 1.0 && self.route.summer() {
                     self.lights_up(zone);

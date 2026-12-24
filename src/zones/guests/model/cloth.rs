@@ -17,7 +17,7 @@ use relic::prelude::*;
 use crate::interact::kit::{Parts, plain};
 
 /// The side of the sheet in metres, and in texels.
-const SHEET: f32 = 4.0;
+pub(super) const SHEET: f32 = 4.0;
 const SIDE: u32 = 768;
 /// The same of the weave.
 const TILE: f32 = 0.16;
@@ -27,7 +27,7 @@ const COTTON: u32 = 0xe2ddd0;
 
 /// A piece of the sheet: where it lies, and how large it is, in metres.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Piece {
+pub(in crate::zones::guests) struct Piece {
     cut: Cut,
     at: (f32, f32),
     size: (f32, f32),

@@ -234,6 +234,7 @@ pub fn controls<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> E
             TouchButton::Torch => ("TORCH".to_owned(), false),
             TouchButton::Goggles => {
                 let words = match (model.viewer, model.turns_to) {
+                    _ if model.leads_to.is_some() => "NEXT",
                     (Viewer::Then, None) => "NOW",
                     (Viewer::Beside, _) => "BACK",
                     (_, Some(View::Film)) if model.story.0 != Chapter::Summer => "1936",

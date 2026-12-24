@@ -65,6 +65,8 @@ pub enum Step {
     Flashlight,
     /// Switch the then-and-now goggles on or off.
     Goggles,
+    /// Holds the switch of the goggles down for this many seconds.
+    HoldGoggles(f32),
     /// Film what happens next: `frames` pictures named `<zone>-<name>-01` and so on, the first at
     /// once and then one every `every` seconds, while the script carries on. Only `--film` writes
     /// them.
@@ -252,6 +254,13 @@ impl ScriptRunner {
             Step::Goggles => {
                 out.input.goggles = true;
                 self.advance();
+            }
+            Step::HoldGoggles(seconds) => {
+                out.input.goggles = self.timer <= dt;
+                out.input.goggles_held = self.timer < seconds;
+                if self.timer >= seconds {
+                    self.advance();
+                }
             }
             Step::Film {
                 name,

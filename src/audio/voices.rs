@@ -13,6 +13,7 @@ mod house;
 mod miniature;
 mod pier;
 mod terminus;
+mod yous;
 
 use relic::prelude::Vec3;
 
@@ -65,13 +66,14 @@ pub const BOOTH: Vec3 = Vec3::new(1.2, 5.5, 10.7);
 pub const FIRST_ROW: Vec3 = Vec3::new(1.4, 1.2, -3.4);
 
 /// All of them, by room.
-const ROOMS: [&[Voice]; 8] = [
+const ROOMS: [&[Voice]; 9] = [
     house::VOICES,
     pier::VOICES,
     hotel::VOICES,
     miniature::VOICES,
     deep_sky::VOICES,
     cutting::VOICES,
+    yous::VOICES,
     terminus::VOICES,
     depot::VOICES,
 ];

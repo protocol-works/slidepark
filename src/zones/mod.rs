@@ -22,7 +22,6 @@ pub(crate) use last_door::{DAWN_WGSL, SUN};
 mod miniature;
 mod observatory;
 mod pier;
-mod platform;
 #[cfg(test)]
 mod surface_tests;
 pub(crate) mod terminus;

@@ -12,6 +12,7 @@
 mod crowd;
 mod gesture;
 mod model;
+pub mod robe;
 pub mod summer;
 
 use relic::prelude::*;
