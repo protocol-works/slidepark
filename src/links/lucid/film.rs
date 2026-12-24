@@ -147,7 +147,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c = mix(c, drawn_out(x, y, strip), near * wide);
     let edge = smoothstep(0.004, -0.004, abs(abs(x) - 0.452) - 0.024);
     c = mix(c, HOLE, mix(smoothstep(0.003, -0.003, cine_hole(x, y)), 0.36 * edge, smoothstep(9.0, 6.0, far)));
-    let much = pow(clamp(1.0 - in.uv.y / how.y, 0.0, 1.0), 1.2);
+    // Whole for two thirds of the way.
+    let much = smoothstep(how.y, how.y * 0.667, in.uv.y);
     return vec4<f32>(c * how.z * (0.35 + 0.9 * much) * mix(1.0, 0.36, smoothstep(2.6, 0.9, far)), smoothstep(0.0, 0.35, much) * how.w);
 }
 "#;
@@ -158,7 +159,7 @@ const BORE: f32 = 0.828;
 
 /// Lines the closed tube round `rail` with film from `from` metres on, `way` forward or back along the ride,
 /// as far as `reach` metres in: pictures on its walls, as in the slide that leaves the Cutting Room, that thin
-/// out further in.
+/// out over the last third of it.
 pub fn add_lining(
     scene: &mut Scene,
     rail: &Rail,

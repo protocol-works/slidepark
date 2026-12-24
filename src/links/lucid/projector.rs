@@ -401,7 +401,7 @@ pub fn dress(
     let beam = Beam::new(scene, rail, &way, film, throws);
     let linings = [
         add_lining(scene, rail, film, way.mouth - 0.05, -1.0, 17.0),
-        add_lining(scene, rail, film, way.screen + 0.05, 1.0, 12.0),
+        add_lining(scene, rail, film, way.screen + 0.05, 1.0, 14.0),
     ];
 
     // One stands on the sill beside the gate, one walks along the edge of the film, one sits on it.
@@ -492,7 +492,7 @@ pub fn dress(
             time,
             // Not before the cloth in front of it opens.
             smooth(way.screen - beam::OPENS, way.screen - beam::OPENS + 1.5, s),
-            1.1,
+            1.3,
         );
         // Behind the projector there is less of it: there it is the beam that one looks at.
         backdrop::show(

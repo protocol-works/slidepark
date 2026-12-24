@@ -46,15 +46,15 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let d = i * PITCH + how.x - pulse.x;
         lit += pulse.y * exp(-d * d * 0.16);
     }
-    var c = cine(x, y, cell, pixel, 0.0) * min(lit, 1.9) * how.z;
     let away = scene.camera_pos.xyz - in.world_pos;
     let far = length(away);
     // Close by it all goes past too fast for the eye to follow light and dark: there the one is less bright and the
     // other, the bars between the pictures too, less black.
     let near = smoothstep(8.0, 3.5, far);
-    let mean = colour_of(cell) * min(lit, 1.4) * how.z;
-    let calm = max(c, mean * 0.45);
-    c = mix(c, calm / (1.0 + 1.1 * dot(calm, vec3<f32>(0.2126, 0.7152, 0.0722))), near);
+    var c = cine(x, y, cell, pixel, 0.0) * min(lit, mix(1.9, 1.15, near)) * how.z;
+    // Lifted, and not cut off: what is dark on a picture keeps its shape.
+    let calm = c + colour_of(cell) * min(lit, 1.1) * how.z * 0.10;
+    c = mix(c, calm / (1.0 + 0.6 * dot(calm, vec3<f32>(0.2126, 0.7152, 0.0722))), near);
     // The gloss of it, and the light that comes up round its edges.
     let view = away / max(far, 0.01);
     let n = normalize(in.world_normal);

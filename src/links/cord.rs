@@ -17,6 +17,8 @@ pub struct Aboard {
     pub pulled_at: Option<f32>,
     /// What the prompt says there instead of [`Cord::verb`] and [`Cord::object`], if the ride has it otherwise.
     pub says: Option<(&'static str, &'static str)>,
+    /// Whether there is nothing left to do with it: it is out of reach then, wherever the ride is.
+    pub done: bool,
 }
 
 /// Something to be used on the way.
@@ -53,7 +55,7 @@ impl Cord {
         }
         aboard.progress = progress;
         let (from, to) = self.within;
-        let near = (from..=to).contains(&progress);
+        let near = !aboard.done && (from..=to).contains(&progress);
         if near && used {
             aboard.pulls = aboard.pulls.saturating_add(1);
             aboard.pulled_at = Some(progress);
@@ -93,6 +95,8 @@ mod tests {
         assert!(cord.ride(0.51, true) && !cord.is_due());
         let aboard = *cord.aboard.borrow();
         assert_eq!((aboard.pulls, aboard.pulled_at), (1, Some(0.51)));
+        cord.aboard.borrow_mut().done = true;
+        assert!(!cord.ride(0.6, true) && cord.aboard.borrow().pulls == 1);
         cord.ride(0.0, false);
         assert_eq!(*cord.aboard.borrow(), Aboard::default());
     }

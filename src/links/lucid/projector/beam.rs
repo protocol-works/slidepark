@@ -20,6 +20,8 @@ pub const HALF: Vec2 = Vec2::new(14.8, 11.1);
 pub const OVER: f32 = 0.55;
 /// How far behind the last glass all of its light comes from.
 const BEHIND: f32 = 3.4;
+/// How much of the way the inner skin of the beam goes.
+const INNER: f32 = 0.67;
 /// How far the cloth hangs in front of the tube behind it, and how far away the rider is when it begins to
 /// open, metres.
 const FRONT: f32 = 0.3;
@@ -59,6 +61,13 @@ fn somebody(p0: vec2<f32>, up: f32, t: f32) -> f32 {
 /// looks at it is in it: there it is its walls that shine, where one looks along them, and from outside it is
 /// thickest in the middle).
 const SKIN_WGSL: &str = r#"
+// Noise round the beam: it goes over into its own beginning where the angle does.
+fn about(p: vec2<f32>, turn: f32) -> f32 {
+    let k = smoothstep(3.14159265 * 0.6, 3.14159265, p.y);
+    let own = noise2(vec2<f32>(p.x, p.y * turn));
+    if (k <= 0.0) { return own; }
+    return mix(own, noise2(vec2<f32>(p.x, (p.y - 6.2831853) * turn)), k);
+}
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let how = model.custom[0];
@@ -69,14 +78,21 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Rays, each by itself, with the dark between them: they go by the angle about the middle.
     let q = 2.0 * in.uv - 1.0;
     let round = atan2(q.y, q.x);
-    let n = noise2(vec2<f32>(round * 9.0 + 40.0, how.x * 0.05)) * 0.65 + noise2(vec2<f32>(round * 27.0 + 90.0, how.x * 0.08)) * 0.35;
+    let n = about(vec2<f32>(how.x * 0.05 + 40.0, round), 9.0) * 0.65 + about(vec2<f32>(how.x * 0.08 + 90.0, round), 27.0) * 0.35;
     let streak = 0.15 + 1.6 * n * n * n * 2.2;
-    let smoke = noise2(vec2<f32>(along * 0.22 - how.x * 0.35, round * 2.5)) * 0.6 + noise2(vec2<f32>(along * 0.7 - how.x * 0.6, round * 6.0 + 7.0)) * 0.4;
+    let smoke = about(vec2<f32>(along * 0.22 - how.x * 0.35, round), 2.5) * 0.6 + about(vec2<f32>(along * 0.7 - how.x * 0.6 + 7.0, round), 6.0) * 0.4;
     let tint = picture(how.z, in.uv, 5.0);
     let c = (tint * 0.60 + vec3<f32>(0.42, 0.33, 0.24)) * streak * (0.55 + 0.75 * smoke);
-    let weight = mix(6.0 * pow(facing, 1.5), pow(1.0 - facing, 2.0), how.w);
-    // It ends before the cloth does: what is on that is white.
-    let fade = mix(1.0, smoothstep(3.0, 14.0, far), how.w) * exp(-max(along, 0.0) * 0.016) * smoothstep(-0.2, 0.6, along) * smoothstep(THROW, THROW - mix(1.5, 10.0, how.w), along);
+    // On the screen itself there is only what is thrown on it, for whoever is in the beam.
+    let right = normalize(cross(ON, vec3<f32>(0.0, 1.0, 0.0)));
+    let falls = scene.camera_pos.xyz - LENS_AT;
+    let hits = falls - view * (THROW - dot(falls, ON)) / min(dot(view, ON), -0.02);
+    let on_it = vec2<f32>(dot(hits, right), dot(hits, cross(right, ON)) - SCREEN_OVER) / HALF;
+    let beside = mix(1.0, smoothstep(0.96, 1.05, max(abs(on_it.x), abs(on_it.y))), how.w);
+    let weight = beside * mix(6.0 * pow(facing, 1.5), pow(1.0 - facing, 2.0), how.w);
+    // It is gone before it comes to the cloth: what is on that is white. The inner one is gone long before.
+    let ends = THROW * select(1.0, INNER, max(abs(q.x), abs(q.y)) < 0.63);
+    let fade = mix(1.0, smoothstep(3.0, 14.0, far), how.w) * exp(-max(along, 0.0) * 0.016) * smoothstep(-0.2, 0.6, along) * smoothstep(ends, ends - 10.0, along);
     return vec4<f32>(c * GAIN * weight * fade * how.y, 1.0);
 }
 "#;
@@ -235,7 +251,7 @@ impl Beam {
         };
         let first = BEHIND / long;
         let consts = format!(
-            "const LENS_AT = vec3<f32>({:.4}, {:.4}, {:.4});\nconst ON = vec3<f32>({:.6}, {:.6}, {:.6});\nconst HALF = vec2<f32>({:.3}, {:.3});\nconst THROW = {:.3};\nconst BEHIND = {BEHIND:.3};\nconst GAIN = 0.34;\n",
+            "const LENS_AT = vec3<f32>({:.4}, {:.4}, {:.4});\nconst ON = vec3<f32>({:.6}, {:.6}, {:.6});\nconst HALF = vec2<f32>({:.3}, {:.3});\nconst THROW = {:.3};\nconst BEHIND = {BEHIND:.3};\nconst GAIN = 0.34;\nconst SCREEN_OVER = {OVER:.3};\nconst INNER = {INNER:.3};\n",
             a.x,
             a.y,
             a.z,
@@ -253,8 +269,9 @@ impl Beam {
                 .with_double_sided(true)
         };
         let mut skins = Parts::new();
-        for part in [0.55, 1.0] {
+        for (part, last) in [(0.55, INNER), (1.0, 1.0)] {
             skins.sheet(96, 24, |u, v| {
+                let v = v * last;
                 // Round like the glass where it begins, and as the picture is where it ends.
                 let share = first + (0.985 - first) * v;
                 let (s, c) = (u * TAU).sin_cos();

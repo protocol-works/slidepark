@@ -9,7 +9,7 @@ use relic::prelude::*;
 use super::super::super::meshkit::{Batch, add_batch};
 use super::super::film::{Film, PLACED_WGSL};
 use super::super::kit::Metals;
-use super::machine::{DEEP, HIGH, HOUSE, LENS, LOW, OVER, WIDE};
+use super::machine::{DEEP, HIGH, HOUSE, LENS, LOW, OVER, WIDE, plated};
 use super::strips::{PITCH, UNDER, WIDE as FILM};
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
@@ -99,6 +99,15 @@ impl House {
                     gilt.rod(at, at + Vec3::X * side * 0.09, 0.09, 12);
                 }
             }
+            // Its plates, outside and in.
+            let (up, on) = (Vec3::Y * (HIGH - LOW), Vec3::Z * (HOUSE - DEEP));
+            for (x, out) in [(WIDE + 0.012, side), (WIDE - 0.262, -side)] {
+                let from = Vec3::new(side * x, LOW, DEEP);
+                let (long, wide) = if out > 0.0 { (up, on) } else { (on, up) };
+                plated(&mut body, from, long, wide, 81 + (x * 40.0) as u32 % 11);
+            }
+            let floor = Vec3::new((side * 2.5).min(side * (WIDE - 0.25)), -2.338, DEEP);
+            plated(&mut body, floor, on, Vec3::X * (WIDE - 2.75), 97);
             // A walkway of gratings for whoever trims the arc.
             slab(
                 &mut body,
@@ -132,7 +141,7 @@ impl House {
                     0.5 * (HIGH + LOW) + square.y * 0.5 * (HIGH - LOW),
                 );
                 let at = (Vec2::new(c, s) * (LENS + 0.1)).lerp(edge, v);
-                (at.extend(z), [at.x * 0.4, at.y * 0.4])
+                (at.extend(z), [at.x * 0.7, at.y * 0.7])
             });
         }
         body.append(&wall.mesh(), Mat4::IDENTITY);
@@ -165,7 +174,7 @@ impl House {
         let along = Quat::from_rotation_arc(Vec3::Y, on);
         gilt.append(&ring.mesh(), Mat4::from_rotation_translation(along, glass));
         for (batch, look) in [(body, iron), (gilt, brass)] {
-            let look = look.with_uv_scale(0.8, 0.8).with_double_sided(true);
+            let look = look.with_uv_scale(1.0, 1.0).with_double_sided(true);
             for node in add_batch(scene, batch, look, "lamp-house", false) {
                 if let Some(transform) = scene.transform_mut(node) {
                     (transform.position, transform.rotation) = (origin, turn);
