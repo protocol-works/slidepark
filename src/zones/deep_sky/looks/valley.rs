@@ -24,7 +24,10 @@ use crate::zones::miniature::park::{self, Track};
 pub const TIMES: f32 = 110.0;
 const HIGH: f32 = 118.0;
 const LEVEL: f32 = 0.80;
-const OVER: Vec2 = Vec2::new(-0.30, -0.35);
+const OVER: Vec2 = Vec2::new(-0.30, 0.25);
+
+/// How far along its middle is: over her, so that whoever looks at her from the lawn sees its paths too.
+const MIDST: f32 = -OVER.y * TIMES;
 
 /// The colour of the trees.
 const LEAVES: [f32; 4] = [0.20, 0.34, 0.10, 0.0];
@@ -230,7 +233,10 @@ var<private> LAMPS: array<vec4<f32>, {many}> = array<vec4<f32>, {many}>({list});
                 let from = f32::from(u8::from(map.is_some()));
                 let mut look = (look.clone())
                     .with_uniform(0, colour)
-                    .with_uniform(2, [0.0, 0.0, f32::from(u8::from(colour == LEAVES)), 175.0])
+                    .with_uniform(
+                        2,
+                        [0.0, MIDST, f32::from(u8::from(colour == LEAVES)), 175.0],
+                    )
                     .with_uniform(3, MOON.extend(from).to_array());
                 if let Some(map) = map {
                     look = look.with_texture(0, map);

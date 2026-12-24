@@ -19,7 +19,8 @@ const HEADS: usize = 9;
 /// how much light there is), 3 = (a lamp: where, how strong), 4 = (its colour, how far it
 /// has gone); from 5 on the heads:
 /// (where, of its width, how large); 14 = (in how many steps, how much of the air of
-/// the night lies before it, how thick it is if not as thick as it is wide); 15 = (the nearest of the whale, how much
+/// the night lies before it, how thick it is if not as thick as it is wide,
+/// how much finer its folds are); 15 = (the nearest of the whale, how much
 /// light she gives).
 const PUFF_WGSL: &str = r#"
 fn hash31(p: vec3<f32>) -> f32 {
@@ -50,7 +51,7 @@ fn thick(p: vec3<f32>, fine: bool) -> f32 {
     let b = body(p);
     if (b < -0.30) { return 0.0; }
     let t = model.custom[1].w;
-    let q = p + model.custom[0].xyz;
+    let q = (p + model.custom[0].xyz) * (1.0 + model.custom[14].w);
     var n = noise3(q * 3.1 + vec3<f32>(0.0, -t * 0.05, t * 0.02)) * 0.62;
     if (fine) { n += noise3(q * 7.7 + vec3<f32>(t * 0.05, -t * 0.09, 0.0)) * 0.27 + noise3(q * 17.0) * 0.11; } else { n += 0.19; }
     // Thin at its edge, and torn there; its foot is lost in the air.

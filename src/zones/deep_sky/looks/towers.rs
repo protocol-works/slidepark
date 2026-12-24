@@ -53,7 +53,7 @@ pub fn add(scene: &mut Scene) -> Vec<NodeId> {
             };
             let mut look = puffs::vapour(&puff, k as u32);
             look.uniforms[5..14].copy_from_slice(&heads(k as u32, *wide));
-            look.uniforms[14] = [44.0, 0.20, 4.0, 0.0];
+            look.uniforms[14] = [44.0, 0.22, 7.0, 1.3];
             let mut mesh = unseen(shape.clone(), look, "cloud-tower");
             mesh.transform = Transform::from_translation(puff.at).with_scale(Vec3::splat(radius));
             scene.add(mesh)

@@ -62,7 +62,7 @@ pub fn add(
     let mut of = |scene: &mut Scene, dir: &str, name: &str, tile: f32| {
         (ctx.assets.material(scene, dir, name, tile)).map(|look| look.with_rim(0.0))
     };
-    let turf = of(scene, "greenhouse", "grass", 2.2)?.with_color_hex(0xa3b4a0);
+    let turf = of(scene, "greenhouse", "grass", 2.2)?.with_color_hex(0xa0aabc);
     let sand = of(scene, "links", "beach_sand", 2.6)?.with_color_hex(0xf2e2c4);
     let tiles = of(scene, "deep-end", "deck", 2.0)?;
     let coat = of(scene, "links", "tram_paint", 1.4)?;
@@ -157,7 +157,9 @@ fn roots(scene: &mut Scene) {
     let bark = plain(0x4a382a, 0.95, 0.0);
     let rust = plain(0x5f4234, 0.75, 0.55);
     for (parts, look) in [(wood, bark), (iron, rust)] {
-        scene.add(Mesh::new(Geometry::custom(parts.mesh()), look).with_name("roots"));
+        // Their shadows would lie on the rock they hang from, where nobody looks.
+        let mesh = Mesh::new(Geometry::custom(parts.mesh()), look).with_name("roots");
+        scene.add(mesh.with_cast_shadow(false));
     }
 }
 
@@ -167,7 +169,7 @@ fn tufts(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         scene,
         &ctx.assets.texture("greenhouse/tuft.png", TexKind::Color)?,
     );
-    let look = StandardMaterial::new([0.50, 0.62, 0.50], 0.0, 0.9)
+    let look = StandardMaterial::new([0.50, 0.60, 0.60], 0.0, 0.9)
         .with_albedo_map(picture)
         .with_alpha_cutoff(0.42)
         .with_double_sided(true)
@@ -266,7 +268,7 @@ fn hedges(scene: &mut Scene, colliders: &mut Vec<Collider>) -> [NodeId; 2] {
             (p, uv)
         });
         let long = (to - from).to_radians() * island.radius;
-        for i in 0..(long * 520.0) as u32 {
+        for i in 0..(long * 450.0) as u32 {
             let roll = |j: u32| hash(n as u32 * 9000 + i, 860 + j);
             // As many on its sides, down to the turf, as on top; and enough round its ends.
             let k = if i % 7 == 0 {
@@ -326,7 +328,7 @@ fn hedges(scene: &mut Scene, colliders: &mut Vec<Collider>) -> [NodeId; 2] {
             .indices
             .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
     }
-    let green = plain(0x4a6b46, 0.6, 0.0)
+    let green = plain(0x4c6a5a, 0.85, 0.0)
         .with_double_sided(true)
         .with_translucency(0.3, 0xa8d0a0);
     let many = InstancedMesh::from_transforms(Geometry::custom(sprig), green, leaves)

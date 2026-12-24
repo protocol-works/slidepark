@@ -1,6 +1,6 @@
 //! Her light on the place: violet, with every star she gets more of it, and all of it once she is awake.
 //! She is sixty metres of lamp, so what shades itself takes it from the nearest of her whole length, and
-//! what the engine lights gets it from her side of the sky, with shadows, and from her middle.
+//! what the engine lights gets it from her side of the sky, and from under her middle.
 
 use relic::prelude::*;
 
@@ -14,11 +14,11 @@ const GROWS: [f32; 4] = [0.03, 0.15, 0.35, 0.60];
 
 /// How strong all of it is as it comes from her side of the sky, over the lawn when she is near, and
 /// from her middle, and how far that reaches.
-const KEY: f32 = 4.6;
-const HEART: (f32, f32) = (1650.0, 170.0);
+const KEY: f32 = 7.0;
+const HEART: (f32, f32) = (2600.0, 180.0);
 /// Within how many metres the key is as strong as that, and how low it stands at the least.
 const NEAR: f32 = 46.0;
-const LOW: f32 = 0.38;
+const LOW: f32 = 0.45;
 
 /// For shaders: `a` = (one end of her, how much light she gives), `b` = her other end.
 pub const HERS_WGSL: &str = r#"
@@ -93,9 +93,9 @@ pub struct Hers {
 
 impl Hers {
     pub fn new(scene: &mut Scene) -> Self {
-        let mut key = DirectionalLight::new(Vec3::Y, 0.0)
-            .with_shadow_bias(0.003)
-            .with_csm(1, 44.0);
+        // Without shadows: all that throws one would be drawn once more for them, and from a lamp of her
+        // length they would hardly be seen.
+        let mut key = DirectionalLight::new(Vec3::Y, 0.0);
         key.color = COLOUR.to_array();
         let heart = PointLight::from_linear(Vec3::ZERO, COLOUR.to_array(), 0.0, HEART.1);
         Self {
@@ -142,7 +142,7 @@ impl Hers {
             key.intensity = KEY * glow / (1.0 + (far / NEAR).powi(4));
         }
         if let Some(heart) = scene.point_lights_mut().get_mut(self.heart) {
-            heart.position = berth.at;
+            heart.position = berth.at - Vec3::Y * 4.0;
             heart.intensity = HEART.0 * glow;
         }
         (shine, 0.26 * self.has + 0.22 * galaxy)
