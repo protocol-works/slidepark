@@ -3,57 +3,24 @@
 use relic::prelude::*;
 
 use super::super::plan::{Bay, LEDGE, WAY_OUT};
-use super::super::{gust, slide, take, tower};
-use super::{CHAIN, Climb, Cutting, KEY};
+use super::super::{slide, tower};
+use super::leads::Climb;
+use super::loans::Whose;
+use super::{CHAIN, Cutting, KEY, TOY};
 use crate::interact::film::{Acts, Drive, Facts, Remark};
 
 /// How much water there has to be in the slide.
 const ENOUGH: f32 = 0.5;
-/// For how long after the padlock there is more to look at than the slide.
-const LOOKS: f32 = 7.0;
-
 /// For how long the slide holds its breath for that.
 const HOLDS: f32 = 4.0;
 
-/// How long somebody looks at a splash that stands there, and stands on the last lump of it, before
-/// anything is said of it; and how long on the airbed that has come down on that.
-const LOOKS_AT_IT: f32 = 25.0;
-const TRIES: f32 = 8.0;
-const WAITS: f32 = 6.0;
+/// The edge of the deck, for whoever stands before it.
+const EDGE: Vec3 = Vec3::new(1.6, LEDGE - 0.3, -0.5);
 
 impl Cutting {
-    /// Goes by what whoever is here does about the splash. Returns what there is to say of it, once they
-    /// have not found out for themselves.
-    fn climbs(&mut self, dt: f32) -> Option<&'static str> {
-        let feet = self.feet?;
-        let near = |bay: Bay, at: f32| self.stands(bay) && (self.t(bay) - at).abs() < 0.3;
-        let splash = near(Bay::Pool, take::CROWN) || near(Bay::Pool, take::SPRING);
-        let all = splash && near(Bay::Deck, gust::GUST);
-        let on = self.stood_on(feet).filter(|index| *index < take::CLOTS);
-        self.climb = match (self.climb, on) {
-            (Climb::Done, _) => Climb::Done,
-            _ if feet.y > LEDGE - 0.3 => Climb::Done,
-            // Only the last of them is as far as one gets.
-            (Climb::Tries(since), Some(index)) if index + 1 == take::RIM => {
-                Climb::Tries(since + dt)
-            }
-            (Climb::Tries(since), Some(_)) => Climb::Tries(since),
-            (_, Some(_)) => Climb::Tries(0.0),
-            // It is not said again and again to whoever has gone to do something else.
-            (Climb::Tries(_), None) => Climb::Tries(0.0),
-            (Climb::Unseen(since), None) if all => Climb::Unseen(since + dt),
-            (Climb::Unseen(since), None) => Climb::Unseen(since),
-        };
-        if self.waits > WAITS {
-            return Some("It came down from up there.");
-        }
-        match self.climb {
-            Climb::Unseen(since) if all && since > LOOKS_AT_IT => {
-                Some("The splash stands there like a stair.")
-            }
-            Climb::Tries(since) if since > TRIES => Some("Something might come down on it."),
-            _ => None,
-        }
+    /// Whether there is water in the slide.
+    pub(super) fn runs(&self) -> bool {
+        tower::water(self.t(Bay::Tower)) > ENOUGH
     }
 
     /// The way out: its chain, its water, and what is said of them.
@@ -70,7 +37,7 @@ impl Cutting {
         }
         let open = self.chain() > 0.6;
         let t = self.t(Bay::Tower);
-        let wet = tower::water(t) > ENOUGH;
+        let wet = self.runs();
         // It has not run yet, or it has.
         let early = t < tower::WATER;
         let dry = if early {
@@ -89,18 +56,13 @@ impl Cutting {
             _ => dry,
         });
         let kept = self.loans.key.is_kept();
-        let climb = self.climbs(dt);
-        acts.objective = Some(match (open, wet, kept) {
-            // First there is something to be seen.
-            (true, true, _) if self.unlocked && self.lets_go < LOOKS => "The afternoon lets go.",
-            (true, true, _) => "The slide is open.",
-            (true, false, _) if early => "The slide runs a little later.",
-            (true, false, _) => "The slide ran earlier.",
-            _ if self.waits > WAITS => climb.unwrap_or_default(),
-            (false, _, true) => "A key, and a chain up by the slide.",
-            _ if self.used == [false; 3] => "The way out is up in the picture.",
-            _ => climb.unwrap_or("Somebody had a key to that chain."),
-        });
+        let hold = facts.holds(KEY);
+        self.next = self.next(hold);
+        acts.objective = Some(self.says(hold));
+        acts.hints = self.feet.is_some().then(|| self.next.hints());
+        // In the picture the goggles lead to no other place, but back.
+        let inside = self.feet.is_some_and(|feet| Bay::at(feet).is_some());
+        acts.leads_to = (inside && !self.beside).then_some("BEFORE");
         if !open {
             acts.remarks.push(Remark {
                 of: "chain",
@@ -120,6 +82,26 @@ impl Cutting {
                 at: WAY_OUT + Vec3::new(0.0, 0.9, -0.2),
                 radius: 0.8,
                 reach: 9.0,
+            });
+        }
+        let key = tower::key(t).filter(|_| self.loans.key == Whose::Offered);
+        if let Some(key) = key.filter(|_| facts.holds(TOY)) {
+            // Nobody can take it like that, and it says nothing by itself.
+            acts.remarks.push(Remark {
+                of: "key",
+                says: "Our hands are full",
+                at: key.position,
+                radius: 0.25,
+                reach: 3.0,
+            });
+        }
+        if self.leads.climb != Climb::Done {
+            acts.remarks.push(Remark {
+                of: "deck",
+                says: "No steps on this side",
+                at: EDGE,
+                radius: 0.45,
+                reach: 3.5,
             });
         }
         acts.remarks.push(Remark {

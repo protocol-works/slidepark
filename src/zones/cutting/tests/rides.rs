@@ -395,3 +395,56 @@ fn the_padlock_takes_the_key_with_the_goggles_on_and_it_stays_to_be_seen() {
     let at = game.item_at(KEY).expect("a key");
     assert!(at.distance(tower::locked(1.0).position) < 0.1, "{at}");
 }
+
+#[test]
+fn what_was_made_ready_is_there_again_after_a_look_from_wherever_that_was() {
+    let ready = [CROWN, gust::DOWN, tower::REACHED];
+    for feet in [
+        // On the tiles before the pool, on the bare water, on the grass under the deck, and by the slide.
+        Vec3::new(-0.8, 0.0, -0.2),
+        Vec3::new(-1.0, 0.0, -1.0),
+        Vec3::new(1.5, 0.0, -0.3),
+        Vec3::new(5.0, 0.0, -1.0),
+    ] {
+        let mut all = set_to(ready);
+        let now = look_back(&mut all, 10.0, |_| feet);
+        let own = Bay::at(feet).expect("it is in the picture");
+        assert!(
+            now[own as usize] < ready[own as usize] - 3.0,
+            "{feet}: {now:?}"
+        );
+        let (room, acts, turns) = &mut all;
+        for _ in 0..(4.0 / DT) as u32 {
+            turn(room, acts, *turns, Some(feet), Year::Today);
+        }
+        let now = Bay::ALL.map(|bay| room.t(bay));
+        assert!((0..3).all(|k| same(now[k], ready[k])), "{feet}: {now:?}");
+        assert!(Bay::ALL.iter().all(|bay| room.stands(*bay)), "{feet}");
+    }
+}
+
+#[test]
+fn what_is_wound_with_the_goggles_on_stays_wound() {
+    let mut all = set_to([CROWN, gust::GUST, tower::WATER]);
+    let behind = super::super::plan::stand(Bay::Deck);
+    look_back(&mut all, 2.0, |_| behind);
+    let (room, acts, turns) = &mut all;
+    // From wherever it has run back to, as far on as it is to the airbed.
+    let on = (gust::DOWN - room.t(Bay::Deck)) / ROUND;
+    let from = turns[1];
+    for k in 0..=240 {
+        turns[1] = from + on * k as f32 / 240.0;
+        turn(room, acts, *turns, Some(behind), Year::Beside);
+    }
+    let there = room.t(Bay::Deck);
+    assert!((there - gust::DOWN).abs() < 0.5, "{there}");
+    for _ in 0..(5.0 / DT) as u32 {
+        turn(room, acts, *turns, Some(behind), Year::Beside);
+    }
+    assert!(room.t(Bay::Deck) < there - 1.0, "it runs back again");
+    for _ in 0..(4.0 / DT) as u32 {
+        turn(room, acts, *turns, Some(behind), Year::Today);
+    }
+    let now = Bay::ALL.map(|bay| room.t(bay));
+    assert!(same(now[1], gust::DOWN) && same(now[0], CROWN), "{now:?}");
+}

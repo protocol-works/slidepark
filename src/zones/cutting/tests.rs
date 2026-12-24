@@ -23,6 +23,7 @@ use crate::world::{LoadOptions, World};
 use crate::zone::{Collider, Pose};
 use crate::zones::CUTTING;
 
+mod naive;
 mod rides;
 
 const DT: f32 = 1.0 / 120.0;

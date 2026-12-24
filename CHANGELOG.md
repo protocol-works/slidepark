@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from behind past one's shoulders into the mouth of the slide and out again overhead, all that the wind had winds up
   into the reel, and the slide turns into a tunnel of film. Wheels that run freely and floors that come and go are
   there for any room.
+- The Cutting Room leads up into its picture: its line says what there is to do in the state the room is in, and the
+  hint key has three plainer ones for each. The key glints while it can be taken, a gust that is left hanging shows
+  where its airbed will come down, and an airbed with nothing under it shows the splash it belongs on. Whoever looks
+  through the diamond from the ground only looks: what was made ready is there again afterwards, and a wheel turned
+  with the goggles on stays turned.
 - The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
   like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
   place in August 1988. Three in a row, and a wave of light runs off to the far end: behind it every picture is that

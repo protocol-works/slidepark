@@ -32,14 +32,14 @@ impl Cutting {
     }
 
     /// Whether `feet` are on the water itself and on nothing that hangs over it.
-    fn on_water(feet: Vec3) -> bool {
+    pub(super) fn on_water(feet: Vec3) -> bool {
         Self::over_nothing(feet) == Some(Bay::Pool) && (-0.10..0.06).contains(&feet.y)
     }
 
     /// The take that runs back for whoever is here with the diamond on, and how far it does so at most.
     /// Out of the picture it is all of them, and one watches them go; in the picture it is only the one
-    /// that has hold of somebody, and what was made ready in the others stays.
-    fn runs_back(&self, bay: Bay) -> bool {
+    /// that has hold of somebody. For good it is only for whom it takes along (see [`super::looks`]).
+    pub(super) fn runs_back(&self, bay: Bay) -> bool {
         let Some(feet) = self.feet else {
             return true;
         };
@@ -55,7 +55,7 @@ impl Cutting {
 
     /// The moment before which the take of `bay` does not run back for whoever stands at `feet`, in
     /// seconds of its wheel: the one that takes them on from there, once it has been.
-    fn stops(&self, bay: Bay, feet: Vec3) -> f32 {
+    pub(super) fn stops(&self, bay: Bay, feet: Vec3) -> f32 {
         let high = |at: f32| feet.y > at - 0.3;
         let on = match bay {
             Bay::Pool => matches!(self.hold, Hold::Rides(_)).then_some(SPRING),
@@ -133,6 +133,12 @@ impl Cutting {
     pub(super) fn aboard(&self, feet: Vec3) -> bool {
         let t = self.t(Bay::Deck);
         t > gust::GUST + 0.02 && Self::on_bed(feet, t, 0.12) && self.off_bed(feet).y > -0.12
+    }
+
+    /// Whether `feet` are on that airbed or in a leap over it, once it has left the deck.
+    pub(super) fn over_bed(&self, feet: Vec3) -> bool {
+        let t = self.t(Bay::Deck);
+        t > gust::GUST + 0.3 && Self::on_bed(feet, t, 1.2) && self.off_bed(feet).y > -0.25
     }
 
     /// Where `feet` are, seen from the middle of that airbed.

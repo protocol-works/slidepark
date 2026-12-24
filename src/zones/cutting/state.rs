@@ -1,7 +1,10 @@
 //! What the hands on the three wheels do to the three takes, and what the takes do to whoever climbs
 //! about in them: time that stands still bears them, and lets them down gently when it goes on.
 
+mod hints;
+mod leads;
 mod loans;
+mod looks;
 mod reel;
 mod ride;
 mod sounds;
@@ -18,7 +21,10 @@ use crate::interact::film::{Acts, Facts, Machine, Story, Year};
 use crate::interact::runtime::ToyState;
 use crate::player::Footing;
 use crate::zones::guests::Manner;
+use hints::Next;
+use leads::Leads;
 use loans::{Loan, Loans};
+use looks::Glance;
 pub use reel::Reel;
 #[cfg(test)]
 pub use reel::moment;
@@ -49,10 +55,6 @@ const GIVES: f32 = 0.045;
 /// What hangs in the wind gives less, so that the next one is still a step.
 const GIVES_IN_WIND: f32 = 0.02;
 const SOFT: f32 = 13.0;
-/// How fast what somebody has only looked at runs on again, in seconds of the take per second, and how
-/// near to where it stood that is over.
-const RUNS_ON: f32 = 9.0;
-const THERE: f32 = 0.003;
 /// Whoever is in the picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Hold {
@@ -89,23 +91,6 @@ pub enum Editor {
     Leaves(f32),
 }
 
-/// What somebody knows of the splash as a way up.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Climb {
-    /// They have not set foot on it, though it has stood there for so many seconds.
-    Unseen(f32),
-    /// They have, so many seconds ago, and are not up on the ledge.
-    Tries(f32),
-    /// They have been up.
-    Done,
-}
-
-impl Default for Climb {
-    fn default() -> Self {
-        Self::Unseen(0.0)
-    }
-}
-
 /// The state of the room.
 #[derive(Clone, Debug)]
 pub struct Cutting {
@@ -138,19 +123,18 @@ pub struct Cutting {
     past: f32,
     fan: f32,
     spin: f32,
-    /// What whoever is here has made of the splash.
-    climb: Climb,
+    /// What whoever is here has made of the way up, and what they are shown of it.
+    leads: Leads,
+    /// What there is to do next.
+    next: Next,
     /// How far the valve has been turned, when last seen.
     valve: Option<f32>,
     /// Whether the goggles let time run back now.
     beside: bool,
-    /// Where the takes stood when somebody put these on who was not in the picture: from there one only
-    /// looks, and what has run back meanwhile runs on again when they come off.
-    looked: Option<[f32; 3]>,
-    /// For how long somebody has stood on the airbed that came down, and how much of the way it took
-    /// shows.
-    waits: f32,
-    trail: f32,
+    /// What that has done to each of the takes.
+    glances: [Glance; 3],
+    /// Seconds since there was a hand on each of the wheels.
+    rests: [f32; 3],
 }
 
 impl Default for Cutting {
@@ -173,12 +157,12 @@ impl Default for Cutting {
             past: 0.0,
             fan: 0.0,
             spin: 0.0,
-            climb: Climb::default(),
+            leads: Leads::default(),
+            next: Next::default(),
             valve: None,
             beside: false,
-            looked: None,
-            waits: 0.0,
-            trail: 0.0,
+            glances: [Glance::None; 3],
+            rests: [f32::INFINITY; 3],
         }
     }
 }
@@ -376,47 +360,15 @@ impl Cutting {
         let back = self.looks(dt, hands);
         std::array::from_fn(|index| {
             let bay = Bay::ALL[index];
-            let own = if beside {
+            let own = if beside && self.let_go_of(bay) {
                 self.unwinds(bay, dt)
+            } else if beside {
+                0.0
             } else {
                 back[index]
             };
             self.reels[index].step(dt, hands[index], own, bay)
         })
-    }
-
-    /// Whoever looks back from outside of the picture only looks. Returns how far each take runs on for that
-    /// now, where the hands on the wheels have gone by `hands`.
-    fn looks(&mut self, dt: f32, hands: [f32; 3]) -> [f32; 3] {
-        let outside = self.feet.is_some_and(|feet| Bay::at(feet).is_none());
-        let stood = self.reels.map(|reel| reel.turned());
-        if self.beside {
-            if outside && self.looked.is_none() {
-                self.looked = Some(stood);
-            } else if !outside {
-                // Now they are in it, and it is for good.
-                self.looked = None;
-            }
-            return [0.0; 3];
-        }
-        let Some(mut to) = self.looked else {
-            return [0.0; 3];
-        };
-        let mut on = [0.0; 3];
-        for index in 0..to.len() {
-            // A hand on the wheel knows better.
-            if hands[index].abs() > 1e-5 {
-                to[index] = stood[index] + hands[index];
-            }
-            let left = to[index] - stood[index];
-            if left.abs() > THERE {
-                let most = RUNS_ON * dt;
-                on[index] = (left * (1.0 - (-6.0 * dt).exp())).clamp(-most, most);
-            }
-        }
-        let there = (0..to.len()).all(|k| (to[k] - stood[k]).abs() <= THERE);
-        self.looked = (!there).then_some(to);
-        on
     }
 
     /// What somebody at `feet` stands on of all that hangs there.
@@ -527,7 +479,7 @@ impl Machine for Cutting {
         super::cast::direct(&mut self.cutter, away, turned, open, dt);
 
         self.let_down(dt, self.beside);
-        self.comes_down(dt);
+        self.lead(dt);
         acts.footing = match self.hold {
             Hold::Firm | Hold::Treads | Hold::Flies | Hold::Rides(_) => Footing::default(),
             Hold::LetDown(..) => Footing::air(FLOATS),
@@ -570,26 +522,6 @@ impl Cutting {
             self.loans.key.step(&key, stands, facts, acts);
         }
         self.loans.toy.step(&toy, stands, facts, acts);
-    }
-
-    /// Counts how long somebody has been on the airbed where it has come down, and shows the way it took
-    /// once it has lain there for a moment.
-    fn comes_down(&mut self, dt: f32) {
-        let down = self.stands(Bay::Deck) && (self.t(Bay::Deck) - gust::DOWN).abs() < 0.3;
-        let on = down && self.feet.is_some_and(|feet| self.aboard(feet));
-        self.waits = if on { self.waits + dt } else { 0.0 };
-        let shows = self.t(Bay::Deck) > gust::GUST + 0.6 && self.used[Bay::Deck as usize];
-        let to = if down || (shows && self.trail > 0.0) {
-            1.0
-        } else {
-            0.0
-        };
-        self.trail += (to - self.trail).clamp(-1.2 * dt, 0.45 * dt);
-    }
-
-    /// How much of the way that the airbed has come shows in the air.
-    pub fn trail(&self) -> f32 {
-        self.trail
     }
 
     /// How hard it blows on the deck.
