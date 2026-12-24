@@ -300,6 +300,11 @@ impl Game {
         self.goggles.on()
     }
 
+    /// What the goggles show, if they are on.
+    pub(crate) fn shown(&self) -> crate::goggles::Viewer {
+        self.goggles.viewer()
+    }
+
     /// Whether the player has found the then-and-now goggles.
     pub fn goggles_found(&self) -> bool {
         self.goggles.found()

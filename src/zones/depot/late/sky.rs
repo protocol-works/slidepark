@@ -367,7 +367,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     a = max(a, has * (smoothstep(1.0, 0.80, ragged) * 0.62 + smoothstep(1.7, 0.7, ragged) * 0.20));
     // Everybody walks down the middle.
     a = max(a, 0.24 * smoothstep(0.45, 0.80, worn) * smoothstep(1.7, 0.4, abs(p.x)));
-    return vec4<f32>(0.016, 0.013, 0.011, a * side * (0.72 + 0.5 * fine));
+    // They are lit by nothing: when the night comes in they have to go dark with the floor.
+    let left = 1.0 - 0.97 * model.custom[0].x;
+    return vec4<f32>(vec3<f32>(0.016, 0.013, 0.011) * left, a * side * (0.72 + 0.5 * fine));
 }
 "#;
 

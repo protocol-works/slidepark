@@ -286,7 +286,8 @@ fn add(
 
     let mut years = vec![Thing::today(1.5).unmarked(); OLD];
     years.extend([Thing::today(1.2).waiting().unmarked(); 3]);
-    years.push(Thing::prop(1.0).waiting().unmarked());
+    // White letters on black enamel: a grey patch round it would be seen through the dash it hangs on.
+    years.push(Thing::prop(1.0).waiting().unmarked().black_and_white());
     years.extend([Thing::of(Year::Then).waiting().unmarked(); 2]);
     let wall = |(from, to): (Vec3, Vec3)| Collider::aabb(from, to);
     let gate_x = TRACKS[1] - tram::HALF_WID - 0.03;

@@ -53,13 +53,14 @@ pub struct Show {
     blooms: Shared<Blooms>,
     /// The wall with the doorways and the roof, which go, and what hangs there instead.
     apart: Shared<Apart>,
-    /// The hole in the evening, what stands in the windows, the shadow under the car, and the stars that
-    /// have come in.
+    /// The hole in the evening, what stands in the windows, the shadow under the car, what the
+    /// summer has left on the floor, and the stars that have come in.
     night: NodeId,
     /// The night over the valley.
     over: NodeId,
     windows: NodeId,
     under: NodeId,
+    marks: NodeId,
     stars: NodeId,
     dust: Dust,
     /// What of the shed of today is not there in 1988, under one node.
@@ -150,7 +151,8 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     show(flags::SUMMER, &fresh::whole(scene, kit, then.wreck));
     show(flags::SUMMER, &booth::high_chair(scene, kit));
     let shade = sky::shade(scene);
-    show(flags::SUMMER, &[shade, sky::marks(scene)]);
+    let marks = sky::marks(scene);
+    show(flags::SUMMER, &[shade, marks]);
     let lamp = booth::lamp(scene);
     let walkman = worn::walkman(scene, kit);
     let watch = worn::watch(scene, kit);
@@ -217,6 +219,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         night: sky::night(scene),
         windows,
         under,
+        marks,
         stars,
         over,
         today: groups.today,
@@ -278,6 +281,8 @@ const VALLEY: f32 = 1.05;
 /// The light of the shed: what there is of it, and what lets it in.
 struct Light {
     sun: f32,
+    /// Its colour.
+    gold: [f32; 3],
     fill: f32,
     sky: f32,
     volume: f32,
@@ -325,6 +330,7 @@ impl Light {
         };
         Self {
             sun: scene.directional_light.intensity,
+            gold: scene.directional_light.color,
             fill: scene.studio_fill_intensity,
             sky: scene.environment_intensity,
             volume: (scene.irradiance_volume.as_ref()).map_or(1.0, |volume| volume.intensity),
@@ -354,7 +360,9 @@ impl Light {
 
     /// Lets the night in: what is left is a little of what the walls remember, and the lamps.
     /// Whoever is `aboard` looks out of the bright car, `0.0..=1.0`.
-    fn fade(&mut self, scene: &mut Scene, [sun, dark, aboard]: [f32; 3]) {
+    /// On `film` the beams of the sun are as white as everything else.
+    fn fade(&mut self, scene: &mut Scene, [sun, dark, aboard]: [f32; 3], film: bool) {
+        scene.directional_light.color = if film { [self.gold.iter().sum::<f32>() / 3.0; 3] } else { self.gold };
         if self.faded == [sun, dark, aboard] {
             return;
         }
@@ -439,6 +447,7 @@ impl Show {
             sky::fill(scene, self.windows, super::tunnel::filled(t));
             sky::set(scene, self.over, dusk(t), night.time);
             sky::set(scene, self.under, night.lift() / LIFT, night.time);
+            sky::set(scene, self.marks, dusk(t), night.time);
             sky::drift(scene, self.stars, t, night.eye);
             self.dust.draw(scene, night.time, dusk(t));
             self.blooms.borrow_mut().draw(scene, t, night.time, night.lift());
@@ -464,7 +473,7 @@ impl Show {
         let aboard = summer.map_or(0.0, |(night, _)| within(night.eye, night.lift()));
         let mut light = self.light.borrow_mut();
         let light = light.get_or_insert_with(|| Light::of(scene, &self.pale, [&self.yard, &self.floor, &self.wreck], &self.car));
-        light.fade(scene, [sun, dark, aboard]);
+        light.fade(scene, [sun, dark, aboard], night.is_some_and(|(_, year)| year == Year::Film));
         light.carry(scene, summer.map_or(0.0, |(night, _)| night.lift()), aboard);
         let burn = summer.map_or(0.0, |(night, _)| ease(night.risen() / 6.0)) * (1.0 - 0.94 * aboard);
         for (lamp, (_, (_, bright, _))) in self.saloon.into_iter().zip(SALOON) {
