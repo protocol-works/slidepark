@@ -44,7 +44,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let h = hash22(cell);
     let spot = (fract(in.uv / 0.045) - 0.25 - 0.5 * h) * 0.045;
     let drop = step(0.90, fract(h.x * 17.0 + h.y)) * smoothstep(0.006, 0.003, length(spot)) * smoothstep(2.4, 1.2, far);
-    let alpha = clamp(min(f, 0.20) + 0.03 + 0.06 * thick + 0.30 * drop + 0.25 * gleam, 0.0, 0.5);
+    // Right beside whoever lies in it, it is a little milky: ribs and pictures go by below too fast to be sharp.
+    let milky = 0.20 * smoothstep(3.0, 1.6, far);
+    let alpha = clamp(min(f, 0.20) + 0.03 + milky + 0.06 * thick + 0.30 * drop + 0.25 * gleam, 0.0, 0.5);
     return vec4<f32>(light * (0.5 + 1.6 * gleam + drop), alpha);
 }
 "#;
