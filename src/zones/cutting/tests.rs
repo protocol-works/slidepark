@@ -50,7 +50,6 @@ fn tick(room: &mut Cutting, acts: &mut Acts, turns: f32, feet: Option<Vec3>, yea
         velocity: Vec3::ZERO,
         eye: Vec3::ZERO,
         look: Vec3::NEG_Z,
-        velocity: Vec3::ZERO,
         items: &[],
         tints: &[],
         warmth: &[],
