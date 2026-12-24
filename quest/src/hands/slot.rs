@@ -7,15 +7,17 @@ use slidepark::interact::Target;
 use slidepark::interact::spec::Pose3;
 
 use super::attach::{
-    LEVER_FINGERS, WHEEL_FINGERS, check_button_poke, step_attached_lever, step_attached_wheel,
+    LEVER_FINGERS, WHEEL_FINGERS, check_button_poke, is_thrown, lever_pull, step_attached_lever,
+    step_attached_wheel,
 };
 use super::film::HeldUp;
 use super::flick::{step_distance_lock, step_in_flight};
 use super::grasp::{FingerPose, GraspPose, HandVisualBlend, ease_out_cubic};
 use super::lessons::Lesson;
+use super::mate::Mate;
 use super::motion::{HapticQueue, PoseRing};
 use super::target::{activate_target, find_hover, pose_of, reach_over};
-use super::{GrabButton, HandState};
+use super::{FlightPayload, GrabButton, HandState, WheelOwner};
 use crate::toolbelt::Toolbelt;
 use crate::visuals::gloved_hand::{GRIP_PALM_OFFSET, grip_to_hand_rotation};
 
@@ -29,6 +31,8 @@ const RELEASE_BLEND_SECONDS: f32 = 0.12;
 const FIST_SECONDS: f32 = 0.25;
 /// How long the other hand has to wait once something was passed between the two.
 pub(super) const PASSED_SECONDS: f32 = 0.3;
+/// How long a controller may be gone before its hand lets go of what it has.
+const LOST_SECONDS: f32 = 1.5;
 /// Analog press / release thresholds (with hysteresis).
 const PRESS_ON: f32 = 0.62;
 const PRESS_OFF: f32 = 0.42;
@@ -74,6 +78,12 @@ pub(super) struct HandSlot {
     pub(super) passed: bool,
     /// How long the other button does nothing yet.
     pub(super) spent: f32,
+    /// How far the hand has turned the wheel it is on in this frame, in radians.
+    pub(super) turned: f32,
+    /// How far along the hand would have the lever it is on.
+    pub(super) pull: f32,
+    /// How long the controller has been gone while the other one is there.
+    lost: f32,
 }
 
 impl HandSlot {
@@ -181,6 +191,59 @@ impl HandSlot {
         )
     }
 
+    /// Lets go of whatever the hand has, where it is.
+    fn give_up(
+        &mut self,
+        hand: XrHand,
+        zone: usize,
+        mate: Mate,
+        head_eye: Vec3,
+        game: &mut Game,
+        toolbelt: &mut Toolbelt,
+    ) {
+        match self.state {
+            HandState::HoldingItem { .. } | HandState::InFlight { .. } => {
+                self.drop_item(zone, game);
+            }
+            HandState::HoldingFlashlight { .. } => {
+                toolbelt.release(hand, head_eye);
+            }
+            HandState::AttachedWheel { owner, .. } => {
+                if let (WheelOwner::Toy(toy), None) = (owner, mate.turns(owner)) {
+                    let (play, world) = game.split_mut();
+                    play.vr_settle_toy(zone, world, toy);
+                }
+            }
+            HandState::AttachedLever { owner, .. } if mate.pulls(owner).is_none() => {
+                game.play_mut().vr_set_lever_preview(None);
+            }
+            _ => {}
+        }
+        (self.uses, self.held_up) = (None, HeldUp::Lowered);
+        self.state = HandState::Empty;
+    }
+
+    /// Leaves the item in the hand, or on its way there, to fall where it is.
+    pub(super) fn drop_item(&self, zone: usize, game: &mut Game) {
+        let item = match self.state {
+            HandState::HoldingItem { item, .. }
+            | HandState::InFlight {
+                payload: FlightPayload::Item(item),
+                ..
+            } => item,
+            HandState::InFlight { .. } => {
+                game.play_mut().vr_set_goggles_flight_pose(None);
+                return;
+            }
+            _ => return,
+        };
+        let items = game.play().vr_items(zone);
+        if let Some(pose) = items.and_then(|items| items.get(item)).map(|s| s.pose) {
+            let (play, world) = game.split_mut();
+            play.vr_release(zone, world, item, pose, Vec3::ZERO, Vec3::ZERO);
+        }
+    }
+
     pub(super) fn button_held(&self, button: GrabButton) -> bool {
         match button {
             GrabButton::Grip => self.grip_down,
@@ -201,6 +264,7 @@ impl HandSlot {
         zone: usize,
         head_eye: Vec3,
         ctrl: &XrControllerState,
+        mate: Mate,
         game: &mut Game,
         toolbelt: &mut Toolbelt,
         haptics: &mut HapticQueue,
@@ -209,9 +273,18 @@ impl HandSlot {
             self.sample_buttons(ctrl);
         self.step_timers(dt);
         self.spent = (self.spent - dt).max(0.0);
+        self.turned = 0.0;
         let Some(grip_xr) = ctrl.grip_pose else {
+            // With neither of them there, the player is in the menu of the headset, and comes back.
+            if mate.is_there {
+                self.lost += dt;
+            }
+            if self.lost > LOST_SECONDS {
+                self.give_up(hand, zone, mate, head_eye, game, toolbelt);
+            }
             return false;
         };
+        self.lost = 0.0;
         let mut grip = pose_of(grip_xr);
         let side = match hand {
             XrHand::Left => -1.0_f32,
@@ -382,9 +455,13 @@ impl HandSlot {
                     last_tick,
                     button,
                     self.button_held(button),
+                    mate,
                     game,
                     haptics,
                 );
+                if let HandState::AttachedWheel { accum_angle: now, .. } = next {
+                    self.turned = now - accum_angle;
+                }
                 if let Some(c) = cue {
                     self.feedback = c;
                 }
@@ -404,6 +481,12 @@ impl HandSlot {
                 button,
                 ..
             } => {
+                if is_thrown(owner, zone, game) {
+                    self.start_world_release_blend(attached_glove, LEVER_FINGERS);
+                    self.state = HandState::Empty;
+                    return false;
+                }
+                self.pull = lever_pull(hand, grip, pivot, axis, angle, grip_offset);
                 let (next, cue) = step_attached_lever(
                     hand,
                     zone,
@@ -413,9 +496,11 @@ impl HandSlot {
                     axis,
                     angle,
                     grip_offset,
+                    mate.furthest(owner, self.pull),
                     last_tick,
                     button,
                     self.button_held(button),
+                    mate,
                     game,
                     haptics,
                 );
@@ -500,6 +585,9 @@ impl HandSlot {
                     );
                     if let Some(c) = cue {
                         self.feedback = c;
+                    }
+                    if let HandState::AttachedLever { current_k, .. } = new_state {
+                        self.pull = current_k;
                     }
                     self.state = new_state;
                 } else {

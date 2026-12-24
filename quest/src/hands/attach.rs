@@ -11,11 +11,12 @@ use slidepark::game::Game;
 use slidepark::interact::VrMechanism;
 use slidepark::interact::spec::Pose3;
 
-pub(super) use lever::{check_button_poke, step_attached_lever};
+pub(super) use lever::{check_button_poke, is_thrown, lever_pull, step_attached_lever};
 use lever::begin_lever_attach;
 
 use super::flick::palm_world_pos;
 use super::grasp::FingerPose;
+use super::mate::{Mate, joint};
 use super::motion::HapticQueue;
 use super::slot::FeedbackCue;
 use super::{GrabButton, HandState, LeverOwner, WheelOwner};
@@ -266,7 +267,8 @@ fn begin_wheel_attach(
 
 /// Steps [`HandState::AttachedWheel`] for one frame: measures 1:1 hand rotation around `axis`,
 /// rotates the valve/dial, rides the rendered leather glove around the rim, and auto-detaches if
-/// pulled `> 0.45 m` away or released.
+/// pulled `> 0.45 m` away or released. `mate` is the other hand: on the same wheel, the two of them
+/// turn it as far as the one that turns it further.
 #[expect(
     clippy::too_many_arguments,
     reason = "steps phase-valid AttachedWheel fields directly without heap indirection"
@@ -290,9 +292,11 @@ pub(super) fn step_attached_wheel(
     mut last_tick: i32,
     button: GrabButton,
     button_held: bool,
+    mate: Mate,
     game: &mut Game,
     haptics: &mut HapticQueue,
 ) -> (HandState, Option<FeedbackCue>) {
+    let shared = mate.turns(owner);
     held_seconds += dt.max(0.0);
     let palm = palm_world_pos(hand, grip);
     let rel = palm - hub;
@@ -303,7 +307,7 @@ pub(super) fn step_attached_wheel(
         let cos_a = prev_radial.dot(now_radial);
         let delta = sin_a.atan2(cos_a);
         if delta.abs() < 1.2 {
-            accum_angle += delta;
+            accum_angle += shared.map_or(delta, |other| joint(delta, other));
         }
         prev_radial = now_radial;
     }
@@ -374,7 +378,8 @@ pub(super) fn step_attached_wheel(
 
     if !button_held || palm.distance(rim_point) > AUTO_DETACH_DISTANCE {
         let mut cue = None;
-        if let WheelOwner::Toy(toy) = owner {
+        // The other hand is still on it, and does what there is to do when it lets go.
+        if let (WheelOwner::Toy(toy), None) = (owner, shared) {
             let focus = game
                 .world
                 .zone(zone)

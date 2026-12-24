@@ -2,6 +2,7 @@
 //! Half-Life: Alyx gravity-glove flick arc (`DistanceLock -> InFlight -> HoldingItem`), physical
 //! wheel rim attachment (`AttachedWheel`), hinged lever drag (`AttachedLever`), and button pokes.
 
+mod both;
 mod buttons;
 mod lap_two_cistern;
 mod lap_two_hall_deep;

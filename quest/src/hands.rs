@@ -11,6 +11,7 @@ pub mod grasp;
 mod hold;
 mod hud_sync;
 mod lessons;
+mod mate;
 mod motion;
 mod slot;
 mod target;
@@ -26,6 +27,7 @@ use slidepark::zones::HOUSE;
 use crate::toolbelt::Toolbelt;
 pub use grasp::{FingerPose, GraspPose, HandVisualBlend};
 use lessons::{Holding, Lesson, Lessons};
+use mate::Mate;
 pub use film::COVERS;
 pub use flick::palm_world_pos;
 pub use lessons::Cue;
@@ -324,23 +326,8 @@ impl VrHands {
         let eye = game.player().eye();
         for hand in [XrHand::Left, XrHand::Right] {
             let slot = self.slot_mut(hand);
-            let held_item = match slot.state {
-                HandState::HoldingItem { item, .. }
-                | HandState::InFlight {
-                    payload: FlightPayload::Item(item),
-                    ..
-                } => Some(item),
-                _ => None,
-            };
-            if let (Some(item), Some(z)) = (held_item, zone)
-                && let Some(pose) = game
-                    .play()
-                    .vr_items(z)
-                    .and_then(|items| items.get(item))
-                    .map(|s| s.pose)
-            {
-                let (play, world) = game.split_mut();
-                play.vr_release(z, world, item, pose, Vec3::ZERO, Vec3::ZERO);
+            if let Some(zone) = zone {
+                slot.drop_item(zone, game);
             }
             slot.poked_toy = None;
             slot.state = HandState::Empty;
@@ -381,12 +368,16 @@ impl VrHands {
         let head_yaw = game.player().yaw;
         toolbelt.step(dt, head_eye, head_yaw, left_pose, right_pose);
 
+        // What that hand turned in the last frame, this one went along with.
+        self.right.turned = 0.0;
+        let mate = Mate::of(&self.right, right_pose.is_some());
         if self.left.step(
             XrHand::Left,
             dt,
             zone,
             head_eye,
             &actions_world.left,
+            mate,
             game,
             toolbelt,
             &mut haptics,
@@ -397,12 +388,15 @@ impl VrHands {
         if std::mem::take(&mut self.left.passed) {
             self.right.spent = PASSED_SECONDS;
         }
+        self.right.carry_along(&self.left);
+        let mate = Mate::of(&self.left, left_pose.is_some());
         if self.right.step(
             XrHand::Right,
             dt,
             zone,
             head_eye,
             &actions_world.right,
+            mate,
             game,
             toolbelt,
             &mut haptics,
@@ -410,6 +404,7 @@ impl VrHands {
             self.goggles_toggle_requested = true;
         }
 
+        self.left.carry_along(&self.right);
         if std::mem::take(&mut self.right.passed) {
             self.left.spent = PASSED_SECONDS;
         }
