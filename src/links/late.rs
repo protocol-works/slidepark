@@ -1,6 +1,6 @@
-//! The last tram: "Tram 14 does not stop". Out of the depot as ever, up over the valley as the ground
-//! falls away, past the stop at the observatory, through the cloud and on along the top of it into
-//! the night, to Terminus. It is the car of the first lap (`tram.rs`) and is boarded and left by the
+//! The last tram: "Tram 14 does not stop". Out of the night of the depot through a tunnel of its windows
+//! into the evening, up over the valley as the ground falls away, past the stop at the observatory, through
+//! the cloud and on along the top of it into the night, to Terminus. It is the car of the first lap (`tram.rs`) and is boarded and left by the
 //! same door.
 //!
 //! Everything on the way is a function of the seconds since the car began to move, which its
@@ -9,7 +9,8 @@
 //!
 //! | Seconds | |
 //! | --- | --- |
-//! | 0 to 24 | the yard, the valley, the greenhouse below, while the sun goes (`late/evening.rs`) |
+//! | 0 to 12 | the tunnel, night between its panes and evening at its end (`late/passage.rs`) |
+//! | 12 to 24 | the valley, the greenhouse below, while the sun goes (`late/evening.rs`) |
 //! | 24 to 37 | the bell, the stop, the dome that turns after the tram (`late/stop.rs`) |
 //! | 37 to 46 | the cloud with another tram in it, and dusk over it (`late/mist.rs`, `late/sky.rs`) |
 //! | 42 to 64 | the whale (`late/whale.rs`) |
@@ -31,9 +32,11 @@ mod lights;
 mod line;
 mod mist;
 
+mod passage;
 mod passengers;
 mod rails;
 mod rings;
+mod sign;
 mod sky;
 pub(crate) mod station;
 mod stop;
@@ -56,17 +59,17 @@ use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
 use line::{Clock, along};
 use sky::Now;
 
-/// Where the passenger looks, by the second: radians to the left of straight ahead and up. First
-/// out of their own window at the valley, the greenhouse, the stop and the dome, then ahead into the
+/// Where the passenger looks, by the second: radians to the left of straight ahead and up. First down
+/// the car into the tunnel, then out of their own window at that and the valley, the greenhouse, the stop and the dome, then ahead into the
 /// cloud, across the aisle to the whale and after her, down the car, and at last to the lantern.
 /// Sixteen are as many as there may be.
 const LOOKS: [(f32, f32, f32); 16] = [
-    (5.0, 0.30, 0.0),
-    (12.0, -1.30, 0.03),
+    (3.4, 0.10, 0.03),
+    (8.0, -0.72, 0.06),
+    (13.4, -1.22, 0.0),
     (22.6, -0.96, -0.12),
     (26.8, -0.26, -0.02),
     (29.6, -0.52, -0.08),
-    (31.4, -1.05, -0.20),
     (33.3, -1.40, -0.25),
     (35.8, -2.02, -0.16),
     (40.0, -0.30, 0.04),
@@ -80,9 +83,11 @@ const LOOKS: [(f32, f32, f32); 16] = [
 ];
 
 /// The pictures of the playthrough, by the second.
-const MARKS: [(f32, &str); 15] = [
-    (6.0, "leaving-the-depot"),
-    (15.0, "the-ground-falls-away"),
+const MARKS: [(f32, &str); 17] = [
+    (4.0, "leaving-the-depot"),
+    (8.5, "the-glass-gets-warm"),
+    (11.8, "out-of-the-mouth"),
+    (16.0, "the-ground-falls-away"),
     (22.5, "over-the-greenhouse"),
     (29.0, "waved-on"),
     (34.7, "the-dome-turns"),
@@ -105,10 +110,11 @@ const GRAIN: [(f32, f32); 4] = [(4.0, 1.0), (9.0, 0.25), (93.0, 0.25), (97.0, 1.
 /// When the scripted passenger pulls the cord: for the stop, in the water, and down the train.
 const PULLS: [f32; 4] = [23.6, 64.5, 74.0, 85.0];
 
-/// How bright the lamps of the car are: brighter as it gets dark, low while the whale looks in, and low
+/// How bright the lamps of the car are: as in the depot at first, brighter as it gets dark, low while the whale looks in, and low
 /// at last.
-const LAMPS: [(f32, f32); 9] = [
-    (0.0, 1.0),
+const LAMPS: [(f32, f32); 10] = [
+    (5.0, 1.9),
+    (13.0, 1.0),
     (37.0, 1.0),
     (43.0, 1.9),
     (46.2, 1.9),
@@ -154,6 +160,7 @@ struct Show {
     carriage: NodeId,
     /// The bell cord's rings, and when each part was last told.
     rings: rings::Rings,
+    passage: passage::Passage,
     sky: sky::Sky,
     evening: evening::Evening,
     mist: mist::Mist,
@@ -195,9 +202,11 @@ impl Show {
         let turn = Quat::from_rotation_arc(Vec3::NEG_Z, way);
         let body = Mat4::from_rotation_translation(turn, at);
         self.rings.step(ride, pulls);
-        let (lamps, sun) = (along(&LAMPS, ride), along(&SUN, ride));
+        let inside = passage::inside(ride);
+        let (lamps, sun) = (along(&LAMPS, ride), along(&SUN, ride) * (1.0 - inside));
         let drawn = train::Drawn::at(ride, time);
 
+        self.passage.show(scene, &now);
         self.sky.show(scene, &now);
         (self.evening).show(scene, ride, now.s, sky::Sky::cloud(ride));
         self.mist.show(scene, &now);
@@ -217,7 +226,9 @@ impl Show {
         let (dusk, night) = sky::Sky::hours(ride);
         let mix = |hours: [Vec3; 3]| {
             let [day, late, dark] = hours;
-            day.lerp(late, dusk).lerp(dark, night).to_array()
+            (day.lerp(late, dusk).lerp(dark, night))
+                .lerp(dark, inside)
+                .to_array()
         };
         self.lights.show(scene, &now, &drawn, &self.rings);
         let [left, right] = self.lights.thrown(scene, body);
@@ -298,6 +309,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     green::closer(&mut scene);
     let evening = evening::Evening::new(&mut scene, ctx, &posts)?;
     let sky = sky::Sky::new(&mut scene);
+    let passage = passage::Passage::new(&mut scene, ctx)?;
     let mist = mist::Mist::new(&mut scene);
     let stuff = Stuff::new(ctx, &mut scene);
     let stop = stop::Stop::new(&mut scene, ctx, &clock)?;
@@ -314,6 +326,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             (node.name == "tram-varnish").then_some(node.parent)?
         })
         .ok_or("the tram car has no body")?;
+    sign::hang(&mut scene, ctx, body)?;
     let train = train::Train::new(&mut scene, body, lights);
     let varnished = |name: &str| ["tram-varnish", "tram-benches", "late-arch"].contains(&name);
     let wood: Vec<(NodeId, f32)> = (scene.meshes().iter())
@@ -368,6 +381,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         aboard,
         carriage,
         rings: rings::Rings::default(),
+        passage,
         sky,
         evening,
         mist,

@@ -10,6 +10,7 @@ use relic::prelude::*;
 
 use super::evening;
 use super::line::{self, along};
+use super::passage;
 use super::train::Drawn;
 use super::whale::covers;
 use crate::links::hill::{GOLDEN, Hour};
@@ -27,6 +28,8 @@ pub(super) const GONE: f32 = 41.0;
 /// How bright the last of the night is.
 const LATE: [(f32, f32); 2] = [(86.0, 1.0), (94.0, 0.70)];
 
+/// The colour of the night between the panes of the tunnel, linear.
+const NIGHT_AIR: [f32; 3] = [0.020, 0.012, 0.048];
 /// The colour of the cloud from within, linear.
 const MILK: [f32; 3] = [0.92, 0.66, 0.50];
 
@@ -421,7 +424,7 @@ impl Sky {
         }
         let below = ride < GONE;
         for node in &self.hill {
-            scene.set_visible(*node, below);
+            scene.set_visible(*node, below && passage::opens(ride));
         }
         scene.set_visible(self.heaps, (17.0..GONE).contains(&ride));
         if let Some(shader) = scene.shader_mut(self.heaps) {
@@ -459,6 +462,7 @@ impl Sky {
         (dusk, night, cloud, late): (f32, f32, f32, f32),
     ) {
         let gone = evening::gone(ride);
+        let inside = passage::inside(ride);
         let toward = |from: [f32; 3], to: [f32; 3], k: f32| {
             Vec3::from(from).lerp(Vec3::from(to), k).to_array()
         };
@@ -519,7 +523,17 @@ impl Sky {
             fog.color = Vec3::from(fog.color).lerp(lamplit, haze).to_array();
             fog.near += (11.0 - fog.near) * haze;
             fog.far *= (50.0 / fog.far).powf(haze);
+            fog.color = (Vec3::from(fog.color).lerp(Vec3::from(NIGHT_AIR), inside)).to_array();
         }
+        // In the tunnel it is still the night of the depot.
+        scene.directional_light.intensity *= 1.0 - inside;
+        if let Some(sky) = &mut scene.hemisphere_light {
+            let toward = |from: [f32; 3], to: Vec3| Vec3::from(from).lerp(to, inside).to_array();
+            sky.sky_color = toward(sky.sky_color, Vec3::new(0.30, 0.26, 0.62));
+            sky.ground_color = toward(sky.ground_color, Vec3::new(0.26, 0.14, 0.24));
+            sky.intensity *= 1.0 - 0.72 * inside;
+        }
+        scene.environment_intensity *= 1.0 - 0.80 * inside;
     }
 
     /// Lets the paper lanterns rise out of the cloud, on both sides of the line.

@@ -57,7 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shed hangs among the stars. Whoever is aboard sees that before the car goes.
 - The cars, the ironwork and the wreck of the depot show wear at arm's length: brush strokes, chips and road dirt in
   1988, and rust with a grain today.
-- The late tram of the fourth lap does not stop. It leaves the ground over the valley in the last sun, and below it the
+- The late tram of the fourth lap does not stop. It leaves the night of the depot through a turning tunnel of the arched
+  windows of the shed, leaded, with leaves of glass and neon round them and stars between the panes; the glass gets warm
+  towards its end, and there is the last sun, with the valley far below. From there the
   evening goes on into the blue hour: the lamps in the park come on, then the glasshouse, the cinema and the
   observatory, whose dome turns after it. Another tram goes by within the cloud. Over the cloud an old whale draws alongside,
   so close that she takes the light, and holds her eye to one window. Then the floor is under water and kelp

@@ -140,7 +140,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Fresher than what lies on the beach: brown where it holds on, greener down to its thin end, and no
     // two blades of one green.
     let own = fract(sin(floor(in.uv.x) * 7.1 + round((3.575 + dot(rel, normalize(model.world[2].xyz))) / 0.65) * 3.7 + sign(aside)) * 91.7);
-    let leaf = picture.rgb * mix(vec3<f32>(0.16, 0.21, 0.13), vec3<f32>(0.21, 0.42, 0.20), smoothstep(0.0, 0.7, in.uv.y)) * (0.60 + 0.55 * own);
+    let leaf = picture.rgb * mix(vec3<f32>(0.13, 0.16, 0.10), vec3<f32>(0.12, 0.40, 0.21), smoothstep(0.0, 0.7, in.uv.y)) * (0.60 + 0.55 * own);
     let z = -dot(rel, normalize(model.world[2].xyz));
     let off = lamp_off(z);
     let lamp = model.custom[1].rgb * model.custom[1].w;
@@ -155,7 +155,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // Thin at its edges, and the rib down its middle is dark.
     let blade = fract(in.uv.x) * 2.0 - 1.0;
     let thin = 0.45 + 0.55 * smoothstep(0.05, 0.45, abs(blade));
-    let through = picture.rgb * vec3<f32>(0.20, 0.42, 0.055) * thin * (lamp * (0.10 + 2.4 * against) * (1.0 - in.uv.y * 0.3) + model.custom[6].rgb * 0.45);
+    let through = picture.rgb * vec3<f32>(0.10, 0.40, 0.16) * thin * (lamp * (0.10 + 2.4 * against) * (1.0 - in.uv.y * 0.3) + model.custom[6].rgb * 0.45);
     let shine = pow(1.0 - abs(dot(n, view)), 3.0) * 0.10;
     let ring = rings(z);
     // What glows outside the windows goes through it as well, on its own side of the car.

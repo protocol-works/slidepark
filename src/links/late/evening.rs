@@ -30,7 +30,7 @@ pub(super) fn gone(ride: f32) -> f32 {
 /// Metres between two lamps of the line, the first of them and the last, how far they stand from the
 /// middle of the track, on the passenger's side, and how high they hang over the rails.
 const APART: f32 = 27.0;
-const FIRST: f32 = 38.0;
+const FIRST: f32 = 119.0;
 const LAST: f32 = 345.0;
 const ASIDE: f32 = 2.45;
 const HIGH: f32 = 2.95;
@@ -239,7 +239,7 @@ impl Evening {
                 iron.rod(pair[0], pair[1], 0.026, 7);
             }
             shades.cone(bulb + Vec3::Y * 0.02, bulb + Vec3::Y * 0.24, 0.23, 0.05, 18);
-            lamp(bulb - Vec3::Y * 0.03, 0.4 * k as f32, 0.8);
+            lamp(bulb - Vec3::Y * 0.03, 0.4 * (k + 3) as f32, 0.8);
             let light = PointLight::new(bulb - Vec3::Y * 0.1, 0xffb060, 0.0, 9.0);
             lights.push((scene.add_point_light(light), s));
         }
@@ -292,7 +292,7 @@ impl Evening {
     /// between.
     pub(super) fn show(&self, scene: &mut Scene, ride: f32, s: f32, cloud: f32) {
         let gone = gone(ride);
-        let there = ride < super::sky::GONE;
+        let there = ride < super::sky::GONE && super::passage::opens(ride);
         for node in [self.glow, self.panes] {
             scene.set_visible(node, there);
             if let Some(shader) = scene.shader_mut(node) {
@@ -303,7 +303,7 @@ impl Evening {
         for (k, (index, at)) in self.line.iter().enumerate() {
             if let Some(light) = lights.get_mut(*index) {
                 let near = smooth(34.0, 22.0, (at - s).abs());
-                let from = 0.30 + 0.034 * (0.4 * k as f32).floor();
+                let from = 0.30 + 0.034 * (0.4 * (k + 3) as f32).floor();
                 light.intensity = 5.0 * near * smooth(from, from + 0.1, gone) * (1.0 - cloud);
             }
         }

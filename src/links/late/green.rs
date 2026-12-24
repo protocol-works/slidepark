@@ -13,8 +13,11 @@ use crate::assets::register;
 use crate::links::meshkit::{hash1, noise, smooth};
 
 /// How near the line a crown has to come to be broken up, metres, and up to where along the line.
-const CLOSE: f32 = 40.0;
+const CLOSE: f32 = 80.0;
 const UNTIL: f32 = 260.0;
+/// Up to where the trees of the wood are trees and not pictures, and from where on their boughs are whole.
+const WOODS: f32 = 190.0;
+const APART: f32 = 62.0;
 /// How many boughs one picture falls into, and their share of its size; and the twigs that stick out.
 const BOUGHS: u32 = 8;
 const BOUGH: f32 = 0.37;
@@ -194,6 +197,102 @@ fn tufts() -> Texture2D {
 /// every nine metres or so.
 const REPEATS: (f32, f32) = (34.0, 40.0);
 
+/// The rows of plants that are called `name`.
+fn rows(scene: &Scene, name: &str) -> Vec<NodeId> {
+    (scene.instanced_meshes().iter())
+        .filter(|row| row.mesh.name == name)
+        .map(|row| row.node)
+        .collect()
+}
+
+/// Where each plant of a row stands, and its tint.
+type Stand = Vec<(Mat4, [f32; 3])>;
+
+fn stand(row: &InstancedMesh) -> Stand {
+    (row.matrices().iter().enumerate())
+        .map(|(k, matrix)| (*matrix, row.color_at(k).unwrap_or([1.0; 3])))
+        .collect()
+}
+
+/// Makes `plants` those of the row.
+fn plant(row: &mut InstancedMesh, plants: &Stand) {
+    row.set_instance_count(plants.len());
+    for (k, (matrix, tint)) in plants.iter().enumerate() {
+        row.set_matrix_at(k, *matrix);
+        row.set_color_at(k, *tint);
+    }
+}
+
+/// How high a mesh reaches.
+fn top(mesh: &MeshData) -> f32 {
+    (mesh.vertices.iter()).fold(0.1, |top, v| v.pos[1].max(top))
+}
+
+/// Trees that are two pictures set crosswise, for somebody on a slide, are seen from above here, and for a
+/// long time: those that are `near` become trees, with a crown and a stem of the kinds that stand before them.
+fn grow_out(scene: &mut Scene, near: &dyn Fn(&Mat4) -> bool) {
+    // A crown, its stem and how high it is.
+    let stems = rows(scene, "mid-wood");
+    let mut kinds: Vec<(NodeId, Option<NodeId>, f32, Stand)> = Vec::new();
+    for crown in rows(scene, "mid-trees") {
+        let Some(row) = scene.instanced_mesh(crown) else {
+            continue;
+        };
+        let stem = (stems.iter().copied()).find(|stem| {
+            (scene.instanced_mesh(*stem))
+                .is_some_and(|stem| stem.matrices().first() == row.matrices().first())
+        });
+        let high = top(&row.geometry().to_mesh_data());
+        kinds.push((crown, stem, high, Vec::new()));
+    }
+    if kinds.is_empty() {
+        return;
+    }
+    for node in rows(scene, "far-trees") {
+        let Some(row) = scene.instanced_mesh_mut(node) else {
+            continue;
+        };
+        let card = top(&row.geometry().to_mesh_data());
+        let (grown, far): (Vec<_>, Vec<_>) =
+            (stand(row).into_iter()).partition(|(matrix, _)| near(matrix));
+        plant(row, &far);
+        for (matrix, tint) in &grown {
+            let (size, _, at) = matrix.to_scale_rotation_translation();
+            // The same tree in the same place, whatever else is there.
+            let nth = (at.x.to_bits() ^ at.z.to_bits().rotate_left(9)) as usize % kinds.len();
+            let (_, _, high, plants) = &mut kinds[nth];
+            // It has to stand the way round that its crown is lit for: as those that are there.
+            let scale = size.y * card / *high;
+            let tint = tint.map(|c| ((c - 0.02) / 0.54).clamp(0.3, 1.1));
+            plants.push((
+                Mat4::from_scale_rotation_translation(Vec3::splat(scale), Quat::IDENTITY, at),
+                tint,
+            ));
+        }
+        if far.is_empty() {
+            scene.remove_node(node);
+        }
+    }
+    for (crown, stem, _, new) in kinds {
+        for (node, wood) in [(Some(crown), false), (stem, true)] {
+            let Some(row) = node.and_then(|node| scene.instanced_mesh_mut(node)) else {
+                continue;
+            };
+            let mut all = stand(row);
+            let Some((first, _)) = all.first().copied() else {
+                continue;
+            };
+            let (_, turn, _) = first.to_scale_rotation_translation();
+            all.extend(new.iter().map(|(matrix, tint)| {
+                let (size, _, at) = matrix.to_scale_rotation_translation();
+                let tint = if wood { [0.8; 3] } else { *tint };
+                (Mat4::from_scale_rotation_translation(size, turn, at), tint)
+            }));
+            plant(row, &all);
+        }
+    }
+}
+
 /// Changes them, once the hill is planted.
 pub(super) fn closer(scene: &mut Scene) {
     let boughs: Vec<(NodeId, Vec<MeshData>, StandardMaterial, bool)> = (scene.meshes().iter())
@@ -220,43 +319,35 @@ pub(super) fn closer(scene: &mut Scene) {
     let way: Vec<Vec3> = (0..(UNTIL / 5.0) as u32)
         .map(|k| rail.position(k as f32 * 5.0))
         .collect();
-    let close = |at: Vec3| {
-        (way.iter()).any(|p| (*p - at).with_y(0.0).length() < CLOSE && (p.y - at.y) < CLOSE)
+    let within = |matrix: &Mat4, far: f32| {
+        let at = matrix.w_axis.truncate();
+        (way.iter()).any(|p| (*p - at).with_y(0.0).length() < far && (p.y - at.y) < far)
     };
-    let rows: Vec<NodeId> = (scene.instanced_meshes().iter())
-        .filter(|row| row.mesh.name == "mid-trees")
-        .map(|row| row.node)
-        .collect();
+    grow_out(scene, &|matrix| within(matrix, WOODS));
+    let rows: Vec<NodeId> = rows(scene, "mid-trees");
     for node in rows {
         let Some(row) = scene.instanced_mesh_mut(node) else {
             continue;
         };
-        let all: Vec<(Mat4, [f32; 3])> = (row.matrices().iter().enumerate())
-            .map(|(k, matrix)| (*matrix, row.color_at(k).unwrap_or([1.0; 3])))
-            .collect();
         let (near, far): (Vec<_>, Vec<_>) =
-            (all.into_iter()).partition(|(matrix, _)| close(matrix.w_axis.truncate()));
+            (stand(row).into_iter()).partition(|(matrix, _)| within(matrix, CLOSE));
         if near.is_empty() {
             continue;
         }
-        let (look, crown) = (row.material, row.geometry().to_mesh_data());
-        row.set_instance_count(far.len());
-        for (k, (matrix, tint)) in far.iter().enumerate() {
-            row.set_matrix_at(k, *matrix);
-            row.set_color_at(k, *tint);
-        }
-        for part in broken_up(&crown) {
-            let mut row = InstancedMesh::from_matrices(
-                Geometry::custom(part),
-                look,
-                near.iter().map(|(matrix, _)| *matrix),
-            )
-            .with_name("late-trees")
-            .with_pickable(false)
-            .with_cast_shadow(false);
-            for (k, (_, tint)) in near.iter().enumerate() {
-                row.set_color_at(k, *tint);
+        let (look, whole) = (row.material, row.geometry().clone());
+        plant(row, &far);
+        let parts = broken_up(&whole.to_mesh_data());
+        let one = parts.len() == 1;
+        for part in parts {
+            let mut row = InstancedMesh::new(Geometry::custom(part), look, near.len())
+                .with_name("late-trees")
+                .with_pickable(false)
+                .with_cast_shadow(false);
+            if one {
+                // From far off nobody can tell the boughs apart.
+                row = row.with_lod_level(APART, whole.clone());
             }
+            plant(&mut row, &near);
             scene.add_instanced_mesh(row);
         }
         if far.is_empty() {
