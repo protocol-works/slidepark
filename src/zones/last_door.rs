@@ -7,6 +7,7 @@ mod band;
 mod diamond;
 mod door;
 mod frames;
+mod heard;
 mod nest;
 mod path;
 mod sea;
