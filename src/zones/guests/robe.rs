@@ -154,8 +154,11 @@ fn sewn(grain: Grain) -> Robe {
     robe_cloth::OUTSIDE.cut(&mut body, |cloth| {
         cloth.sheet(grain.body.0, grain.body.1, |u, v| shell(1.0 - u, v, 0.0));
     });
-    robe_cloth::INSIDE.cut(&mut body, |cloth| {
-        cloth.sheet(grain.lining.0, grain.lining.1, |u, v| shell(u, v, 0.016));
+    robe_cloth::HOLLOW.cut(&mut body, |cloth| {
+        cloth.sheet(grain.lining.0, grain.lining.1, |u, v| {
+            let (at, [x, y]) = shell(u, v, 0.016);
+            (at, [x, y - robe_cloth::HOLLOW_FROM])
+        });
     });
 
     let mut trim = Parts::new();

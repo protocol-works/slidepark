@@ -52,6 +52,15 @@ pub(super) fn cabin(s: &mut Shapes, side: Side) {
             });
         }
     }
+    // The gap between the boards and the wall behind them.
+    for x in [a, b - 0.03] {
+        s.board(
+            Of::Dark,
+            side,
+            [x, 0.0, HALF.z - 0.03],
+            [x + 0.03, LINTEL, HALF.z],
+        );
+    }
     // A shelf to sit on, and the hook for the robe.
     for k in 0..3 {
         let z = HALF.z - 0.42 + k as f32 * 0.13;

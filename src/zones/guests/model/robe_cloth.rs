@@ -7,6 +7,9 @@ use super::cloth::{self, Wardrobe};
 
 pub(in crate::zones::guests) const OUTSIDE: Piece = cloth::COAT;
 pub(in crate::zones::guests) const INSIDE: Piece = cloth::LINING;
+/// The inside of the body, for coordinates that begin [`HOLLOW_FROM`] over the floor.
+pub(in crate::zones::guests) const HOLLOW: Piece = cloth::HOLLOW;
+pub(in crate::zones::guests) const HOLLOW_FROM: f32 = cloth::HOLLOW_FROM;
 pub(in crate::zones::guests) const EDGE: Piece = cloth::LAPEL;
 pub(in crate::zones::guests) const UPPER: Piece = cloth::SLEEVE;
 pub(in crate::zones::guests) const LOWER: Piece = cloth::FORE;

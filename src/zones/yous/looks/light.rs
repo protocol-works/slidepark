@@ -58,10 +58,10 @@ const fn hour(side: Side) -> Hour {
         Side::Green => Hour {
             sun: Vec3::new(1.0, 0.34, 0.15),
             colour: 0xff_fb_ea,
-            bright: 27.0,
-            sky: (0xf2_fd_ff, 3.2),
+            bright: 24.0,
+            sky: (0xf2_fd_ff, 2.4),
             haze: 0xc4_e6_d8,
-            walls: (0xea_ff_f0, 0.86),
+            walls: (0xdc_f6_e6, 0.70),
         },
         // Evening: the last of it, amber and nearly level, in a room that is blue already.
         Side::Blue => Hour {
@@ -118,7 +118,7 @@ fn over() -> SpotLight {
         light + way * far,
         -way,
         0xff_e2_b8,
-        8.0 * far * far,
+        14.0 * far * far,
         far * 1.6,
         0.085,
     )
@@ -190,7 +190,7 @@ impl Lights {
             light + Vec3::Y * 0.05,
             light - Vec3::Y * 2.0,
             0xf2_f6_ff,
-            16.0,
+            7.0,
             way_out::ACROSS * 1.7,
             way_out::ACROSS * 1.7,
         ));
