@@ -5,12 +5,14 @@ use relic::prelude::*;
 
 use super::super::super::late::station::Heavens;
 use super::super::super::rail::Rail;
-use super::{SHUT, WHOLE};
+use super::{RIM, SHUT, WHOLE};
+use crate::links::meshkit::smooth;
 use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::terminus::Distant;
 
-/// How late it is, a little earlier than on the visit one comes to, and which that is.
-const NIGHT: f32 = 0.33;
+/// How late it is at the rim and where the tube begins again: the evening falls on the way, to be nearly the night
+/// that it is on the visit one comes to. And which that is.
+const NIGHT: (f32, f32) = (0.33, 0.58);
 const VISIT: usize = 3;
 /// How far ahead of the end of the ride one would get off, how far to the right of it, where the gutter does not
 /// hide it, and how far below.
@@ -54,9 +56,10 @@ impl Evening {
 
     /// For a rider at `s`, who has so much of the sky round them as `out` says.
     pub fn show(&self, scene: &mut Scene, s: f32, out: f32, time: f32) {
-        self.heavens.show(scene, NIGHT, 0.4, time);
+        let night = NIGHT.0 + (NIGHT.1 - NIGHT.0) * smooth(RIM + 2.0, SHUT, s);
+        self.heavens.show(scene, night, 0.4, time);
         let there = (SIGHT..SHUT + 4.0).contains(&s);
-        let dusk = (self.heavens.west(), NIGHT);
+        let dusk = (self.heavens.west(), night);
         self.station.show(scene, there, self.burns, dusk, time);
         // In the bore there is lamplight on white tiles, and none of the last sun.
         scene.directional_light.intensity *= out * out;
@@ -78,8 +81,8 @@ impl Evening {
 
 #[cfg(test)]
 mod tests {
+    use super::super::HORN;
     use super::super::tests::rail;
-    use super::super::{HORN, RIM};
     use super::*;
 
     /// One sees it from the end of the bore on, on the right.
