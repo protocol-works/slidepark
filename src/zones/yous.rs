@@ -5,7 +5,7 @@
 //! - `bath.rs`: the balls and the machinery, worked out again beat by beat from what everybody does.
 //! - `state.rs`: who has a turn and whose time it is; `ride.rs`: what holds the player.
 //! - `finale.rs`: the last round of everybody the player has been.
-//! - `looks.rs`: what it looks like. For now these are grey boxes.
+//! - `looks.rs`: what it looks like.
 //! - `script.rs`: the scripted walk.
 
 use relic::prelude::*;
@@ -21,7 +21,7 @@ use crate::zone::{
 };
 use bath::BALLS;
 use looks::Looks;
-use plan::{BOWL, GUTTER, HALF, INSIDE, MOUTH, Side, TAP, WHEEL};
+use plan::{BOWL, GUTTER, HALF, MOUTH, Side, WHEEL, inside};
 use state::Yous;
 
 mod bath;
@@ -34,6 +34,8 @@ mod state;
 #[cfg(test)]
 mod tests;
 
+/// What the rooms go out into, far off.
+const HAZE: u32 = 0x9f_c4_d8;
 /// How far one state of the wheel is, in turns.
 const WHEEL_STATE: f32 = 0.25;
 
@@ -47,18 +49,24 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
 
 /// The room and what happens in it.
 fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
-    let mut scene = blank_scene(0xdfe8ea);
+    let mut scene = blank_scene(HAZE);
     scene.set_environment(Some(
         EnvironmentConfig::new(EnvironmentMap::sunset_sky(256, 128, Vec3::new(0.4, 0.6, 0.3)))
-            .with_intensity(0.12)
+            .with_intensity(0.10)
             .with_skybox(false),
     ));
-    scene.set_hemisphere_light(Some(HemisphereLight::new(0xf4f9ff, 0xb9b4a8, 0.62)));
+    scene.fog = Some(Fog::new(HAZE, 24.0, 250.0));
     let stuff = Stuff::new(ctx, &mut scene);
-    let (mut looks, gutter) = Looks::new(&mut scene);
-    let handles = looks.handles;
+    let looks::Built {
+        looks,
+        solids: gutter,
+        loose,
+        baked,
+        handles,
+    } = Looks::build(ctx, &mut scene)?;
+    let looks = Shared::new(looks);
 
-    let arrival = Pose::new(Side::Pink.own(Side::Pink.lies(INSIDE, 0.0, 11.1)), 0.0);
+    let arrival = Pose::new(Side::Pink.own(Side::Pink.lies(inside(Side::Pink), 0.0, 11.1)), 0.0);
     let exit = Exit::new(MOUTH, Vec3::NEG_Z, GUTTER.y);
     let mut zone = Zone::new(scene, arrival, exit);
     let solids = plan::solids();
@@ -68,19 +76,28 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
         .map(|block| Collider::aabb(block.low, block.high))
         .collect();
     zone.ways_out = vec![Gate::Chute(Chute::new(vec![MOUTH, MOUTH - Vec3::Z * 2.0]))];
-    let lip = Side::Pink.own(Side::Pink.lies(INSIDE, 1.0, HALF.z));
+    let lip = Side::Pink.own(Side::Pink.lies(inside(Side::Pink), 1.0, HALF.z));
     zone.way_in = Some(Gate::Chute(Chute::new(vec![lip + Vec3::Z * 2.0, lip])));
-    zone.bake = BakeSpec::disabled();
+    let within = HALF - Vec3::splat(0.35);
+    zone.bake = BakeSpec {
+        probe_lit: loose,
+        fog_takes_probe_light: false,
+        ..BakeSpec::default()
+    }
+    .with_texels_per_unit(20.0)
+    .with_volume(Side::Pink.own(-within), Side::Pink.own(within));
+    zone.baked = baked;
     zone.post = crate::vision::without_ghosts(crate::look::base());
     zone.shots = shots();
 
     let yous = Shared::new(Yous::default());
-    let played = yous.clone();
+    let (played, shown) = (yous.clone(), looks.clone());
     zone.animate = Some(Box::new(move |scene, time| {
-        looks.show(scene, time, &played.borrow());
+        shown.borrow_mut().show(scene, time, &played.borrow());
     }));
     let happens = yous.clone();
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
+        looks.borrow_mut().baked(scene);
         furnish(scene, &stuff, &yous, handles)
     }));
     zone.script = script::walk(&exit);
@@ -90,7 +107,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
 fn shots() -> Vec<Shot> {
     let pink = |x, y, z| Side::Pink.own(Side::Pink.lies(x, y, z));
     vec![
-        Shot::new("arrival", pink(INSIDE, 1.62, 11.1), pink(0.0, 4.0, 0.0)),
+        Shot::new("arrival", pink(inside(Side::Pink), 1.62, 11.1), pink(0.0, 4.0, 0.0)),
         Shot::new("room", pink(6.5, 2.4, 9.0), pink(-3.0, 9.0, -6.0)),
     ]
 }
@@ -110,23 +127,25 @@ fn furnish(scene: &mut Scene, stuff: &Stuff, yous: &Shared<Yous>, handles: [Node
             }
         })
         .collect();
-    let toy = |name, verb, focus: Vec3, radius, part, travel| Toy {
+    let travel = std::f32::consts::TAU * WHEEL_STATE;
+    let toy = |name, verb, focus: Vec3, radius, part, teeth| Toy {
         name,
         verb,
         focus,
         radius,
         parts: vec![part],
+        // It goes round and round, and the other hand keeps what it has.
         states: 4,
         start: 0,
-        wheel: Some(Wheel { travel, teeth: 0 }),
+        wheel: Some(Wheel { travel, teeth }),
     };
-    let quarter = std::f32::consts::TAU * WHEEL_STATE;
     let hub = Side::Pink.own(Side::Pink.lies(WHEEL[0], WHEEL[1], WHEEL[2]));
-    let mut toys = vec![toy("wheel", "Turn", hub, 0.5, handles[0], quarter)];
+    let mut toys = vec![toy("wheel", "Turn", hub, 1.0, handles[0], 12)];
     for side in Side::ALL {
-        let at = side.own(side.lies(TAP[0], TAP[1], TAP[2] - 0.1));
+        let [x, y, z] = plan::tap(side);
+        let at = side.own(side.lies(x, y + 0.1, z - 0.15));
         let part = handles[1 + side as usize];
-        toys.push(toy("tap", "Turn", at, 0.24, part, quarter));
+        toys.push(toy("tap marked Later", "Turn", at, 0.5, part, 4));
     }
     let mark = |name, centre, radius| Mark {
         name,
@@ -156,6 +175,7 @@ fn furnish(scene: &mut Scene, stuff: &Stuff, yous: &Shared<Yous>, handles: [Node
             barriers,
             apart: true,
             settles: true,
+            one_handed: true,
             ..FilmSet::default()
         }),
         items,

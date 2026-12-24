@@ -20,6 +20,26 @@ const APART: f32 = 200.0;
 /// Half the thickness of a wall.
 const THICK: f32 = 0.5;
 
+/// The great arches, one in each end of the room, through which it goes on: round, for whoever has whichever wall
+/// for a floor.
+pub const ARCH: f32 = 5.4;
+/// How thick the wall is between this room and the next, and how far apart the two are.
+pub const GAP: f32 = 1.2;
+pub const NEXT: f32 = HALF.z * 2.0 + GAP;
+/// The two arches in the one wall that is nobody's floor and has no cabin, and the six round skylights over and under
+/// them.
+pub const NICHE: f32 = 3.2;
+pub const NICHES: [Vec3; 2] = [Vec3::new(HALF.x, 0.0, -6.0), Vec3::new(HALF.x, 0.0, 6.0)];
+pub const LIGHT: f32 = 1.3;
+pub const LIGHTS: [Vec3; 6] = [
+    Vec3::new(HALF.x, 5.9, -7.8),
+    Vec3::new(HALF.x, 5.9, 0.0),
+    Vec3::new(HALF.x, 5.9, 7.8),
+    Vec3::new(HALF.x, -5.9, -7.8),
+    Vec3::new(HALF.x, -5.9, 0.0),
+    Vec3::new(HALF.x, -5.9, 7.8),
+];
+
 /// Who bathes here, and what they have for a floor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Side {
@@ -176,34 +196,46 @@ pub enum Stuff {
     Bars,
     /// The floor of a pool.
     Pool,
+    /// Railings of brass.
+    Rails,
     /// There, but not to be seen.
     Air,
 }
 
-/// Where a cabin is, by the floor of whoever it belongs to: from `x` to `x`, and its open side.
-pub const CABIN: (f32, f32) = (1.0, 4.0);
+/// The middle of everybody's cabin, along `x` of their own floor. The pink one's is low on the green one's wall, and the
+/// other two are near the wall that whoever was here before them has for a floor: so the first thing to be seen, level
+/// and a few steps away, is who one was a moment ago, and whoever steps out goes past them at arm's length.
+const INSIDES: [f32; 3] = [-4.1, 5.6, 5.6];
+pub const fn inside(side: Side) -> f32 {
+    INSIDES[side as usize]
+}
+/// Half as wide as a cabin.
+const WIDE: f32 = 1.5;
+/// From `x` to `x` where the cabin of `side` is.
+pub const fn cabin(side: Side) -> (f32, f32) {
+    (inside(side) - WIDE, inside(side) + WIDE)
+}
+/// Where the hook for the robe of `side` is, along `x`.
+pub const fn hook(side: Side) -> f32 {
+    inside(side) - 1.0
+}
 /// Where the cabins end and everybody's time begins.
 pub const SILL: f32 = 10.0;
 /// How high they are.
 pub const LINTEL: f32 = 2.7;
-/// The middle of a cabin.
-pub const INSIDE: f32 = 2.5;
 
-/// The tap by a cabin, on its post.
-pub const TAP: [f32; 3] = [4.05, 1.15, SILL];
-
-/// The mirror before the cabin of `side`: from `x` to `x`, and where its glass is. It leaves the view free
-/// to whoever was here before, who stands on the wall to the right of the green one and of the blue one.
-pub const fn mirror(side: Side) -> (f32, f32, f32) {
-    match side {
-        Side::Pink => (4.2, 5.7, 7.6),
-        Side::Green => (-0.9, 0.6, 7.6),
-        Side::Blue => (-2.6, -1.1, 8.7),
-    }
+/// The tap beside the cabin of `side`, on a post of its own, on the side away from the wall that whoever was here
+/// before them stands on.
+pub const fn tap(side: Side) -> [f32; 3] {
+    let beside = match side {
+        Side::Pink => 2.55,
+        Side::Green | Side::Blue => -2.55,
+    };
+    [inside(side) + beside, 1.15, 9.5]
 }
 
 /// The basket of balls, by the pink floor.
-pub const BASKET: [f32; 3] = [2.3, 0.0, 6.2];
+pub const BASKET: [f32; 3] = [-1.4, 0.0, 2.6];
 /// The hub of the wheel. Whoever turns it looks at the shutter.
 pub const WHEEL: [f32; 3] = [-3.4, 1.2, 1.4];
 /// The two jets that rise to the ball of water stand in the middle of the pink floor and of the green
@@ -212,8 +244,8 @@ pub const JET: f32 = 0.85;
 /// What each of them has to stand on, by their own floors, and how far from its middle one still does. For
 /// whoever comes next the first two are in the same place: on the wall to the right of their cabin, low enough to go
 /// there and clap hands.
-pub const PLATES: [[f32; 3]; 3] = [[-6.6, 0.0, 6.9], [-6.6, 0.0, 6.9], [2.35, 0.0, 0.0]];
-pub const PLATE: f32 = 0.62;
+pub const PLATES: [[f32; 3]; 3] = [[-6.6, 0.0, 8.2], [-6.6, 0.0, 8.2], [1.95, 0.0, 1.9]];
+pub const PLATE: f32 = 0.78;
 
 /// The cage on the green floor: from `x` to `x`, how high, and from `z` to `z`.
 pub const CAGE: (f32, f32, f32, f32, f32) = (-1.0, 5.0, 3.0, -12.0, -6.6);
@@ -235,6 +267,16 @@ pub const IRIS: f32 = 1.55;
 pub const SHAFT: f32 = 4.2;
 /// Half as wide as the bridge.
 pub const BRIDGE: f32 = 0.85;
+/// How high the railing round the island is, which leaves only the bridge.
+pub const RAIL: f32 = 1.05;
+/// The three great lamps on the wall that everybody has before them as they come out, one over the other for the pink
+/// one, and how large they are.
+pub const LAMPS: [Vec3; 3] = [
+    Vec3::new(-7.25, 2.0, -HALF.z),
+    Vec3::new(-7.25, 3.7, -HALF.z),
+    Vec3::new(-7.25, 5.4, -HALF.z),
+];
+pub const LAMP: f32 = 0.62;
 
 /// The steps out of the moat, to both sides of the bridge: from `x` to `x`, by the blue floor.
 const STEPS: [(f32, f32); 2] = [(4.4, 6.4), (-6.4, -4.4)];
@@ -250,22 +292,43 @@ pub const MOUTH: Vec3 = Vec3::new(GUTTER.x, 0.95, -4.6);
 /// middle, and from what height to what height.
 pub const LIP: (f32, f32, f32) = (0.65, 0.25, 1.8);
 
+/// The bench on the floor of `side`: from `x` and `z` to `x` and `z`.
+pub const fn bench(side: Side) -> ([f32; 2], [f32; 2]) {
+    match side {
+        Side::Pink => ([0.4, 10.9], [2.6, 11.4]),
+        Side::Green | Side::Blue => ([-3.4, 11.2], [-1.2, 11.7]),
+    }
+}
+
+/// The steps in the pool of the blue one.
+pub fn steps() -> impl Iterator<Item = Block> {
+    let (rise, tread) = STEP;
+    (1..=(DEEP / rise) as usize).flat_map(move |step| {
+        let k = step as f32;
+        let back = MOAT - k * tread;
+        STEPS.map(move |(from, to)| {
+            Block::of(Side::Blue, [from, -DEEP, back - tread], [to, -k * rise, back])
+        })
+    })
+}
+
 /// Everything in the room that stands still and is solid, and what of.
 pub fn solids() -> Vec<(Block, Stuff)> {
     let mut all = Vec::with_capacity(96);
     shell(&mut all);
     for side in Side::ALL {
-        cabin(side, &mut all);
+        cubicle(side, &mut all);
     }
     let pink = |a, b| Block::of(Side::Pink, a, b);
     // The wheel's stand, the basket, and a plain bench to rest one's eyes on.
     let [x, _, z] = WHEEL;
     all.push((pink([x - 0.15, 0.0, z - 0.5], [x + 0.15, 1.35, z - 0.2]), Stuff::Wood));
-    all.push((pink([-3.4, 0.36, 9.6], [-1.2, 0.44, 10.1]), Stuff::Wood));
-    for end in [-3.3, -1.4] {
-        all.push((pink([end, 0.0, 9.65], [end + 0.1, 0.36, 10.05]), Stuff::Wood));
+    for side in Side::ALL {
+        let ([a, c], [b, d]) = bench(side);
+        all.push((Block::of(side, [a, 0.0, c], [b, 0.44, d]), Stuff::Wood));
     }
     cage(&mut all);
+    rails(&mut all);
     all
 }
 
@@ -281,7 +344,7 @@ fn shell(all: &mut Vec<(Block, Stuff)>) {
     wall(Vec3::new(-h.x, -h.y, -h.z - t), Vec3::new(h.x, h.y, -h.z));
     // The one behind the cabins has a hole where the slide comes in.
     let (wide, low, high) = (LIP.0, LIP.1 - h.y, LIP.2 - h.y);
-    let (left, right) = (INSIDE - wide, INSIDE + wide);
+    let (left, right) = (inside(Side::Pink) - wide, inside(Side::Pink) + wide);
     wall(Vec3::new(-h.x, -h.y, h.z), Vec3::new(left, h.y, h.z + t));
     wall(Vec3::new(right, -h.y, h.z), Vec3::new(h.x, h.y, h.z + t));
     wall(Vec3::new(left, -h.y, h.z), Vec3::new(right, low, h.z + t));
@@ -313,38 +376,34 @@ fn shell(all: &mut Vec<(Block, Stuff)>) {
     ] {
         all.push((blue(a, b), Stuff::Pool));
     }
-    let (rise, tread) = STEP;
-    for step in 1..=(DEEP / rise) as usize {
-        let k = step as f32;
-        let back = m - k * tread;
-        for (from, to) in STEPS {
-            let block = blue([from, -DEEP, back - tread], [to, -k * rise, back]);
-            all.push((block, Stuff::Pool));
-        }
-    }
+    all.extend(steps().map(|step| (step, Stuff::Pool)));
 }
 
-/// An open cubicle with a roof, against the end of the room.
-fn cabin(side: Side, all: &mut Vec<(Block, Stuff)>) {
-    let (a, b) = CABIN;
+/// An open cubicle with a roof, against the end of the room, and the post of the tap beside it.
+fn cubicle(side: Side, all: &mut Vec<(Block, Stuff)>) {
+    let (a, b) = cabin(side);
     let t = 0.1;
     for (x, to) in [(a - t, a), (b, b + t)] {
         all.push((Block::of(side, [x, 0.0, SILL], [to, LINTEL + t, HALF.z]), Stuff::Wood));
     }
     all.push((Block::of(side, [a, LINTEL, SILL], [b, LINTEL + t, HALF.z]), Stuff::Wood));
-    // The mirror is a box one looks into, for now.
-    let (a, b, front) = mirror(side);
-    let back = front - 1.1;
-    for (from, to) in [
-        ([a - t, 0.0, back], [a, 2.3, front]),
-        ([b, 0.0, back], [b + t, 2.3, front]),
-        ([a - t, 0.0, back - t], [b + t, 2.3, back]),
-        ([a - t, 2.2, back], [b + t, 2.3, front]),
+    let [x, y, z] = tap(side);
+    let post = Block::of(side, [x - 0.24, 0.0, z - 0.42], [x + 0.24, y - 0.35, z + 0.1]);
+    all.push((post, Stuff::Tiles));
+}
+
+/// The railing round the island, open where the bridge is.
+fn rails(all: &mut Vec<(Block, Stuff)>) {
+    let (i, t, gap) = (ISLAND, 0.08, BRIDGE + 0.06);
+    for (a, b) in [
+        ([-i, 0.0, -i], [i, RAIL, t - i]),
+        ([-i, 0.0, -i], [t - i, RAIL, i]),
+        ([i - t, 0.0, -i], [i, RAIL, i]),
+        ([-i, 0.0, i - t], [-gap, RAIL, i]),
+        ([gap, 0.0, i - t], [i, RAIL, i]),
     ] {
-        all.push((Block::of(side, from, to), Stuff::Tiles));
+        all.push((Block::of(Side::Blue, a, b), Stuff::Rails));
     }
-    let glass = Block::of(side, [a, 0.0, front - 0.06], [b, 2.2, front - 0.02]);
-    all.push((glass, Stuff::Air));
 }
 
 /// The green one's cage: bars, a lid, and a doorway.
@@ -393,5 +452,6 @@ pub fn on_plate(side: Side, feet: Vec3) -> bool {
 /// Whether somebody of `side` whose feet are at `feet` is in their cabin.
 pub fn in_cabin(side: Side, feet: Vec3) -> bool {
     let at = side.way(feet);
-    at.z > SILL && at.x > CABIN.0 && at.x < CABIN.1 && at.y + HALF.y < LINTEL
+    let (from, to) = cabin(side);
+    at.z > SILL && at.x > from && at.x < to && at.y + HALF.y < LINTEL
 }

@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 use super::script::{self, blue, green, pink};
-use super::state::{Tap, Time, Worth};
+use super::state::{LINGERS, Tap, Time, Worth};
 use super::*;
 use crate::app::playthrough::{Playthrough, Route};
 use crate::bake::BakeQuality;
@@ -15,6 +15,7 @@ use crate::zones::YOUS;
 
 mod bath;
 mod nasty;
+mod turns;
 
 thread_local! {
     /// What happens in the room this thread has built last.
@@ -73,12 +74,12 @@ impl Plays {
     fn tick(&mut self, input: &Input) {
         self.game.step(1.0 / self.rate, input);
         self.ticks += 1;
-        // Nobody is moved but behind shut lids, however the room stands: a quarter of a metre in a tick is
-        // what running down steps comes to.
+        // Nobody is moved but behind shut lids, however the room stands: four tenths of a metre in a tick is
+        // what a foot that slips off the side of the steps comes to.
         let eye = self.game.player().eye();
         let went = eye.distance(self.eye) * self.rate;
         assert!(
-            self.game.eyes_shut() || went < 16.0,
+            self.game.eyes_shut() || went < 24.0,
             "moved at {went:.1} m/s at {:.2} s, to {:.2} of {:?} in {:?}",
             self.seconds(),
             self.feet(),

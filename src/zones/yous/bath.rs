@@ -26,6 +26,17 @@ const FALLS: f32 = 1.6;
 /// Seconds all three lamps have to burn together.
 pub const TOGETHER: f32 = 0.8;
 
+/// The ball that shows what the water is for: the one on top of the basket hops into the pink one's jet, goes up with
+/// it, floats about, and drops back into the basket, until somebody has thrown one themselves. Which one, and when it
+/// does what, in seconds after everybody's time begins.
+pub const SHOWS: usize = BALLS - 1;
+const HOPS: f32 = 1.4;
+const RIDES: f32 = 2.2;
+const BOBS: f32 = 3.5;
+const DROPS: f32 = 9.0;
+const HOME: f32 = 10.05;
+const AGAIN: f32 = 12.5;
+
 /// The time of one beat.
 const DT: f32 = 1.0 / RATE;
 const GRAVITY: f32 = 9.81;
@@ -94,6 +105,8 @@ pub struct Bath {
     pub down: f32,
     /// Whose lamps burn: whoever stands on their plate.
     pub lamps: [bool; 3],
+    /// Whether the ball that shows what the water is for still does so.
+    pub shows: bool,
     /// Seconds all of them have.
     pub together: f32,
     /// What there was to hear in the last beat.
@@ -112,12 +125,43 @@ fn basket(index: usize) -> Vec3 {
     Side::Pink.lies(x + turn.cos() * out, y + high, z + turn.sin() * out)
 }
 
-/// Where ball `index` floats in the ball of water, `time` seconds into it.
+/// Where ball `index` floats in the ball of water at `time`: over the green one's jet, so that whoever comes up there
+/// comes up among them.
 fn floats(index: usize, time: f32) -> Vec3 {
-    let turn = index as f32 * 2.4 + time * 0.16;
+    let turn = index as f32 * 2.4 + time * 0.05;
     let high = (index as f32 + 0.5) / BALLS as f32 * 2.0 - 1.0;
     let round = (1.0 - high * high).sqrt();
-    Vec3::new(turn.cos() * round, high * 0.8, turn.sin() * round) * (BALL * 0.52)
+    Vec3::NEG_X * 1.5 + Vec3::new(high * 0.5, turn.cos() * round, turn.sin() * round) * 1.15
+}
+
+/// Where the ball is that shows what the water is for, `time` seconds after everybody's time began, and whether it is
+/// in the water.
+fn shows(time: f32) -> (Vec3, bool) {
+    let t = time % AGAIN;
+    let nest = basket(SHOWS);
+    let mouth = Side::Pink.lies(0.0, 0.7, 0.0);
+    let into = Vec3::NEG_Y * (BALL - 0.5);
+    let over = |from: Vec3, to: Vec3, k: f32, high: f32| {
+        from.lerp(to, k) + Vec3::Y * (high * 4.0 * k * (1.0 - k))
+    };
+    // Where it is let go of again: over the basket, at the skin of the water.
+    let leaves = Vec3::new(nest.x, 0.0, nest.z).normalize_or(Vec3::Z) * 1.6 + Vec3::NEG_Y * 2.75;
+    let k = |from: f32, to: f32| ((t - from) / (to - from)).clamp(0.0, 1.0);
+    let at = match t {
+        t if t < HOPS => nest,
+        t if t < RIDES => over(nest, mouth, k(HOPS, RIDES), 0.55),
+        t if t < BOBS => mouth.lerp(into, k(RIDES, BOBS)),
+        t if t < DROPS => {
+            // Up through the water, a round, and down again on the side of the basket.
+            let k = k(BOBS, DROPS);
+            let ease = k * k * (3.0 - 2.0 * k);
+            let round = Vec3::new((k * 5.0).sin() * 1.3, (k * std::f32::consts::PI).sin() * 3.0, (k * 4.0).sin() * 0.9);
+            into.lerp(leaves, ease) + round * (k * std::f32::consts::PI).sin()
+        }
+        t if t < HOME => leaves.lerp(nest, k(DROPS, HOME).powi(2)),
+        _ => nest,
+    };
+    (at, (BOBS..DROPS).contains(&t))
 }
 
 impl Default for Bath {
@@ -141,6 +185,7 @@ impl Default for Bath {
             sunk: 0.0,
             down: 0.0,
             lamps: [false; 3],
+            shows: true,
             together: 0.0,
             heard: None,
         }
@@ -174,8 +219,7 @@ impl Bath {
         let to = if someone(wants_out) { 1.0 } else { to };
         self.up = near(self.up, to, 1.4 * DT);
 
-        let loaded = self.balls.iter().any(|ball| ball.has == Has::Bowl);
-        self.sunk = near(self.sunk, f32::from(u8::from(loaded)), DT / SINKS);
+        self.sunk = near(self.sunk, f32::from(u8::from(self.loaded())), DT / SINKS);
         let to = if self.sunk >= 1.0 { 1.0 } else { 0.0 };
         let was = self.down;
         self.down = near(self.down, to, DT / FALLS);
@@ -184,6 +228,7 @@ impl Bath {
         }
 
         let time = at as f32 * DT;
+        self.play(time);
         let shut = (self.up < 0.7).then(plan::shutter);
         for index in 0..BALLS {
             if let Some(what) = self.fly(index, time, solids, shut) {
@@ -203,6 +248,42 @@ impl Bath {
         } else {
             0.0
         };
+    }
+
+    /// Whether there is a ball in the bowl.
+    pub fn loaded(&self) -> bool {
+        self.balls.iter().any(|ball| ball.has == Has::Bowl)
+    }
+
+    /// Seconds the shutter still stays up if nobody touches the wheel again, if it is up.
+    pub fn stays_up(&self) -> Option<f32> {
+        let down = 0.8 * LIFTS * WOUND;
+        (self.up >= 0.8 || self.wound > WOUND * LIFTS).then(|| (self.wound - down).max(0.0) / WOUND * RUNS)
+    }
+
+    /// Seconds until the bridge is down, if there is a ball in the bowl.
+    pub fn comes_down(&self) -> Option<f32> {
+        (self.sunk > 0.0).then(|| (1.0 - self.sunk) * SINKS + (1.0 - self.down) * FALLS)
+    }
+
+    /// Lets the ball go round that shows what the water is for, `time` seconds after everybody's time began.
+    fn play(&mut self, time: f32) {
+        let ball = &mut self.balls[SHOWS];
+        if !self.shows || matches!(ball.has, Has::Hand(_)) {
+            // Whoever takes it has understood.
+            self.shows = false;
+            return;
+        }
+        let (at, wet) = shows(time);
+        if wet && ball.has == Has::Air {
+            self.heard = Some((Heard::Splash, at));
+        }
+        ball.has = if wet { Has::Water } else { Has::Air };
+        (ball.was, ball.at) = (ball.at, at);
+        ball.speed = (ball.at - ball.was) / DT;
+        (ball.way, ball.air) = (Side::Pink, Side::Pink);
+        let axis = Vec3::new(0.6, 0.2, 0.75).normalize();
+        ball.turn = (Quat::from_axis_angle(axis, ball.speed.length().min(3.0) * 0.8 * DT) * ball.turn).normalize();
     }
 
     /// The ball in the hand of `side`.
@@ -238,6 +319,8 @@ impl Bath {
                     (ball.at, ball.was, ball.speed) = (moment.hand, moment.hand, speed);
                     (ball.has, ball.way) = (Has::Air, side);
                     ball.air = Side::nearest(moment.hand);
+                    // Somebody has thrown one: nobody has to be shown any more.
+                    self.shows = false;
                 }
             }
             _ => {}
@@ -256,6 +339,9 @@ impl Bath {
         solids: &[Block],
         shut: Option<Block>,
     ) -> Option<Heard> {
+        if self.shows && index == SHOWS {
+            return None;
+        }
         let ball = &mut self.balls[index];
         ball.was = ball.at;
         match ball.has {

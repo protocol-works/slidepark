@@ -1,17 +1,18 @@
 //! Who is to be seen, and how they stand: the others, the robes on their hooks, the one in the mirror, and
 //! in the end everybody there has been.
 
-use std::f32::consts::PI;
-
 use relic::prelude::*;
 
 use super::Looks;
-use super::robes::{Figure, HANGS};
+use super::robes::Figure;
 use crate::echo::Moment;
 use crate::zones::yous::bath::ROUND;
 use crate::zones::yous::finale::{AT_LAST, RETURNS};
-use crate::zones::yous::plan::{HALF, INSIDE, Side, mirror};
+use crate::zones::yous::plan::{HALF, Side, hook};
 use crate::zones::yous::state::{MOST, Time, WAVES, Yous, height};
+
+/// Seconds a robe shakes its collar.
+const SHAKES: f32 = 2.6;
 
 impl Looks {
     /// Everybody who is to be seen.
@@ -24,9 +25,7 @@ impl Looks {
         };
         let waves = yous.waved < WAVES;
         for side in Side::ALL {
-            // The one in the mirror does what the player does, on the other side of the glass.
             if side == yous.side {
-                self.figures.push(mirrored(yous));
                 continue;
             }
             if let (Some(moment), None) = (yous.robe(side), ended) {
@@ -131,43 +130,28 @@ fn robe(yous: &Yous, side: Side, moment: &Moment, steps: (f32, f32), waves: bool
             figure.hands[0] = Vec3::new(0.42 + k, 1.86, -0.12);
         }
     }
+    if yous.dropped == Some(side) && yous.since < SHAKES {
+        // What one has just done was less than what they did before: that is how they take it.
+        figure.looks = (yous.since * 13.0).sin() * 0.55 * (1.0 - yous.since / SHAKES);
+    }
     let near = figure.at - side.down() * 1.2;
     let mine = yous.feet - yous.side.down() * 1.2;
     let off = near.distance(mine);
-    if off < 2.6 {
+    if off < 3.2 {
         // They have seen it coming.
-        let k = ((2.6 - off) / 1.2).clamp(0.0, 1.0);
+        let k = ((3.2 - off) / 1.4).clamp(0.0, 1.0);
         let to = figure.own((near + mine) * 0.5 - side.down() * 0.25);
         figure.hands[0] = figure.hands[0].lerp(to.clamp_length_max(1.9), k);
     }
     figure
 }
 
-/// The robe of an attempt, on the hook at the back of its cabin.
+/// The robe of an attempt, limp on the hook at the back of its cabin.
 fn hung(side: Side) -> Figure {
-    let at = side.lies(INSIDE - 1.1, 0.32, HALF.z - 0.3);
+    let at = side.lies(hook(side), 0.36, HALF.z - 0.17);
     let mut figure = Figure::new(at, side.turn().inverse(), side.colour());
-    figure.hands = HANGS.map(|hand| hand * Vec3::new(0.85, 0.94, 0.0));
-    figure
-}
-
-/// Whoever is in the mirror.
-fn mirrored(yous: &Yous) -> Figure {
-    let side = yous.side;
-    let (a, b, front) = mirror(side);
-    let own = side.way(yous.feet) + Vec3::Y * HALF.y;
-    // As far behind the glass as the player is before it, as far as there is room.
-    let x = (own.x + 2.4).clamp(a + 0.4, b - 0.4);
-    let z = (2.0 * front - own.z).clamp(front - 0.75, front - 0.45);
-    let look = side.way(yous.look);
-    let yaw = (-look.x).atan2(-look.z);
-    let turn = side.turn().inverse() * Quat::from_rotation_y(PI - yaw);
-    let at = side.lies(x, own.y.clamp(0.0, 0.4), z);
-    let mut figure = Figure::new(at, turn, side.colour());
-    // Their left is the player's right.
-    figure.hands[1] = Vec3::new(-0.3, 1.28, -0.4);
-    if yous.waved < WAVES {
-        figure.hands[1] = Vec3::new(-0.42 - (yous.waved * 7.0).sin() * 0.16, 1.86, -0.12);
-    }
+    // Two sleeves that hang straight down, with nothing in them.
+    figure.hands = [Vec3::new(0.115, 0.70, 0.0), Vec3::new(-0.115, 0.70, 0.0)];
+    figure.limp = true;
     figure
 }

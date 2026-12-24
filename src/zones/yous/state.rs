@@ -1,21 +1,25 @@
 //! Who has a turn, whose time it is, and what the bathhouse does with the player.
 //!
 //! Everybody has the same three quarters of a minute. It begins when the player steps out of their cabin,
-//! and with it all that the others did begins again. Switching the goggles is the next one's turn: the
-//! attempt is hung up as a robe if anything was done in it, everything runs back to where it was, and the
+//! and with it all that the others did begins again. Switching the goggles is the next one's turn, and so is the
+//! end of that time: the attempt stays in the room as a robe, everything runs back to where it was, and the
 //! player steps out as somebody else. When all three stand on their plates at once, time stops mattering.
-//! What the game is told of all this every tick is in `tell.rs`.
+//! How a turn ends and the next begins is in `turns.rs`, what the game is told every tick in `tell.rs`.
 
 use relic::prelude::*;
 
 use super::bath::{BALLS, Bath, Heard, TOGETHER, WOUND};
-use super::plan::{self, Block, HALF, INSIDE, SILL, Side, in_cabin, on_plate};
+use super::plan::{self, Block, HALF, Side, in_cabin, on_plate};
 use super::ride::{self, Lift};
 use crate::echo::{Beats, Deed, Faint, Moment, RATE, Track};
 use crate::interact::film::{Acts, Facts, Machine, Story, Year};
 
 mod meet;
 mod tell;
+mod turns;
+
+pub use turns::Worth;
+use turns::Score;
 
 /// Seconds an attempt lasts.
 pub const LASTS: f32 = 45.0;
@@ -28,6 +32,10 @@ const KEPT: u32 = 3;
 /// round, this) it is the only one that shows both who that is and that it all begins again.
 pub const LOOKS: f32 = 1.5;
 pub const BACK: f32 = 1.7;
+/// Seconds after the end of one's time until the lids shut by themselves.
+pub const LINGERS: f32 = 2.8;
+/// So many seconds before that end it begins to tick.
+const TICKS: u32 = 5;
 /// How many times as fast time goes while the tap runs.
 const HURRY: f32 = 4.0;
 /// Seconds a wave takes, and the ring of light of two hands.
@@ -52,24 +60,12 @@ pub enum Time {
     Waits,
     /// It runs. With the tap one can let it do so without having `left` the cabin.
     Runs { left: bool },
-    /// It is over, and everything stands still.
-    Up,
+    /// It is over and everything stands still, for `t` seconds so far. Then it is the next one's turn.
+    Up { t: f32 },
     /// All three lamps have burnt together: the iris is open for good, for `t` seconds.
     Open { t: f32 },
     /// Through the iris, on the way out.
     Out,
-}
-
-/// How much an attempt is worth: one that did less never takes the place of one that did more.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Worth {
-    /// Nobody stepped out.
-    #[default]
-    Nothing,
-    /// Somebody walked about.
-    Walked,
-    /// Somebody did something.
-    Did,
 }
 
 /// The tap by the cabin of whoever the player is.
@@ -100,10 +96,16 @@ pub struct Yous {
     beats: Beats,
     /// What the player does now.
     live: Track,
-    worth: Worth,
-    /// What each of the three did when it was last worth anything.
+    score: Score,
+    /// The best that each of the three has done so far, if they have had a turn, and how much it is worth.
     pub robes: [Track; 3],
-    worths: [Worth; 3],
+    worths: [Option<Worth>; 3],
+    /// Whose last attempt was worth less than the one before it, which stays, and seconds since the last turn began.
+    pub dropped: Option<Side>,
+    pub since: f32,
+    /// In which seconds the shutter is up and the bridge is down, as far as one can know: what the clock shows.
+    pub opens: [bool; LASTS as usize],
+    pub downs: [bool; LASTS as usize],
     pub bath: Bath,
     /// How everything stood, every so many beats.
     past: Vec<Bath>,
@@ -135,6 +137,8 @@ pub struct Yous {
     solids: Vec<Block>,
     /// Most lamps that burnt at once.
     lit: usize,
+    /// The last second that ticked.
+    ticked: u32,
 }
 
 impl Default for Yous {
@@ -144,9 +148,13 @@ impl Default for Yous {
             time: Time::Waits,
             beats: Beats::default(),
             live: Track::lasting(LASTS),
-            worth: Worth::Nothing,
+            score: Score::default(),
             robes: std::array::from_fn(|_| Track::lasting(LASTS)),
-            worths: [Worth::Nothing; 3],
+            worths: [None; 3],
+            dropped: None,
+            since: 99.0,
+            opens: [false; LASTS as usize],
+            downs: [false; LASTS as usize],
             bath: Bath::default(),
             past: Vec::with_capacity((LASTS * RATE) as usize / KEPT as usize + 2),
             faint: (0..MOST).map(|_| Faint::lasting(LASTS)).collect(),
@@ -170,6 +178,7 @@ impl Default for Yous {
                 .map(|(block, _)| block)
                 .collect(),
             lit: 0,
+            ticked: 0,
         };
         yous.rewind();
         yous
@@ -217,7 +226,7 @@ impl Yous {
 
     /// What `side` is doing, if they are in the room and not the player.
     pub fn robe(&self, side: Side) -> Option<Moment> {
-        if side == self.side || self.worths[side as usize] == Worth::Nothing {
+        if side == self.side || !self.hangs(side) {
             return None;
         }
         let (beat, part) = self.now();
@@ -230,14 +239,29 @@ impl Yous {
             || matches!(self.time, Time::Back { quick: false, t, .. } if t < LOOKS)
     }
 
-    /// Whether a robe hangs in the cabin of `side`.
+    /// Whether `side` has had a turn, of which something is left.
     pub fn hangs(&self, side: Side) -> bool {
-        self.worths[side as usize] > Worth::Nothing
+        self.worths[side as usize].is_some()
+    }
+
+    /// Whether there is anybody but the player, to be waited for.
+    pub fn others(&self) -> bool {
+        Side::ALL.iter().any(|side| *side != self.side && self.hangs(*side))
+    }
+
+    /// Whose lamps are to be seen burning: whoever has just begun has not come to their plate yet, though everything
+    /// still runs back.
+    pub fn lamps(&self) -> [bool; 3] {
+        let mut lamps = self.shown().lamps;
+        if matches!(self.time, Time::Back { .. }) {
+            lamps[self.side as usize] = false;
+        }
+        lamps.map(|on| on || self.open())
     }
 
     /// How much what `side` has done is worth.
     #[cfg(test)]
-    pub fn has_done(&self, side: Side) -> Worth {
+    pub fn has_done(&self, side: Side) -> Option<Worth> {
         self.worths[side as usize]
     }
 
@@ -254,100 +278,6 @@ impl Yous {
     /// Whether the room is open for good.
     pub fn open(&self) -> bool {
         matches!(self.time, Time::Open { .. } | Time::Out)
-    }
-
-    /// Back to the first beat, with the player's attempt empty.
-    fn rewind(&mut self) {
-        self.beats.rewind();
-        self.bath = Bath::default();
-        self.past.clear();
-        self.past.push(self.bath);
-        self.live.begin(Quat::IDENTITY);
-        self.worth = Worth::Nothing;
-        self.clapped = None;
-        (self.deed, self.wound) = (None, 0.0);
-        self.time = Time::Waits;
-    }
-
-    /// Hangs up what the player has done, if it is worth it.
-    fn hang(&mut self) {
-        let own = self.side as usize;
-        if self.worth == Worth::Nothing {
-            return;
-        }
-        let slot = self.attempts.min(MOST - 1);
-        if self.attempts >= MOST {
-            // The oldest is forgotten.
-            self.faint.rotate_left(1);
-        }
-        self.faint[slot].recall(own as u8, &self.live);
-        self.attempts += 1;
-        if self.worth >= self.worths[own] {
-            std::mem::swap(&mut self.live, &mut self.robes[own]);
-            self.worths[own] = self.worth;
-        }
-    }
-
-    /// Who comes after the player: the next with a robe, or the first without one. Until something has
-    /// been done there is nobody else.
-    fn after(&self) -> Side {
-        let mut next = self.side;
-        for _ in 0..3 {
-            next = next.next();
-            let before = Side::ALL.iter().take_while(|s| **s != next);
-            if self.hangs(next) || before.clone().all(|side| self.hangs(*side)) {
-                return next;
-            }
-        }
-        self.side
-    }
-
-    /// The player is back in their cabin: the attempt is over, and there may be another.
-    fn home(&mut self, acts: &mut Acts) {
-        let from = self.beats.now().0;
-        self.hang();
-        acts.empties = true;
-        self.hand = None;
-        self.live.begin(Quat::IDENTITY);
-        let quick = std::mem::take(&mut self.worth) == Worth::Nothing;
-        self.time = Time::Back {
-            from,
-            t: LOOKS,
-            quick,
-        };
-    }
-
-    /// The goggles were switched: the next one's turn.
-    fn turn(&mut self, acts: &mut Acts) {
-        let from = self.beats.now().0;
-        let last = self.side;
-        self.hang();
-        self.side = self.after();
-        // What is held stays with whoever held it.
-        acts.empties = true;
-        self.hand = None;
-        self.live.begin(Quat::IDENTITY);
-        self.worth = Worth::Nothing;
-        self.time = Time::Back {
-            from,
-            t: 0.0,
-            quick: from == 0,
-        };
-        self.lift = Lift::default();
-        // The first thing to be seen is who one was a moment ago.
-        let feet = self.side.lies(INSIDE, 0.0, SILL + 0.2);
-        let eye = feet - self.side.down() * 1.62;
-        let at = if last != self.side && self.hangs(last) {
-            (self.robes[last as usize].between(from, 0.0))
-                .map_or(Vec3::ZERO, |moment| moment.feet - last.down() * 1.2)
-        } else {
-            self.side.lies(INSIDE, 1.5, 0.0)
-        };
-        let way = self.side.way(at - eye);
-        let yaw = (-way.x).atan2(-way.z);
-        let pitch = way.y.atan2(way.x.hypot(way.z)).clamp(-1.2, 1.0);
-        acts.put = Some((self.side.own(feet), yaw, pitch));
-        self.feet = feet;
     }
 
     /// What the player's hands did since the last tick.
@@ -374,19 +304,19 @@ impl Yous {
 
     /// One tick of an attempt.
     fn run(&mut self, dt: f32, acts: &mut Acts) {
-        let speed = if self.tap == Tap::Pours { HURRY } else { 1.0 };
+        let hurries = self.tap == Tap::Pours && self.others();
+        let speed = if hurries { HURRY } else { 1.0 };
         for beat in self.beats.step(dt * speed) {
             let moment = self.moment();
             if !self.live.write(beat, moment) {
-                self.time = Time::Up;
+                self.time = Time::Up { t: 0.0 };
                 return;
             }
             let all = Side::ALL.map(|side| {
                 if side == self.side {
                     Some(moment)
                 } else {
-                    let there = self.worths[side as usize] > Worth::Nothing;
-                    (self.robes[side as usize].stays(beat)).filter(|_| there)
+                    (self.robes[side as usize].stays(beat)).filter(|_| self.hangs(side))
                 }
             });
             let (up, down) = (self.bath.up, self.bath.down);
@@ -395,15 +325,16 @@ impl Yous {
                 self.past.push(self.bath);
             }
             if let Some((what, at)) = self.bath.heard {
-                // Borrowed from other rooms, as long as this one is grey boxes.
-                let (name, gain) = match what {
-                    Heard::Splash => ("water-lands", 1.0),
-                    Heard::Bounce => ("model-pat", 0.7),
-                    Heard::Clank => ("tin-lands", 1.0),
-                    Heard::Landed => ("giant-thud", 1.0),
-                    Heard::Lamp(_) => ("model-bell", 1.0),
+                let name = match what {
+                    Heard::Splash => "yous-splash",
+                    Heard::Bounce => "yous-bounce",
+                    Heard::Clank => "yous-bowl",
+                    Heard::Landed => "yous-bridge",
+                    Heard::Lamp(Side::Pink) => "yous-lamp-pink",
+                    Heard::Lamp(Side::Green) => "yous-lamp-green",
+                    Heard::Lamp(Side::Blue) => "yous-lamp-blue",
                 };
-                acts.cue(name, self.side.own(at), gain);
+                acts.cue(name, self.side.own(at), 1.0);
             }
             // The tap runs until what one waits for has come.
             let lamps = self.bath.lamps;
@@ -416,11 +347,30 @@ impl Yous {
                 self.tap = Tap::Spent;
             }
             self.lit = self.lit.max(lamps.iter().filter(|on| **on).count());
+            self.mark(beat);
+            self.score.sees(&self.bath);
+            let left = (LASTS * RATE) as u32 - beat;
+            if left.is_multiple_of(RATE as u32) && left / RATE as u32 <= TICKS {
+                acts.cue("yous-tick", self.side.own(plan::LAMPS[1]), 1.0);
+            }
             if self.bath.together >= TOGETHER {
                 self.hang();
                 self.time = Time::Open { t: 0.0 };
                 return;
             }
+        }
+    }
+
+    /// What there is to hear of the tap and of the clock while it runs back or hurries.
+    fn sounds(&mut self, acts: &mut Acts) {
+        if self.tap == Tap::Pours {
+            let [x, y, z] = plan::tap(self.side);
+            acts.cue("yous-pours", self.side.own(self.side.lies(x, y, z)), 0.9);
+        }
+        let second = self.now().0 / RATE as u32;
+        let runs = matches!(self.time, Time::Back { quick: false, .. }) || (self.pours() && self.others());
+        if std::mem::replace(&mut self.ticked, second) != second && runs {
+            acts.cue("yous-tick", self.side.own(plan::LAMPS[1]), 0.7);
         }
     }
 
@@ -441,13 +391,11 @@ impl Yous {
 
     /// How much what the player does is worth so far.
     fn weigh(&mut self) {
-        let did = self.deed.is_some() || self.wound > 0.0 || on_plate(self.side, self.feet);
-        let out = self.side.lies(INSIDE, 0.0, SILL);
-        if did {
-            self.worth = Worth::Did;
-        } else if self.feet.distance(out) > 1.5 {
-            self.worth = self.worth.max(Worth::Walked);
-        }
+        self.score.did |= self.deed.is_some() || self.wound > 0.0;
+        self.score.wound |= self.wound > 0.0;
+        self.score.lit = on_plate(self.side, self.feet);
+        let out = self.side.lies(plan::inside(self.side), 0.0, plan::SILL);
+        self.score.walked |= self.feet.distance(out) > 2.4;
     }
 }
 
@@ -468,11 +416,11 @@ impl Machine for Yous {
         acts.follows = u32::MAX;
         let changed = self.year.replace(facts.year).is_some_and(|y| y != facts.year);
         self.wound += self.turns(facts, WHEEL) * super::WHEEL_STATE;
-        let tap = TAPS + self.side as usize;
+        let own_tap = TAPS + self.side as usize;
         let mut opens = 0.0;
         for index in TAPS..TAPS + 3 {
             let turned = self.turns(facts, index);
-            if index == tap {
+            if index == own_tap {
                 opens = turned;
             }
         }
@@ -482,14 +430,18 @@ impl Machine for Yous {
                 self.look = self.side.back(facts.look);
                 self.palm = palm(self.side, self.eye, self.look);
             }
-            if changed && !self.open() {
+            let over = matches!(self.time, Time::Up { t } if t > LINGERS);
+            if (changed || over) && !self.open() {
                 self.turn(acts);
+                // Nobody has switched anything: the lids shut by themselves.
+                acts.blinks = !changed;
                 self.offer(acts);
                 self.tell(acts);
                 acts.footing = crate::player::Footing::default();
                 return;
             }
         }
+        self.since += dt;
         self.hands(facts);
         if facts.waves {
             self.waved = 0.0;
@@ -505,31 +457,29 @@ impl Machine for Yous {
                 *t += dt * if inside { 1.0 } else { 3.0 };
                 if *quick || *t >= LOOKS + BACK || *from == 0 {
                     self.rewind();
+                    // The clock is back at the top.
+                    acts.cue("yous-begins", self.side.own(plan::LAMPS[1]), 0.8);
                 }
             }
             Time::Waits => {
-                // As long as there is only one of them they may look about: their time begins with the
-                // first thing they do. After that it begins on the threshold, for all.
-                let alone = self.worths == [Worth::Nothing; 3];
-                let does = self.deed.is_some() || self.wound > 0.0 || on_plate(self.side, self.feet);
-                let begins = !inside && (does || !alone);
-                if facts.feet.is_some() && (begins || self.tap == Tap::Pours) {
+                if facts.feet.is_some() && (!inside || (self.tap == Tap::Pours && self.others())) {
                     self.time = Time::Runs { left: !inside };
                 }
             }
-            Time::Runs { left: true } | Time::Up if inside => self.home(acts),
+            Time::Runs { left: true } if inside => self.home(acts),
             Time::Runs { left } => {
                 *left |= !inside;
                 self.weigh();
                 self.run(dt, acts);
             }
-            Time::Up => {}
+            Time::Up { t } => *t += dt,
             Time::Open { t } => {
                 *t += dt;
                 self.loosen(dt);
             }
             Time::Out => {}
         }
+        self.sounds(acts);
         self.meet(dt, acts);
         if self.time == Time::Out {
             acts.footing = crate::player::Footing::default();

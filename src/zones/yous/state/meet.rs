@@ -5,7 +5,7 @@ use crate::interact::film::Acts;
 use crate::zones::yous::plan::Side;
 
 /// How near somebody has to come to oneself to clap hands.
-const CLAP: f32 = 1.15;
+const CLAP: f32 = 1.6;
 
 impl Yous {
     /// Two of the same person who pass each other clap hands.
@@ -36,7 +36,7 @@ impl Yous {
             Some((side, at)) if self.clapped != Some(side) => {
                 self.clapped = Some(side);
                 self.clap = Some(Clap { at, t: 0.0 });
-                acts.cue("terminus-clap", self.side.own(at), 1.0);
+                acts.cue("yous-clap", self.side.own(at), 1.0);
             }
             None => self.clapped = None,
             _ => {}

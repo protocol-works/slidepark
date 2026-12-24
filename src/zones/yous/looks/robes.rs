@@ -1,18 +1,20 @@
-//! Bathrobes with nobody in them, for now of a few simple shapes: everybody the player has been, on any
-//! wall, the one in the mirror, and the player's own cuff.
+//! Bathrobes with nobody in them: everybody the player has been, on any wall, in this room and in every one that is
+//! to be seen through its arches, and the player's own sleeve.
 
 use std::f32::consts::PI;
 
 use relic::core::color::{hex_rgb, srgb_to_linear};
 use relic::prelude::*;
 
-use crate::interact::kit::{Parts, plain};
+use super::row::Rooms;
+use crate::zones::guests::robe::{self, SHOULDER, SLEEVE};
 use crate::zones::yous::finale::AT_LAST;
 
-/// Most robes at once.
-const MOST: usize = AT_LAST + 6;
-/// Where the shoulders are, for somebody at the origin who looks along `-Z`.
-const SHOULDER: Vec3 = Vec3::new(0.19, 1.36, 0.0);
+/// Most robes in one room, and in all of them.
+const MOST: usize = AT_LAST + 8;
+const ALL: usize = 900;
+/// From how far off they are made of fewer corners, in metres.
+const FAR: [f32; 2] = [6.5, 21.0];
 
 /// One robe and how it stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,15 +28,19 @@ pub struct Figure {
     pub walks: f32,
     /// Where its hands are, right and left, in its own frame.
     pub hands: [Vec3; 2],
-    /// How far the collar is turned from the way it stands, in radians.
+    /// How far it has turned round to look at somebody, in radians.
     pub looks: f32,
     /// Its colour, sRGB, and how large it is.
     pub colour: u32,
     pub size: f32,
+    /// Whether it is the player's own: they do not see themselves in the room they are in.
+    pub own: bool,
+    /// It hangs on a hook: flat, narrow, and without slippers.
+    pub limp: bool,
 }
 
 /// Hands that hang.
-pub const HANGS: [Vec3; 2] = [Vec3::new(0.29, 0.86, -0.06), Vec3::new(-0.29, 0.86, -0.06)];
+pub const HANGS: [Vec3; 2] = [Vec3::new(0.27, 0.80, -0.05), Vec3::new(-0.27, 0.80, -0.05)];
 
 impl Figure {
     /// Somebody who stands there and does nothing.
@@ -48,6 +54,8 @@ impl Figure {
             looks: 0.0,
             colour,
             size: 1.0,
+            own: false,
+            limp: false,
         }
     }
 
@@ -57,13 +65,22 @@ impl Figure {
     }
 }
 
+/// Where everything of one robe is.
+#[derive(Clone, Copy)]
+struct Hangs {
+    body: Mat4,
+    /// Right and left: the upper half of a sleeve, the lower one, the cuff, the slipper.
+    limbs: [[Mat4; 4]; 2],
+    colour: [f32; 3],
+    own: bool,
+}
+
 /// Everybody's bodies, collars, sleeves and slippers, one mesh each.
 pub struct Robes {
     body: NodeId,
-    collar: NodeId,
-    sleeve: NodeId,
-    cuff: NodeId,
-    slipper: NodeId,
+    trim: NodeId,
+    limbs: [NodeId; 4],
+    hang: Vec<Hangs>,
 }
 
 /// Where whoever is not there is: too small to be seen.
@@ -71,163 +88,159 @@ const NOWHERE: Mat4 = Mat4::from_cols_array(&[
     1e-4, 0.0, 0.0, 0.0, 0.0, 1e-4, 0.0, 0.0, 0.0, 0.0, 1e-4, 0.0, 0.0, -40.0, 0.0, 1.0,
 ]);
 
-impl Robes {
-    /// All of them under `room`.
-    pub fn new(scene: &mut Scene, room: NodeId) -> Self {
-        let up = Quat::IDENTITY;
-        let mut body = Parts::new();
-        body.turned(
-            &[
-                (0.27, 0.16),
-                (0.255, 0.45),
-                (0.215, 0.80),
-                (0.185, 1.0),
-                (0.19, 1.18),
-                (0.20, 1.32),
-                (0.13, 1.44),
-                (0.075, 1.47),
-                (0.065, 1.42),
-            ],
-            22,
-            Vec3::ZERO,
-            up,
-        );
-        // The belt, and the edge of the cloth that says where the front is.
-        body.ring(Vec3::Y * 0.98, Vec3::Y, 0.19, 0.022);
-        let mut collar = Parts::new();
-        collar.ring(
-            Vec3::new(0.0, 1.45, -0.01),
-            Vec3::new(0.0, 1.0, 0.34).normalize(),
-            0.105,
-            0.036,
-        );
-        for side in [-1.0_f32, 1.0] {
-            collar.bent(
-                &[
-                    Vec3::new(side * 0.09, 1.43, -0.07),
-                    Vec3::new(side * 0.07, 1.25, -0.19),
-                    Vec3::new(side * 0.01, 1.04, -0.2),
-                ],
-                0.03,
-                8,
-            );
+/// Half a sleeve from one place to another.
+fn along(from: Vec3, to: Vec3) -> Mat4 {
+    let way = to - from;
+    let turn = Quat::from_rotation_arc(Vec3::Y, way.normalize_or(Vec3::NEG_Y));
+    let long = way.length().max(1e-3);
+    Mat4::from_scale_rotation_translation(Vec3::new(1.0, long, 1.0), turn, from)
+}
+
+/// The elbow of an arm from `shoulder` to `hand`: it hangs down and a little outwards.
+fn elbow(shoulder: Vec3, hand: Vec3) -> Vec3 {
+    let (a, b) = SLEEVE;
+    let way = hand - shoulder;
+    let far = way.length().clamp(0.05, 4.0);
+    let along = way / far;
+    if far >= a + b {
+        return shoulder + way * (a / (a + b));
+    }
+    let k = ((far * far + a * a - b * b) / (2.0 * far)).clamp(-a, a);
+    let off = (a * a - k * k).max(0.0).sqrt();
+    let falls = Vec3::new(shoulder.x.signum() * 0.35, -1.0, 0.25);
+    let out = (falls - along * falls.dot(along)).normalize_or(Vec3::Z);
+    shoulder + along * k + out * off
+}
+
+impl Hangs {
+    fn of(figure: &Figure) -> Self {
+        let step = figure.walked * 4.2;
+        let (swing, bob) = (step.sin() * 0.035 * figure.walks, (step * 2.0).cos().abs() * 0.03 * figure.walks);
+        // Cloth leans back a little when its wearer hurries.
+        let lean = Quat::from_rotation_y(figure.looks)
+            * Quat::from_rotation_z(swing) * Quat::from_rotation_x(-0.05 * figure.walks);
+        let stands = Mat4::from_scale_rotation_translation(Vec3::splat(figure.size), figure.turn, figure.at);
+        let mut body = stands * Mat4::from_rotation_translation(lean, Vec3::Y * bob);
+        if figure.limp {
+            body *= Mat4::from_scale(Vec3::new(0.62, 1.0, 0.42));
         }
-        let mut sleeve = Parts::new();
-        sleeve.turned(&[(0.075, 0.0), (0.085, 0.5), (0.105, 1.0), (0.085, 0.97)], 16, Vec3::ZERO, up);
-        let mut cuff = Parts::new();
-        cuff.ring(Vec3::ZERO, Vec3::Y, 0.1, 0.022);
-        let mut slipper = Parts::new();
-        slipper.egg(Vec3::new(0.055, 0.045, 0.13), Vec3::Y * 0.045, up);
-        let mut add = |parts: Parts, hex: u32, count: usize, name: &str| {
-            let geometry = Geometry::custom(parts.mesh());
-            let mesh = InstancedMesh::new(geometry, plain(hex, 0.95, 0.0).with_double_sided(true), count)
+        let limbs = [1.0_f32, -1.0].map(|side| {
+            let k = usize::from(side < 0.0);
+            let shoulder = SHOULDER * Vec3::new(side, 1.0, 1.0);
+            let mut hand = figure.hands[k];
+            if (hand - HANGS[k]).length_squared() < 1e-4 {
+                hand.z += step.sin() * side * 0.16 * figure.walks;
+            } else {
+                hand = Quat::from_rotation_y(-figure.looks) * hand;
+            }
+            let elbow = elbow(shoulder, hand);
+            let turn = Quat::from_rotation_arc(Vec3::Y, (hand - elbow).normalize_or(Vec3::NEG_Y));
+            let walk = (step + if side > 0.0 { 0.0 } else { PI }).sin();
+            let slipper = Vec3::new(
+                0.085 * side,
+                (walk * 0.08 * figure.walks).max(0.0),
+                -0.01 - walk * 0.2 * figure.walks,
+            );
+            let feet = Quat::from_rotation_y(figure.looks * 0.7);
+            let slipper = feet * slipper;
+            let toes = feet
+                * Quat::from_rotation_y(-0.10 * side)
+                * Quat::from_rotation_x((-walk * 0.35 * figure.walks).min(0.0));
+            [
+                body * along(shoulder, elbow),
+                body * along(elbow, hand),
+                body * Mat4::from_rotation_translation(turn, hand),
+                if figure.limp { NOWHERE } else { stands * Mat4::from_rotation_translation(toes, slipper) },
+            ]
+        });
+        Self {
+            body,
+            limbs,
+            colour: srgb_to_linear(hex_rgb(figure.colour)),
+            own: figure.own,
+        }
+    }
+}
+
+impl Robes {
+    /// All of them under `room`, of `cloth`.
+    pub fn new(works: &mut super::Works<'_>, cloth: StandardMaterial) -> Self {
+        let cuts = robe::robes();
+        let mut add = |of: fn(&robe::Robe) -> &Geometry, hex: u32, each: usize, name: &str| {
+            let mut mesh = InstancedMesh::new(of(&cuts[0]).clone(), cloth.with_color_hex(hex), ALL * each + 1)
                 .with_name(name)
                 .with_pickable(false)
-                .with_frustum_culled(false);
-            scene.add_instanced_mesh_to(room, mesh)
+                .with_frustum_culled(true);
+            for (cut, far) in cuts[1..].iter().zip(FAR) {
+                mesh.push_lod_level(far, of(cut).clone());
+            }
+            works.crowd(mesh)
         };
+        const WHITE: u32 = 0xf4_f0_e6;
         Self {
-            body: add(body, 0xffffff, MOST, "robe"),
-            collar: add(collar, 0xf6f1e6, MOST, "robe-collar"),
-            sleeve: add(sleeve, 0xffffff, MOST * 2 + 1, "robe-sleeve"),
-            cuff: add(cuff, 0xf6f1e6, MOST * 2 + 1, "robe-cuff"),
-            slipper: add(slipper, 0xf6f1e6, MOST * 2, "robe-slipper"),
+            body: add(|cut| &cut.body, 0xff_ff_ff, 1, "robe"),
+            trim: add(|cut| &cut.trim, WHITE, 1, "robe-trim"),
+            limbs: [
+                add(|cut| &cut.upper, 0xff_ff_ff, 2, "robe-sleeve"),
+                add(|cut| &cut.fore, 0xff_ff_ff, 2, "robe-sleeve"),
+                add(|cut| &cut.cuff, WHITE, 2, "robe-cuff"),
+                add(|cut| &cut.slipper, WHITE, 2, "robe-slipper"),
+            ],
+            hang: Vec::with_capacity(MOST),
         }
     }
 
-    /// Draws `all`, and the player's own sleeve from the first to the second place of `own`.
-    pub fn show(&self, scene: &mut Scene, all: &[Figure], own: ([Vec3; 2], u32)) {
-        let frame = |figure: &Figure| {
-            let swing = (figure.walked * 4.2).sin() * 0.035 * figure.walks;
-            let bob = (figure.walked * 8.4).cos().abs() * 0.03 * figure.walks;
-            Mat4::from_scale_rotation_translation(
-                Vec3::splat(figure.size),
-                figure.turn * Quat::from_rotation_z(swing),
-                figure.at + figure.turn * Vec3::Y * bob,
-            )
+    /// Draws `all` in every one of `rooms`, and the player's own sleeve from elbow to hand.
+    pub fn show(&mut self, scene: &mut Scene, all: &[Figure], (sleeve, hex): ([Vec3; 2], u32), rooms: &Rooms) {
+        self.hang.clear();
+        self.hang.extend(all.iter().take(MOST).map(Hangs::of));
+        let hang = &self.hang;
+        let each = hang.len();
+        // Of many there are not so many rooms full.
+        let rooms = rooms.for_robes(each, ALL);
+        let count = each * rooms.len();
+        let who = |i: usize| -> Option<(Mat4, &Hangs)> {
+            let (room, one) = (rooms.get(i / each.max(1))?, hang.get(i % each.max(1))?);
+            (i >= each || !one.own).then_some((*room, one))
         };
-        let tint = |hex: u32| srgb_to_linear(hex_rgb(hex));
-        // Only as many as there are.
-        let all = &all[..all.len().min(MOST)];
-        let one = all.len().max(1);
-        for (node, count) in [
-            (self.body, one),
-            (self.collar, one),
-            (self.sleeve, 1 + all.len() * 2),
-            (self.cuff, 1 + all.len() * 2),
-            (self.slipper, one * 2),
-        ] {
-            if let Some(mesh) = scene.instanced_mesh_mut(node) {
-                mesh.set_instance_count(count);
-            }
-        }
-        if let Some(mesh) = scene.instanced_mesh_mut(self.body) {
-            mesh.refit_matrices(|i, m| *m = all.get(i).map_or(NOWHERE, frame));
-            for (i, figure) in all.iter().enumerate() {
-                mesh.set_color_at(i, tint(figure.colour));
-            }
-        }
-        if let Some(mesh) = scene.instanced_mesh_mut(self.collar) {
-            mesh.refit_matrices(|i, m| {
-                *m = all.get(i).map_or(NOWHERE, |figure| {
-                    frame(figure) * Mat4::from_rotation_y(figure.looks)
-                });
-            });
-        }
-        // The player's own, and then everybody's right and left.
-        let sleeves = |i: usize| {
-            let Some(i) = i.checked_sub(1) else {
-                return Some((Mat4::IDENTITY, own.0[0], own.0[1], own.1));
+        for (node, tinted) in [(self.body, true), (self.trim, false)] {
+            let Some(mesh) = scene.instanced_mesh_mut(node) else {
+                continue;
             };
-            let figure = all.get(i / 2)?;
-            let side = if i.is_multiple_of(2) { 1.0 } else { -1.0 };
-            let shoulder = SHOULDER * Vec3::new(side, 1.0, 1.0);
-            Some((frame(figure), shoulder, figure.hands[i % 2], figure.colour))
-        };
-        let along = |from: Vec3, to: Vec3| {
-            let way = to - from;
-            let turn = Quat::from_rotation_arc(Vec3::Y, way.normalize_or(Vec3::NEG_Y));
-            (turn, way.length())
-        };
-        if let Some(mesh) = scene.instanced_mesh_mut(self.sleeve) {
-            mesh.refit_matrices(|i, m| {
-                *m = sleeves(i).map_or(NOWHERE, |(frame, from, to, _)| {
-                    let (turn, long) = along(from, to);
-                    frame
-                        * Mat4::from_scale_rotation_translation(Vec3::new(1.0, long, 1.0), turn, from)
-                });
-            });
-            for i in 0..=all.len() * 2 {
-                if let Some((.., colour)) = sleeves(i) {
-                    mesh.set_color_at(i, tint(colour));
+            mesh.set_instance_count(count.max(1));
+            mesh.refit_matrices(|i, m| *m = who(i).map_or(NOWHERE, |(room, one)| room * one.body));
+            if tinted {
+                for i in 0..count {
+                    mesh.set_color_at(i, hang[i % each].colour);
                 }
             }
         }
-        if let Some(mesh) = scene.instanced_mesh_mut(self.cuff) {
+        let own = srgb_to_linear(hex_rgb(hex));
+        for (k, node) in self.limbs.iter().enumerate() {
+            let Some(mesh) = scene.instanced_mesh_mut(*node) else {
+                continue;
+            };
+            mesh.set_instance_count(1 + count * 2);
             mesh.refit_matrices(|i, m| {
-                *m = sleeves(i).map_or(NOWHERE, |(frame, from, to, _)| {
-                    let (turn, _) = along(from, to);
-                    frame * Mat4::from_rotation_translation(turn, to)
-                });
+                *m = match i.checked_sub(1) {
+                    // The player's own: the lower half and its cuff.
+                    None => match k {
+                        1 => along(sleeve[0], sleeve[1]),
+                        2 => {
+                            let way = (sleeve[1] - sleeve[0]).normalize_or(Vec3::Z);
+                            Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Y, way), sleeve[1])
+                        }
+                        _ => NOWHERE,
+                    },
+                    Some(i) => who(i / 2).map_or(NOWHERE, |(room, one)| room * one.limbs[i % 2][k]),
+                };
             });
-        }
-        if let Some(mesh) = scene.instanced_mesh_mut(self.slipper) {
-            mesh.refit_matrices(|i, m| {
-                *m = all.get(i / 2).map_or(NOWHERE, |figure| {
-                    let side = if i.is_multiple_of(2) { 1.0 } else { -1.0 };
-                    let step = (figure.walked * 4.2 + if side > 0.0 { 0.0 } else { PI }).sin();
-                    let off = Vec3::new(
-                        0.09 * side,
-                        (step * 0.08 * figure.walks).max(0.0),
-                        -0.05 - step * 0.2 * figure.walks,
-                    );
-                    Mat4::from_scale_rotation_translation(
-                        Vec3::splat(figure.size),
-                        figure.turn,
-                        figure.at,
-                    ) * Mat4::from_translation(off)
-                });
-            });
+            if k < 2 {
+                mesh.set_color_at(0, own);
+                for i in 0..count * 2 {
+                    mesh.set_color_at(1 + i, hang[(i / 2) % each].colour);
+                }
+            }
         }
     }
 }

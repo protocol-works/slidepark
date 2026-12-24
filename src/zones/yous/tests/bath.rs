@@ -1,6 +1,6 @@
 //! The machinery by itself.
 
-use super::super::bath::{BALLS, Bath, Has};
+use super::super::bath::{BALLS, Bath, Has, SHOWS};
 use super::super::finale::Round;
 use super::super::plan::{Block, solids};
 use super::*;
@@ -33,17 +33,18 @@ fn a_ball_falls_the_way_of_whoever_had_it() {
     for beat in 0..300 {
         bath.beat(beat, &[None; 3], &solids);
     }
-    assert_eq!(bath, Bath::default());
+    // All but the one that shows what the water is for.
+    assert_eq!(bath.balls[..SHOWS], Bath::default().balls[..SHOWS]);
     for side in Side::ALL {
         let mut bath = Bath::default();
-        let start = bath.balls[7].at;
+        let start = bath.balls[6].at;
         let place = side.lies(6.0, 1.2, 8.0);
         for beat in 0..240 {
             let mut all = [None; 3];
             all[side as usize] = Some(Moment {
                 hand: if beat == 0 { start } else { place },
                 deed: match beat {
-                    0 => Some(Deed::Took(7)),
+                    0 => Some(Deed::Took(6)),
                     20 => Some(Deed::Let(Vec3::ZERO)),
                     _ => None,
                 },
@@ -51,9 +52,9 @@ fn a_ball_falls_the_way_of_whoever_had_it() {
             });
             bath.beat(beat, &all, &solids);
         }
-        let own = side.way(bath.balls[7].at) + Vec3::Y * HALF.y;
+        let own = side.way(bath.balls[6].at) + Vec3::Y * HALF.y;
         assert!((own.y - super::super::bath::ROUND).abs() < 0.02, "{side:?}: {own}");
-        assert_eq!(bath.balls[7].way, side);
+        assert_eq!(bath.balls[6].way, side);
     }
 }
 
@@ -62,11 +63,11 @@ fn a_ball_falls_the_way_of_whoever_had_it() {
 fn the_jets_carry_balls_and_the_water_keeps_them() {
     let solids = blocks();
     let mut bath = Bath::default();
-    let start = bath.balls[7].at;
+    let start = bath.balls[6].at;
     let roll = |beat: u32| Moment {
         hand: if beat == 0 { start } else { Side::Pink.lies(0.3, 0.6, 3.0) },
         deed: match beat {
-            0 => Some(Deed::Took(7)),
+            0 => Some(Deed::Took(6)),
             5 => Some(Deed::Let(Vec3::new(0.0, 0.0, -2.0))),
             _ => None,
         },
@@ -75,14 +76,14 @@ fn the_jets_carry_balls_and_the_water_keeps_them() {
     for beat in 0..500 {
         bath.beat(beat, &[Some(roll(beat)), None, None], &solids);
     }
-    assert_eq!(bath.balls[7].has, Has::Water);
+    assert_eq!(bath.balls[6].has, Has::Water);
     let reach = Moment {
         hand: Vec3::new(-2.0, 0.0, 1.0),
         deed: Some(Deed::Took(2)),
         ..Moment::default()
     };
     bath.beat(500, &[None, Some(reach), None], &solids);
-    assert_eq!(bath.holds(Side::Green), Some(7), "ball 2 is still in the basket");
+    assert_eq!(bath.holds(Side::Green), Some(6), "ball 2 is still in the basket");
 }
 
 /// The same attempts always come to the same thing, and no ball ever leaves the room.
