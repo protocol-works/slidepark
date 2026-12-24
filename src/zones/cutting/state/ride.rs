@@ -4,10 +4,14 @@
 use relic::prelude::*;
 
 use super::super::gust;
-use super::super::plan::{Bay, LEDGE, LEDGE_AT, TOP_AT};
+use super::super::plan::{Bay, LEDGE, LEDGE_AT, TOP_AT, ease};
 use super::super::take::{self, ARM, CLOTS, POOL, RIM, SPRING, WIDE};
 use super::{Cutting, DIAMOND, FLYERS, Hold, bay_of, perch};
 use crate::player::RADIUS;
+
+/// When the last of the splash has fallen in, and how much faster time runs back until then.
+const CALM: f32 = 12.0;
+const HURRY: f32 = 5.0;
 
 impl Cutting {
     /// Whether `feet` are where only what hangs there would bear them.
@@ -36,7 +40,13 @@ impl Cutting {
     /// stands on something of it, or is on their way from one thing to the next, unless they stand on
     /// water that falls back up under them; and that goes on until it is as high as it gets.
     pub(super) fn unwinds(&self, bay: Bay, dt: f32) -> f32 {
-        let by = DIAMOND * dt;
+        // Where nothing happens any more it is quickly gone by.
+        let calm = match bay {
+            Bay::Pool => CALM,
+            Bay::Deck => gust::DOWN + 0.2,
+            Bay::Tower => f32::INFINITY,
+        };
+        let by = DIAMOND * dt * (1.0 + HURRY * ease(self.t(bay), calm, calm + 1.2));
         match (self.hold, self.feet.and_then(Self::over_nothing)) {
             (Hold::Rides(_), _) if bay == Bay::Pool => {
                 -by.min(self.reels[bay as usize].turned() - SPRING).max(0.0)

@@ -80,7 +80,7 @@ const FLIGHTS: [Flight; FLYERS] = [
 pub const CARPET: usize = 0;
 const AFLOAT: Vec3 = Vec3::new(-1.15, 0.12, -4.45);
 /// When it is there, and which way it is turned then.
-pub const DOWN: f32 = 16.0;
+pub const DOWN: f32 = 15.0;
 const ALONG: f32 = PI * 0.5;
 /// The way it takes, from where it hangs: out through the gap in the rail and once round over the
 /// water, always level, so that whoever stands on it on the way back does so in peace.

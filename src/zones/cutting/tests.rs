@@ -470,29 +470,41 @@ fn whoever_stands_where_water_falls_back_up_is_lifted_and_stands_there() {
 }
 
 #[test]
+fn with_the_diamond_on_the_splash_does_not_let_one_wait() {
+    let mut room = wound(&[LONG / ROUND]).0;
+    let mut acts = Acts::default();
+    let on_the_water = Vec3::new(-1.0, 0.0, -1.0);
+    let mut ticks = 0;
+    while room.t(Bay::Pool) > SPRING {
+        tick(
+            &mut room,
+            &mut acts,
+            LONG / ROUND,
+            Some(on_the_water),
+            Year::Beside,
+        );
+        ticks += 1;
+        assert!(ticks < 9 * 120, "it takes too long: {}", room.t(Bay::Pool));
+    }
+}
+
+#[test]
 fn time_runs_back_under_whoever_walks_on_the_water_and_the_water_bears_them() {
     let mut game = game();
     let mut steps = until("calm");
     steps.extend([
         Step::WalkTo(Vec3::new(-1.2, 0.0, 2.4)),
         Step::WalkTo(Vec3::new(-2.1, 0.0, 0.0)),
-        Step::WalkTo(Vec3::new(-2.2, 0.0, -1.2)),
+        Step::WalkTo(Vec3::new(-1.0, 0.0, -1.0)),
+        Step::Goggles,
     ]);
     play(&mut game, steps);
-    press(&mut game);
-    let ways = [
-        Step::Wait(3.0),
-        Step::WalkTo(Vec3::new(-1.2, 0.0, -1.3)),
-        Step::Wait(9.0),
-    ];
-    for feet in play(&mut game, ways.to_vec()) {
-        assert!(feet.y > -0.05, "it bears: {feet}");
+    for feet in play(&mut game, vec![Step::Wait(4.0)]) {
+        assert!(feet.y.abs() < 0.05, "it bears: {feet}");
     }
-    let feet = game.player().feet;
-    // It has run back so far that the splash has been and gone, or lifted them.
     press(&mut game);
     play(&mut game, vec![Step::Wait(1.0)]);
-    assert!((game.player().feet.y - feet.y).abs() < 0.05, "{feet}");
+    assert!(game.player().feet.y.abs() < 0.05);
 }
 
 #[test]
@@ -578,11 +590,12 @@ fn whoever_steps_off_the_water_that_rises_is_let_down_and_walks_out() {
         let fast = pair[0].distance(pair[12]) / (12.0 * DT);
         assert!(fast < 6.0, "{fast} m/s from {} to {}", pair[0], pair[12]);
     }
-    // Time stands still again: wherever they are, they get to the steps and out.
+    // Time stands still again, before anybody has dived: they get to the steps and out.
     let foot = Vec3::new(POOL.1.x - 0.55, 0.0, POOL.1.z - 1.6);
     play(
         &mut game,
         vec![
+            Step::Wait(6.0),
             Step::Goggles,
             Step::Wait(1.0),
             Step::WalkTo(foot),
