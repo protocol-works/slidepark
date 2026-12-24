@@ -15,7 +15,7 @@ const DEPOT: &str = "depot";
 pub const TERMINUS: &str = "terminus";
 /// The whale drawn in stars.
 pub const DEEP_SKY: &str = "deep-sky";
-/// Three pasts of one pool.
+/// One afternoon, cut into three.
 pub const CUTTING: &str = "cutting";
 /// The bathhouse with a robe on every wall.
 pub const YOUS: &str = "yous";
@@ -73,11 +73,13 @@ pub const LINES: &[Line] = &[
         "In one of those you were waving."),
 
     line("cutting-pool", Room(CUTTING), Arrived(9.0),
-        "One pool, several opinions."),
-    line("cutting-cup", Room(CUTTING), Idle(80.0),
-        "The cup seems to have worked it out."),
-    line("cutting-cold", Room(CUTTING), Idle(160.0),
-        "Winter was never any good at keeping to itself."),
+        "One afternoon. Somebody keeps going over it."),
+    line("cutting-falls", Room(CUTTING), Idle(80.0),
+        "Whatever falls in there can be talked out of it."),
+    line("cutting-photograph", Room(CUTTING), Idle(160.0),
+        "Nobody ever fell through a photograph."),
+    line("cutting-throw", Room(CUTTING), Idle(220.0),
+        "They threw it to somebody. You saw it leave the hand."),
 
     // From here on it is "we".
     line("terminus-we", Visit(TERMINUS, 3), Arrived(9.0),

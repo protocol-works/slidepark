@@ -6,7 +6,7 @@ use super::aim::{Target, aim, prompt};
 use super::carry::{self, Grip, Handle, Hands, HoldView};
 use super::filming::{self, Cover};
 use super::runtime::{Walker, wheel_of};
-use super::spec::Trigger;
+use super::spec::{Toy, Trigger};
 use super::wheel::Rim;
 use super::{Deed, Play, ZONE_NAMES, film, float};
 use crate::hud_state::{Chapter, Phase};
@@ -176,7 +176,19 @@ impl Play {
                                 }
                             }
                         }
-                        Target::Toy(toy) => runtime.play(gameplay, toy),
+                        Target::Toy(toy) => {
+                            // A large wheel takes one hand, and the other keeps what it has.
+                            if gameplay.toys.get(toy).is_some_and(Toy::runs_free) {
+                                hands = Hands::Using {
+                                    what: Handle::Toy(toy),
+                                    rim: Rim::on_flywheel(),
+                                    turned: 0.0,
+                                    keeps: Some((item, *grip)),
+                                };
+                            } else {
+                                runtime.play(gameplay, toy);
+                            }
+                        }
                         Target::Goggles => found = true,
                         Target::Mark(_) => throw = true,
                         Target::Exit(exit) if solved => ride = Some(exit),
@@ -244,19 +256,21 @@ impl Play {
                     }
                 }
             }
-            Hands::Using { what, rim, turned } => {
+            Hands::Using {
+                what, rim, turned, ..
+            } => {
                 let what = *what;
                 if !input.interact_held || self.target != what.into() {
                     match (what, wheel_of(gameplay, what)) {
                         // Hardly touched: a press.
                         (Handle::Toy(toy), Some(wheel)) if *turned < 0.2 * wheel.travel.abs() => {
-                            runtime.settle(toy);
+                            runtime.settle(gameplay, toy, rim.speed());
                             runtime.play(gameplay, toy);
                         }
-                        (Handle::Toy(toy), _) => runtime.settle(toy),
+                        (Handle::Toy(toy), _) => runtime.settle(gameplay, toy, rim.speed()),
                         (Handle::Fixture(_), _) => {}
                     }
-                    hands = Hands::Empty;
+                    hands = hands.off();
                 } else {
                     let drag = Vec2::new(-input.look_yaw, input.look_pitch);
                     let worked = runtime.work(dt, gameplay, what, rim, drag);
@@ -301,16 +315,23 @@ impl Play {
                                         what: Handle::Fixture(fixture),
                                         rim: Rim::on_wheel(),
                                         turned: 0.0,
+                                        keeps: None,
                                     };
                                 }
                             }
                         }
                         Target::Toy(toy) => {
-                            if gameplay.toys.get(toy).is_some_and(|t| t.wheel.is_some()) {
+                            let def = gameplay.toys.get(toy).filter(|t| t.wheel.is_some());
+                            if let Some(def) = def {
                                 hands = Hands::Using {
                                     what: Handle::Toy(toy),
-                                    rim: Rim::on_dial(),
+                                    rim: if def.runs_free() {
+                                        Rim::on_flywheel()
+                                    } else {
+                                        Rim::on_dial()
+                                    },
                                     turned: 0.0,
+                                    keeps: None,
                                 };
                             } else {
                                 runtime.play(gameplay, toy);

@@ -1,33 +1,330 @@
-//! The Cutting Room, where the film is cut: time runs on without the diamond, and backwards with it.
+//! The Cutting Room, where the film is cut: the inside of a reel, and in its gate, as large as life, a
+//! corner of the pool on its last afternoon. Each of its three parts has a time of its own, which goes
+//! forwards and backwards with a wheel. What stands still in it bears whoever climbs it, and what is
+//! taken out of it keeps its moment.
 //!
-//! A bare platform for now.
+//! [`plan`] says where everything is. [`take`], [`gust`] and [`tower`] are the three takes, functions of
+//! their moment and of nothing else; [`state`] is what the hands on the wheels make of them. The rest
+//! is what there is to be seen.
+
+mod boat;
+mod cast;
+mod cone;
+mod deck;
+mod desk;
+mod drum;
+mod echo;
+mod film;
+mod fittings;
+mod gust;
+mod hedge;
+mod kiosk;
+mod lawn;
+mod liquid;
+mod mats;
+mod outside;
+mod park;
+mod plan;
+mod play;
+mod set;
+mod slide;
+mod splash;
+mod state;
+mod take;
+#[cfg(test)]
+mod tests;
+mod tower;
+mod tunnel;
+
+use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use crate::interact::film::{Acts, Facts, Machine, Story};
+use crate::interact::film::{Cradle, Deck as Floor, FilmSet, Thing, Year, run_by};
+use crate::interact::spec::{Gameplay, Item, Toy};
+use crate::interact::things;
+use crate::interact::wheel::Wheel;
+use crate::look;
+use crate::neon::{Neon, Turns};
 use crate::shared::Shared;
-use crate::zone::{BuildCtx, BuildResult, Pose, Zone};
-use crate::zones::platform::{HALF, Platform, walk_to};
+use crate::vision::without_ghosts;
+use crate::zone::{
+    BakeSpec, BakedLights, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene,
+    yaw_towards,
+};
 
-/// What goes on here: nothing yet.
-#[derive(Debug, Default)]
-struct Cutting;
+use mats::{Mats, Works};
+use plan::{ARRIVAL, Bay, GATE, HIGH, HUBS, LEDGE, MIDDLE, RIM, SEAMS, TOP, WAY_OUT, WIDE, stand};
+use state::{Cutting, KEY, PERCHES};
 
-impl Machine for Cutting {
-    fn reset(&mut self) {}
-
-    fn restore(&mut self, _done: u8, _story: Story) {}
-
-    fn step(&mut self, _dt: f32, _facts: &Facts<'_>, _acts: &mut Acts) {}
-}
+/// Where the sun of the last afternoon stands: low, behind the pool and to the left.
+const SUN: Vec3 = Vec3::new(-18.0, 26.0, -29.0);
 
 /// Builds the zone.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
-    let mut room = Platform::new(ctx, 0x6d4a35, 0xe0b890)?;
-    room.way_out(Vec3::new(0.0, 0.0, -HALF.y), Vec3::NEG_Z);
-    let arrival = Pose::new(Vec3::new(0.0, 0.0, HALF.y - 1.6), 0.0);
-    room.way_in(arrival);
-    let mut zone = room.finish("Cutting Room", arrival, &Shared::new(Cutting));
-    zone.script = zone.exits.first().map_or_else(Vec::new, walk_to);
+    let mut scene = blank_scene(0x0a_07_05);
+    let m = Mats::load(ctx, &mut scene)?;
+    let stuff = things::Stuff::new(ctx, &mut scene);
+    let mut works = Works {
+        scene: &mut scene,
+        solids: Vec::new(),
+        loose: Vec::new(),
+        m,
+    };
+    let lines = drum::build(&mut works);
+    let film = film::build(&mut works, ctx)?;
+    let desk = desk::build(&mut works);
+    let pool = set::build(&mut works);
+    let cast = cast::build(&mut works, &stuff);
+    let heads = cast.heads();
+    let deck = deck::build(&mut works, ctx, heads)?;
+    let slide = slide::build(&mut works);
+    let echo = echo::build(&mut works, deck.paper);
+    let boat = boat::build(&mut works, deck.paper);
+    let tunnel = tunnel::build(&mut works, ctx)?;
+    let cone = cone::build(&mut works);
+    park::build(&mut works, ctx)?;
+    lawn::build(&mut works, ctx)?;
+    kiosk::build(&mut works, ctx)?;
+    let Works { solids, loose, .. } = works;
+
+    let home = tower::key(f32::INFINITY).unwrap_or(mats::STILL);
+    let key = fittings::key(&mut scene, m.brass, home);
+    let from = gust::ball(0.0).unwrap_or(mats::STILL);
+    let toy = things::beach_ball(&mut scene, &stuff, [0xf0a828, 0x2f8f9a], from);
+    let mut neon = Neon::default();
+    let turns = Turns {
+        round: Vec3::Y,
+        seconds: 1.0e9,
+    };
+    neon.hang(&mut scene, &lines, 0.045, Transform::default(), turns);
+    let baked = light(&mut scene);
+
+    let machine = Shared::new(Cutting::default());
+    let arrival = Pose::new(ARRIVAL, yaw_towards(ARRIVAL, Vec3::new(1.0, 0.0, 0.0)));
+    let mut exit = Exit::new(WAY_OUT + Vec3::Y * 1.12, Vec3::NEG_Z, TOP);
+    // Only past where the chain hangs: whoever has just opened it stays to see what comes of it.
+    exit.trigger_center.z = WAY_OUT.z;
+    exit.trigger_half.z = 0.60;
+    let mut zone = Zone::new(scene, arrival, exit);
+    zone.colliders = solids;
+    zone.baked = baked;
+    zone.bake = BakeSpec::default()
+        .with_texels_per_unit(9.0)
+        .with_volume(Vec3::new(-12.5, 0.3, -7.9), Vec3::new(14.5, 14.0, 26.0));
+    zone.bake.probe_spacing = 1.9;
+    zone.bake.probe_lit = loose;
+    let mut post = look::with_shafts(look::base().with_exposure(1.0), 0.13, 0.006);
+    post.light_shafts.max_distance = 55.0;
+    // There is dust in the drum, and none in the air of that afternoon.
+    post.light_shafts.bounds = Some((
+        [MIDDLE.x - WIDE, 0.0, 0.15],
+        [MIDDLE.x + WIDE, HIGH, MIDDLE.z + WIDE],
+    ));
+    zone.post = without_ghosts(post);
+
+    let by = machine.clone();
+    let (wheels, valve) = (desk.wheels, slide.valve);
+    zone.puzzle = Some(Box::new(move |_: &mut Scene| {
+        gameplay(wheels, valve, vec![key.clone(), toy.clone()], &by)
+    }));
+    zone.animate = Some(Box::new(move |scene, time| {
+        let room = machine.borrow();
+        pool.draw(scene, &room);
+        deck.draw(scene, &room, &heads);
+        slide.draw(scene, &room);
+        echo.draw(scene, &room);
+        boat::draw(boat, scene, &room);
+        tunnel::draw(tunnel, scene, &room);
+        cone.draw(scene, &room);
+        desk.draw(scene, &room);
+        film.draw(scene, &room, time);
+        cast.draw(scene, &room);
+        neon.run(scene, time, 0.15 + 0.85 * room.awake());
+    }));
+    zone.shots = shots(arrival);
+    zone.script = play::script();
     Ok(zone)
+}
+
+/// The sun in the picture, which also falls through the gate into the drum, and the light that is only
+/// baked.
+fn light(scene: &mut Scene) -> BakedLights {
+    scene.set_environment(Some(
+        EnvironmentConfig::new(EnvironmentMap::sunset_sky(
+            512,
+            256,
+            SUN.normalize_or(Vec3::Y),
+        ))
+        .with_intensity(0.10)
+        .with_background_intensity(0.0),
+    ));
+    scene.ambient_light = AmbientLight::new(0xffdcb4, 0.0);
+    scene.directional_light = DirectionalLight::new(SUN, 4.6)
+        .with_color_hex(0xffc888)
+        .with_csm(2, 44.0)
+        .with_shadow_bias(0.0018);
+    let mut baked = BakedLights::default();
+    // The sky over the picture, from in front of it and from above.
+    baked.rects.push(RectAreaLight::look_at(
+        Vec3::new(1.0, 15.0, -5.5),
+        Vec3::new(1.0, 0.0, -4.0),
+        0xffe6c4,
+        5.0,
+        17.0,
+        10.0,
+    ));
+    baked.rects.push(RectAreaLight::look_at(
+        Vec3::new(1.0, 5.4, -1.2),
+        Vec3::new(1.0, 1.0, -8.0),
+        0xffd9ae,
+        1.3,
+        13.0,
+        3.0,
+    ));
+    // What of the afternoon comes back from the drum, on all that faces it.
+    baked.rects.push(RectAreaLight::look_at(
+        Vec3::new(1.0, 5.5, 5.0),
+        Vec3::new(1.0, 1.8, -3.0),
+        0xffd2a0,
+        2.6,
+        13.0,
+        4.0,
+    ));
+    // The slide is lit from inside, as wet plastic in the sun is.
+    for (z, bright) in [(-9.2, 2.6), (-11.4, 3.4)] {
+        let at = WAY_OUT.with_z(z) + Vec3::Y * 1.3;
+        baked
+            .points
+            .push(PointLight::new(at, 0xffb890, bright, 5.0));
+    }
+    // What the lamp up in the reel leaves in the drum, and the glow of its film.
+    baked
+        .points
+        .push(PointLight::new(MIDDLE.with_y(9.0), 0xffcc98, 170.0, 32.0));
+    for k in 0..6 {
+        let at = MIDDLE + drum::out(1.0 + TAU * 0.72 * k as f32 / 5.0) * (WIDE - 3.5);
+        baked
+            .points
+            .push(PointLight::new(at.with_y(5.6), 0xffc084, 42.0, 14.0));
+    }
+    baked
+}
+
+/// The named views.
+fn shots(arrival: Pose) -> Vec<Shot> {
+    let eye = Vec3::Y * 1.62;
+    let middle = Vec3::new((GATE.0 + GATE.1) * 0.5, 2.6, -2.0);
+    vec![
+        Shot::new("arrival", arrival.position + eye, middle),
+        Shot::new(
+            "wheel",
+            stand(Bay::Pool) + eye,
+            HUBS[0] + Vec3::new(0.0, 0.75, 0.0),
+        ),
+        Shot::new(
+            "drum",
+            Vec3::new(6.5, 1.5, 24.0),
+            Vec3::new(-1.0, 15.0, 7.0),
+        )
+        .with_fov(85.0),
+        Shot::new(
+            "gate",
+            Vec3::new(3.6, 1.7, 9.0),
+            Vec3::new(SEAMS[0], 2.4, -3.0),
+        ),
+        Shot::new(
+            "ledge",
+            Vec3::new(0.2, LEDGE, -1.6) + eye,
+            take::ENTRY + Vec3::Y * 0.8,
+        ),
+        Shot::new(
+            "tower",
+            Vec3::new(4.9, TOP, -5.4) + eye,
+            Vec3::new(-2.0, 2.0, 0.0),
+        ),
+    ]
+}
+
+/// What there is to do.
+fn gameplay(
+    wheels: [NodeId; 3],
+    valve: NodeId,
+    items: Vec<Item>,
+    machine: &Shared<Cutting>,
+) -> Gameplay {
+    let mut toys: Vec<Toy> = wheels
+        .into_iter()
+        .zip(HUBS)
+        .map(|(wheel, hub)| Toy {
+            name: "wheel",
+            verb: "Turn",
+            // One takes hold of it while looking over it at what it does.
+            focus: hub + Vec3::Y * 0.45,
+            radius: RIM + 0.25,
+            parts: vec![wheel],
+            states: 1,
+            start: 0,
+            // Clockwise is forwards.
+            wheel: Some(Wheel::pawled(-TAU, 12)),
+        })
+        .collect();
+    // A second handle on the third take, for whoever is up there and finds the slide dry.
+    toys.push(Toy {
+        name: "valve",
+        verb: "Turn",
+        focus: tower::VALVE,
+        radius: tower::GRIP + 0.10,
+        parts: vec![valve],
+        states: 1,
+        start: 0,
+        wheel: Some(Wheel::pawled(-TAU, 8)),
+    });
+    let chain = Collider::aabb(
+        WAY_OUT + Vec3::new(-0.95, 0.0, 0.26),
+        WAY_OUT + Vec3::new(0.95, 1.6, 0.36),
+    );
+    let mut things = vec![Thing::today(0.0).unmarked(); items.len()];
+    if let Some(key) = things.get_mut(KEY) {
+        key.waits = true;
+    }
+    Gameplay {
+        display_name: "Cutting Room",
+        items,
+        toys,
+        film: Some(FilmSet {
+            things,
+            machine: Some(run_by(machine)),
+            cradles: vec![Cradle {
+                name: "padlock",
+                verb: "Open",
+                year: Year::Today,
+                accepts: vec![KEY],
+                // The slide itself says that there is a chain, and an open lock says nothing.
+                wrong: "",
+                rest: tower::locked(0.0),
+                focus: tower::PADLOCK,
+                radius: 0.3,
+            }],
+            barriers: vec![set::surface(), chain],
+            decks: (0..PERCHES)
+                .map(|index| Floor {
+                    solids: vec![set::solid(index)],
+                })
+                .collect(),
+            apart: true,
+            stays_grey: true,
+            ..FilmSet::default()
+        }),
+        // What sinks in the pool is back where it was.
+        pits: vec![(
+            take::POOL.0 - Vec3::Y * (take::DEEP + 0.2),
+            take::POOL.1 - Vec3::Y * 0.7,
+        )],
+        bounds: Some((
+            Vec3::new(MIDDLE.x - WIDE - 2.0, -4.0, plan::DEEP - 6.0),
+            Vec3::new(MIDDLE.x + WIDE + 2.0, HIGH, MIDDLE.z + WIDE + 5.0),
+        )),
+        ..Gameplay::default()
+    }
 }

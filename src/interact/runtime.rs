@@ -17,7 +17,7 @@ use super::effects::{Signals, ease, follow, progress};
 use super::film::{Cue, FilmState};
 use super::float;
 use super::heard::Heard;
-use super::spec::{EffectKind, Gameplay, Pose3, Trigger};
+use super::spec::{EffectKind, Gameplay, Pose3, Toy, Trigger};
 use super::wheel::detent;
 
 pub use passage::Passage;
@@ -154,6 +154,7 @@ impl ZoneRuntime {
                     state: toy.start,
                     turns: f32::from(toy.start),
                     shown: f32::from(toy.start),
+                    runs_on: (0.0, 0.0),
                 })
                 .collect(),
             worked: vec![0.0; gameplay.fixtures.len()],
@@ -379,6 +380,10 @@ impl ZoneRuntime {
 
     /// Uses toy `index`: it moves on to its next state.
     pub fn play(&mut self, gameplay: &Gameplay, index: usize) {
+        if gameplay.toys.get(index).is_some_and(Toy::runs_free) {
+            // There is nothing to press.
+            return;
+        }
         if let (Some(toy), Some(def)) = (self.toys.get_mut(index), gameplay.toys.get(index)) {
             toy.state = (toy.state + 1) % def.states.max(1);
             toy.turns += 1.0;
@@ -464,6 +469,7 @@ impl ZoneRuntime {
         for toy in &mut self.toys {
             toy.shown += (detent(toy.turns) - toy.shown) * (1.0 - (-dt / DIAL_SECONDS).exp());
         }
+        self.run_on(dt, gameplay);
         self.carry(dt, gameplay);
         let tides = std::array::from_fn(|water| self.tide(gameplay, water).1);
         let were = std::mem::replace(&mut self.tides, tides);

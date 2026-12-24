@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
+  a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
+  backwards. What stands still in the picture bears whoever climbs it: the crown of a splash is a stair, and so is what
+  a gust takes along. What is taken out of the picture keeps its moment. The film on the walls lights up turn by turn
+  as one winds. What a take has gone through stays in the air as film-coloured pictures of itself, a train of bathing
+  costumes, crowns inside a crown, pages along their own way, and opens like a fan once all three stand still. Whoever
+  stands on the pool where water has fallen in, and looks through the diamond, goes up with it. When the padlock opens the
+  afternoon lets go: all that the wind had winds up into the reel, and the slide turns into a tunnel of film.
+  Wheels that run freely and floors that come and go are there for any room.
 - Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
   Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
   into a hall of iron and leaded glass that the two of them build together. The tram has caught
