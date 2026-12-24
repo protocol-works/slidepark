@@ -196,7 +196,7 @@ impl Clock {
 }
 
 /// What `keys` say at `t`: pairs of a second and a value, in order, eased from one to the next.
-pub(super) fn along(keys: &[(f32, f32)], t: f32) -> f32 {
+pub(in crate::links) fn along(keys: &[(f32, f32)], t: f32) -> f32 {
     let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
         return 0.0;
     };

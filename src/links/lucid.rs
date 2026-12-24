@@ -8,18 +8,20 @@
 //! - `lucid/down.rs`: the star tube, down through the cloud into the sea; `lucid/through.rs`: the way
 //!   back, through the whale; `lucid/kit.rs`: iron, gilt and lit glass for both; `lucid/strike.rs`: what
 //!   rings under the rider's hand;
-//! - `lucid/again.rs`: the last slide, down a river through mushrooms to the sea.
-//!
+//! - `lucid/again.rs`: the last slide, down a river through mushrooms to the sea;
 //! - `lucid/vortex.rs`: the film vortex, to the Cutting Room; `lucid/projector.rs`: the way
-//!   back, on the film itself; `lucid/film.rs`: film with light behind it.
-//!
-//! The others are plain closed tubes for now.
+//!   back, on the film itself; `lucid/film.rs`: film with light behind it;
+//! - `lucid/rope.rs`: to the Other Yous, in one of many tubes of glass wound round each other;
+//!   `lucid/spiral.rs`: the way back, in a bore of tiles after a parade of robes; `lucid/crowd.rs`: the robes.
 
 mod again;
+mod crowd;
 mod down;
 mod film;
 mod kit;
 mod projector;
+mod rope;
+mod spiral;
 pub mod strike;
 mod through;
 mod vortex;
@@ -98,25 +100,13 @@ struct Ride {
     bank: (f32, f32),
     /// How dark corners are: in vapour they show through what hides them.
     corners: f32,
+    /// Whether the rider's eyes stay where they are however it bends.
+    still: bool,
+    /// Where the scripted eye looks: metres along the ride, yaw and pitch.
+    gaze: &'static [(f32, f32, f32)],
     /// What there is to see from the open stretch, and to touch.
     dress: Option<Dress>,
     hand: Option<Hand>,
-}
-
-/// A plain closed tube of `color` along `middle`.
-const fn plain(middle: fn(Course) -> Course, color: u32) -> Ride {
-    Ride {
-        middle,
-        color,
-        marks: &[(0.5, "half-way")],
-        open: None,
-        bare: None,
-        pace: &[],
-        bank: BANK,
-        corners: 1.0,
-        dress: None,
-        hand: None,
-    }
 }
 
 /// Lays the tube of a ride that has none from `bare.0` to `bare.1`, fractions of `rail`: a length at either end
@@ -198,6 +188,9 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
     let mut spec = RideSpec::slide(style.radius);
     // In the open there is a horizon, and it stays level.
     spec.level = style.seen;
+    if ride.still {
+        (spec.look_in, spec.bank) = (0.0, 0.0);
+    }
     // Without contact shadows, as in the Deep Sky, for the same reason.
     let mut post = crate::vision::without_ghosts(crate::look::base())
         .with_exposure(1.05)
@@ -219,7 +212,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
         bore: Some(Bore {
             style,
             colors: (ENDS, ENDS),
-            gaze: &[],
+            gaze: ride.gaze,
             signs: None,
         }),
         cord: ride.hand.as_ref().map(|hand| Cord {
@@ -325,6 +318,8 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
         ],
         bank: BANK,
         corners: 0.0,
+        still: false,
+        gaze: &[],
         dress: Some(down::dress),
         hand: Some(Hand {
             verb: "Ring",
@@ -416,6 +411,8 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
         ],
         bank: SLOW_BANK,
         corners: 1.0,
+        still: false,
+        gaze: &[],
         dress: Some(through::dress),
         hand: Some(Hand {
             verb: "Strike",
@@ -438,6 +435,8 @@ pub(super) fn terminus_to_cutting(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         pace: vortex::PACE,
         bank: BANK,
         corners: 1.0,
+        still: false,
+        gaze: &[],
         dress: Some(vortex::dress),
         hand: Some(Hand {
             verb: "Turn over",
@@ -460,6 +459,8 @@ pub(super) fn cutting_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         pace: projector::PACE,
         bank: BANK,
         corners: 1.0,
+        still: false,
+        gaze: &[],
         dress: Some(projector::dress),
         hand: Some(Hand {
             verb: "Slap",
@@ -473,21 +474,45 @@ pub(super) fn cutting_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
 
 /// To the Other Yous.
 pub(super) fn terminus_to_yous(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    build(
-        ctx,
-        &plain(
-            |course| course.arc(9.0, 100.0, 3.6).arc(9.0, 100.0, 3.6),
-            0x4f9c74,
-        ),
-    )
+    let ride = Ride {
+        middle: rope::course,
+        color: ENDS,
+        marks: rope::MARKS,
+        open: None,
+        bare: Some(rope::BARE),
+        pace: rope::PACE,
+        bank: (5.0, 0.0),
+        corners: 0.0,
+        still: true,
+        gaze: rope::GAZE,
+        dress: Some(rope::dress),
+        hand: Some(Hand {
+            verb: "Wave",
+            object: "bathrobe",
+            within: rope::REACH,
+            scripted: rope::TOUCHES,
+        }),
+    };
+    build(ctx, &ride)
 }
 
-/// And back.
+/// And back, down the drain after everybody else.
 pub(super) fn yous_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
-    build(
-        ctx,
-        &plain(|course| course.arc(12.0, -120.0, 5.0), 0x74ac64),
-    )
+    let ride = Ride {
+        middle: spiral::course,
+        color: ENDS,
+        marks: spiral::MARKS,
+        open: None,
+        bare: Some(spiral::BARE),
+        pace: spiral::PACE,
+        bank: (5.0, 0.0),
+        corners: 1.0,
+        still: true,
+        gaze: &[],
+        dress: Some(spiral::dress),
+        hand: None,
+    };
+    build(ctx, &ride)
 }
 
 /// To the last door: lap one again.
