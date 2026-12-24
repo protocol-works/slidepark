@@ -16,7 +16,7 @@ use relic::prelude::*;
 use super::super::cord::Aboard;
 use super::super::meshkit::{Batch, hoop, smooth};
 use super::super::rail::Rail;
-use super::kit::{RIDER, add_glass, along, glass};
+use super::kit::{RIDER, add_glass, along, glass, quiet_rings};
 use super::strike::{IN_A_ROW, Strikes, glow};
 use crate::interact::kit::Parts;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
@@ -141,6 +141,7 @@ pub fn dress(
     if her.out == 0.0 {
         return Err("the ride through the whale does not come out of her".into());
     }
+    quiet_rings(scene, (OPEN.0 * length, OPEN.1 * length), her.out);
     let [hole, long, wide] = her.way_out();
     let blows = her.blows();
     let at_heart = middle + Vec3::Y * HANGS;

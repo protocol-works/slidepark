@@ -195,7 +195,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let far = distance(in.world_pos, scene.camera_pos.xyz);
     // Within reach of whoever slides through it, it goes past too fast to be seen sharp.
     let past = 0.4 * smoothstep(4.2, 1.8, far) * smoothstep(0.02, 0.3, shade.w);
-    let seen = focused(vec2<f32>(q.x, -q.y) * 0.5 + 0.5, clamp(log2(max(pixel * 2048.0 / (2.0 * HALF.x), 1e-4)), 0.0, 9.0), max(model.custom[2].z, past));
+    // As coarse as its samples lie apart then, or one would see each of them.
+    let fine = max(log2(max(pixel * 2048.0 / (2.0 * HALF.x), 1e-4)), log2(max(past * 110.0, 1.0)));
+    let seen = focused(vec2<f32>(q.x, -q.y) * 0.5 + 0.5, clamp(fine, 0.0, 9.0), max(model.custom[2].z, past));
     let lamp = 1.12 - 0.32 * dot(q, q);
     // The grain of the film, larger than the threads of the cloth.
     let grain = noise2(p * 46.0 + floor(how.x * 12.0) * 7.3) - 0.5;

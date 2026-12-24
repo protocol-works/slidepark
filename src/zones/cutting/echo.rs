@@ -368,7 +368,7 @@ impl Echo {
     /// Draws them as `room` has them.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
         let (past, fan, spin) = (room.past(), room.fan(), room.spin());
-        scene.set_visible(self.beds, room.trail() > 0.01);
+        scene.set_visible(self.beds, room.trail().max(room.ahead()) > 0.01);
         let mut put = |node: NodeId, own: &mut dyn FnMut(usize) -> Option<(Pose3, Vec3, f32)>| {
             let Some(mesh) = scene.instanced_mesh_mut(node) else {
                 return;
@@ -442,12 +442,19 @@ impl Echo {
             let turn = Quat::from_rotation_y(spin * (1.0 + 0.5 * (1.0 - k)) + 0.4 * slot as f32);
             let grows = (0.80 - 0.42 * fan * (1.0 - k)) * size;
             // Whoever comes near has none of it in the face.
-            let apart = room.apart(ENTRY) - 1.35 * wide * grows;
-            let grows = grows * ease(apart, 0.0, 0.9);
+            let apart = room.apart(ENTRY);
+            let grows = grows * ease(apart - 1.35 * wide * grows, 0.0, 0.9);
             let size = Vec3::new(wide, high * 0.55, wide) * grows;
+            // The last of them stands in for the one that the airbed has nothing to lie on without.
+            let missed = if slot + 1 == CROWNS {
+                room.missed()
+            } else {
+                0.0
+            };
+            let whole = Vec3::splat(ease(apart - 1.9, 0.0, 0.6));
             Some((
-                Pose3::new(ENTRY + Vec3::Y * up, turn),
-                size,
+                Pose3::new(ENTRY + Vec3::Y * up, turn.slerp(Quat::IDENTITY, missed)),
+                size.lerp(whole, missed),
                 0.15 + 0.8 * (1.0 - k),
             ))
         });
@@ -486,11 +493,13 @@ impl Echo {
         });
 
         // The airbed along the way it came down, from the last up to the first.
-        let trail = room.trail();
+        let (trail, ahead) = (room.trail(), room.ahead());
         put(self.beds, &mut |slot| {
             let k = slot as f32 / (BEDS - 1) as f32;
             let then = gust::trail(k);
             let own = ease(trail * 1.5 - 0.5 * k, 0.0, 1.0) * ease(t - then, 0.05, 0.3);
+            // And where it will go, the other way round, for whoever leaves it hanging.
+            let own = own.max(ease(ahead * 1.5 - 0.5 * (1.0 - k), 0.0, 1.0));
             let pose = gust::flyer(gust::CARPET, then);
             Some((pose, Vec3::splat(own * (0.86 - 0.22 * k)), k))
         });

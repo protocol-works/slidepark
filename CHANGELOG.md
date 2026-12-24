@@ -69,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from behind past one's shoulders into the mouth of the slide and out again overhead, all that the wind had winds up
   into the reel, and the slide turns into a tunnel of film. Wheels that run freely and floors that come and go are
   there for any room.
+- The Cutting Room leads up into its picture: its line says what there is to do in the state the room is in, and the
+  hint key has three plainer ones for each. A gust that is left hanging shows where its airbed will come down, and an
+  airbed with nothing under it shows the splash it belongs on. Whoever looks through the diamond from the ground only
+  looks: what was made ready is there again afterwards, and a wheel turned with the goggles on stays turned.
 - The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
   like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
   place in August 1988. Three in a row, and a wave of light runs off to the far end: behind it every picture is that
@@ -702,6 +706,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whoever played the visits to Terminus one after the other found the two hands that are held up there clapped already: the
   third visit began with a clap nobody had made, and a third of the clock was open for nothing on the last.
 - Whoever swam into the whale's slide low under the lifted basket got stuck in its mouth instead of sliding.
+- The slides of the last lap go past more quietly: the net of light in the last tube of the Deep Sky's slide, the rings
+  of the two open troughs, and on the last river the glitter of the water and the gilt and stones of the bank are calmer
+  right beside the rider, where they blinked more than three times a second. In the distance they are as they were.
 - The goggles hold the picture up far less when they go over to another year: what a room has in its other years is
   kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
   version was started for the first time. `--pace` now times the frames after every such change one by one, and

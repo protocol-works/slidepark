@@ -20,6 +20,11 @@ const LONG: f32 = 4.0;
 /// How much light is in its stones: as much as shines through them.
 const LIT: f32 = 0.45;
 
+/// How much of its own colour each stuff of the rim has right beside the rider: gilt, enamel and stones. There a
+/// wheel or a stone passes several times a second, and none of them may be a blink. At first the sun lies full on the
+/// enamel, and the rest is dark on it; later it is the other way round.
+const BESIDE: [[f32; 2]; 3] = [[1.30, 0.74], [0.88, 1.45], [1.30, 0.55]];
+
 /// How far the rim has gone down into the still water at `s`.
 pub fn sinks(way: &Way, s: f32) -> f32 {
     1.7 * smooth(way.stops.sea - 34.0, way.stops.sea - 6.0, s)
@@ -67,8 +72,41 @@ fn pieces(way: &Way) -> Vec<(Mat4, f32)> {
     all
 }
 
+/// The rim as it goes by.
+pub struct Rim {
+    /// From where to where along the way the sun goes off the enamel.
+    turns: (f32, f32),
+    parts: Vec<Part>,
+}
+
+/// All its pieces of one stuff.
+struct Part {
+    node: NodeId,
+    /// How much of its own colour it has beside the rider: see [`BESIDE`].
+    beside: [f32; 2],
+    /// Of each piece how far along the way it is, and how lit.
+    pieces: Vec<(f32, f32)>,
+}
+
+impl Rim {
+    /// For a rider at `s`.
+    pub fn show(&self, scene: &mut Scene, s: f32) {
+        let turned = smooth(self.turns.0, self.turns.1, s);
+        for part in &self.parts {
+            let Some(mesh) = scene.instanced_mesh_mut(part.node) else {
+                continue;
+            };
+            let beside = part.beside[0] + (part.beside[1] - part.beside[0]) * turned;
+            for (n, (at, lit)) in part.pieces.iter().enumerate() {
+                let by = smooth(10.0, 4.5, (at - s).abs());
+                mesh.set_color_at(n, [lit * (1.0 + (beside - 1.0) * by); 3]);
+            }
+        }
+    }
+}
+
 /// Builds it all along the river.
-pub fn raise(scene: &mut Scene, way: &Way) {
+pub fn raise(scene: &mut Scene, way: &Way) -> Rim {
     let pieces = pieces(way);
     let all: Vec<Mat4> = pieces.iter().map(|piece| piece.0).collect();
     let skins = skins::Skins::new(scene);
@@ -88,14 +126,15 @@ pub fn raise(scene: &mut Scene, way: &Way) {
         )
     };
     let gilt = plain(0xe2ab4e, 0.27, 1.0);
-    lay(
+    let whole: Vec<(f32, f32)> = pieces.iter().map(|piece| (piece.1, 1.0)).collect();
+    let gilt = lay(
         scene,
         shape::DETAILS.map(shape::gilt),
         gilt,
         all.clone(),
         false,
     );
-    lay(
+    let plate = lay(
         scene,
         shape::DETAILS.map(shape::plate),
         skins.enamel,
@@ -109,12 +148,18 @@ pub fn raise(scene: &mut Scene, way: &Way) {
         all.clone(),
         false,
     );
+    let part = |node, stuff: usize, pieces| Part {
+        node,
+        beside: BESIDE[stuff],
+        pieces,
+    };
+    let mut parts = vec![part(gilt, 0, whole.clone()), part(plate, 1, whole)];
     // Two kinds of it in turn, so that no paint comes round too soon. Towards the end they go out.
     let lit = |s: f32| 1.0 - 0.85 * smooth(way.stops.bends[2], way.stops.bends[4], s);
     for kind in 0..2 {
-        let (places, lights): (Vec<Mat4>, Vec<[f32; 3]>) = (pieces.iter().enumerate())
+        let (places, lights): (Vec<Mat4>, Vec<(f32, f32)>) = (pieces.iter().enumerate())
             .filter(|(n, _)| (n / 2) % 2 == kind)
-            .map(|(_, (piece, s))| (*piece, [lit(*s); 3]))
+            .map(|(_, (piece, s))| (*piece, (*s, lit(*s))))
             .unzip();
         let stones = lay(
             scene,
@@ -123,12 +168,13 @@ pub fn raise(scene: &mut Scene, way: &Way) {
             places,
             false,
         );
-        if let Some(mesh) = scene.instanced_mesh_mut(stones) {
-            for (n, light) in lights.into_iter().enumerate() {
-                mesh.set_color_at(n, light);
-            }
-        }
+        parts.push(part(stones, 2, lights));
     }
+    let shade = way.stops.bends[0] + 26.0;
+    let turns = (shade - 16.0, shade);
+    let rim = Rim { turns, parts };
+    rim.show(scene, 0.0);
+    rim
 }
 
 #[cfg(test)]

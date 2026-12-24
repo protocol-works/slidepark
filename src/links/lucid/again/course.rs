@@ -156,7 +156,7 @@ pub struct Way {
 }
 
 /// How fast it goes where: metres along the rail, metres per second.
-fn paces(stops: &Stops) -> [(f32, f32); 7] {
+fn paces(stops: &Stops) -> [(f32, f32); 9] {
     [
         (0.0, 4.5),
         (stops.mouth + 20.0, 8.0),
@@ -165,6 +165,9 @@ fn paces(stops: &Stops) -> [(f32, f32); 7] {
         (stops.bends[4], 11.0),
         (stops.sea - 8.0, 7.5),
         (stops.sea + 14.0, 6.0),
+        // Slower in the dark: there every lamp and every joint of the tube goes by close to.
+        (stops.tail, 6.0),
+        (stops.end, 4.6),
     ]
 }
 

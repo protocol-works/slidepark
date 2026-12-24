@@ -5,6 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
+use super::calm::BRIGHTEST;
 use super::rose::HUES;
 use crate::assets::{TexKind, register};
 use crate::links::hill::{GOLDEN, Hour, add_light};
@@ -73,12 +74,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 
 /// The sky.
 pub struct Sky {
+    /// What the river mirrors, as the root of its light over [`BRIGHTEST`].
+    pub mirrored: TextureId,
     dome: NodeId,
     hour: Hour,
 }
 
 /// The air of the dawn just over the water, linear.
-const BONE: Vec3 = Vec3::new(0.66, 0.55, 0.47);
+pub const BONE: Vec3 = Vec3::new(0.66, 0.55, 0.47);
 /// What is between the clouds high up, and the clouds, linear.
 const DUSK: Vec3 = Vec3::new(0.21, 0.12, 0.52);
 const FLUSH: Vec3 = Vec3::new(1.55, 0.62, 0.92);
@@ -107,8 +110,8 @@ fn painted(picture: &Texture2D, gain: [f32; 3], dir: Vec3) -> Vec3 {
 }
 
 /// What the river and all that is smooth mirrors. The rose is in it far larger than it is, higher and
-/// lower: the river tilts, and what it mirrors tilts twice as much.
-fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
+/// lower: the river tilts, and what it mirrors tilts twice as much. Once more as a picture, for [`super::calm`].
+fn mirrored(picture: &Texture2D, hour: &Hour) -> (EnvironmentMap, Texture2D) {
     const WIDE: u32 = 384;
     const HIGH: u32 = 192;
     let hues = HUES.map(|hex| Vec3::from(tint(hex, 1.0)));
@@ -156,7 +159,14 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
             pixels.push(base.lerp(light, smooth(1.0, 0.72, r)).to_array());
         }
     }
-    EnvironmentMap::from_rgb_f32(WIDE, HIGH, pixels)
+    let root = |light: f32| ((light / BRIGHTEST).clamp(0.0, 1.0).sqrt() * 255.0).round() as u8;
+    let roots: Vec<u8> = (pixels.iter())
+        .flat_map(|&[r, g, b]: &[f32; 3]| [root(r), root(g), root(b), 255])
+        .collect();
+    (
+        EnvironmentMap::from_rgb_f32(WIDE, HIGH, pixels),
+        Texture2D::from_linear_rgba8(WIDE, HIGH, roots),
+    )
 }
 
 impl Sky {
@@ -164,9 +174,9 @@ impl Sky {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<Self> {
         let panorama = add_light(scene, ctx, hour)?;
         let picture = ctx.assets.pixels("links/hill_sky.jpg", TexKind::Color)?;
-        scene.set_environment(Some(
-            EnvironmentConfig::new(mirrored(&picture, hour)).with_skybox(false),
-        ));
+        let (all_round, roots) = mirrored(&picture, hour);
+        scene.set_environment(Some(EnvironmentConfig::new(all_round).with_skybox(false)));
+        let mirrored = register(scene, &roots);
         let texture = register(scene, &panorama);
         let warm = tint(hour.sun_color, 1.0);
         let [r, g, b] = hour.sky_gain;
@@ -190,7 +200,11 @@ impl Sky {
                 .with_pickable(false)
                 .with_frustum_culled(false),
         );
-        Ok(Self { dome, hour: *hour })
+        Ok(Self {
+            mirrored,
+            dome,
+            hour: *hour,
+        })
     }
 
     /// Goes with the rider `at`, and glows round the sun, which is towards `to` and looks so `large`. So far
