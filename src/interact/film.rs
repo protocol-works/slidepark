@@ -658,6 +658,9 @@ pub trait Machine {
     /// The room was unloaded and is back: to where a player who has done `done` would find it, and has
     /// come as far as `story` says: its reels, and the constellations that are lit.
     fn restore(&mut self, done: u8, story: Story);
+    /// The goggles show `year`, whether or not that is one with things of its own here
+    /// ([`FilmSet::apart`]), as [`Facts::year`] has to be. Told before every [`Self::step`].
+    fn goggles(&mut self, _year: Year) {}
     /// Moves on by `dt` seconds.
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts);
 }

@@ -61,11 +61,14 @@ pub fn surface() -> Collider {
 /// What is solid of thing `index` of those that bear somebody, with the middle of its upper side at the
 /// origin.
 pub fn solid(index: usize) -> Collider {
+    if index == FLYERS + gust::TUBE {
+        return Collider::cylinder(Vec3::NEG_Y * THICK, gust::HOOP, THICK);
+    }
     if index >= FLYERS && index != FLYERS + gust::PARASOL {
-        let half = if index == FLYERS + gust::TOWEL {
-            gust::CLOTH
-        } else {
-            gust::BED
+        let half = match index - FLYERS {
+            gust::TOWEL | gust::RUG => gust::CLOTH,
+            gust::CHAIR => gust::CANVAS,
+            _ => gust::BED,
         };
         return Collider::cuboid_yaw(
             Vec3::NEG_Y * THICK * 0.5,
@@ -287,7 +290,7 @@ pub fn build(works: &mut Works<'_>) -> Set {
                     .with_max_draw_distance(26.0)
                     .with_cache_motion_threshold(0.01, 0.005)
                     .with_redraw_interval(2)
-                    .with_caustics(0.30)
+                    .with_caustics(0.22)
                     .with_shoreline_foam(0.0),
             ),
     );

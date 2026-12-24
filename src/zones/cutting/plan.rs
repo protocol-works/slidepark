@@ -19,14 +19,14 @@ pub const SEAMS: [f32; 2] = [-0.5, 3.9];
 /// The middle of each wheel.
 pub const HUBS: [Vec3; 3] = [
     // Beside what the diver makes of the water, and not before it.
-    Vec3::new(-1.7, 0.86, 0.40),
-    Vec3::new(1.7, 0.86, 3.3),
-    Vec3::new(5.0, 0.86, 2.2),
+    Vec3::new(-1.7, 0.76, 0.40),
+    Vec3::new(1.7, 0.76, 3.3),
+    Vec3::new(5.0, 0.76, 2.2),
 ];
 /// How far behind a wheel one stands to turn it.
 pub const BEHIND: f32 = 0.95;
 /// Radius of the rim of a wheel.
-pub const RIM: f32 = 0.5;
+pub const RIM: f32 = 0.42;
 
 /// How high the sun deck is, and from corner to corner over the ground.
 pub const LEDGE: f32 = 2.2;

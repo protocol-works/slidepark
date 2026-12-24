@@ -72,6 +72,7 @@ fn turn(room: &mut Cutting, acts: &mut Acts, turns: [f32; 3], feet: Option<Vec3>
         waves: false,
         held: false,
     };
+    room.goggles(year);
     room.step(DT, &facts, acts);
 }
 
@@ -300,6 +301,76 @@ fn the_splash_is_no_way_up_for_whoever_only_climbs_it() {
 }
 
 #[test]
+fn one_gets_from_the_crown_onto_the_airbed_but_from_neither_to_the_ledge() {
+    let world = zone();
+    let solid = &world.zone(CUTTING).expect("loaded").zone.colliders;
+    // With both of them there.
+    let mut all = solid.clone();
+    let mut put = |index: usize, t: f32| {
+        let (top, _) = perch(index, t).expect("it bears");
+        let mut own = set::solid(index);
+        match &mut own {
+            Collider::Mesh { position, .. } => *position += top,
+            Collider::Box { center, .. } => *center += top,
+        }
+        all.push(own);
+        top
+    };
+    let lumps: Vec<Vec3> = (0..take::RIM).map(|index| put(index, CROWN)).collect();
+    let bed = put(FLYERS + gust::CARPET, gust::DOWN);
+    all.push(set::surface());
+    let stage = collision_world(&all);
+    assert!(walks(&stage, lumps[3], bed) || leaps(&stage, lumps[3], bed, 0.5));
+    // It lies on the last of them.
+    assert!(
+        (0.08..0.2).contains(&(bed.y - lumps[4].y)),
+        "{bed} {}",
+        lumps[4]
+    );
+    for from in [
+        bed,
+        bed + Vec3::new(0.5, 0.0, 0.4),
+        bed + Vec3::new(0.4, 0.0, -0.3),
+    ] {
+        let to = Vec3::new(LEDGE_AT.0.x + 0.45, LEDGE, from.z);
+        assert!(!leaps(&stage, from, to, 0.4), "{from}");
+    }
+    // And on its way it stays clear of what stands high.
+    for k in 0..=200 {
+        let t = gust::GUST + (gust::DOWN - gust::GUST) * k as f32 / 200.0;
+        let at = gust::flyer(gust::CARPET, t).position;
+        for n in 0..90 {
+            let a = n as f32 * PI / 45.0;
+            let r = take::leans(1.0);
+            let foot = ENTRY + Vec3::new(a.cos() * r, take::wall(a), a.sin() * r);
+            let near = (foot - at).with_y(0.0).length() < 0.8;
+            assert!(!near || foot.y < at.y - 0.12, "at {t}: {foot} {at}");
+        }
+    }
+}
+
+#[test]
+fn nobody_has_a_page_in_the_face_on_the_way_up() {
+    let tops: Vec<Vec3> = (0..gust::FLYERS)
+        .map(|index| gust::flyer(index, gust::GUST).position)
+        .collect();
+    for index in 0..gust::PAGES {
+        let (pose, _) = gust::page(index, gust::GUST).expect("it flies");
+        for pair in tops.windows(2) {
+            for k in 0..=20 {
+                let on = pair[0].lerp(pair[1], k as f32 / 20.0);
+                let off = pose.position - on;
+                let high = (0.0..1.8).contains(&off.y);
+                assert!(
+                    !high || off.with_y(0.0).length() > 0.6,
+                    "page {index}: {off}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn one_gets_up_on_the_crown_all_the_same_and_from_what_springs_back_to_the_ledge() {
     let world = zone();
     let solid = &world.zone(CUTTING).expect("loaded").zone.colliders;
@@ -415,7 +486,7 @@ fn the_script_stops_the_take_where_it_means_to() {
     // The three things that hang highest at the crown are where the script leaves them.
     let mut game = game();
     play(&mut game, until("climb-6"));
-    let top = take::clot(4, CROWN).expect("it is up");
+    let top = gust::flyer(gust::CARPET, gust::DOWN).position;
     let off = game.player().feet - top;
     assert!(
         off.y.abs() < 0.08 && off.with_y(0.0).length() < 0.4,
@@ -498,7 +569,8 @@ fn whoever_walks_through_the_gust_gets_up_without_a_leap_wherever_they_tread() {
         play(&mut game, until("gust-3"));
         for index in 0..gust::FLYERS {
             // Beside the middle, along the length of what they tread on.
-            let along = Quat::from_rotation_y(gust::heading(index)) * Vec3::X * off;
+            let far = if index == gust::TUBE { 0.5 } else { 0.8 };
+            let along = Quat::from_rotation_y(gust::heading(index)) * Vec3::X * off * far;
             play(
                 &mut game,
                 vec![Step::WalkTo(top(index) + along), Step::Wait(0.4)],

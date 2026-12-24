@@ -19,16 +19,22 @@ pub const GUST: f32 = 9.5;
 /// How hard things fall in this wind, in metres per second squared.
 const PULL: f32 = 1.2;
 
-/// What of it one can climb: two airbeds, a towel between them, and a parasol.
-pub const FLYERS: usize = 4;
-/// The one that is a parasol, and the one that is a towel.
-pub const PARASOL: usize = 3;
+/// What of it one can climb: airbeds, towels, a swimming ring, a deck chair and a parasol.
+pub const FLYERS: usize = 7;
+/// Which of them is what; what is not here is an airbed.
 pub const TOWEL: usize = 1;
+pub const TUBE: usize = 2;
+pub const CHAIR: usize = 4;
+pub const RUG: usize = 5;
+pub const PARASOL: usize = 6;
 /// Half the length and half the width of an airbed and of the towel, and the part of the parasol that
 /// is flat enough to stand on.
 pub const BED: Vec2 = Vec2::new(1.02, 0.54);
 pub const CLOTH: Vec2 = Vec2::new(0.95, 0.58);
 pub const SHADE: f32 = 0.70;
+/// Radius of the ring with its net, and half the length and half the width of the deck chair.
+pub const HOOP: f32 = 0.62;
+pub const CANVAS: Vec2 = Vec2::new(0.92, 0.50);
 /// How far out the canopy of the parasol goes, and how much lower its rim is than its crown.
 pub const CANOPY: (f32, f32) = (1.12, 0.36);
 
@@ -49,7 +55,8 @@ struct Flight {
 }
 
 /// They hang as a stair: each no higher over the last than one steps without a leap, even when that
-/// one has given under a foot. Only from the parasol to the platform does it take a leap.
+/// one has given under a foot. It goes out over the pool once, round the back of the deck, and along it to the
+/// platform. Only from the parasol to that does it take a leap.
 const FLIGHTS: [Flight; FLYERS] = [
     Flight {
         from: Vec3::new(0.6, LEDGE + LIES, -1.5),
@@ -58,16 +65,34 @@ const FLIGHTS: [Flight; FLYERS] = [
         yaw: 2.33,
     },
     Flight {
-        from: Vec3::new(1.9, LEDGE + 0.03, -1.6),
-        top: Vec3::new(1.95, 2.98, -4.2),
-        to: Vec3::new(2.4, LEDGE + 0.03, -6.6),
-        yaw: 2.43,
+        from: Vec3::new(1.75, LEDGE + 0.03, -1.6),
+        top: Vec3::new(0.07, 2.86, -4.27),
+        to: Vec3::new(2.4, LEDGE + 0.03, -5.0),
+        yaw: 0.76,
     },
     Flight {
-        from: Vec3::new(2.85, LEDGE + LIES, -1.6),
-        top: Vec3::new(2.72, 3.37, -5.3),
-        to: Vec3::new(0.7, LEDGE + LIES, -7.2),
-        yaw: 2.65,
+        from: Vec3::new(0.2, LEDGE + LIES, -4.0),
+        top: Vec3::new(-1.10, 3.12, -4.55),
+        to: Vec3::new(0.3, LEDGE + LIES, -4.2),
+        yaw: 0.0,
+    },
+    Flight {
+        from: Vec3::new(2.70, LEDGE + LIES, -5.1),
+        top: Vec3::new(-1.00, 3.36, -5.68),
+        to: Vec3::new(0.7, LEDGE + LIES, -7.4),
+        yaw: 0.12,
+    },
+    Flight {
+        from: Vec3::new(1.1, LEDGE + 0.30, -5.9),
+        top: Vec3::new(0.55, 3.56, -5.80),
+        to: Vec3::new(1.9, LEDGE + 0.06, -7.4),
+        yaw: 1.70,
+    },
+    Flight {
+        from: Vec3::new(2.6, LEDGE + 0.03, -7.1),
+        top: Vec3::new(1.80, 3.74, -6.15),
+        to: Vec3::new(2.9, LEDGE + 0.03, -5.9),
+        yaw: 1.72,
     },
     Flight {
         from: Vec3::new(3.0, LEDGE + 2.0, -3.2),
@@ -77,20 +102,22 @@ const FLIGHTS: [Flight; FLYERS] = [
     },
 ];
 
-/// The airbed that the gust carries out over the pool, and lays down on the water.
+/// The airbed that the gust carries out over the pool, and lays down on what stands up there when the diver has
+/// gone in: over the last lump of the crown, a step up from the one before.
 pub const CARPET: usize = 0;
-const AFLOAT: Vec3 = Vec3::new(-1.75, 0.12, -4.25);
+pub const AFLOAT: Vec3 = Vec3::new(-1.68, 1.24, -1.78);
 /// When it is there. It is turned the same way all the time, as what bears people is.
 pub const DOWN: f32 = 15.0;
-/// The way it takes, from where it hangs: out through the gap in the rail and once round over the
-/// water, always level, so that whoever stands on it on the way back does so in peace.
+/// The way it takes, from where it hangs: out through the gap in the rail and once round over the low side of
+/// the crown, always level, so that whoever stands on it on the way back does so in peace. Where the water
+/// stands high it does not come.
 const ROUND: [Vec3; 7] = [
     Vec3::new(1.0, 2.59, -3.3),
-    Vec3::new(-0.9, 2.74, -2.7),
-    Vec3::new(-3.0, 3.0, -1.7),
-    Vec3::new(-4.5, 3.0, -2.9),
-    Vec3::new(-3.4, 2.5, -4.6),
-    Vec3::new(-2.1, 1.3, -4.5),
+    Vec3::new(-0.35, 2.74, -2.15),
+    Vec3::new(-1.95, 2.95, -1.75),
+    Vec3::new(-3.6, 3.0, -1.35),
+    Vec3::new(-4.35, 2.65, -0.35),
+    Vec3::new(-3.05, 1.95, -0.35),
     AFLOAT,
 ];
 
@@ -144,15 +171,24 @@ pub fn flyer(index: usize, t: f32) -> Pose3 {
     let tilt = match (index, s < 0.0) {
         (PARASOL, false) => 1.9 * ease(k, 0.25, 1.0),
         (PARASOL, true) => 0.5 * tumbles,
+        // This one spins, and stays level.
+        (TUBE, true) => 0.2 * tumbles,
         (_, true) => 0.62 * tumbles,
+        (TUBE | CHAIR, false) => 0.8 * tumbles,
         (_, false) => PI * ease(k, 0.3, 1.0),
     };
-    let roll = 0.3 * tumbles * (own * 2.4 + 0.6).sin();
+    let rolls = if index == TUBE { 0.1 } else { 0.3 };
+    let roll = rolls * tumbles * (own * 2.4 + 0.6).sin();
     let turns = Quat::from_rotation_y(*yaw + 0.8 * tumbles * (own * 1.9 + 1.0).cos());
     Pose3::new(
         at,
         turns * Quat::from_rotation_x(tilt) * Quat::from_rotation_z(roll),
     )
+}
+
+/// Pictures of the airbed on its way out over the pool, from the last to the first, `k` from 0 to 1.
+pub fn trail(k: f32) -> f32 {
+    DOWN - 0.75 - (DOWN - GUST - 1.35) * k
 }
 
 /// How far thing `index` leans at `t`, in radians.
@@ -168,6 +204,40 @@ pub fn heading(index: usize) -> f32 {
 /// Pages of newspapers, napkins and paper bags in the air.
 pub const PAGES: usize = 44;
 
+/// How far to the side something has to hang that would be at `at` when everything hangs, for whoever goes up
+/// from one step to the next to have nothing of it before them.
+fn aside(at: Vec3) -> Vec3 {
+    const CLEAR: f32 = 0.85;
+    // Where one comes up to the first, and where one gets to from the last.
+    const START: Vec3 = Vec3::new(0.1, LEDGE, -2.3);
+    const END: Vec3 = Vec3::new(4.7, 4.4, -6.6);
+    let stop = |k: usize| match k {
+        0 => START,
+        k => FLIGHTS.get(k - 1).map_or(END, |flight| flight.top),
+    };
+    let mut to = at;
+    for _ in 0..3 {
+        for k in 0..=FLYERS {
+            let (a, b) = (stop(k), stop(k + 1));
+            let way = (b - a).with_y(0.0);
+            let along = ((to - a).dot(way) / way.length_squared()).clamp(0.0, 1.0);
+            let on = a.lerp(b, along);
+            // From under their feet to over their head.
+            if !(-0.6..2.2).contains(&(to.y - on.y)) {
+                continue;
+            }
+            let off = (to - on).with_y(0.0);
+            let far = off.length();
+            if far < CLEAR {
+                let side = Vec3::new(-way.z, 0.0, way.x).normalize_or(Vec3::X);
+                let out = if far > 0.05 { off / far } else { side };
+                to += out * (CLEAR + 0.02 - far);
+            }
+        }
+    }
+    to - at
+}
+
 /// Page `index` at `t`, while it flies, and how large it is.
 pub fn page(index: usize, t: f32) -> Option<(Pose3, f32)> {
     let id = index as u32;
@@ -176,9 +246,12 @@ pub fn page(index: usize, t: f32) -> Option<(Pose3, f32)> {
         LEDGE + 1.2 + 3.4 * hash(id, 62),
         -1.0 - 6.4 * hash(id, 63),
     );
-    let s = t - GUST - 0.7 * shash(id, 64);
+    let late = 0.7 * shash(id, 64);
+    let s = t - GUST - late;
     let (lower, k) = fall(top.y - LEDGE - 0.02, s);
-    let blows = Vec3::new(0.35, 0.0, -0.75) * s * (0.5 + 0.5 * hash(id, 65));
+    let blow = Vec3::new(0.35, 0.0, -0.75) * (0.5 + 0.5 * hash(id, 65));
+    let hangs = top - blow * late - Vec3::Y * fall(top.y - LEDGE - 0.02, -late).0;
+    let blows = blow * s + aside(hangs);
     // Before it goes and once it is down it lies somewhere out of sight, small.
     let size = 1.0 - ease(k, 0.93, 1.0);
     let turn = Quat::from_axis_angle(

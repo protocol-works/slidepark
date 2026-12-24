@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::film::{PLACED_WGSL, module};
+use super::super::film::{Film, PLACED_WGSL};
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::unseen;
 
@@ -23,7 +23,7 @@ fn band(uv: vec2<f32>, slant: f32, wide: f32, seed: f32, t: f32) -> vec4<f32> {
     if (h > 0.62) { return vec4<f32>(0.0); }
     let x = (fract(p.x) - 0.5) * 1.22;
     let y = p.y * 1.22 / CINE_PITCH + t * (h - 0.31) * 0.12;
-    let cell = floor(hash21(vec2<f32>(floor(y + 0.5), j + seed)) * 25.99);
+    let cell = any_cell(hash21(vec2<f32>(floor(y + 0.5), j + seed)));
     let there = smoothstep(0.52, 0.46, abs(x));
     // Out of focus: the holes are only a glimmer, and the pictures are colours.
     let hole = smoothstep(0.034, -0.030, cine_hole(x, y));
@@ -37,9 +37,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let a = band(in.uv, 0.42, 0.34, 3.0, t);
     let b = band(in.uv, -0.75, 0.56, 8.0, t);
     let smoke = noise2(in.uv * vec2<f32>(2.2, 3.1) + vec2<f32>(t * 0.02, 0.0)) * 0.6 + noise2(in.uv * vec2<f32>(5.1, 6.7) - vec2<f32>(t * 0.03, 1.0)) * 0.4;
-    var c = vec3<f32>(0.011, 0.007, 0.006) + vec3<f32>(0.060, 0.030, 0.014) * smoke * smoke;
-    c = mix(c, a.rgb * 0.105 + c * 0.5, a.a);
-    c = mix(c, b.rgb * 0.16 + c * 0.25, b.a);
+    var c = vec3<f32>(0.004, 0.003, 0.004) + vec3<f32>(0.018, 0.010, 0.006) * smoke * smoke;
+    c = mix(c, a.rgb * 0.038 + c * 0.5, a.a);
+    c = mix(c, b.rgb * 0.062 + c * 0.25, b.a);
     // The poles of it are not to be looked at.
     c *= smoothstep(1.45, 0.75, abs(in.uv.y)) * (0.35 + 0.95 * smoke) * how.y;
     return vec4<f32>(c, 1.0);
@@ -47,7 +47,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 "#;
 
 /// Hangs it round `middle`.
-pub fn add(scene: &mut Scene, middle: Vec3, sheet: TextureId) -> NodeId {
+pub fn add(scene: &mut Scene, middle: Vec3, film: &Film) -> NodeId {
     let mut shell = Parts::new();
     shell.sheet(72, 36, |u, v| {
         // A whole number of strips go round it, near enough: the seam is behind the wall of film.
@@ -55,9 +55,9 @@ pub fn add(scene: &mut Scene, middle: Vec3, sheet: TextureId) -> NodeId {
         let out = Vec3::new(a.cos() * b.cos(), b.sin(), a.sin() * b.cos());
         (middle + out * FAR, [a, b])
     });
-    let look = ShaderMaterial::new(module(&[PLACED_WGSL, FAR_WGSL]))
+    let look = film
+        .look(&[PLACED_WGSL, FAR_WGSL])
         .with_double_sided(true)
-        .with_texture(0, sheet)
         .with_uniform(0, [0.0, 1.0, 0.0, 0.0]);
     scene.add(unseen(Geometry::custom(shell.mesh()), look, "film-far"))
 }

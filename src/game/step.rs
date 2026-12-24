@@ -434,11 +434,12 @@ impl Game {
                 if let Some(cord) = &loaded.link.cord
                     && cord.ride(rider.progress(rail), input.interact)
                 {
+                    let (verb, object) = cord.says();
                     let hud = self.play.hud_mut();
                     hud.reticle = true;
                     hud.prompt = Some(Prompt {
-                        verb: cord.verb,
-                        object: cord.object,
+                        verb,
+                        object,
                         available: true,
                         reason: "",
                         hold: 0.0,

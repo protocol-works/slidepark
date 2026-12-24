@@ -6,7 +6,9 @@ use std::f32::consts::{PI, TAU};
 use relic::prelude::*;
 
 use super::echo::let_go;
-use super::gust::{self, BED, CANOPY, CLOTH, FLYERS as THINGS, HATS, PAGES, PARASOL, TOWEL};
+use super::gust::{
+    self, BED, CANOPY, CANVAS, CLOTH, FLYERS as THINGS, HATS, HOOP, PAGES, PARASOL, RUG, TOWEL,
+};
 use super::mats::{Works, place, plank, slab};
 use super::plan::{Bay, LEDGE, LEDGE_AT};
 use super::state::{Cutting, FLYERS};
@@ -198,65 +200,47 @@ pub fn build(
 
     // What lies about. Every one has the middle of its upper side at its origin.
     let bed = |works: &mut Works<'_>, colour: u32| {
-        let mut bed = Parts::new();
-        const TUBES: usize = 6;
-        let wide = BED.y * 2.0 / TUBES as f32;
-        for k in 0..TUBES {
-            let z = -BED.y + wide * (k as f32 + 0.5);
-            // A tube, pinched at both ends where it is welded shut.
-            bed.sheet(40, 14, |u, v| {
-                let x = (u - 0.5) * 2.0 * BED.x;
-                let full = (1.0 - (2.0 * u - 1.0).abs().powi(8)).max(0.0).sqrt();
-                let (s, c) = (TAU * v).sin_cos();
-                let at = Vec3::new(
-                    x,
-                    -0.062 + 0.062 * full * c,
-                    z + wide * (0.42 + 0.12 * full) * s,
-                );
-                (at, [x, z + 0.12 * v])
-            });
-        }
-        bed.block(
-            Vec3::new(0.34, 0.16, BED.y * 1.9),
-            0.07,
-            Vec3::new(-BED.x + 0.2, -0.04, 0.0),
-            LEVEL,
-        );
         let look = m
             .canvas
             .with_color_hex(colour)
             .with_double_sided(true)
             .with_roughness(0.4)
             .with_clearcoat(0.4, 0.3);
-        vec![works.mover(bed, look, "cutting-airbed", Vec3::Y * LEDGE)]
+        vec![works.mover(airbed(40, 14), look, "cutting-airbed", Vec3::Y * LEDGE)]
     };
     let one = bed(works, 0xffffff);
     let two = bed(works, 0x9fd8e8);
-    let mut cloth = Parts::new();
     // It is caught in the middle of a wave, but flat enough on top.
     let wave = |x: f32, z: f32| {
         let edge = (x.abs() / CLOTH.x).powi(3);
         -0.012 - edge * (0.10 + 0.07 * (z * 9.0 + x * 3.0).sin())
             + 0.014 * (x * 11.0 + z * 2.0).sin()
     };
-    for side in [1.0_f32, -1.0] {
-        cloth.sheet(34, 14, |u, v| {
-            let x = (u - 0.5) * 2.0 * CLOTH.x;
-            let z = (0.5 - v) * 2.0 * CLOTH.y * side;
-            (
-                Vec3::new(x, wave(x, z) - 0.004 * (1.0 - side), z),
-                [x * 0.5, z * 0.5],
-            )
-        });
-    }
-    let towel = m
-        .canvas
-        .with_color_hex(0xffd070)
-        .with_roughness(0.95)
-        .with_double_sided(false);
-    let towel = vec![works.mover(cloth, towel, "cutting-towel", Vec3::Y * LEDGE)];
-    let flyers = [one, towel, two, parasol(works)];
-    debug_assert_eq!((TOWEL, PARASOL), (1, 3));
+    let cloth = || {
+        let mut cloth = Parts::new();
+        for side in [1.0_f32, -1.0] {
+            cloth.sheet(34, 14, |u, v| {
+                let x = (u - 0.5) * 2.0 * CLOTH.x;
+                let z = (0.5 - v) * 2.0 * CLOTH.y * side;
+                (
+                    Vec3::new(x, wave(x, z) - 0.004 * (1.0 - side), z),
+                    [x * 0.5, z * 0.5],
+                )
+            });
+        }
+        cloth
+    };
+    let [towel, rug] = [0xffd070, 0xf08a78].map(|hex| {
+        let look = m
+            .canvas
+            .with_color_hex(hex)
+            .with_roughness(0.95)
+            .with_double_sided(false);
+        vec![works.mover(cloth(), look, "cutting-towel", Vec3::Y * LEDGE)]
+    });
+    let (tube, chair) = (tube(works), deck_chair(works));
+    let flyers = [one, towel, tube, two, chair, rug, parasol(works)];
+    debug_assert_eq!((TOWEL, RUG, PARASOL), (1, 5, 6));
 
     // The parasol's foot, and what is left standing.
     let mut foot = Parts::new();
@@ -313,6 +297,112 @@ pub fn build(
     })
 }
 
+/// An airbed: so many patches along each of its tubes, and round it.
+pub fn airbed(along: u32, round: u32) -> Parts {
+    let mut bed = Parts::new();
+    const TUBES: usize = 6;
+    let wide = BED.y * 2.0 / TUBES as f32;
+    for k in 0..TUBES {
+        let z = -BED.y + wide * (k as f32 + 0.5);
+        // A tube, pinched at both ends where it is welded shut.
+        bed.sheet(along, round, |u, v| {
+            let x = (u - 0.5) * 2.0 * BED.x;
+            let full = (1.0 - (2.0 * u - 1.0).abs().powi(8)).max(0.0).sqrt();
+            let (s, c) = (TAU * v).sin_cos();
+            let at = Vec3::new(
+                x,
+                -0.062 + 0.062 * full * c,
+                z + wide * (0.42 + 0.12 * full) * s,
+            );
+            (at, [x, z + 0.12 * v])
+        });
+    }
+    bed.block(
+        Vec3::new(0.34, 0.16, BED.y * 1.9),
+        0.07,
+        Vec3::new(-BED.x + 0.2, -0.04, 0.0),
+        LEVEL,
+    );
+    bed
+}
+
+/// A swimming ring that is as large as a table, with a sheet across it to lie on.
+fn tube(works: &mut Works<'_>) -> Vec<NodeId> {
+    const THICK: f32 = 0.13;
+    let mut gores = [Parts::new(), Parts::new()];
+    for k in 0..8 {
+        gores[k % 2].sheet(9, 18, |u, v| {
+            let (s, c) = (TAU * (k as f32 + u) / 8.0).sin_cos();
+            let (t, o) = (TAU * v).sin_cos();
+            let r = HOOP - THICK * 0.35 + THICK * o;
+            (Vec3::new(s * r, -THICK + THICK * t, c * r), [u * 0.5, v])
+        });
+    }
+    gores[1].turned(
+        &[(0.0, -0.075), (0.2, -0.070), (HOOP - THICK, -0.045)],
+        40,
+        Vec3::ZERO,
+        LEVEL,
+    );
+    let look = |hex: u32| {
+        plain(hex, 0.3, 0.0)
+            .with_clearcoat(0.5, 0.2)
+            .with_double_sided(true)
+    };
+    let [red, white] = gores;
+    let white = works.mover(white, look(0xf6efe0), "cutting-tube-white", Vec3::Y * LEDGE);
+    works.unshaded(white);
+    vec![
+        works.mover(red, look(0xd8452f), "cutting-tube", Vec3::Y * LEDGE),
+        white,
+    ]
+}
+
+/// A deck chair that has been laid flat: striped canvas between two rails of beech.
+fn deck_chair(works: &mut Works<'_>) -> Vec<NodeId> {
+    let mut canvas = Parts::new();
+    canvas.sheet(24, 6, |u, v| {
+        let (x, z) = ((u - 0.5) * 2.0, (0.5 - v) * 2.0);
+        let slack = 0.022 * (1.0 - x * x) + 0.006 * (x * 9.0).sin();
+        let at = Vec3::new(x * CANVAS.x * 0.94, -0.004 - slack, z * CANVAS.y * 0.84);
+        (at, [at.x * 0.7, at.z * 0.7])
+    });
+    let mut frame = Parts::new();
+    for side in [-1.0_f32, 1.0] {
+        let z = side * (CANVAS.y - 0.03);
+        frame.block(
+            Vec3::new(CANVAS.x * 2.0, 0.045, 0.030),
+            0.008,
+            Vec3::new(0.0, -0.022, z),
+            LEVEL,
+        );
+        // Its legs, folded up under it.
+        frame.block(
+            Vec3::new(1.15, 0.040, 0.026),
+            0.008,
+            Vec3::new(0.18, -0.068, z - side * 0.034),
+            Quat::from_rotation_z(0.035),
+        );
+    }
+    for x in [-0.95, -0.42, 0.40, 0.95] {
+        let at = Vec3::new(x * CANVAS.x, -0.03, 0.0);
+        let out = Vec3::Z * (CANVAS.y - 0.03);
+        frame.rod(at - out, at + out, 0.014, 10);
+    }
+    let look = works
+        .m
+        .canvas
+        .with_color_hex(0xbfe6d8)
+        .with_double_sided(true);
+    let wood = works.m.boards.with_color_hex(0xe0a868);
+    let frame = works.mover(frame, wood, "cutting-chair-frame", Vec3::Y * LEDGE);
+    works.unshaded(frame);
+    vec![
+        works.mover(canvas, look, "cutting-chair", Vec3::Y * LEDGE),
+        frame,
+    ]
+}
+
 /// A page of a newspaper, which is never quite flat, in so many patches each way.
 pub fn sheet_of_paper(across: u32, along: u32) -> Parts {
     let mut page = Parts::new();
@@ -321,10 +411,8 @@ pub fn sheet_of_paper(across: u32, along: u32) -> Parts {
             let (x, z) = (u - 0.5, (0.5 - v) * side);
             let y =
                 0.16 * (x * 2.6).powi(2) + 0.05 * (x * 7.0 + z * 4.0).sin() - 0.002 * (1.0 - side);
-            (
-                Vec3::new(x * 0.36, y * 0.36, z * 0.52),
-                [if side > 0.0 { u } else { 1.0 - u }, v],
-            )
+            // Turned over from top to bottom, so that its back can be read as well.
+            (Vec3::new(x * 0.36, y * 0.36, z * 0.52), [u, 1.0 - v])
         });
     }
     page
@@ -390,15 +478,18 @@ fn parasol(works: &mut Works<'_>) -> Vec<NodeId> {
             .with_translucency(0.6, hex)
     };
     let (yellow_look, white_look) = (cloth(0xf2b430), cloth(0xfff3dc));
+    let frame = works.mover(
+        frame,
+        plain(0xd8cdb8, 0.4, 0.3),
+        "cutting-parasol-frame",
+        FOOT,
+    );
+    // It is in the shadow of its own cloth.
+    works.unshaded(frame);
     vec![
         works.mover(yellow, yellow_look, "cutting-parasol", FOOT),
         works.mover(white, white_look, "cutting-parasol-white", FOOT),
-        works.mover(
-            frame,
-            plain(0xd8cdb8, 0.4, 0.3),
-            "cutting-parasol-frame",
-            FOOT,
-        ),
+        frame,
     ]
 }
 

@@ -69,26 +69,16 @@ pub fn script() -> Vec<Step> {
     ]);
     steps.extend(ROUND_IT.iter().rev().copied().map(Step::WalkTo));
     steps.push(Step::WalkTo(stand(Bay::Pool)));
-    // The crown is a stair too, but one that ends in the air.
+    // The crown is a stair too, but one that ends in the air, until something comes down on it. It stays.
     steps.extend(wind(Bay::Pool, take::SPRING, take::CROWN));
     steps.extend(ROUND_IT.map(Step::WalkTo));
     steps.extend([
-        Step::WalkTo(Vec3::new(-3.9, 0.0, -0.6)),
-        Step::LookAt(take::ENTRY + Vec3::Y * 0.9),
+        Step::WalkTo(Vec3::new(-3.9, 0.0, -0.3)),
+        Step::LookAt(take::ENTRY + Vec3::Y * 1.2),
         Step::Shot("climb-1"),
     ]);
-    const CLIMB: [&str; take::RIM] = ["climb-2", "climb-3", "climb-4", "climb-5", "climb-6"];
-    let tops: Vec<Vec3> = (0..take::RIM)
-        .filter_map(|index| take::clot(index, take::CROWN))
-        .collect();
-    steps.extend(leaps(&tops, &CLIMB, Vec3::new(0.15, LEDGE, -2.48)));
-    // Off it to the front, and back to the diver: with the crown there one does not get to the far side.
-    steps.extend([
-        Step::WalkTo(Vec3::new(-0.9, 0.0, -0.8)),
-        Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
-        Step::WalkTo(stand(Bay::Pool)),
-    ]);
-    steps.extend(wind(Bay::Pool, take::CROWN, take::MOMENTS[0]));
+    steps.extend(ROUND_IT.iter().rev().copied().map(Step::WalkTo));
+    steps.push(Step::WalkTo(stand(Bay::Pool)));
     // Round to the third wheel.
     steps.extend([
         Step::WalkTo(Vec3::new(2.4, 0.0, 5.4)),
@@ -110,7 +100,7 @@ pub fn script() -> Vec<Step> {
         Step::LookAt(key + Vec3::Y * 0.3),
         Step::Shot("key-in-the-air"),
         Step::WalkTo(aside),
-        Step::WalkTo(Vec3::new(key.x + 0.45, 0.0, -0.9)),
+        Step::WalkTo(Vec3::new(key.x + 1.0, 0.0, -0.9)),
         Step::LookAt(key),
         Step::Shot("key"),
         Step::Interact,
@@ -142,10 +132,21 @@ pub fn script() -> Vec<Step> {
     let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
     steps.extend([
         Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
-        Step::WalkTo(Vec3::new(-0.9, 0.0, -0.6)),
+        Step::WalkTo(Vec3::new(-0.75, 0.0, 0.0)),
         Step::LookAt(bed),
         Step::Shot("airbed"),
-        Step::WalkTo(bed),
+    ]);
+    // Up the crown and onto it.
+    steps.extend(ROUND_IT.iter().rev().copied().map(Step::WalkTo));
+    steps.extend(ROUND_IT.iter().copied().map(Step::WalkTo));
+    steps.push(Step::WalkTo(Vec3::new(-5.0, 0.0, -0.6)));
+    const CLIMB: [&str; take::RIM] = ["climb-2", "climb-3", "climb-4", "climb-5", "climb-6"];
+    let mut tops: Vec<Vec3> = (0..take::RIM - 1)
+        .filter_map(|index| take::clot(index, take::CROWN))
+        .collect();
+    tops.push(bed);
+    steps.extend(leaps(&tops, &CLIMB, Vec3::new(0.15, LEDGE + 0.8, -2.48)));
+    steps.extend([
         Step::LookAt(Vec3::new(2.0, LEDGE + 0.6, -4.2)),
         Step::Goggles,
         Step::Wait(2.2),
@@ -153,7 +154,7 @@ pub fn script() -> Vec<Step> {
         Step::Wait(1.6),
         Step::LookAt(Vec3::new(3.4, LEDGE + 0.8, -5.0)),
         Step::Shot("flight-2"),
-        Step::Wait(3.6),
+        Step::Wait(4.4),
         Step::Shot("flight-3"),
         Step::Goggles,
         Step::Wait(0.6),
@@ -163,7 +164,9 @@ pub fn script() -> Vec<Step> {
         Step::LookAt(gust::flyer(1, gust::GUST).position),
         Step::Shot("gust-3"),
     ]);
-    const GUST: [&str; gust::FLYERS] = ["gust-4", "gust-5", "gust-6", "gust-7"];
+    const GUST: [&str; gust::FLYERS] = [
+        "gust-4", "gust-5", "gust-6", "gust-7", "gust-8", "gust-9", "gust-10",
+    ];
     let tops: Vec<Vec3> = (0..gust::FLYERS)
         .map(|index| gust::flyer(index, gust::GUST).position)
         .collect();
@@ -187,15 +190,18 @@ pub fn script() -> Vec<Step> {
         Step::LookAt(tower::PADLOCK),
         Step::Shot("padlock"),
         Step::Interact,
-        Step::Wait(0.8),
-        Step::LookAt(Vec3::new(0.6, 4.6, -1.0)),
+        Step::LookAt(WAY_OUT + Vec3::Y * 1.3),
+        Step::Wait(1.2),
         Step::Shot("ends-1"),
-        Step::Wait(3.0),
+        Step::Wait(0.9),
         Step::Shot("ends-2"),
-        Step::LookAt(WAY_OUT + Vec3::Y * 1.0),
-        Step::Wait(3.0),
+        Step::LookAt(Vec3::new(0.6, 4.6, -1.0)),
+        Step::Wait(2.0),
         Step::Shot("ends-3"),
-        Step::WalkTo(WAY_OUT + Vec3::Z * 0.32),
+        Step::Wait(3.0),
+        Step::LookAt(WAY_OUT + Vec3::Y * 1.0),
+        Step::Shot("ends-4"),
+        Step::WalkTo(WAY_OUT - Vec3::Z * 0.2),
     ]);
     steps
 }

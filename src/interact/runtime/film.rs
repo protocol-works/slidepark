@@ -39,6 +39,9 @@ impl ZoneRuntime {
     /// Shows `year`, as far as the room has one.
     pub fn show_year(&mut self, gameplay: &Gameplay, year: Year) {
         if let (Some(state), Some(set)) = (&mut self.film, &gameplay.film) {
+            if let Some(machine) = &set.machine {
+                machine.borrow_mut().goggles(year);
+            }
             let year = set.year(year, state.acts.together);
             state.show(year, gameplay, &mut self.items, &mut self.props);
         }

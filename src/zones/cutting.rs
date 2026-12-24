@@ -103,8 +103,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let machine = Shared::new(Cutting::default());
     let arrival = Pose::new(ARRIVAL, yaw_towards(ARRIVAL, Vec3::new(1.0, 0.0, 0.0)));
     let mut exit = Exit::new(WAY_OUT + Vec3::Y * 1.12, Vec3::NEG_Z, TOP);
-    // Only past where the chain hangs: whoever has just opened it stays to see what comes of it.
-    exit.trigger_center.z = WAY_OUT.z;
+    // Only behind where the chain hangs: whoever has just opened it stays to see what comes of it.
+    exit.trigger_center.z = WAY_OUT.z - 0.36;
     exit.trigger_half.z = 0.60;
     let mut zone = Zone::new(scene, arrival, exit);
     zone.colliders = solids;
@@ -317,7 +317,6 @@ fn gameplay(
                 })
                 .collect(),
             wet: take::CLOTS,
-            apart: true,
             stays_grey: true,
             ..FilmSet::default()
         }),
