@@ -43,8 +43,32 @@ pub enum Part {
     Custom,
     /// Loose points and sprites, such as dust.
     Dust,
-    /// The meshes of one name, such as `mesh:sunbeam`.
-    Named(String),
+    /// Something about the meshes of one name, such as `mesh:sunbeam`. A name that ends in `*` is
+    /// every name that begins like it.
+    Named(Less, String),
+}
+
+/// How much less is drawn of the meshes of one name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Less {
+    /// `mesh:NAME`: nothing.
+    All,
+    /// `shape:NAME`: they are drawn, but have no triangles to speak of.
+    Shape,
+    /// `cloth:NAME`: their colour is left, without maps, bumps, sheen and coats.
+    Cloth,
+    /// `near:NAME`: the coarsest of their shapes at any distance, if they have coarser ones.
+    Near,
+}
+
+impl Less {
+    /// Each with what it is asked for by.
+    const ALL: [(&'static str, Self); 4] = [
+        ("mesh:", Self::All),
+        ("shape:", Self::Shape),
+        ("cloth:", Self::Cloth),
+        ("near:", Self::Near),
+    ];
 }
 
 impl Part {
@@ -119,7 +143,8 @@ impl FilmTrial {
     }
 }
 
-/// Reads names separated by commas; `all` is every part and `mesh:NAME` the meshes of a name.
+/// Reads names separated by commas; `all` is every part and `mesh:NAME` the meshes of a name (see
+/// [`Less`] for what else can be left out of them).
 pub fn parse(names: &str) -> BuildResult<Vec<Part>> {
     let mut parts = Vec::new();
     for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
@@ -127,8 +152,9 @@ pub fn parse(names: &str) -> BuildResult<Vec<Part>> {
             parts.extend(Part::ALL.map(|(_, part)| part));
             continue;
         }
-        if let Some(mesh) = name.strip_prefix("mesh:") {
-            parts.push(Part::Named(mesh.to_owned()));
+        let named = |(start, less): (&str, Less)| Some((less, name.strip_prefix(start)?));
+        if let Some((less, mesh)) = Less::ALL.into_iter().find_map(named) {
+            parts.push(Part::Named(less, mesh.to_owned()));
             continue;
         }
         let part = Part::ALL
@@ -209,19 +235,7 @@ fn strip(scene: &mut Scene, part: &Part) {
             m.roughness_map = None;
             m.ao_map = None;
         }),
-        Part::Coats => materials(scene, |m| {
-            m.clearcoat = 0.0;
-            m.sheen = 0.0;
-            m.wetness = 0.0;
-            m.glint_strength = 0.0;
-            m.transmission = 0.0;
-            m.translucency = 0.0;
-            m.iridescence = 0.0;
-            m.anisotropy = 0.0;
-            m.hex_tiling = false;
-            m.parallax = None;
-            m.detail_map = None;
-        }),
+        Part::Coats => materials(scene, uncoat),
         Part::Relief => materials(scene, |m| m.parallax = None),
         Part::Detail => materials(scene, |m| m.detail_map = None),
         Part::Tiling => materials(scene, |m| m.hex_tiling = false),
@@ -235,17 +249,7 @@ fn strip(scene: &mut Scene, part: &Part) {
         Part::Layers => hide(scene, |m| {
             m.shader.is_none() && m.material.blend_mode != BlendMode::Opaque
         }),
-        Part::Named(name) => {
-            let nodes: Vec<_> = scene
-                .meshes()
-                .iter()
-                .map(|m| m.node)
-                .filter(|node| scene.graph().node(*node).is_some_and(|n| n.name == *name))
-                .collect();
-            for node in nodes {
-                scene.set_visible(node, false);
-            }
-        }
+        Part::Named(less, name) => reduce(scene, *less, name),
         Part::Custom => hide(scene, |m| m.shader.is_some()),
         Part::Dust => {
             scene.clear_points();
@@ -256,6 +260,73 @@ fn strip(scene: &mut Scene, part: &Part) {
             for node in nodes {
                 if let Some(lightmap) = scene.mesh_mut(node).and_then(|m| m.lightmap.as_mut()) {
                     lightmap.filter = LightmapFilter::Texture;
+                }
+            }
+        }
+    }
+}
+
+/// Takes the coats and whatever else needs a larger shader off `m`.
+fn uncoat(m: &mut StandardMaterial) {
+    m.clearcoat = 0.0;
+    m.sheen = 0.0;
+    m.wetness = 0.0;
+    m.glint_strength = 0.0;
+    m.transmission = 0.0;
+    m.translucency = 0.0;
+    m.iridescence = 0.0;
+    m.anisotropy = 0.0;
+    m.hex_tiling = false;
+    m.parallax = None;
+    m.detail_map = None;
+}
+
+/// Draws `less` of what is called `name`, alone or in numbers. It lasts: the game places its
+/// instances and shows and hides them, but does not make their shapes again.
+fn reduce(scene: &mut Scene, less: Less, name: &str) {
+    let graph = scene.graph();
+    let called = |node: &NodeId| {
+        graph
+            .node(*node)
+            .is_some_and(|n| match name.strip_suffix('*') {
+                Some(start) => n.name.starts_with(start),
+                None => n.name == name,
+            })
+    };
+    let alone = scene.meshes().iter().map(|m| m.node);
+    let many = scene.instanced_meshes().iter().map(|m| m.node);
+    let nodes: Vec<NodeId> = alone.chain(many).filter(called).collect();
+    let speck = || {
+        let at = |x: f32| Vertex::new([x, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0; 2]);
+        Geometry::custom(MeshData::new(vec![at(0.0), at(1e-5), at(2e-5)], vec![0, 1, 2]))
+    };
+    for node in nodes {
+        match less {
+            // The game would show again what is only hidden.
+            Less::All => {
+                scene.remove_node(node);
+            }
+            Less::Cloth => {
+                if let Some(look) = scene.material_mut(node) {
+                    uncoat(look);
+                    (look.albedo_map, look.normal_map) = (None, None);
+                    (look.roughness_map, look.ao_map) = (None, None);
+                }
+            }
+            Less::Shape => {
+                if let Some(mesh) = scene.mesh_mut(node) {
+                    mesh.geometry = speck();
+                } else if let Some(mesh) = scene.instanced_mesh_mut(node) {
+                    mesh.clear_lod_levels();
+                    mesh.set_geometry(speck());
+                }
+            }
+            Less::Near => {
+                if let Some(mesh) = scene.instanced_mesh_mut(node)
+                    && let Some(last) = mesh.lod_levels().last().map(|l| l.geometry.clone())
+                {
+                    mesh.clear_lod_levels();
+                    mesh.set_geometry(last);
                 }
             }
         }
@@ -364,11 +435,44 @@ mod tests {
     }
 
     #[test]
+    fn many_of_one_name_can_be_left_out_or_lose_their_shape_for_good() {
+        let ball = || Geometry::custom(MeshData::unit_sphere(12, 16));
+        let guests = |scene: &mut Scene| {
+            let look = StandardMaterial::from_hex(0xffffff).with_clearcoat(1.0, 0.1);
+            let mut mesh = InstancedMesh::new(ball(), look, 3).with_name("guests");
+            mesh.push_lod_level(4.0, Geometry::custom(MeshData::unit_sphere(4, 6)));
+            scene.add_instanced_mesh(mesh)
+        };
+        let triangles = |scene: &Scene, node| {
+            let mesh = scene.instanced_mesh(node).expect("the guests");
+            let Geometry::Custom(shape) = mesh.geometry() else {
+                panic!("a mesh");
+            };
+            (shape.triangle_count(), mesh.lod_levels().len())
+        };
+        let mut scene = Scene::new();
+        let node = guests(&mut scene);
+        let (whole, _) = triangles(&scene, node);
+        reduce(&mut scene, Less::Near, "gue*");
+        let (coarse, levels) = triangles(&scene, node);
+        assert!(coarse < whole && levels == 0);
+        reduce(&mut scene, Less::Cloth, "guests");
+        assert!(scene.material_mut(node).is_some_and(|m| m.clearcoat == 0.0));
+        reduce(&mut scene, Less::Shape, "guests");
+        assert_eq!(triangles(&scene, node), (1, 0));
+        reduce(&mut scene, Less::All, "guest");
+        assert!(scene.instanced_mesh(node).is_some(), "another name");
+        reduce(&mut scene, Less::All, "guests");
+        assert!(scene.instanced_mesh(node).is_none());
+    }
+
+    #[test]
     fn parts_are_read_by_name_and_an_unknown_one_is_refused() {
         assert!(parse("").is_ok_and(|p| p.is_empty()));
         assert!(parse("shadows, lamps").is_ok_and(|p| p == [Part::Shadows, Part::Lamps]));
         assert!(parse("all").is_ok_and(|p| p.len() == Part::ALL.len()));
-        assert!(parse("mesh:sunbeam").is_ok_and(|p| p == [Part::Named("sunbeam".into())]));
+        assert!(parse("mesh:sunbeam").is_ok_and(|p| p == [Part::Named(Less::All, "sunbeam".into())]));
+        assert!(parse("cloth:new-*").is_ok_and(|p| p == [Part::Named(Less::Cloth, "new-*".into())]));
         assert!(parse("shadow").is_err());
     }
 }

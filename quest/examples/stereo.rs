@@ -12,7 +12,8 @@
 //!   `list` tells for each picture what its triangles are spent on; `ride` loads a room together with
 //!   that ride and the room at its other end, whose tubes are joined; `whole` leaves the rooms of the
 //!   third lap all their triangles, and `alive` leaves them the lamps of 1936, to compare with; `every`
-//!   writes a small picture of the left eye for each sixtieth of a second instead, to look for flashes;
+//!   writes a small picture of the left eye for each sixtieth of a second instead, to look for flashes, and
+//!   says what each of these frames draws;
 //!   `follow` sets the lamps in each frame, as the app does, and not only for each picture: to see a room
 //!   while its lamps go down;
 //!   `occlusion` lets the GPU leave out what lies behind something, `moves` compares each picture with
@@ -248,6 +249,13 @@ fn main() -> BuildResult<()> {
                 let stats = painter.stats();
                 shadows[0] += stats.shadow_tiles;
                 shadows[1] += stats.cached_shadow_tiles;
+                println!(
+                    "{shots:05}-{name}: {} draws, {} k triangles, {} of {} shadows drawn again",
+                    stats.draw_calls,
+                    stats.triangles / 1000,
+                    stats.shadow_tiles - stats.cached_shadow_tiles,
+                    stats.shadow_tiles,
+                );
                 if tick.done {
                     let [all, kept] = shadows;
                     println!("{shots} pictures, {kept} of {all} shadows kept from the one before");

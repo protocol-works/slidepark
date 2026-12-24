@@ -91,6 +91,9 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   `sunbeam=0..3`, `translucency=0|1`, `decals=0|1`, `foliage=0.25..1.0`, `foliage_shadows=0|1`,
   `dust=0..1`, `turn=snap|snap45|smooth`, `move=smooth|teleport`, `comfort=0|1`, `streaming=0|1`,
   `script=0|1`, `mute=0|1`, `still=0|1`, `flip=<seconds>`, `without=<comma-separated parts>`,
+  (parts for measuring, such as `lamps`, `dust` or `layers`; `mesh:NAME` is what has this name,
+  `shape:NAME`, `cloth:NAME` and `near:NAME` only its triangles, its maps and coats, or all but the
+  coarsest of its shapes; a name may end in `*`),
   `film=off|0..8` (for measuring, like `flip`, which changes the year every so many seconds: the grey picture of 1936 left out, or with so many patches of colour),
   `lamps=0..16`, `thin=0|1` and `clusters=0|1` (for measuring: at most so many lamps at once in the
   third lap, whether its meshes are thinned, and whether the engine sorts five lamps or more into
