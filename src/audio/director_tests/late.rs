@@ -183,6 +183,13 @@ fn a_wall_is_a_floor_to_whoever_walks_on_it() {
         (21..=25).contains(&steps) && steps == cues.len(),
         "{cues:?}"
     );
+    // And where time stands still, and its air with it, it is a soft one.
+    let loud = |cues: &[Cue]| cues.iter().map(|cue| cue.gain).fold(0.0, f32::max);
+    let before = loud(&cues);
+    snap.heard.kept[0] = Some(keep("late-hush", 0.88));
+    run(&mut director, &mut snap, 60);
+    let after = loud(&run(&mut director, &mut snap, 120));
+    assert!((0.35..0.42).contains(&before) && (0.6..0.66).contains(&(after / before)));
     // Away from it is a jump, and back a landing.
     snap.grounded = false;
     snap.velocity = Vec3::X * 5.0;

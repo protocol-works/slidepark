@@ -150,7 +150,12 @@ pub fn speaks(zone: &str) -> bool {
 
 /// How loud a footstep in `zone` is, as a part of what it is elsewhere.
 pub fn tread(zone: &str) -> f32 {
-    if zone == "last-door" { 0.7 } else { 1.0 }
+    match zone {
+        "last-door" => 0.7,
+        // Up there nothing else is as near.
+        "terminus" => 0.63,
+        _ => 1.0,
+    }
 }
 
 /// Whether `zone` is one of the rooms of the third lap, which have a second year.

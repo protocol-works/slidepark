@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   go on until the shed is let go of. Whatever moves by itself is heard for as long as it does and no longer: a splash
   while somebody turns its wheel, a shutter, sixteen pairs of slippers. At the last door there is next to nothing but a
   tone that rises and never arrives, and through the gap comes the air of the first room.
+- The goggles are heard to go on, too, when somebody looks from 1936 straight into 1988. On the third lap that was a
+  click of taking them off.
 - The two slides of the Other Yous. There, a tube of clear glass through bright mist over the sea, and a bathrobe with
   nobody in it in a second one beside it. It waves back at whoever waves. Then there are four tubes, and then sixteen,
   wound round one's own like the strands of a rope, and a wave runs through them all and comes back; at the end the robe

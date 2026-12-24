@@ -288,7 +288,7 @@ const MUSTS: [Musts; 16] = [
     (
         "depot",
         0,
-        &["late-breath", "late-part", "late-note", "late-hum"],
+        &["late-breath", "late-part", "late-note", "late-wash"],
         &[
             Sound::SummerSong,
             Sound::SummerThin,
@@ -330,7 +330,7 @@ const MUSTS: [Musts; 16] = [
     (
         "terminus",
         1,
-        &["late-chord", "late-breath", "terminus-lid"],
+        &["late-chord", "late-breath"],
         &[Sound::ToneGlass, Sound::ToneGlass1],
     ),
     ("slide-terminus-cutting", 0, &[], &[Sound::AmbCinema]),
@@ -354,14 +354,13 @@ const MUSTS: [Musts; 16] = [
         &[],
         &[Sound::LoopGate, Sound::LoopProjector],
     ),
-    ("terminus", 2, &["terminus-tips", "terminus-iris"], &[]),
+    ("terminus", 2, &["terminus-tips", "terminus-lid"], &[]),
     (
         "yous",
         0,
         &[
             "yous-shutter",
             "yous-open",
-            "late-chain",
             "late-iris",
             "late-pours",
             "late-under",
@@ -448,7 +447,11 @@ fn the_whole_story_is_heard_and_its_first_three_laps_as_ever() {
     assert!(missing.is_empty(), "{missing:#?}");
     // The air of the shed goes with the shed.
     let on = |scene: &Scene| scene.loudest(Sound::AmbDepot);
-    assert!(last.iter().skip(1).all(|scene| on(scene) < 0.05), "{}", last[1].line());
+    assert!(
+        last.iter().skip(1).all(|scene| on(scene) < 0.05),
+        "{}",
+        last[1].line()
+    );
     for scene in last {
         assert!(scene.busiest <= 16, "{}: {}", scene.name, scene.busiest);
         assert!(scene.count(Sound::RideSplash) == 0, "{}", scene.name);

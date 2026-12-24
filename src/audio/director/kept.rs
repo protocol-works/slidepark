@@ -119,16 +119,15 @@ impl Slots {
 
     /// Lets time go by, and lets go of what has faded.
     fn age(&mut self, dt: f32) {
-        for slot in self
+        for kept in self
             .loops
             .iter_mut()
             .chain(&mut self.beds)
             .chain([&mut self.hush])
+            .flatten()
         {
-            if let Some(kept) = slot {
-                kept.since += dt;
-                kept.fresh = false;
-            }
+            kept.since += dt;
+            kept.fresh = false;
         }
     }
 

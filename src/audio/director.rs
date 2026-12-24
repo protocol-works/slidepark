@@ -273,7 +273,9 @@ impl Director {
         let speed = (snap.velocity - up * rises).length();
         if self.stride.advance(dt, speed, snap.grounded) {
             let count = snap_count(surface.step());
-            let gain = (0.5 + 0.12 * speed / 2.8).min(0.75);
+            // In a room whose air is gone a step is not what fills it.
+            let hushed = 1.0 - 0.42 * (1.0 - self.film.slots.air());
+            let gain = (0.5 + 0.12 * speed / 2.8).min(0.75) * hushed;
             let cue = Cue::head(surface.step())
                 .with_gain(gain * zones::tread(snap.zone_name))
                 .with_rate(self.vary.rate(0.06))
@@ -503,7 +505,11 @@ impl Director {
             }
         }
         if same_zone && snap.heard.teeth > prev.heard.teeth {
-            let gain = if zones::speaks(snap.zone_name) { 0.35 } else { 0.5 };
+            let gain = if zones::speaks(snap.zone_name) {
+                0.35
+            } else {
+                0.5
+            };
             self.mix.push(
                 Cue {
                     at: Some(snap.heard.tooth_at),

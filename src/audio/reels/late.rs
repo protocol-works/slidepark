@@ -156,12 +156,13 @@ fn tram(t: f32, s: f32) -> Reel {
     let wet = ramp(late::WATER[0] + 3.0, late::WATER[1], t)
         * (1.0 - ramp(late::WATER[2], late::WATER[3] - 1.0, t));
     let high = t > 41.0;
+    // The rails begin where the tunnel stays behind, and after a while one has got used to them.
+    let rolls = ramp(late::RAILS - 3.0, late::RAILS + 9.0, s) * (1.0 - 0.3 * ramp(11.0, 16.0, t));
     Reel {
         heard: if high { "terminus" } else { "hillside" },
         air: if high { 0.6 } else { ramp(9.0, 14.0, t) },
-        // The rails begin where the tunnel stays behind.
         wheels: (
-            ramp(late::RAILS - 3.0, late::RAILS + 9.0, s) * least * (1.0 - 0.5 * wet),
+            rolls * least * (1.0 - 0.5 * wet),
             1.0 - 0.2 * wet,
         ),
         motor: least,
