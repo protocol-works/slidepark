@@ -216,7 +216,7 @@ impl Looks {
             &self.figures,
             ([elbow, hand], side.colour()),
             // The way out is there once.
-            Some(&self.rooms).filter(|_| yous.time != Time::Out),
+            (yous.time != Time::Out).then_some(&self.rooms),
         );
     }
 }
