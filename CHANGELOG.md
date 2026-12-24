@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The hint key (H, or up on the D-pad) answers in words where the labels on things are of no use: in a room of the last
   lap it says something about just the state that room is in, and with every press something plainer, up to exactly what
   to do. Somebody who has been there for a minute and has never used the key is told of it, quietly. In every other room
-  it shows the labels, as before.
+  it shows the labels, as before. A room can keep that offer to itself and answer all the same.
 - The depot of the last lap says what is going on. Its objective follows every step, from the shut gate to the step of
   the tram, and the hint key knows where each thing is by then, even one that was left lying about. The shelf has an
   enamel sign and, in 1988, labels for what is not lost yet; whoever looks at it, at the lamp of No. 9, at the shut gate
@@ -36,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The last slide of the fourth lap: a river in a gilt channel, out of a dark tube and down an evening valley of
   mushrooms as high as houses towards a sun that is a rose of glass. On the way down there is less and less of it all:
   the lights under the caps go out one by one and the evening pales, until there is only the still sea of the last door.
+- The Other Yous says why it does not go on. Whoever stands on their plate without having done their part, before the
+  shut cage, or before one that was open, is told what is missing, and on the plate they are told who else is not on
+  theirs. The switch of the goggles names who comes next, an attempt that is dropped for an earlier one says why, a ball
+  in the hand of a robe is said to be taken, and the hint key has three lines for every state, by the first thing that
+  is still missing.
+- The last door answers the hint key, on the way and before the door, and is silent otherwise: nobody is told of the key
+  there. The door says that there is a table, and whoever switches the goggles in front of it is told of the clean patch.
 - The Other Yous, a room of the last lap: a white bathhouse with a ball of water in the middle, in which
   the player is three people with a floor each, one of them the wall and one the ceiling. Everybody has the same 45
   seconds; switching the goggles hangs up what one did as a bathrobe, sets everything back and lets the next one step
