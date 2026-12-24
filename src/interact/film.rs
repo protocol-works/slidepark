@@ -286,6 +286,8 @@ pub struct FilmSet {
     /// The item the lens for the goggles comes in, if it is found here. The goggles take the lens, and
     /// the item stays in the hand.
     pub lens: Option<usize>,
+    /// How far from the eye things can be taken here, in metres, if not as far as everywhere else.
+    pub reach: Option<f32>,
     /// What is special about the room.
     pub machine: Option<Shared<dyn Machine + Send + Sync>>,
 }
@@ -371,6 +373,8 @@ pub struct Facts<'a> {
     pub used: Option<usize>,
     /// Whether the player reached out with an empty hand and there was nothing there to take: a wave.
     pub waves: bool,
+    /// Whether the switch of the goggles has now been held down for a second ([`Acts::holds`]).
+    pub held: bool,
     /// Seconds since the player last got any further.
     pub stuck: f32,
 }
@@ -444,7 +448,8 @@ pub struct Remark {
 
 /// What a [`Machine`] does in a tick. What is a state ([`Self::flags`], [`Self::open`],
 /// [`Self::way`], [`Self::decks`], [`Self::gone`], [`Self::tides`], [`Self::drained`], [`Self::absent`],
-/// [`Self::early`], [`Self::absent_toys`], [`Self::absent_fixtures`], [`Self::follows`], [`Self::together`], [`Self::kept`], [`Self::refuses`]) stays as it was left; the rest is emptied
+/// [`Self::early`], [`Self::absent_toys`], [`Self::absent_fixtures`], [`Self::follows`], [`Self::together`], [`Self::kept`],
+/// [`Self::refuses`], [`Self::holds`]) stays as it was left; the rest is emptied
 /// before every tick.
 #[derive(Clone, Debug, Default)]
 pub struct Acts {
@@ -486,6 +491,9 @@ pub struct Acts {
     pub refuses: Option<&'static str>,
     /// The objective, where the puzzle's own does not do.
     pub objective: Option<&'static str>,
+    /// Whether it means something here to hold the switch of the goggles down for a second
+    /// ([`Facts::held`]). They are switched only when it is let go before that.
+    pub holds: bool,
     /// What the switch of the goggles leads to here, where the usual words do not do.
     pub leads_to: Option<&'static str>,
     /// Why the way out is shut, where the puzzle's own words do not do.

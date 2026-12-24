@@ -7,7 +7,8 @@
 //! at X Y       look at this pixel of the last picture      walk M / back M / left M / right M
 //! turn DEG     turn right (negative: left)                 look DEG   look up (negative: down)
 //! e / hold S   press E, or hold it for S seconds           wind N     hold E and turn a wheel N times
-//! v            the goggles          q   put it down        throw      throw it
+//! v / v S      the goggles, or hold their switch for S seconds
+//! q            put it down          throw      throw it
 //! wait S       wait                 jump                   film N S   N more pictures, S seconds apart
 //! leave        the end, on a line of its own
 //! ```
@@ -69,7 +70,8 @@ fn read(line: &str) -> Result<Vec<Word>, String> {
                 turns: n(0)?,
                 seconds: (n(0)?.abs() * 1.2).clamp(0.5, 20.0),
             }),
-            "v" => Word::Do(Step::Goggles),
+            "v" if numbers.is_empty() => Word::Do(Step::Goggles),
+            "v" => Word::Do(Step::HoldGoggles(n(0)?.clamp(0.1, 5.0))),
             "q" => Word::Do(Step::Drop),
             "throw" => Word::Do(Step::Throw),
             "jump" => Word::Do(Step::Jump),

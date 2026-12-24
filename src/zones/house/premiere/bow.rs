@@ -151,6 +151,7 @@ mod tests {
             struck: None,
             used: None,
             waves: false,
+            held: false,
             stuck: 0.0,
         }
     }

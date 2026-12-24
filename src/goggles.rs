@@ -130,6 +130,11 @@ impl Goggles {
         }
     }
 
+    /// Whether the last picture has gone: until then, whoever switches them on again has seen nothing change.
+    pub fn landed(self) -> bool {
+        !matches!(self, Self::Off { since, .. } if since < FALLEN)
+    }
+
     /// What a switch leads to where `cycle` is what there is to be seen, one after the other and then
     /// the park as it is: `None` for that.
     pub fn next(self, cycle: &[View]) -> Option<View> {

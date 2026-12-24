@@ -96,6 +96,7 @@ pub struct FilmState {
     struck: Option<usize>,
     used: Option<usize>,
     waves: bool,
+    held: bool,
 }
 
 /// What the game knows of the story that a machine may want to.
@@ -164,6 +165,7 @@ impl FilmState {
             struck: None,
             used: None,
             waves: false,
+            held: false,
         };
         for (index, state) in items.iter_mut().enumerate() {
             if set.thing(index).waits {
@@ -446,6 +448,11 @@ impl FilmState {
         self.waves = true;
     }
 
+    /// Makes a note for the machine that the switch of the goggles has been held down for a second.
+    pub fn hold(&mut self) {
+        self.held = true;
+    }
+
     /// Makes a note for the machine that mark `struck` was hit or toy `used` was used.
     pub fn note(&mut self, struck: Option<usize>, used: Option<usize>) {
         self.struck = struck.or(self.struck);
@@ -608,6 +615,7 @@ impl FilmState {
             struck: self.struck.take(),
             used: self.used.take(),
             waves: std::mem::take(&mut self.waves),
+            held: std::mem::take(&mut self.held),
             stuck: self.stuck.0,
         };
         machine.borrow_mut().step(dt, &facts, &mut self.acts);

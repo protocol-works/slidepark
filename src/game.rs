@@ -29,6 +29,7 @@ mod vr;
 
 pub use ending::{CUE, EBB, Ending};
 pub use eye::Eye;
+use mode::OnSwitch;
 pub use mode::{Event, Mode, Stage};
 pub use view::{shot_camera, slot};
 
@@ -88,6 +89,8 @@ pub struct Game {
     route: Route,
     /// The then-and-now goggles.
     goggles: Goggles,
+    /// The hand on their switch, where it means something to hold that down.
+    on_switch: OnSwitch,
     player: Player,
     /// Seconds of game time.
     time: f32,
@@ -147,6 +150,7 @@ impl Game {
             mode: Mode::Walk { zone },
             route: Route::starting(zone),
             goggles: Self::goggles_at(zone),
+            on_switch: OnSwitch::Free,
             player: Player::at(spawn),
             time: 0.0,
             fade: 0.0,
@@ -214,6 +218,7 @@ impl Game {
             },
             route: Route::starting(beneath),
             goggles: Self::goggles_at(beneath),
+            on_switch: OnSwitch::Free,
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
             time: 0.0,
             fade: 0.0,

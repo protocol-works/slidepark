@@ -65,6 +65,7 @@ fn tick(room: &mut Cutting, acts: &mut Acts, turns: f32, feet: Option<Vec3>, yea
         used: None,
         stuck: 0.0,
         waves: false,
+        held: false,
     };
     room.step(DT, &facts, acts);
 }
