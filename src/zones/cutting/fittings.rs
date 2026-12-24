@@ -6,6 +6,7 @@ use std::f32::consts::{PI, TAU};
 use relic::prelude::*;
 
 use super::mats::Works;
+use super::plan::WAY_OUT;
 use super::tower::{self, HOOK, PADLOCK, VALVE};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3};

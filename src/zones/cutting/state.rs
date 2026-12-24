@@ -58,6 +58,10 @@ enum Hold {
     /// Time went on under them, and they sink as what bore them does; how low they were last, and for
     /// how many seconds they have not got any lower.
     LetDown(f32, f32),
+    /// They walk on the water while time runs back in it, and it goes on bearing them.
+    Treads,
+    /// The airbed that came down on the pool flies back up with them.
+    Flies,
     /// The water un-falls with them on this lump of it, which lifts them.
     Rides(usize),
 }
@@ -274,11 +278,13 @@ impl Cutting {
         to
     }
 
-    /// How near the eyes of whoever is in the room are to `at`.
+    /// How near whoever is in the room is to `at`, from their feet to their eyes.
     pub fn near(&self, at: Vec3) -> f32 {
         const EYE: f32 = 1.62;
-        let eye = self.feet.map(|feet| feet + Vec3::Y * EYE);
-        eye.map_or(f32::INFINITY, |eye| eye.distance(at))
+        self.feet.map_or(f32::INFINITY, |feet| {
+            let high = (at.y - feet.y).clamp(0.0, EYE);
+            at.distance(feet + Vec3::Y * high)
+        })
     }
 
     /// How a lump quivers since somebody landed on it, for the looks of it only.
@@ -442,7 +448,7 @@ impl Machine for Cutting {
 
         self.let_down(dt, facts.year == Year::Beside);
         acts.footing = match self.hold {
-            Hold::Firm | Hold::Rides(_) => Footing::default(),
+            Hold::Firm | Hold::Treads | Hold::Flies | Hold::Rides(_) => Footing::default(),
             Hold::LetDown(..) => Footing::air(FLOATS),
         };
         self.give(dt, acts);
@@ -450,7 +456,7 @@ impl Machine for Cutting {
         self.way(dt, facts, acts);
 
         // What bears them, and where.
-        let rides = matches!(self.hold, Hold::Rides(_));
+        let rides = matches!(self.hold, Hold::Rides(_) | Hold::Treads);
         acts.barrier(SURFACE, !self.stands(Bay::Pool) && !rides);
         for index in 0..PERCHES {
             let there = self.bears(index);

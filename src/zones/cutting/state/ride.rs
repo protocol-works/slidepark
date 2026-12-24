@@ -3,9 +3,10 @@
 
 use relic::prelude::*;
 
+use super::super::gust;
 use super::super::plan::{Bay, LEDGE, LEDGE_AT, TOP_AT};
 use super::super::take::{self, ARM, CLOTS, POOL, RIM, SPRING, WIDE};
-use super::{Cutting, DIAMOND, Hold, bay_of, perch};
+use super::{Cutting, DIAMOND, FLYERS, Hold, bay_of, perch};
 use crate::player::RADIUS;
 
 impl Cutting {
@@ -26,6 +27,11 @@ impl Cutting {
         (deck && feet.y > LEDGE + 0.05).then_some(Bay::Deck)
     }
 
+    /// Whether `feet` are on the water itself and on nothing that hangs over it.
+    fn on_water(feet: Vec3) -> bool {
+        Self::over_nothing(feet) == Some(Bay::Pool) && (-0.10..0.06).contains(&feet.y)
+    }
+
     /// How far the take of `bay` runs back in `dt` with the diamond on. It does not while somebody
     /// stands on something of it, or is on their way from one thing to the next, unless they stand on
     /// water that falls back up under them; and that goes on until it is as high as it gets.
@@ -35,7 +41,12 @@ impl Cutting {
             (Hold::Rides(_), _) if bay == Bay::Pool => {
                 -by.min(self.reels[bay as usize].turned() - SPRING).max(0.0)
             }
-            (Hold::Firm, Some(over)) if over == bay => 0.0,
+            (Hold::Flies, _) if bay == Bay::Deck => -by
+                .min(self.reels[bay as usize].turned() - gust::GUST)
+                .max(0.0),
+            (Hold::Firm, Some(over)) if over == bay && !self.feet.is_some_and(Self::on_water) => {
+                0.0
+            }
             _ => -by,
         }
     }
@@ -64,6 +75,13 @@ impl Cutting {
             .map(|(index, _)| index)
     }
 
+    /// Whether `feet` are on the airbed that the gust has carried out over the pool.
+    fn aboard(&self, feet: Vec3) -> bool {
+        let t = self.t(Bay::Deck);
+        let off = feet - gust::flyer(gust::CARPET, t).position;
+        t > gust::GUST + 0.02 && off.with_y(0.0).length() < 0.62 && off.y.abs() < 0.12
+    }
+
     /// Where the upper side of thing `index` is and how far it reaches, if it bears somebody now.
     pub(super) fn bears(&self, index: usize) -> Option<(Vec3, f32)> {
         let bay = bay_of(index);
@@ -71,6 +89,9 @@ impl Cutting {
         if self.hold == Hold::Rides(index) {
             // Already while it is under the water.
             return Some((take::lump(index, t), WIDE.1));
+        }
+        if self.hold == Hold::Flies && index == FLYERS + gust::CARPET {
+            return perch(index, t);
         }
         perch(index, t).filter(|_| self.stands(bay))
     }
@@ -83,9 +104,28 @@ impl Cutting {
         };
         let over = Self::over_nothing(feet);
         self.hold = match self.hold {
-            Hold::Firm => match over {
+            Hold::Firm | Hold::Treads if self.aboard(feet) && beside => Hold::Flies,
+            // The water may do what it likes under that.
+            Hold::Firm if self.aboard(feet) && self.stands(Bay::Deck) => Hold::Firm,
+            Hold::Flies => {
+                let off = feet - gust::flyer(gust::CARPET, self.t(Bay::Deck)).position;
+                let on = off.with_y(0.0).length() < 0.45 + RADIUS + 0.05 && off.y > -0.25;
+                match (on, self.stands(Bay::Deck)) {
+                    (true, stands) if beside || !stands => Hold::Flies,
+                    (false, false) if over.is_some() => Hold::LetDown(feet.y, 0.0),
+                    _ => Hold::Firm,
+                }
+            }
+            Hold::Firm | Hold::Treads => match over {
                 Some(Bay::Pool) if beside && self.lifts(feet).is_some() => {
                     self.lifts(feet).map_or(Hold::Firm, Hold::Rides)
+                }
+                // It bears them from when time runs back until it stands still again.
+                Some(Bay::Pool)
+                    if Self::on_water(feet)
+                        && (beside || (self.hold == Hold::Treads && !self.stands(Bay::Pool))) =>
+                {
+                    Hold::Treads
                 }
                 Some(bay) if !self.stands(bay) => Hold::LetDown(feet.y, 0.0),
                 _ => Hold::Firm,

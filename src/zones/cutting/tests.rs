@@ -470,6 +470,88 @@ fn whoever_stands_where_water_falls_back_up_is_lifted_and_stands_there() {
 }
 
 #[test]
+fn time_runs_back_under_whoever_walks_on_the_water_and_the_water_bears_them() {
+    let mut game = game();
+    let mut steps = until("calm");
+    steps.extend([
+        Step::WalkTo(Vec3::new(-1.2, 0.0, 2.4)),
+        Step::WalkTo(Vec3::new(-2.1, 0.0, 0.0)),
+        Step::WalkTo(Vec3::new(-2.2, 0.0, -1.2)),
+    ]);
+    play(&mut game, steps);
+    press(&mut game);
+    let ways = [
+        Step::Wait(3.0),
+        Step::WalkTo(Vec3::new(-1.2, 0.0, -1.3)),
+        Step::Wait(9.0),
+    ];
+    for feet in play(&mut game, ways.to_vec()) {
+        assert!(feet.y > -0.05, "it bears: {feet}");
+    }
+    let feet = game.player().feet;
+    // It has run back so far that the splash has been and gone, or lifted them.
+    press(&mut game);
+    play(&mut game, vec![Step::Wait(1.0)]);
+    assert!((game.player().feet.y - feet.y).abs() < 0.05, "{feet}");
+}
+
+#[test]
+fn the_airbed_flies_back_up_with_whoever_stands_on_it() {
+    let mut game = game();
+    let bed = gust::flyer(gust::CARPET, LONG).position;
+    let mut steps = until("calm");
+    steps.push(Step::WalkTo(super::plan::stand(Bay::Deck)));
+    steps.push(Step::LookAt(
+        super::plan::HUBS[1] + Vec3::new(0.0, 1.8, -3.0),
+    ));
+    steps.extend(super::play::wind(Bay::Deck, 0.0, LONG));
+    steps.extend([
+        Step::Wait(1.0),
+        Step::WalkTo(Vec3::new(-0.2, 0.0, 2.4)),
+        Step::WalkTo(Vec3::new(-1.6, 0.0, 0.0)),
+        Step::WalkTo(Vec3::new(-1.3, 0.0, -2.0)),
+        Step::WalkTo(bed.with_y(0.0)),
+        Step::Wait(0.4),
+    ]);
+    play(&mut game, steps);
+    let was = *game.player();
+    assert!((was.feet - bed).length() < 0.35, "{} {bed}", was.feet);
+    press(&mut game);
+    let mut last = was.feet;
+    for _ in 0..1200 {
+        game.step(DT, &Input::default());
+        let now = game.player().feet;
+        assert!(
+            now.distance(last) / DT < 4.0,
+            "{} m/s at {now}",
+            now.distance(last) / DT
+        );
+        last = now;
+    }
+    let top = gust::flyer(gust::CARPET, gust::GUST).position;
+    assert!((last - top).length() < 0.45, "{last} {top}");
+    assert_eq!(
+        (was.yaw, was.pitch),
+        (game.player().yaw, game.player().pitch)
+    );
+    // And it is but a step from there to the deck.
+    press(&mut game);
+    play(
+        &mut game,
+        vec![Step::Wait(0.5), Step::WalkTo(Vec3::new(0.3, LEDGE, -2.4))],
+    );
+    assert!((game.player().feet.y - LEDGE).abs() < 0.05);
+}
+
+#[test]
+fn the_ball_that_bears_somebody_can_be_seen() {
+    for gore in set::gores() {
+        let whole = |v: &relic::prelude::Vertex| Vec3::from(v.pos).is_finite();
+        assert!(gore.mesh().vertices.iter().all(whole));
+    }
+}
+
+#[test]
 fn whoever_steps_off_the_water_that_rises_is_let_down_and_walks_out() {
     let index = take::CLOTS - 1;
     let from = take::lump(index, take::lands(index)).with_y(0.0);

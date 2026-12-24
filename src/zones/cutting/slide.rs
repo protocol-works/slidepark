@@ -229,7 +229,7 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         let across = 2.0 * u - 1.0;
         let runs = 1.0 - (1.0 - v / 0.03).max(0.0).powi(2);
         // As a skin of water that climbs the wall a little on the outside of the bend.
-        let wide = runs * (0.62 + 0.07 * (v * 23.0).sin() + 0.03 * (v * 61.0).sin());
+        let wide = runs * (0.74 + 0.025 * (v * 23.0).sin() + 0.012 * (v * 61.0).sin());
         let a = across * wide - 0.16 * (v / 0.3).min(1.0);
         let (at, side, up) = bore(0.36 * v);
         let deep = (1.0 - across.powi(4)).max(0.0);

@@ -178,7 +178,7 @@ fn leaps(tops: &[Vec3], shots: &[&'static str], last: Vec3) -> Vec<Step> {
 
 /// Turns the wheel of `bay` from the moment `from` to the moment `to`; some of the way it runs on by
 /// itself, and waits until it has settled.
-fn wind(bay: Bay, from: f32, to: f32) -> [Step; 3] {
+pub fn wind(bay: Bay, from: f32, to: f32) -> [Step; 3] {
     const DT: f32 = 1.0 / 120.0;
     /// The circle in which the hand of a script goes round.
     const CIRCLE: f32 = 0.12;

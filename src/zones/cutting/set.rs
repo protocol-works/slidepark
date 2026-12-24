@@ -293,8 +293,8 @@ pub fn build(works: &mut Works<'_>) -> Set {
     }
 }
 
-/// The large ball: six gores, by turns white and red.
-fn ball(works: &mut Works<'_>) -> [NodeId; 2] {
+/// The large ball: eight gores, by turns white and red.
+pub fn gores() -> [Parts; 2] {
     let mut gores = [Parts::new(), Parts::new()];
     for k in 0..8 {
         let from = TAU * k as f32 / 8.0;
@@ -302,12 +302,16 @@ fn ball(works: &mut Works<'_>) -> [NodeId; 2] {
             let (s, c) = (from + TAU / 8.0 * u).sin_cos();
             let (out, up) = (std::f32::consts::PI * v).sin_cos();
             // The seams lie a little deeper.
-            let deep = 0.988 + 0.012 * (u * std::f32::consts::PI).sin().powf(0.4);
+            let deep = 0.988 + 0.012 * (u * std::f32::consts::PI).sin().max(0.0).powf(0.4);
             let at = Vec3::new(s * out, -up, c * out) * take::BALL * deep;
             (at, [u * 0.33, v * 1.3])
         });
     }
-    let [white, red] = gores;
+    gores
+}
+
+fn ball(works: &mut Works<'_>) -> [NodeId; 2] {
+    let [white, red] = gores();
     let shine = |hex: u32| plain(hex, 0.28, 0.0).with_clearcoat(0.6, 0.15);
     [
         works.mover(white, shine(0xf1ead9), "cutting-ball", ENTRY),

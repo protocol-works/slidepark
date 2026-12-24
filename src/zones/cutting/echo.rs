@@ -33,7 +33,7 @@ const CROWNS: usize = 5;
 const FLUTTERS: usize = 8;
 const FLIES: (f32, f32) = (6.9, 9.3);
 /// Pictures of the key on its way down, and how many ways there are when the fan is open.
-const KEYS: usize = 13;
+const KEYS: usize = 9;
 const WAYS: usize = 7;
 /// What the pages turn round.
 const EYE: Vec3 = Vec3::new(1.9, 0.0, -4.3);

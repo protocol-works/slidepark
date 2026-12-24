@@ -169,6 +169,22 @@ fn trees(works: &mut Works<'_>) {
         let kind = 3 + (hash(k, 14) > 0.5) as usize;
         tree(&mut limes, at, kind, 0.72 + 0.4 * hash(k, 13), k);
     }
+    // And in two rows along the wall, which hides behind them where it ends.
+    for k in 0..18_u32 {
+        let (side, own) = (if k % 2 == 0 { -1.0 } else { 1.0 }, (k / 2) as f32);
+        let x = 1.5 + side * (13.0 + 2.9 * own + 0.7 * shash(k, 41));
+        let at = Vec3::new(x, 0.0, -2.6 - 1.5 * hash(k, 42) - 0.12 * own);
+        if lawn::taken(at, 1.2) {
+            continue;
+        }
+        let at = at.with_y(lawn::rise(at.x, at.z));
+        let kind = if k % 3 == 0 {
+            k as usize % 3
+        } else {
+            3 + k as usize % 2
+        };
+        tree(&mut limes, at, kind, 0.95 + 0.35 * hash(k, 43), k + 70);
+    }
     for k in 0..34_u32 {
         let round = PI * (1.03 + 0.94 * k as f32 / 33.0);
         let far = 44.0 + 1.4 * shash(k, 16);

@@ -13,7 +13,7 @@ use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 
 /// Where it lies before that, and from when on the water draws it in.
-const LIES: Vec3 = Vec3::new(-1.25, 0.0, -4.55);
+const LIES: Vec3 = Vec3::new(-4.75, 0.0, -1.15);
 const DRAWN: f32 = 6.9;
 /// Half of its length, and of its width.
 const HALF: Vec2 = Vec2::new(0.19, 0.075);

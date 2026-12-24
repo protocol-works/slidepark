@@ -53,7 +53,7 @@ const FLIGHTS: [Flight; FLYERS] = [
     Flight {
         from: Vec3::new(0.6, LEDGE + LIES, -1.5),
         top: Vec3::new(1.0, 2.59, -3.3),
-        to: Vec3::new(1.2, LEDGE + LIES, -4.9),
+        to: AFLOAT,
         yaw: 2.33,
     },
     Flight {
@@ -76,6 +76,41 @@ const FLIGHTS: [Flight; FLYERS] = [
     },
 ];
 
+/// The airbed that the gust carries out over the pool, and lays down on the water.
+pub const CARPET: usize = 0;
+const AFLOAT: Vec3 = Vec3::new(-1.15, 0.12, -4.45);
+/// When it is there, and which way it is turned then.
+pub const DOWN: f32 = 16.0;
+const ALONG: f32 = PI * 0.5;
+/// The way it takes, from where it hangs: out through the gap in the rail and once round over the
+/// water, always level, so that whoever stands on it on the way back does so in peace.
+const ROUND: [Vec3; 7] = [
+    Vec3::new(1.0, 2.59, -3.3),
+    Vec3::new(-0.9, 2.74, -2.7),
+    Vec3::new(-3.0, 3.0, -1.7),
+    Vec3::new(-4.5, 3.0, -2.9),
+    Vec3::new(-3.4, 2.5, -4.6),
+    Vec3::new(-1.6, 1.3, -4.9),
+    AFLOAT,
+];
+
+/// Where that airbed is a share `k` of the way down.
+fn round(k: f32) -> Vec3 {
+    let last = ROUND.len() - 1;
+    let at = k.clamp(0.0, 1.0) * last as f32;
+    let low = (at as usize).min(last - 1);
+    let get = |n: usize| ROUND[n.min(last)];
+    let (a, b, c, d) = (
+        get(low.saturating_sub(1)),
+        get(low),
+        get(low + 1),
+        get(low + 2),
+    );
+    let s = at - low as f32;
+    b + ((c - a) + ((a * 2.0 - b * 5.0 + c * 4.0 - d) + (b * 3.0 - a - c * 3.0 + d) * s) * s)
+        * (0.5 * s)
+}
+
 /// The way something thrown up goes that is `high` over where it lies, `s` seconds from its highest
 /// point: how much lower it is, and how far it has got to where it lies, `0.0..=1.0`.
 fn fall(high: f32, s: f32) -> (f32, f32) {
@@ -88,6 +123,12 @@ fn fall(high: f32, s: f32) -> (f32, f32) {
 pub fn flyer(index: usize, t: f32) -> Pose3 {
     let Flight { from, top, to, yaw } = &FLIGHTS[index.min(FLYERS - 1)];
     let s = t - GUST;
+    if index == CARPET && s >= 0.0 {
+        let k = ease(t, GUST, DOWN);
+        let sways = 0.04 * (PI * k).sin() * (s * 1.3).sin();
+        let turn = Quat::from_rotation_y(yaw + (ALONG - yaw) * k) * Quat::from_rotation_z(sways);
+        return Pose3::new(round(k), turn);
+    }
     let end = if s < 0.0 { from } else { to };
     let (lower, k) = if index == PARASOL {
         // It is pulled out of its foot, and is no lower there than it hangs.

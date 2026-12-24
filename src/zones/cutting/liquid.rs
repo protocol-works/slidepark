@@ -218,8 +218,8 @@ mod tests {
         let mut water = Liquid::new(0.1);
         water
             .egg(Vec3::ZERO, Vec3::splat(0.3))
-            .neck(Vec3::ZERO, 0.05, Vec3::NEG_Y * 0.6, 0.02);
-        let mesh = water.skin(Vec3::new(-0.4, -0.8, -0.4), Vec3::new(0.4, 0.4, 0.4), 0.03);
+            .neck(Vec3::ZERO, 0.06, Vec3::NEG_Y * 0.6, 0.05);
+        let mesh = water.skin(Vec3::new(-0.4, -0.8, -0.4), Vec3::new(0.4, 0.4, 0.4), 0.02);
         let mut edges = std::collections::HashMap::new();
         for three in mesh.indices.chunks(3) {
             let at = |k: usize| Vec3::from(mesh.vertices[three[k] as usize].pos);
