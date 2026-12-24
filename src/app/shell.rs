@@ -616,10 +616,10 @@ impl Shell {
         run.advance()
     }
 
-    /// Advances a game that is told what to do by one tick.
-    pub fn tell(&mut self, input: &Input) -> Option<Event> {
+    /// Advances a game that is told what to do by one tick of `dt` seconds.
+    pub fn tell(&mut self, dt: f32, input: &Input) -> Option<Event> {
         match &mut self.driver {
-            Driver::Told(game) => game.step(TICK, input),
+            Driver::Told(game) => game.step(dt, input),
             _ => None,
         }
     }

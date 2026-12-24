@@ -7,6 +7,7 @@ use crate::app::window;
 use crate::bake::BakeQuality;
 use crate::game::Game;
 use crate::hud_state::{Narration, Phase};
+use crate::input::Input;
 use crate::route::Later;
 use crate::world::{LoadOptions, World};
 
@@ -130,6 +131,27 @@ fn escape_pauses_with_a_real_panel_and_resume_returns() {
     run(&mut rt, 0.5);
     assert!(!rt.state.overlays.paused, "Escape closes the panel too");
     assert!(rt.find("pause-panel").is_none());
+}
+
+#[test]
+fn whoever_plays_by_word_walks_as_far_as_the_seconds_they_are_told() {
+    let far = |dt: f32| {
+        let mut shell = Shell::told(observatory(), (1280, 720));
+        let from = shell.game().player().view().feet;
+        let on = Input {
+            forward: 1.0,
+            ..Input::default()
+        };
+        for _ in 0..(0.5 / dt).round() as usize {
+            shell.tell(dt, &on);
+        }
+        shell.game().player().view().feet.distance(from)
+    };
+    let (coarse, fine) = (far(1.0 / 60.0), far(1.0 / 120.0));
+    assert!(
+        fine > 0.5 && (coarse - fine).abs() < 0.2 * fine,
+        "{coarse} m, {fine} m"
+    );
 }
 
 #[test]
