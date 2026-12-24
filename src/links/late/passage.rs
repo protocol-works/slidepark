@@ -228,15 +228,17 @@ fn iron() -> Batch {
         iron.rod(at(k).extend(0.0), at(k + 1).extend(0.0), 0.032, 6);
     }
     // The bay: a rib at either side of it, and one across.
-    let side = ROUND * (std::f32::consts::PI / FOLDS as f32).tan();
+    let half = std::f32::consts::PI / FOLDS as f32;
+    let side = ROUND * half.tan();
     for x in [-side, side] {
         iron.rod(
             Vec3::new(x, -APART * 0.5, -0.05),
             // To the middle of the next bay, which is nearer the car than its corners.
             Vec3::new(
-                x,
-                APART * 0.5,
-                (ROUND * ROUND + side * side).sqrt() - ROUND - 0.05,
+                x * half.cos(),
+                // And into it, for in a bend the rows stand a little further apart on the outside.
+                APART * 0.5 + 0.22,
+                ROUND * (1.0 - half.cos()) - 0.05,
             ),
             0.055,
             6,

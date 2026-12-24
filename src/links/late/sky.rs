@@ -46,7 +46,14 @@ fn evening(dir: vec3<f32>) -> vec3<f32> {
     let elevation = asin(clamp(dir.y, -1.0, 1.0));
     let t = clamp((elevation - horizon) / (1.5707963 - horizon), 0.0, 1.0);
     let v = clamp(1.0 - t, 0.004, 0.996);
-    var color = textureSampleLevel(tex0, tex_sampler, vec2<f32>(u, v), 0.0).rgb * model.custom[1].rgb;
+    var color = textureSampleLevel(tex0, tex_sampler, vec2<f32>(u, v), 0.0).rgb;
+    // Where the painting ends it begins again, and the two do not meet: they go over into each other.
+    let join = min(u, 1.0 - u);
+    if (join < 0.05) {
+        let other = textureSampleLevel(tex0, tex_sampler, vec2<f32>(1.0 - u, v), 0.0).rgb;
+        color = mix(color, other, 0.5 * (1.0 - smoothstep(0.0, 0.05, join)));
+    }
+    color *= model.custom[1].rgb;
     let sink = smoothstep(horizon, horizon - 0.3, elevation);
     color = mix(color, model.custom[2].rgb, sink * 0.8);
     let toward = max(dot(dir, sun), 0.0);

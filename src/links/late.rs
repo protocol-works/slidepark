@@ -261,28 +261,25 @@ impl Show {
     }
 }
 
-/// The review cameras: the parts of the way that can be looked at while the car is elsewhere.
-fn shots(clock: &Clock) -> Vec<Shot> {
-    let at = |seconds: f32| line::car(clock.progress(seconds)).0;
+/// The review cameras. The car stands where it starts for them, within the tunnel, and so do they; what
+/// comes later is in the pictures of the playthrough.
+fn shots() -> Vec<Shot> {
+    let (middle, way) = line::car(0.0);
+    let right = way.cross(Vec3::Y);
+    let at = |x: f32, y: f32, z: f32| middle + right * x + Vec3::Y * y + way * z;
     vec![
         Shot::new(
-            "the-line-leaves-the-ground",
-            at(9.0) + Vec3::new(-16.0, 1.5, 13.0),
-            at(12.0) + Vec3::Y * 1.0,
+            "down-the-car-into-the-tunnel",
+            at(-0.25, 2.05, -3.2),
+            at(-0.1, 1.9, 6.0),
         )
-        .with_fov(58.0),
+        .with_fov(62.0),
         Shot::new(
-            "the-stop",
-            at(28.0) + Vec3::new(0.0, 2.2, 0.0),
-            at(30.5) + Vec3::new(3.0, 0.5, 0.0),
+            "the-tunnel-from-the-seat",
+            at(tram::SEAT - 0.3, 1.8, -0.6),
+            at(6.0, 2.3, 3.2),
         )
-        .with_fov(58.0),
-        Shot::new(
-            "the-dome-from-the-line",
-            at(32.6) + Vec3::Y * 1.8,
-            OBSERVATORY + Vec3::Y * 10.0,
-        )
-        .with_fov(58.0),
+        .with_fov(62.0),
     ]
 }
 
@@ -374,7 +371,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             name,
         })
         .collect();
-    let shots = shots(&clock);
+    let shots = shots();
     let ride = ride(&clock);
     let mut show = Show {
         clock,
