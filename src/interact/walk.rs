@@ -6,7 +6,7 @@ use super::aim::{Target, aim, prompt};
 use super::carry::{self, Grip, Handle, Hands, HoldView};
 use super::filming::{self, Cover};
 use super::runtime::{Place, Walker, wheel_of};
-use super::spec::{Toy, Trigger};
+use super::spec::Trigger;
 use super::wheel::Rim;
 use super::{Deed, Play, ZONE_NAMES, film, float};
 use crate::hud_state::{Chapter, Phase};

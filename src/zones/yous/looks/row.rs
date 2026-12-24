@@ -10,6 +10,9 @@ use crate::zones::yous::plan::{BALL, GAP, HALF, NEXT};
 
 /// How many rooms follow at either end.
 const DEEP: usize = 11;
+/// In how many of the others everything is to be seen, and from how many triangles on a shape is left out of the rest.
+const NEAR: usize = 5;
+const FINE: usize = 1500;
 /// In how many of them somebody is to be seen, the nearest first.
 const PEOPLED: usize = 18;
 
@@ -48,18 +51,20 @@ impl Rooms {
     /// The shell and everything that stands in it once more for every room, with the light that has been baked for
     /// this one. To be called after that.
     pub fn furnish(&self, scene: &mut Scene, room: NodeId, still: &[NodeId]) {
-        let shapes: Vec<Mesh> = (scene.meshes().iter())
+        let shapes: Vec<(Mesh, bool)> = (scene.meshes().iter())
             .filter(|mesh| still.contains(&mesh.node))
             .map(|mesh| {
                 let mut twin = Mesh::new(mesh.geometry.clone(), mesh.material).with_name("yous-again");
                 twin.lightmap = mesh.lightmap;
                 (twin.cast_shadow, twin.pickable) = (false, false);
-                twin
+                let fine = mesh.lightmap.is_none() && mesh.geometry.to_mesh_data().triangle_count() > FINE;
+                (twin, fine)
             })
             .collect();
-        for there in self.others() {
+        for (k, there) in self.others().iter().enumerate() {
             let (_, turn, at) = there.to_scale_rotation_translation();
-            for shape in &shapes {
+            // Bars and pipes far off in the haze are nothing but triangles.
+            for (shape, _) in shapes.iter().filter(|(_, fine)| k < NEAR || !fine) {
                 let mut shape = shape.clone();
                 shape.transform = Transform::from_translation(at).with_rotation(turn);
                 scene.add_mesh_to(room, shape);

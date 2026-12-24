@@ -115,8 +115,8 @@ player stand (`Acts::footing`) or swim. What is there in whatever year is on sho
 `Acts::follows`. Terminus is built twice (`zones/terminus/double.rs`): everything that stands still has a
 copy overhead that shares its meshes, so whatever is added to it is there as well. `Terminus::seen` is the
 state its pictures are drawn from: on the last visit it is that of the first one while the diamond is on,
-and on the second its one clock stands still. Rooms not built yet are a bare platform
-(`zones/platform.rs`).
+and on the second its one clock stands still. In The Other Yous nothing turns the view: a turn ends behind
+shut lids (`Acts::blinks`, `Acts::put`), and the room stands on another of its walls when they open.
 
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the

@@ -9,9 +9,11 @@ use relic::prelude::*;
 use super::finale::Round;
 use super::plan::{self, GUTTER, MOUTH, Side};
 use super::state::{MOST, Yous};
+use crate::interact::spec::Item;
 use crate::zone::{BakedLights, BuildCtx, BuildResult};
 use clock::Clock;
 use fittings::Fittings;
+use lens::Lens;
 use light::Lights;
 use mats::{Mats, Of};
 use robes::{Figure, Robes};
@@ -21,6 +23,7 @@ use water::Waters;
 
 mod clock;
 mod fittings;
+mod lens;
 mod light;
 mod mats;
 pub mod robes;
@@ -89,6 +92,7 @@ pub struct Looks {
     clock: Clock,
     waters: Waters,
     lights: Lights,
+    lens: Lens,
 }
 
 /// What the room needs beside its look.
@@ -127,6 +131,7 @@ impl Looks {
         let fittings = Fittings::new(&mut works, &mats);
         let clock = Clock::new(&mut works, &mats);
         let waters = Waters::new(&mut works, &mats);
+        let lens = Lens::new(works.scene);
         let loose = works.loose;
         let (lights, baked) = Lights::new(scene, &mats);
         scene.add_point_light(PointLight::new(GUTTER + Vec3::new(0.0, 2.3, 0.6), 0xff_f2_dc, 9.0, 9.0));
@@ -143,6 +148,7 @@ impl Looks {
             clock,
             waters,
             lights,
+            lens,
         };
         Ok(Built {
             looks,
@@ -159,6 +165,11 @@ impl Looks {
         self.rooms.furnish(scene, self.room, &self.still);
     }
 
+    /// The balls, which are there only now.
+    pub fn balls(&self, scene: &mut Scene, items: &[Item]) {
+        self.lens.takes(scene, items.iter().map(|item| item.parts.as_slice()));
+    }
+
     /// Brings everything to where `yous` has it.
     pub fn show(&mut self, scene: &mut Scene, time: f32, yous: &Yous) {
         let side = yous.side;
@@ -168,6 +179,10 @@ impl Looks {
         self.fittings.show(scene, time, yous);
         self.clock.show(scene, yous);
         self.everybody(yous, time);
+        for figure in &mut self.figures {
+            lens::swims(figure, yous.eye);
+        }
+        self.lens.show(scene, yous);
         let up = -side.down();
         let right = yous.look.cross(up).normalize_or(Vec3::Z);
         let hand = yous.hand_at();

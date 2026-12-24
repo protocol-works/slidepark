@@ -450,7 +450,18 @@ fn bowl(works: &mut Works<'_>, m: &Mats) -> NodeId {
             let y = 0.095 - 0.080 * (1.0 - v * v).max(0.0).sqrt() * 0.9;
             (Vec3::new(out * a.cos(), y, out * a.sin()), [u, v])
         });
-        let enamel = plain(hex, 0.25, 0.0).with_clearcoat(0.7, 0.08);
+        // And up the inside to the rim, to be seen from the doorway.
+        stripe.sheet(6, 6, |u, v| {
+            let a = -(k as f32 + u) * TAU / 6.0;
+            let inside = [(0.205, 0.095), (0.30, 0.115), (0.40, 0.17), (0.455, 0.27)];
+            let far = v * 3.0;
+            let at = (far as usize).min(2);
+            let ((r, y), (to_r, to_y)) = (inside[at], inside[at + 1]);
+            let part = far - at as f32;
+            let (out, y) = (r + (to_r - r) * part - 0.003, y + (to_y - y) * part + 0.005);
+            (Vec3::new(out * a.cos(), y, out * a.sin()), [u, v])
+        });
+        let enamel = plain(hex, 0.25, 0.0).with_clearcoat(0.7, 0.08).with_double_sided(true);
         works.mover_on(node, stripe.mesh(), enamel, "yous-dent");
     }
     // What it wants, on enamel, for whoever looks up from the pink floor and whoever stands before the cage.

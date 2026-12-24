@@ -20,7 +20,6 @@ mod last_door;
 mod miniature;
 mod observatory;
 mod pier;
-mod platform;
 #[cfg(test)]
 mod surface_tests;
 pub(crate) mod terminus;

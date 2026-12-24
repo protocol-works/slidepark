@@ -98,7 +98,9 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     let happens = yous.clone();
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
         looks.borrow_mut().baked(scene);
-        furnish(scene, &stuff, &yous, handles)
+        let furnished = furnish(scene, &stuff, &yous, handles);
+        looks.borrow().balls(scene, &furnished.items);
+        furnished
     }));
     zone.script = script::walk(&exit);
     Ok((zone, happens))
