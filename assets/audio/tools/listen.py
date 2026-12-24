@@ -9,7 +9,8 @@ prints for each: how long it is, how loud (LUFS, gated), the loudest 0.4 s and w
 compressor, the largest step up from one tenth of a second to the next and when, how much of it is next to silent, and
 the longest stretch of that. With --wav each scene, or the part of it from FROM to TO, is written to OUT_DIR.
 
-SCENE is a name as it stands in the tape, with @N for the Nth time it comes.
+SCENE is a name as it stands in the tape, with @N for the Nth time it comes. With --join they are taken as one, so that
+the change from one to the next is heard and measured too.
 """
 
 import argparse
@@ -187,14 +188,18 @@ def main():
     args.add_argument("--from", dest="start", type=float, default=0.0)
     args.add_argument("--to", type=float)
     args.add_argument("--curve", action="store_true", help="print the loudness second by second, and what starts")
+    args.add_argument("--join", action="store_true", help="take the scenes as one")
     args.add_argument("--name", help="what the file is called")
-    args = args.parse_args()
-    seen = {}
+    args = args.parse_intermixed_args()
+    chosen, seen = [], {}
     for name, frames in scenes(args.tape):
         seen[name] = seen.get(name, 0) + 1
         own = f"{name}@{seen[name]}"
-        if args.scene and name not in args.scene and own not in args.scene:
-            continue
+        if not args.scene or name in args.scene or own in args.scene:
+            chosen.append((own, frames))
+    if args.join and chosen:
+        chosen = [("+".join(own for own, _ in chosen), [frame for _, frames in chosen for frame in frames])]
+    for own, frames in chosen:
         frames = frames[int(args.start * FPS) : int(args.to * FPS) if args.to else None]
         if len(frames) < 30:
             continue
