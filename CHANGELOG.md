@@ -354,6 +354,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The black-and-white film of 1936 is a shader of the game's own (`src/film/`), which the engine calls
+  as a colour hook, in place of a feature of the engine. Every renderer that draws the park gets it from
+  `film::Stock`.
 - Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
   built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
   collision and the VR adaptation) and moved into the world when ready; evicted scenes and

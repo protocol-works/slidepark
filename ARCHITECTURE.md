@@ -97,9 +97,15 @@ falls into the greenhouse's pool, and from then on the goggles show 1936 (`Viewe
 1988. Here the goggles do change what is solid. A room of this lap has a `FilmSet` as data in its
 `Gameplay` and a `Machine` of its own (`interact/film.rs`, whose header has the rules); the shared state
 of the two years, which thing is in which, where the colour is and what it reaches, is in
-`interact/film/state.rs`. The grey itself is the engine's: every surface is graded where it is drawn,
-except in up to eight round patches of colour, so it needs no post-processing and works in a headset
-(`game/film.rs`). How hard the film is a zone says with `film_contrast`.
+`interact/film/state.rs`. The grey itself is a shader of the game's (`src/film/film.wgsl`), which the
+engine calls as a colour hook wherever it draws something: every surface is graded in its place,
+except in up to eight round patches of colour, so it needs no post-processing and works in a headset.
+`game/film.rs` gives a scene its film for the frame, with `film::Filmed::set_film`; how hard the film
+is a zone says with `film_contrast`. A renderer without the shader would show 1936 in colour and say
+nothing, so whatever draws the park is made by `film::Stock` (viewports, the bridge to Rune, the
+headset's renderer), and a test fails for one that is not. What post-processing adds is not graded:
+the shafts of light take the colour of their lamps, which a room makes white for the film, and the
+flares of the lens are off in it (`Goggles::film`).
 
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the

@@ -29,6 +29,7 @@ src/links/         the rides: rails, tube builder, hillside, slides, tram, seams
 src/world.rs       loading; src/bake.rs (+ bake/cache.rs) the light bake and its disk cache
 src/game.rs        the game state machine; player.rs, interact*, puzzle.rs, title.rs, script.rs
 src/assets.rs      textures and materials (+ assets/uv.rs metre-UV meshes, assets/normal.rs)
+src/film.rs        the black-and-white film of 1936; every renderer is made through film::Stock
 src/look.rs        the shared post-processing look; src/render.rs the headless render path
 src/hud_state.rs   what the HUD shows; src/hud/ the Rune view
 src/audio.rs       sound (+ audio/: observe, director, mix, cue, out, zones, answers, passing,
