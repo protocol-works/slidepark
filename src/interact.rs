@@ -158,13 +158,18 @@ impl Play {
         play
     }
 
-    /// Starts over: see [`Self::new`]. The scene catches up at the next frame.
-    pub fn reset(&mut self, world: &mut World) {
+    /// Takes everything out of `world` that this game has put into it: the gates and the walls that come and go.
+    pub fn retire(&mut self, world: &mut World) {
         for (runtime, loaded) in self.zones.iter_mut().zip(&mut world.zones) {
             if let (Some(runtime), Some(loaded)) = (runtime, loaded) {
                 runtime.retire(&mut loaded.physics);
             }
         }
+    }
+
+    /// Starts over: see [`Self::new`]. The scene catches up at the next frame.
+    pub fn reset(&mut self, world: &mut World) {
+        self.retire(world);
         self.session.reset();
         self.signals = Signals::default();
         self.signals_synced = false;

@@ -1,7 +1,7 @@
 //! The end of the evening for somebody with feet: in the car when it rises, or in the way of what comes out of
 //! the floor.
 
-use super::super::super::{TRAM_Z, tram};
+use super::super::super::{HALF_L, TRAM_Z, WALL_T, tram};
 use super::super::state::on_track;
 use super::*;
 use crate::input::Input;
@@ -231,4 +231,21 @@ fn the_rails_wait_for_whoever_stands_on_them() {
     room.feet = Vec3::new(0.0, 0.0, -4.0);
     room.run(0.1);
     assert!(!refuses(&room));
+}
+
+/// Nobody walks out by either doorway, on any lap and in any year: the second one only opens for the late tram.
+#[test]
+fn the_doorways_are_shut_to_whoever_is_on_foot() {
+    let mut room = Room::new();
+    for chapter in [Chapter::Park, Chapter::Astray, Chapter::Home, Chapter::Summer, Chapter::Late] {
+        room.chapter = chapter;
+        for year in [Year::Today, Year::Film, Year::Then] {
+            room.show(year);
+            for (track, aside) in TRACKS.into_iter().flat_map(|track| [-1.2, 0.0, 1.2].map(|aside| (track, aside))) {
+                let from = Vec3::new(track + aside, 1.0, -HALF_L - WALL_T + 0.6);
+                let hit = room.walkers.sweep_sphere(from, 0.1, Vec3::NEG_Z, 1.2, None);
+                assert!(hit.is_some(), "one gets out at {from} in {chapter:?}, {year:?}");
+            }
+        }
+    }
 }

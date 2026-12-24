@@ -397,8 +397,9 @@ impl Game {
         &self.world
     }
 
-    /// Ends the game and gives its world back.
-    pub fn into_world(self) -> World {
+    /// Ends the game and gives its world back, as it was before: no gate of this game stands in the way of the next.
+    pub fn into_world(mut self) -> World {
+        self.play.retire(&mut self.world);
         self.world
     }
 
