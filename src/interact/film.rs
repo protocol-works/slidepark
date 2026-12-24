@@ -544,6 +544,9 @@ pub struct Acts {
     pub refuses: Option<&'static str>,
     /// The objective, where the puzzle's own does not do.
     pub objective: Option<&'static str>,
+    /// What the hint key says about the state the room is in now, plainer from one press to the next: a
+    /// nudge, the thing it is about, and exactly what to do. Where there is none, the key shows the labels.
+    pub hints: Option<[&'static str; 3]>,
     /// Whether it means something here to hold the switch of the goggles down for a second
     /// ([`Facts::held`]). They are switched only when it is let go before that.
     pub holds: bool,
