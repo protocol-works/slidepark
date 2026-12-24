@@ -209,13 +209,13 @@ impl Game {
         if input.flashlight {
             self.flashlight_on = !self.flashlight_on;
         }
-        if let Mode::Walk { zone } = self.mode {
-            if self.switched(zone, dt, input) {
-                if let Some(why) = self.play.no_switching(zone, self.player.feet) {
-                    self.play.hud_mut().push_toast(why);
-                } else {
-                    self.goggles.toggle(self.route.views(zone));
-                }
+        if let Mode::Walk { zone } = self.mode
+            && self.switched(zone, dt, input)
+        {
+            if let Some(why) = self.play.no_switching(zone, self.player.feet) {
+                self.play.hud_mut().push_toast(why);
+            } else {
+                self.goggles.toggle(self.route.views(zone));
             }
         }
         if !matches!(self.mode, Mode::Walk { .. }) {
