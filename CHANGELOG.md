@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Other Yous, a room of the last lap, still in grey boxes: a bathhouse with a ball of water in the middle, in which
+  the player is three people with a floor each, one of them the wall and one the ceiling. Everybody has the same 45
+  seconds; switching the goggles hangs up what one did as a bathrobe, runs everything back and lets the next one step
+  out, while whoever was there before does it all again. It takes a ball thrown into the water by one, taken out by
+  another and falling their way, a shutter one holds up for the other, and three plates stood on at once. At the end
+  every attempt there was goes round the walls hand in hand and down the drain, and the player goes after them.
 - Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
   Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
   into a hall of iron and leaded glass that the two of them build together. The tram has caught
