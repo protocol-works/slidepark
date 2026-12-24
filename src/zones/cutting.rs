@@ -16,7 +16,6 @@ mod drum;
 mod echo;
 mod film;
 mod fittings;
-mod glint;
 mod gust;
 mod hedge;
 mod kiosk;
@@ -84,7 +83,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let boat = boat::build(&mut works, deck.paper);
     let tunnel = tunnel::build(&mut works, ctx)?;
     let cone = cone::build(&mut works);
-    let glint = glint::build(&mut works);
     park::build(&mut works, ctx)?;
     lawn::build(&mut works, ctx)?;
     kiosk::build(&mut works, ctx)?;
@@ -141,7 +139,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         boat::draw(boat, scene, &room);
         tunnel::draw(tunnel, scene, &room);
         cone.draw(scene, &room);
-        glint::draw(glint, scene, &room, time);
         desk.draw(scene, &room);
         film.draw(scene, &room, time);
         cast.draw(scene, &room);
