@@ -9,7 +9,7 @@ use crate::zones::HOUSE;
 const FULL_FROM: u8 = 3;
 /// How wide the picture is there, as a part of what it is elsewhere. A hundred guests take a quarter of
 /// the frame, and the picture must not begin to stutter while they get up and clap.
-const FULL_HOUSE: f32 = 0.89;
+const FULL_HOUSE: f32 = 0.875;
 
 impl VrConfig {
     /// How wide the picture of what is on screen now has to be, as a part of its full width.

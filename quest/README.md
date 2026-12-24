@@ -150,6 +150,11 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   what one pixel covers from the nearest place the eyes get to, and its textures, baked light and
   shading stay where they were. What there are many of, seats and audiences, gets coarser shapes
   with distance, and from eight metres on they may be off by a whole pixel instead of half of one.
+  In the picture house, full of guests on its last evening, that begins at four metres for the seats
+  and at six for the guests. Nearer than that guests stay as they were built, because fingers and
+  frills do not survive any thinning.
+- **Pixels** (`vr/crowd.rs`): with its last reel back the picture house is full in 1936, and the picture
+  is an eighth less wide and high for as long as one is in that room and that year.
 - **Draws** (`vr/apply/gather.rs`): guests and chandeliers of the hotel are one skinned mesh each.
 - **Shadows and small things** (`vr/apply/summer.rs`): meshes called `flat-...` are left out, but
   for the ropes along the lighthouse's stairs, and what is small or stands in a corner of its own

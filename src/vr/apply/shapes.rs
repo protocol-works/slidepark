@@ -177,6 +177,8 @@ impl Eyes<'_> {
 }
 
 fn thin_all(scene: &mut Scene, eyes: &Eyes<'_>) {
+    // Before any of them is thinned: they are told by being the same.
+    let shapes = levels::known(scene);
     let mut found: Vec<Uses> = Vec::new();
     let mut known: HashMap<*const MeshData, usize> = HashMap::new();
     let mut meet = |geometry: &Geometry| -> Option<usize> {
@@ -230,7 +232,7 @@ fn thin_all(scene: &mut Scene, eyes: &Eyes<'_>) {
         if instanced {
             let largest =
                 (found[at].all[first..].iter()).fold(0.0_f32, |most, u: &Use| most.max(u.scale));
-            if places.len() > FEW && largest > 0.0 {
+            if (places.len() > FEW || levels::is_guest(name(node))) && largest > 0.0 {
                 many.push((node, name(node).to_owned(), largest));
             }
             found[at].instanced.push(node);
@@ -256,7 +258,7 @@ fn thin_all(scene: &mut Scene, eyes: &Eyes<'_>) {
     for (node, name, scale) in many {
         if let Some(entry) = scene.instanced_mesh_mut(node) {
             let rough = roughness(&name) / scale;
-            levels::level(entry, &name, |away| eyes.error(away) * rough);
+            levels::level(entry, &name, &shapes, |away| eyes.error(away) * rough);
         }
     }
 }

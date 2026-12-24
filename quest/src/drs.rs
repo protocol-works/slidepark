@@ -191,8 +191,8 @@ mod tests {
     #[test]
     fn a_heavy_scene_is_drawn_smaller_and_stays_foveated() {
         let mut drs = DrsGovernor::new(false, VrFoveation::High, Some(80.0), true);
-        drs.set_scene_share(0.89);
-        assert_eq!(drs.sub_extent([1075, 1126]), Some([956, 1002]));
+        drs.set_scene_share(0.875);
+        assert_eq!(drs.sub_extent([1075, 1126]), Some([940, 984]));
         assert_eq!(drs.desired_foveation(), XrFoveationLevel::High);
         drs.set_scene_share(1.0);
         assert_eq!(drs.sub_extent([1075, 1126]), None);
