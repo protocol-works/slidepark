@@ -2,7 +2,7 @@
 //! or ride, with both eyes side by side in a PNG at each of its screenshots. With the `direct` finish both eyes are drawn in one
 //! pass, as on the headset, if this computer can: then the draws and triangles are the headset's.
 //!
-//! usage: cargo run --release --example stereo -- ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then] [list] [whole]
+//! usage: cargo run --release --manifest-path quest/Cargo.toml --example stereo -- ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then] [list] [whole]
 //!   [every] [follow] [ride=LINK] [lamps=N] [reels=N]
 //!   ASSETS_DIR is the folder `quest/run.sh` packs (`out/quest/assets`); PLACE is a zone or a link
 //!   by name (`pier`, `film-house-pier`); FINISH is `direct`,

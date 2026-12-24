@@ -125,8 +125,8 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   comes with it is taken out of the bake again. It falls on every bump of a wall, whether the lamp
   reaches that wall or not, so all lamps together give no more of it than the dark quarter of the
   room has; with more, dark plaster looks like crumpled foil. It is one picture for the whole room,
-  so the broad sheen of a lamp close by is missing. What
-  that picture shows wrongly is painted otherwise on the headset (`src/vr/apply/summer.rs`): the pier's
+  so the broad sheen of a lamp close by is missing. What that picture shows wrongly is painted
+  otherwise on the headset (`src/vr/apply/summer.rs`): the pier's
   black drapes, which live on highlights alone, are lighter, and the reel, the jug and the fresh
   plaster in the miniature have hardly any bumps. Known and left: when the picture house shows its
   film in colour, the ceiling under the balcony, which hardly a lamp reaches, is almost twice as
@@ -139,7 +139,8 @@ makes it lighter, on the headset only; the flat game never runs any of this.
   the picture that everything reflects does not know that the model is in its own way.
   When the shape or the lamps of such a room change, bake it again (about a minute):
   `cargo run --release --manifest-path quest/Cargo.toml --example film_light -- hotel`, from the root
-  (several rooms can be named).
+  (several rooms can be named). Beside each light a `.txt` says what it was made of, and a test
+  (`src/bake/record.rs`) fails when a room no longer has that shape or those lamps.
 - **Grain** (`src/vr/apply/grain.rs`): detail maps need a shader of their own, a quarter of the frame
   in the hotel, and are left out. Timber that has no other picture gets its grain as an ordinary one.
 - **Triangles** (`vr/thin.rs`, `vr/apply/shapes.rs`, `vr/apply/levels.rs`): a surface may be off by
@@ -154,10 +155,12 @@ makes it lighter, on the headset only; the flat game never runs any of this.
 - **Air** (`vr/air.rs`): the hotel and the picture house have a little fog instead of the shafts of
   light, or whatever no lamp reaches would be black.
 
-To see it without a headset, and what a picture is spent on:
+To see it without a headset, and what a picture is spent on, from the root, once `quest/run.sh` has
+put the assets together:
 
 ```bash
-cargo run --release --example stereo -- ASSETS_DIR OUT_DIR hotel auto crisp - list
+cargo run --release --manifest-path quest/Cargo.toml --example stereo -- \
+  out/quest/assets OUT_DIR hotel auto crisp - list
 ```
 
 Add `alive` to draw the lamps of 1936 as they are instead of baked, for comparison, and `follow` to
