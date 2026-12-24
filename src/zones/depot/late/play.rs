@@ -4,7 +4,9 @@
 use relic::prelude::*;
 
 use super::queue::{CAST, CONDUCTOR, FIRST};
-use super::state::{BALL, BALLS, BOOMBOX, BOOTH, CAP, Call, Head, Night, OLD_BALL, PHONES, SHADES, SKY, STRIP, ease};
+use super::state::{
+    BALL, BALLS, BOOMBOX, BOOTH, CAP, Call, Night, OLD_BALL, PHONES, SHADES, SKY, STRIP, ease,
+};
 use crate::interact::film::{Acts, Drive, Facts, Year};
 use crate::interact::spec::Pose3;
 use crate::zones::guests::Act;
@@ -127,11 +129,10 @@ impl Music {
         self.left = self.left.max(SPINS + 1.0);
     }
 
-    /// Moves on. Returns whether the phrase begins again. With the second one somebody cannot keep still.
-    fn step(&mut self, dt: f32) -> bool {
+    /// Moves on. With the second phrase somebody cannot keep still.
+    fn step(&mut self, dt: f32) {
         // Those who have a tune of their own keep the same time.
         let was = (self.played / PHRASE).floor();
-        let first = self.played == 0.0;
         self.played += dt;
         self.spins = (self.spins - dt).max(0.0);
         let on = self.plays();
@@ -140,7 +141,6 @@ impl Music {
         if on && was == 0.0 && now > was {
             self.spin();
         }
-        on && (first || now > was)
     }
 }
 
@@ -196,7 +196,10 @@ impl Strip {
 
     /// Where on the sheet its pictures are.
     pub fn part(&self) -> [f32; 2] {
-        [self.shows as f32 / 8.0, if self.punched() { 0.5 } else { 0.0 }]
+        [
+            self.shows as f32 / 8.0,
+            if self.punched() { 0.5 } else { 0.0 },
+        ]
     }
 }
 
@@ -218,7 +221,8 @@ impl Booth {
             Self::Poses(t) => {
                 let swell = |k: usize| super::state::ease(1.0 - (t - click_at(k)).abs() / 0.6);
                 // Between them it does not go quite out.
-                let on = super::state::ease(t / 0.8) * (1.0 - super::state::ease((t - click_at(3)) / 1.0));
+                let on = super::state::ease(t / 0.8)
+                    * (1.0 - super::state::ease((t - click_at(3)) / 1.0));
                 (0..4).map(swell).fold(0.30 * on, f32::max)
             }
             _ => 0.0,
@@ -234,24 +238,9 @@ impl Night {
             self.further();
             acts.cue("depot-press", super::booth::BOX, 0.8);
         }
-        if self.music.step(dt) {
-            acts.cue("depot-boombox", super::booth::BOX + Vec3::Y * 0.2, 0.9);
-        }
-        self.tune(dt, acts);
+        self.music.step(dt);
         self.booth(dt, facts, acts);
         self.bat(dt, facts, acts);
-    }
-
-    /// The tune out of the headphones, quiet and thin, as others hear it.
-    fn tune(&self, dt: f32, acts: &mut Acts) {
-        let Head::Worn(t) = self.heads[0] else {
-            return;
-        };
-        let phrases = |t: f32| (t / PHRASE).floor();
-        if !self.music.plays() && (t <= dt * 1.5 || phrases(t) > phrases(t - dt)) {
-            let who = &self.queue.all[super::queue::LISTENER];
-            acts.cue("depot-walkman", who.head(), 0.5);
-        }
     }
 
     fn booth(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
@@ -289,7 +278,8 @@ impl Night {
                 let held = facts.holds(STRIP);
                 let k = super::state::ease(*t / DROPS);
                 if !held {
-                    let out = Pose3::new(slot - Vec3::Y * (0.26 * k - 0.06), super::booth::turned());
+                    let out =
+                        Pose3::new(slot - Vec3::Y * (0.26 * k - 0.06), super::booth::turned());
                     acts.drives.push((STRIP, Drive::To(out)));
                 }
                 if *t >= DROPS {
@@ -308,9 +298,8 @@ impl Night {
         let held = (facts.items.get(STRIP)).filter(|_| facts.holds(STRIP));
         let staff = &self.queue.all[CONDUCTOR];
         let near = |feet: Vec3| feet.distance(staff.manner.feet()) < PUNCH.1;
-        let reach = facts.year == Year::Then
-            && self.call == Call::Waits
-            && facts.feet.is_some_and(near);
+        let reach =
+            facts.year == Year::Then && self.call == Call::Waits && facts.feet.is_some_and(near);
         self.strip.paper = match (self.strip.paper, held) {
             (Paper::New, Some(state)) => Paper::Eyed(0.0, state.pose),
             (Paper::Eyed(t, _), Some(state)) if t < EYED.0 => {

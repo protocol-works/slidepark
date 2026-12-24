@@ -33,6 +33,11 @@ pub fn far(drives: f32) -> f32 {
     t * (SETS_OUT + 0.5 * GAINS * t)
 }
 
+/// How fast it goes then, in metres per second.
+pub fn speed(drives: f32) -> f32 {
+    SETS_OUT + GAINS * drives.max(0.0)
+}
+
 /// How far the shed has fallen away below it by then, and the rails.
 pub fn fallen(drives: f32) -> [f32; 2] {
     [FALLS.0, FALLS.0 + FALLS.1].map(|from| 0.5 * FASTER * (drives - from).max(0.0).powi(2))
@@ -75,14 +80,21 @@ mod tests {
         let rear = TRAM_Z + tram::HALF_LEN - far(THERE);
         assert!(rear < -HALF_L - 3.0, "its rear is at {rear}");
         let pace = (far(THERE) - far(THERE - 0.1)) / 0.1;
-        assert!((pace - night::pace()).abs() < 0.8, "{pace} m/s, and then {}", night::pace());
+        assert!(
+            (pace - night::pace()).abs() < 0.8,
+            "{pace} m/s, and then {}",
+            night::pace()
+        );
         assert!((closes(THERE) - 1.0).abs() < 1e-6 && lamps(THERE) < 1e-6);
         assert!(departs(THERE, Vec3::ZERO).gone && !departs(THERE - 0.05, Vec3::ZERO).gone);
         assert!((0..queue::CAST).all(|who| sits(who, THERE - 4.0)));
         const { assert!(super::super::LIFT > 1.0) };
         // The walls are below the windows of the car before that is among them.
         let front = |t: f32| TRAM_Z - tram::HALF_LEN - far(t);
-        let t = (0..200).map(|k| k as f32 * 0.05).find(|t| front(*t) < -HALF_L).expect("it gets there");
+        let t = (0..200)
+            .map(|k| k as f32 * 0.05)
+            .find(|t| front(*t) < -HALF_L)
+            .expect("it gets there");
         assert!(t > 2.0 && t < 6.0, "at the doors after {t}");
     }
 
