@@ -107,3 +107,15 @@ impl Mode {
         }
     }
 }
+
+/// What a hand does with the switch of the goggles where it means something to hold that down.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum OnSwitch {
+    /// Nothing.
+    #[default]
+    Free,
+    /// Holds it down, for so many seconds so far.
+    Down(f32),
+    /// Has let go of it, and the goggles have not followed yet.
+    Pressed,
+}

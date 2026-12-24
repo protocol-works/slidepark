@@ -225,6 +225,14 @@ impl Play {
         self.zones.get(zone)?.as_ref()?.film.as_ref()
     }
 
+    /// Tells the machine of `zone` that the switch of the goggles has been held down for a second.
+    pub fn hold(&mut self, zone: usize) {
+        let runtime = self.zones.get_mut(zone).and_then(Option::as_mut);
+        if let Some(film) = runtime.and_then(|runtime| runtime.film.as_mut()) {
+            film.hold();
+        }
+    }
+
     /// Where item `index` of `zone` is.
     pub fn item_at(&self, zone: usize, index: usize) -> Option<Vec3> {
         let runtime = self.zones.get(zone)?.as_ref()?;

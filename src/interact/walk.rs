@@ -5,8 +5,8 @@ use relic::prelude::*;
 use super::aim::{Target, aim, prompt};
 use super::carry::{self, Grip, Handle, Hands, HoldView};
 use super::filming::{self, Cover};
-use super::runtime::{Walker, wheel_of};
-use super::spec::{Toy, Trigger};
+use super::runtime::{Place, Walker, wheel_of};
+use super::spec::Trigger;
 use super::wheel::Rim;
 use super::{Deed, Play, ZONE_NAMES, film, float};
 use crate::hud_state::{Chapter, Phase};
@@ -178,10 +178,17 @@ impl Play {
                         }
                         Target::Toy(toy) => {
                             // A large wheel takes one hand, and the other keeps what it has.
-                            if gameplay.toys.get(toy).is_some_and(Toy::runs_free) {
+                            let one = (gameplay.film.as_ref()).is_some_and(|set| set.one_handed);
+                            let def = (gameplay.toys.get(toy))
+                                .filter(|toy| toy.runs_free() || (one && toy.wheel.is_some()));
+                            if let Some(def) = def {
                                 hands = Hands::Using {
                                     what: Handle::Toy(toy),
-                                    rim: Rim::on_flywheel(),
+                                    rim: if def.runs_free() {
+                                        Rim::on_flywheel()
+                                    } else {
+                                        Rim::on_dial()
+                                    },
                                     turned: 0.0,
                                     keeps: Some((item, *grip)),
                                 };
@@ -340,8 +347,12 @@ impl Play {
                         Target::Goggles => found = true,
                         Target::Exit(exit) if solved => ride = Some(exit),
                         Target::Exit(_) => self.hud.push_toast(locked),
-                        Target::None
-                        | Target::Mark(_)
+                        Target::None => {
+                            if let Some(film) = &mut runtime.film {
+                                film.wave();
+                            }
+                        }
+                        Target::Mark(_)
                         | Target::Spot(_)
                         | Target::Cradle(_)
                         | Target::Swap(_)
@@ -368,6 +379,14 @@ impl Play {
         };
         let eyes = Some((walker, view.eye, view.dir));
         runtime.roll(dt, gameplay, eyes, puzzle.mask(), self.signals.story);
+        if (runtime.film.as_ref()).is_some_and(|film| film.acts.empties)
+            && let Some(item) = self.hands.item()
+        {
+            self.hands = Hands::Empty;
+            if let Some(state) = runtime.items.get_mut(item) {
+                state.place = Place::Driven;
+            }
+        }
         let (made, said) =
             (runtime.film.as_ref()).map_or((0, None), |film| (film.acts.steps, film.acts.toast));
         if let Some(said) = said {

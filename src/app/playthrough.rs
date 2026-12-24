@@ -432,8 +432,9 @@ mod tests {
                 assert!(walking || moved < 0.4, "the eye jumped {moved} m {place}");
                 let [was, is] =
                     [&before.1, &now.1].map(|view| (view.target - view.eye).normalize());
+                // Who shuts their eyes as one of them opens them as another.
                 assert!(
-                    is.dot(was) > 0.9,
+                    is.dot(was) > 0.9 || run.game.eyes_shut(),
                     "the view swung round in one tick {place}, from {was:.2} at {:.2} to {is:.2} at {:.2}",
                     before.1.eye,
                     now.1.eye

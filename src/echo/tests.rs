@@ -17,7 +17,7 @@ const PLATES: [Vec3; 2] = [Vec3::new(2.0, 0.0, -2.0), Vec3::new(-4.7, 3.0, 0.0)]
 impl Gate {
     fn beat<'a>(&mut self, at: u32, all: impl Iterator<Item = &'a Moment> + Clone) {
         let stood = |plate: Vec3| all.clone().any(|m| m.feet.distance(plate) < 0.7);
-        let wheel = all.clone().any(|m| m.works == Some(1));
+        let wheel = all.clone().any(|m| m.turns > 0.0);
         let moving = PLATES.iter().all(|p| stood(*p)) && wheel;
         self.up = (self.up + if moving { 1.0 / 45.0 } else { -1.0 / 90.0 }).clamp(0.0, 1.0);
         self.best = self.best.max(self.up);
@@ -60,7 +60,7 @@ fn attempt(
                 feet: player.feet,
                 yaw: player.yaw,
                 pitch: player.pitch,
-                works: wheel.contains(&time).then_some(1),
+                turns: if wheel.contains(&time) { 0.01 } else { 0.0 },
                 ..Moment::default()
             };
             track.write(beat, moment);
@@ -113,30 +113,59 @@ fn what_was_done_is_done_again_to_the_beat_at_any_rate() {
     );
 }
 
+/// Whoever is done stays where they are, and does nothing more.
 #[test]
-fn the_last_to_take_a_thing_has_it() {
-    let at = |x: f32| Pose3::new(Vec3::X * x, Quat::IDENTITY);
-    let with = |from: u32, x: f32| {
-        let mut track = Track::lasting(2.0);
-        for beat in 0..100 {
-            let thing = (beat >= from).then_some((3, at(x)));
-            track.write(
-                beat,
-                Moment {
-                    thing,
-                    ..Moment::default()
-                },
-            );
-        }
-        track
-    };
-    let tracks = [with(10, 1.0), with(50, 2.0)];
-    assert_eq!(keeper(&tracks, 3, 5), None);
-    assert_eq!(keeper(&tracks, 3, 20), Some(at(1.0)));
-    assert_eq!(keeper(&tracks, 3, 60), Some(at(2.0)));
-    // Where it was left it stays.
-    assert_eq!(keeper(&tracks, 3, 4_000), Some(at(2.0)));
-    assert_eq!(keeper(&tracks, 2, 60), None);
+fn nobody_goes_on_doing_what_they_did_last() {
+    let mut track = Track::lasting(1.0);
+    for beat in 0..30 {
+        track.write(
+            beat,
+            Moment {
+                feet: Vec3::X * beat as f32,
+                turns: 0.1,
+                deed: Some(Deed::Took(3)),
+                ..Moment::default()
+            },
+        );
+    }
+    let after = track.stays(500).expect("it was somewhere");
+    assert_eq!(after.feet, Vec3::X * 29.0);
+    assert_eq!((after.turns, after.deed), (0.0, None));
+    assert_eq!(track.stays(29), track.moment(29).copied());
+    assert_eq!(Track::lasting(1.0).stays(0), None);
+}
+
+#[test]
+fn a_faint_track_goes_the_same_way_and_asks_for_no_more_memory() {
+    let mut track = Track::lasting(45.0);
+    for beat in 0..2_700 {
+        let along = beat as f32 / RATE;
+        track.write(
+            beat,
+            Moment {
+                feet: Vec3::new(along, 0.0, along.sin()),
+                ..Moment::default()
+            },
+        );
+    }
+    let mut faint = Faint::lasting(45.0);
+    let room = faint.feet.capacity();
+    for _ in 0..3 {
+        faint.recall(2, &track);
+    }
+    assert_eq!((faint.of, faint.feet.capacity()), (2, room));
+    assert!(
+        (faint.seconds() - 44.75).abs() < 0.01,
+        "{}",
+        faint.seconds()
+    );
+    for tenth in 0..440 {
+        let time = tenth as f32 * 0.1;
+        let there = faint.at(time).expect("it was somewhere");
+        assert!(there.distance(Vec3::new(time, 0.0, time.sin())) < 0.05);
+    }
+    assert_eq!(faint.at(-1.0), Some(Vec3::ZERO));
+    assert_eq!(Faint::default().at(1.0), None);
 }
 
 #[test]
