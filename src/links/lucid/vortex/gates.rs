@@ -69,6 +69,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (abs(i) < 0.5 && reach < open) { discard; }
     let ring = sin(reach * 9.0 - model.custom[0].w * 7.0) * near * exp(-reach * 0.9);
     let lamp = 0.82 + 0.40 * exp(-dot(q, q) * 6.0);
+    // It goes by too fast to be bright right beside whoever slides through.
+    let far = distance(in.world_pos, scene.camera_pos.xyz);
+    let calm = mix(0.35, 1.0, smoothstep(2.5, 9.0, far));
     if (edge < soft) {
         let bent = q + normalize(q - place + 1e-4) * ring * 0.016;
         let at = vec2<f32>(bent.x, -bent.y) * WIDE / (2.0 * HALF) + 0.5;
@@ -78,16 +81,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
             let lod = clamp(log2(max(pixel * 2048.0 / 0.80, 1e-4)) - 0.35, 0.0, 9.0);
             seen = textureSampleLevel(tex3, tex_sampler, clamp(at, vec2<f32>(0.002), vec2<f32>(0.998)), lod).rgb * model.custom[1].z * (1.0 + 0.55 * ring);
         } else {
-            seen = day(picture(cell, at, blur_of(pixel, 2.0 * HALF.x / WIDE)), model.custom[1].w) * select(1.25, 0.45, last);
+            seen = day(picture(cell, at, blur_of(pixel, 2.0 * HALF.x / WIDE)), model.custom[1].w) * select(0.45 + 0.8 * calm, 0.45, last);
         }
         c = mix(BASE, seen * lamp, smoothstep(soft, -soft, edge));
         // Round the hole in it there is less and less picture, and more and more of the light behind.
         let glow = near * step(0.001, open) * exp(-max(reach - open, 0.0) * 4.0);
         c = mix(c, vec3<f32>(1.12, 0.58, 0.26), clamp(glow, 0.0, 1.0) * 0.85);
     }
-    // Four holes to a picture on either side. They go by too fast to be bright right beside whoever slides through.
-    let far = distance(in.world_pos, scene.camera_pos.xyz);
-    let calm = mix(0.35, 1.0, smoothstep(2.5, 9.0, far));
+    // Four holes to a picture on either side.
     let hole = vec2<f32>(abs(q.x) - 0.452, (fract(in.uv.y * 4.0 + 0.5) - 0.5) / 4.0 * PITCH / WIDE);
     let light = mix(HOLE * 1.6, colour_of(cell) * 1.3, model.custom[1].w) * select(1.0, 0.6, last) * calm;
     c = mix(c, light, smoothstep(soft, -soft, rounded(hole, vec2<f32>(0.024, 0.030), 0.009)));

@@ -11,14 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
   a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
-  backwards. What stands still in the picture bears whoever climbs it: the crown of a splash bears whoever climbs
-  it, and what a gust takes along hangs as a stair. What is taken out of the picture keeps its moment. The film on the walls lights up turn by turn
-  as one winds. What a take has gone through stays in the air as film-coloured pictures of itself, a train of bathing
-  costumes, crowns inside a crown, pages along their own way, and opens like a fan once all three stand still. Whoever
-  stands on the pool where water has fallen in, and looks through the diamond, goes up with it, high enough for the
-  sun deck; an airbed takes one there too, once round over the pool. When the padlock opens the
-  afternoon lets go: all that the wind had winds up into the reel, and the slide turns into a tunnel of film.
-  Wheels that run freely and floors that come and go are there for any room.
+  backwards. What stands still in the picture bears whoever climbs it: a splash torn into tongues and mist, three
+  metres high, and a stair of airbeds, towels, a swimming ring and a deck chair that a gust has taken along, once out
+  over the pool. The three need each other: an airbed that the gust carries off comes to rest on the splash, and goes
+  back up with whoever stands on it when they look through the diamond. The way it came stays in the air as
+  film-coloured pictures of it, as all that a take has gone through does: a train of bathing costumes, crowns inside
+  a crown, pages along their own way, which open like a fan once all three stand still. What is taken out of the
+  picture keeps its moment. Whoever stands on the pool where water has fallen in, and looks through the diamond, goes
+  up with it too; whoever looks from outside of the picture only looks. The film on the walls lights up turn by turn
+  as one winds. When the padlock opens the slide holds its breath, and the afternoon lets go: pages and keys come
+  from behind past one's shoulders into the mouth of the slide and out again overhead, all that the wind had winds up
+  into the reel, and the slide turns into a tunnel of film. Wheels that run freely and floors that come and go are
+  there for any room.
 - The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
   like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
   place in August 1988. Three in a row, and a wave of light runs off to the far end: behind it every picture is that

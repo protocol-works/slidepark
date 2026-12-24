@@ -49,6 +49,10 @@ const GIVES: f32 = 0.045;
 /// What hangs in the wind gives less, so that the next one is still a step.
 const GIVES_IN_WIND: f32 = 0.02;
 const SOFT: f32 = 13.0;
+/// How fast what somebody has only looked at runs on again, in seconds of the take per second, and how
+/// near to where it stood that is over.
+const RUNS_ON: f32 = 9.0;
+const THERE: f32 = 0.003;
 /// Whoever is in the picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Hold {
@@ -138,6 +142,15 @@ pub struct Cutting {
     climb: Climb,
     /// How far the valve has been turned, when last seen.
     valve: Option<f32>,
+    /// Whether the goggles let time run back now.
+    beside: bool,
+    /// Where the takes stood when somebody put these on who was not in the picture: from there one only
+    /// looks, and what has run back meanwhile runs on again when they come off.
+    looked: Option<[f32; 3]>,
+    /// For how long somebody has stood on the airbed that came down, and how much of the way it took
+    /// shows.
+    waits: f32,
+    trail: f32,
 }
 
 impl Default for Cutting {
@@ -162,6 +175,10 @@ impl Default for Cutting {
             spin: 0.0,
             climb: Climb::default(),
             valve: None,
+            beside: false,
+            looked: None,
+            waits: 0.0,
+            trail: 0.0,
         }
     }
 }
@@ -318,7 +335,7 @@ impl Cutting {
 
     /// Moves the time of all three on. Returns how fast each went.
     fn turn(&mut self, dt: f32, facts: &Facts<'_>) -> [f32; 3] {
-        let beside = facts.year == Year::Beside;
+        let beside = self.beside;
         let mut hands = [0.0; 3];
         for (index, hand) in hands.iter_mut().enumerate() {
             let turns = facts.toys.get(index).map_or(0.0, ToyState::turns);
@@ -356,11 +373,50 @@ impl Cutting {
                 Editor::Leaves(since + dt)
             }
         };
+        let back = self.looks(dt, hands);
         std::array::from_fn(|index| {
             let bay = Bay::ALL[index];
-            let own = if beside { self.unwinds(bay, dt) } else { 0.0 };
+            let own = if beside {
+                self.unwinds(bay, dt)
+            } else {
+                back[index]
+            };
             self.reels[index].step(dt, hands[index], own, bay)
         })
+    }
+
+    /// Whoever looks back from outside of the picture only looks. Returns how far each take runs on for that
+    /// now, where the hands on the wheels have gone by `hands`.
+    fn looks(&mut self, dt: f32, hands: [f32; 3]) -> [f32; 3] {
+        let outside = self.feet.is_some_and(|feet| Bay::at(feet).is_none());
+        let stood = self.reels.map(|reel| reel.turned());
+        if self.beside {
+            if outside && self.looked.is_none() {
+                self.looked = Some(stood);
+            } else if !outside {
+                // Now they are in it, and it is for good.
+                self.looked = None;
+            }
+            return [0.0; 3];
+        }
+        let Some(mut to) = self.looked else {
+            return [0.0; 3];
+        };
+        let mut on = [0.0; 3];
+        for index in 0..to.len() {
+            // A hand on the wheel knows better.
+            if hands[index].abs() > 1e-5 {
+                to[index] = stood[index] + hands[index];
+            }
+            let left = to[index] - stood[index];
+            if left.abs() > THERE {
+                let most = RUNS_ON * dt;
+                on[index] = (left * (1.0 - (-6.0 * dt).exp())).clamp(-most, most);
+            }
+        }
+        let there = (0..to.len()).all(|k| (to[k] - stood[k]).abs() <= THERE);
+        self.looked = (!there).then_some(to);
+        on
     }
 
     /// What somebody at `feet` stands on of all that hangs there.
@@ -390,9 +446,9 @@ impl Cutting {
                 // Higher from one to the next.
                 let note = match index {
                     0 | FLYERS => "cutting-note-1",
-                    1 | 5 => "cutting-note-2",
-                    2 | 6 | 9 => "cutting-note-3",
-                    3 | BALL | 10 => "cutting-note-4",
+                    1 | 5 | 9 => "cutting-note-2",
+                    2 | 6 | 10 | 11 => "cutting-note-3",
+                    3 | BALL | 12 => "cutting-note-4",
                     _ => "cutting-note-5",
                 };
                 acts.cue(note, at, 0.9);
@@ -416,6 +472,10 @@ impl Machine for Cutting {
 
     fn restore(&mut self, _done: u8, _story: Story) {
         *self = Self::default();
+    }
+
+    fn goggles(&mut self, year: Year) {
+        self.beside = year == Year::Beside;
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
@@ -466,7 +526,8 @@ impl Machine for Cutting {
         let turned = self.wheel(Bay::Pool);
         super::cast::direct(&mut self.cutter, away, turned, open, dt);
 
-        self.let_down(dt, facts.year == Year::Beside);
+        self.let_down(dt, self.beside);
+        self.comes_down(dt);
         acts.footing = match self.hold {
             Hold::Firm | Hold::Treads | Hold::Flies | Hold::Rides(_) => Footing::default(),
             Hold::LetDown(..) => Footing::air(FLOATS),
@@ -509,6 +570,26 @@ impl Cutting {
             self.loans.key.step(&key, stands, facts, acts);
         }
         self.loans.toy.step(&toy, stands, facts, acts);
+    }
+
+    /// Counts how long somebody has been on the airbed where it has come down, and shows the way it took
+    /// once it has lain there for a moment.
+    fn comes_down(&mut self, dt: f32) {
+        let down = self.stands(Bay::Deck) && (self.t(Bay::Deck) - gust::DOWN).abs() < 0.3;
+        let on = down && self.feet.is_some_and(|feet| self.aboard(feet));
+        self.waits = if on { self.waits + dt } else { 0.0 };
+        let shows = self.t(Bay::Deck) > gust::GUST + 0.6 && self.used[Bay::Deck as usize];
+        let to = if down || (shows && self.trail > 0.0) {
+            1.0
+        } else {
+            0.0
+        };
+        self.trail += (to - self.trail).clamp(-1.2 * dt, 0.45 * dt);
+    }
+
+    /// How much of the way that the airbed has come shows in the air.
+    pub fn trail(&self) -> f32 {
+        self.trail
     }
 
     /// How hard it blows on the deck.

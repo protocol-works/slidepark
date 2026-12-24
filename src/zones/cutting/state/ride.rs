@@ -46,7 +46,10 @@ impl Cutting {
         match self.hold {
             Hold::Rides(_) | Hold::Treads => bay == Bay::Pool,
             Hold::Flies => bay == Bay::Deck,
-            Hold::Firm | Hold::LetDown(..) => Bay::at(feet).is_none_or(|own| own == bay),
+            // Whoever stands on something of a take is in that, wherever it hangs.
+            Hold::Firm | Hold::LetDown(..) => (self.stood_on(feet).map(bay_of))
+                .or_else(|| Bay::at(feet))
+                .is_none_or(|own| own == bay),
         }
     }
 
@@ -58,11 +61,22 @@ impl Cutting {
             Bay::Pool => matches!(self.hold, Hold::Rides(_)).then_some(SPRING),
             // What hangs in the wind, for whoever flies there and whoever is on the deck.
             Bay::Deck => (self.hold == Hold::Flies || high(LEDGE)).then_some(gust::GUST),
-            // The water in the slide.
-            Bay::Tower => high(TOP).then_some(tower::WATER),
+            // The water in the slide. Whoever has the key has no use for anything before that.
+            Bay::Tower => {
+                let use_of = high(TOP) || self.unlocked || self.loans.key.is_kept();
+                use_of.then_some(tower::WATER)
+            }
         };
         let turned = self.reels[bay as usize].turned();
-        on.filter(|at| turned > at - 0.3).unwrap_or(0.0)
+        // As near to it as the wheel would settle there by itself.
+        let near = |at: f32| {
+            let pulls = bay.moments().iter().zip(bay.pulls());
+            pulls
+                .filter(|(moment, _)| (**moment - at).abs() < 0.01)
+                .fold(0.3_f32, |most, (_, pull)| most.max(*pull))
+        };
+        on.filter(|at| turned > at - near(*at))
+            .map_or(0.0, |at| at.min(turned))
     }
 
     /// How far the take of `bay` runs back in `dt` with the diamond on. It does not while somebody
@@ -116,7 +130,7 @@ impl Cutting {
     }
 
     /// Whether `feet` are on the airbed that the gust has carried out over the pool.
-    fn aboard(&self, feet: Vec3) -> bool {
+    pub(super) fn aboard(&self, feet: Vec3) -> bool {
         let t = self.t(Bay::Deck);
         t > gust::GUST + 0.02 && Self::on_bed(feet, t, 0.12) && self.off_bed(feet).y > -0.12
     }
