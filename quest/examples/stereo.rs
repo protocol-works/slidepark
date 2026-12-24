@@ -3,7 +3,7 @@
 //! pass, as on the headset, if this computer can: then the draws and triangles are the headset's.
 //!
 //! usage: cargo run --release --manifest-path quest/Cargo.toml --example stereo -- ASSETS_DIR OUT_DIR PLACE [FINISH] [PRESET] [FILM] [then] [list] [whole]
-//!   [every] [follow] [ride=LINK] [lamps=N] [reels=N]
+//!   [every] [follow] [ride=LINK] [lamps=N] [reels=N] [eye=WxH]
 //!   ASSETS_DIR is the folder `quest/run.sh` packs (`out/quest/assets`); PLACE is a zone or a link
 //!   by name (`pier`, `film-house-pier`); FINISH is `direct`,
 //!   `low`, `balanced` or `high`; PRESET is `raw`, `performance`, `balanced`, `fidelity` or
@@ -20,6 +20,7 @@
 //!   one where it leaves out nothing, during sudden movements of the head (see `head_moves`);
 //!   `lamps` leaves on at most so many lamps beside the baked light, like the app's setting;
 //!   `reels` comes back to a room of the third lap with so many reels already found;
+//!   `eye` is the size of the picture for each eye, `1075x1126` on the headset by itself;
 //!   `release` lets go of the pixels of all textures after the first picture, as the headset does.
 
 mod both_eyes;
@@ -115,15 +116,21 @@ fn main() -> BuildResult<()> {
         println!("adapted in {:.2} s", began.elapsed().as_secs_f32());
     }
     let samples = vr.map_or(4, |c| c.msaa_samples);
+    let size = match rest.iter().find_map(|given| given.strip_prefix("eye=")) {
+        Some(text) => (text.split_once('x'))
+            .and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]))
+            .ok_or_else(|| format!("eye={text}: expected WIDTHxHEIGHT"))?,
+        None => [840, 880],
+    };
     let mut xr = HeadlessXrBackend::new(
         XrConfig::new()
             .with_reference_space(XrReferenceSpace::Local)
             .with_clip_planes(0.05, 900.0)
             .with_samples(samples)
-            .with_eye_resolution(840, 880),
+            .with_eye_resolution(size[0], size[1]),
     )?;
     let one_pass = match finish {
-        Finish::Direct if vr.is_some_and(|c| c.multiview) => OnePass::new([840, 880], samples)?,
+        Finish::Direct if vr.is_some_and(|c| c.multiview) => OnePass::new(size, samples)?,
         _ => None,
     };
     let mut painter = Painter::new(finish);

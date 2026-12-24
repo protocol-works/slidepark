@@ -354,6 +354,11 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         frame.frame_index,
                     );
                 }
+                let share = if settings.apply_vr_scene {
+                    settings.vr.share_of_width(game)
+                } else {
+                    1.0
+                };
                 let stepped = began.elapsed();
                 if let Some(view) = game.view(1.0) {
                     let eyes = frame.views.transformed_by(origin);
@@ -370,6 +375,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         && painter.can_draw_multiview(xr.device(), mv_formats, &view);
                     let use_space_warp = settings.vr.space_warp && xr.supports_space_warp();
                     let slot = view.slot;
+                    drs.set_scene_share(share);
                     let sub = drs.sub_extent(extent);
                     xr.set_sub_extent(sub);
                     let viewport = sub.map(|_| xr.active_sub_extent());

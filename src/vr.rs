@@ -9,6 +9,7 @@
 mod air;
 mod apply;
 pub mod bake;
+mod crowd;
 pub mod lamps;
 mod shaders;
 mod thin;

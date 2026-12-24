@@ -13,6 +13,7 @@ use crate::game::Game;
 use crate::input::Input;
 use crate::route::Later;
 use crate::script::{ScriptRunner, Step};
+use crate::vr::VrPreset;
 use crate::world::{LoadOptions, World};
 use crate::zones::HOUSE;
 use crate::zones::cinema::floor_y;
@@ -511,4 +512,15 @@ fn everything_that_draws_the_eye_has_something_to_say() {
         Step::Wait(0.3),
     ]);
     assert_ne!(evening.reason(), "");
+}
+
+#[test]
+fn the_headset_draws_a_smaller_picture_only_while_the_house_is_full() {
+    let vr = VrPreset::Quest3Crisp.config();
+    let full = Evening::new(3);
+    assert_eq!(vr.share_of_width(&full.0), 1.0, "nobody is there today");
+    let full = full.0.with_goggles_settled();
+    assert!((0.8..0.95).contains(&vr.share_of_width(&full)));
+    let early = Evening::new(1).0.with_goggles_settled();
+    assert_eq!(vr.share_of_width(&early), 1.0);
 }
