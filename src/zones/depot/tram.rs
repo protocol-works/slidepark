@@ -564,6 +564,8 @@ pub(super) struct Running {
     pub(super) parts: Vec<NodeId>,
     /// Those of its lamps, which the depot's puzzle lights when the power comes back.
     pub(super) lamps: Vec<NodeId>,
+    /// What its roof is in: its painted sides with the ceiling, its wood with the planks up there, and the canvas.
+    pub(super) lid: [Vec<NodeId>; 3],
 }
 
 /// Adds both cars to the stage, each with meshes of its own.
@@ -584,7 +586,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Running {
             stage.emit(livery, mats.livery_wreck, Emit::PROP);
         } else {
             let (sides, ends) = paint_fine(livery, car.at);
-            stage.emit(sides, mats.livery_run, Emit::PROP);
+            running.lid[0] = stage.emit(sides, mats.livery_run, Emit::PROP);
             stage.emit(ends, mats.livery_run_end, Emit::PROP);
         }
         // Slats run the length of the car: turn the grain to follow them.
@@ -593,7 +595,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Running {
             let q = inv.transform_point3(q);
             Vec2::new((q.x + q.y) / 0.7, q.z / 0.7)
         });
-        stage.emit(
+        let wood = stage.emit(
             p.wood,
             if car.wreck { mats.wood } else { mats.varnish },
             Emit::PROP,
@@ -630,7 +632,10 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Running {
             },
             Emit::GHOST,
         );
-        stage.emit(p.roof, mats.canvas, Emit::PROP);
+        let roof = stage.emit(p.roof, mats.canvas, Emit::PROP);
+        if !car.wreck {
+            [running.lid[1], running.lid[2]] = [wood, roof];
+        }
         stage.emit(p.iron, mats.iron, Emit::PROP);
         stage.emit(p.glass, mats.tram_glass, Emit::GHOST);
         stage.emit(p.grimy, mats.tram_glass_dead, Emit::GHOST);

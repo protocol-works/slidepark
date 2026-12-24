@@ -305,6 +305,37 @@ pub(in crate::zones::guests) fn shin() -> Geometry {
     super::done(leg)
 }
 
+/// Half a leg of a long stocking, for above the knee and for below it: what is white of it, and its stripes.
+pub(in crate::zones::guests) fn stocking() -> [Geometry; 2] {
+    let r = |down: f32| 0.056 - 0.012 * soft(0.05, 0.36, down);
+    let rings = [
+        (-0.050, 0.003),
+        (-0.036, 0.036),
+        (0.000, r(0.0)),
+        (0.080, r(0.08)),
+        (0.160, r(0.16)),
+        (0.240, r(0.24)),
+        (0.320, r(0.32)),
+        (0.390, r(0.39)),
+        (0.420, 0.034),
+        (0.432, 0.003),
+    ];
+    let mut white = Parts::new();
+    let lay = |parts: &mut Parts, rings: &[Ring], rows: u32| {
+        cloth::SOCK.cut(parts, |cloth| {
+            tube(cloth, rings, rows, NONE, round, flat, |u, down| [u * 0.3, (down + 0.05) * 0.4]);
+        });
+    };
+    lay(&mut white, &rings, 20);
+    let mut red = Parts::new();
+    for k in 0..5_u8 {
+        let from = 0.004 + 0.080 * f32::from(k);
+        let at = |down: f32| (down, r(down) + 0.0016);
+        lay(&mut red, &[at(from), at(from + 0.02), at(from + 0.04)], 2);
+    }
+    [super::done(white), super::done(red)]
+}
+
 /// A leg of shorts, wide at its end, with nothing in it.
 pub(in crate::zones::guests) fn short_leg() -> Geometry {
     let rings = [

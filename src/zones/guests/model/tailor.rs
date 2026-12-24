@@ -30,6 +30,10 @@ pub(super) struct Grain {
     lining: (u32, u32),
     lapel: (u32, u32),
     sleeve: (u32, u32),
+    /// Faces across a shirt front.
+    front: u32,
+    /// How far a lapel rolls, as a part of its width; `0.0` is a flat one with a cut edge.
+    rolls: f32,
     ball: (u32, u32),
     /// Corners of a finger; none if a hand is a mitten.
     finger: Option<u32>,
@@ -38,6 +42,19 @@ pub(super) struct Grain {
 }
 
 impl Grain {
+    /// The jacket of somebody who is seen at arm's length: no corner of it shows.
+    pub const CLOSE: Self = Self {
+        coat: (48, 34),
+        lining: (24, 12),
+        lapel: (12, 34),
+        sleeve: (13, 9),
+        front: 18,
+        rolls: 1.0,
+        ball: (7, 12),
+        finger: Some(8),
+        hat: 30,
+    };
+
     pub fn of(detail: Detail) -> &'static Self {
         match detail {
             Detail::Fine => &Self {
@@ -45,6 +62,8 @@ impl Grain {
                 lining: (18, 8),
                 lapel: (4, 12),
                 sleeve: (13, 9),
+                front: 6,
+                rolls: 0.0,
                 ball: (7, 12),
                 finger: Some(8),
                 hat: 30,
@@ -54,6 +73,8 @@ impl Grain {
                 lining: (12, 5),
                 lapel: (3, 7),
                 sleeve: (9, 6),
+                front: 4,
+                rolls: 0.0,
                 ball: (5, 8),
                 finger: Some(5),
                 hat: 20,
@@ -63,6 +84,8 @@ impl Grain {
                 lining: (8, 3),
                 lapel: (2, 4),
                 sleeve: (7, 1),
+                front: 4,
+                rolls: 0.0,
                 ball: (4, 6),
                 finger: None,
                 hat: 12,
@@ -160,6 +183,28 @@ fn ring(cut: &[Ring; 9], v: f32) -> Ring {
     (mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2), mix(a.3, b.3))
 }
 
+/// The same on a smooth line through all of them, for cloth with so many faces that the corners would show.
+fn curved(cut: &[Ring; 9], v: f32) -> Ring {
+    let last = cut.len() - 1;
+    let at = v.clamp(0.0, 1.0) * last as f32;
+    let i = (at as usize).min(last - 1);
+    let k = at - i as f32;
+    let p = |n: usize| cut[n.min(last)];
+    let (a, b, c, d) = (p(i.saturating_sub(1)), p(i), p(i + 1), p(i + 2));
+    let through = |a: f32, b: f32, c: f32, d: f32| {
+        0.5 * (2.0 * b
+            + (c - a) * k
+            + (2.0 * a - 5.0 * b + 4.0 * c - d) * k * k
+            + (3.0 * b - a - 3.0 * c + d) * k * k * k)
+    };
+    (
+        b.0 + (c.0 - b.0) * k,
+        through(a.1, b.1, c.1, d.1),
+        through(a.2, b.2, c.2, d.2),
+        through(a.3, b.3, c.3, d.3).max(0.0),
+    )
+}
+
 /// A point `out` of a body of half `w` by `d`, `a` radians round from the front (`-Z`).
 pub(super) fn round(a: f32, y: f32, w: f32, d: f32) -> Vec3 {
     let (s, c) = a.sin_cos();
@@ -171,6 +216,7 @@ pub(super) fn round(a: f32, y: f32, w: f32, d: f32) -> Vec3 {
 /// What goes round the body, with its lining, its lapels and its buttons.
 pub(super) fn coat(cloths: &mut Cloths, style: Style, bearing: Bearing, grain: &Grain) {
     let cut = cut(style, bearing);
+    let ring = if grain.rolls > 0.0 { curved } else { ring };
     let drop = bearing.drop();
     // Cloth hangs in folds towards the hem.
     let (deep, folds) = match style {
@@ -245,7 +291,11 @@ pub(super) fn coat(cloths: &mut Cloths, style: Style, bearing: Bearing, grain: &
             cloth.sheet(grain.lapel.0, grain.lapel.1, |u, v| {
                 let (y, w, d, open) = ring(&cut, 0.42 + 0.56 * v);
                 let a = open + 0.5 * u * (0.35 + v);
-                let out = 1.05 + 0.05 * u;
+                // One that rolls comes round from under itself where it folds, lies a little hollow, and has an edge.
+                let fold = (1.0 - u / 0.22).clamp(0.0, 1.0);
+                let edge = ((u - 0.90) / 0.10).clamp(0.0, 1.0);
+                let rolled = 0.040 * (u * std::f32::consts::PI).sin() - 0.075 * fold * fold - 0.055 * edge * edge;
+                let out = 1.05 + 0.05 * u + grain.rolls * rolled;
                 let at = round(a, y + 0.006 - drop, w * out, d * out);
                 (at * Vec3::new(side, 1.0, 1.0), [u * 0.1, v * 0.4])
             });
@@ -276,7 +326,7 @@ pub(super) fn coat(cloths: &mut Cloths, style: Style, bearing: Bearing, grain: &
 /// `-1.0..=1.0`, `v` of the way up, `out` metres before it.
 pub(super) fn front(a: f32, v: f32, out: f32) -> Vec3 {
     let bearing = Bearing::Standing;
-    let (y, w, d, open) = ring(&cut(Style::Short, bearing), 0.40 + 0.56 * v);
+    let (y, w, d, open) = curved(&cut(Style::Short, bearing), 0.40 + 0.56 * v);
     let tuck = 0.012 + 0.02 * a.abs().powi(3);
     round(a * (open + 0.16), y - bearing.drop(), w - tuck + out, d - tuck + out)
 }
@@ -287,7 +337,8 @@ fn shirt(cloths: &mut Cloths, style: Style, cut: &[Ring; 9], drop: f32, grain: &
     // Its rows are those of the cloth over it, or its edges would show between them.
     let rows = grain.coat.1;
     let first = rows * 2 / 5;
-    let across = if fine { 6 } else { 4 };
+    let across = grain.front;
+    let ring = if grain.rolls > 0.0 { curved } else { ring };
     // As high as the open front goes, and a little under the cloth on either side of it.
     let front = |a: f32, v: f32, out: f32| {
         let (y, w, d, open) = ring(cut, 0.40 + 0.56 * v);

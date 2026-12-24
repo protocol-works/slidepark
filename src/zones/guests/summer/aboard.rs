@@ -73,8 +73,8 @@ pub const OUTFITS: [Outfit; CAST] = [
     )
     .shoes(0x2f4a86),
     Outfit::new(Top::Print(0xffd9b8), Bottom::Shorts(0xe8e23c))
-        .socks()
-        // The ones that are seen from below while she stands on her hands.
+        // They are seen from below while she stands on her hands.
+        .stockings(0xd8382e)
         .shoes(0xd8382e)
         .bands(0xee5a8c)
         .gloves(WHITE),

@@ -70,6 +70,8 @@ impl Piece {
     /// that summer: its broad folds, for the shape of it.
     pub fn lies(&self, x: f32, y: f32) -> f32 {
         match self.cut {
+            // A shirt hangs on nobody even more than the rest does.
+            super::Cut::Summer(Cut::Jersey) => 2.1 * Cut::Jersey.broad(x, y) * Cut::Jersey.taut(x, y),
             super::Cut::Summer(cut) => DEEP * cut.broad(x, y) * cut.taut(x, y),
             _ => 0.0,
         }

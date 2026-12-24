@@ -27,8 +27,8 @@ const PANES: [&[u32]; 9] = [
 const PANE_WEIGHTS: [f32; 9] = [0.4, 0.14, 0.08, 0.12, 0.07, 0.06, 0.04, 0.05, 0.04];
 
 /// Builds the iron frames and the panes of every side window and of the round window. Returns the panes, with
-/// what is nailed over some of them.
-pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) -> Vec<NodeId> {
+/// what is nailed over some of them, and the frames.
+pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) -> [Vec<NodeId>; 2] {
     let mut frame = Part::new();
     let mut glass = Part::new();
     let mut grime = Part::new();
@@ -256,13 +256,13 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) -> Ve
         }
     }
 
-    stage.emit(frame, mats.iron, Emit::PROP);
+    let frames = stage.emit(frame, mats.iron, Emit::PROP);
     let mut panes = stage.emit(glass, mats.pane, Emit::GHOST);
     panes.extend(stage.emit(grime, mats.pane_dim, Emit::GHOST));
     panes.extend(stage.emit(shade, mats.black, Emit::PROP));
     panes.extend(stage.emit(boards, mats.wood_dark, Emit::GHOST));
     panes.extend(stage.emit(tin, mats.tin, Emit::GHOST));
-    panes
+    [panes, frames]
 }
 
 /// Builds the four door leaves, each a row of planks with an arched top, ledged and braced on

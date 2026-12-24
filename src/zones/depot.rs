@@ -19,6 +19,7 @@ mod ground;
 mod kit;
 mod landing;
 mod late;
+pub(crate) use late::sheet::SKY as SKY_SIGN;
 mod nature;
 mod props;
 mod puzzle;
@@ -383,7 +384,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     };
     let [floor, rails] = floor::build(&mut stage, &mats);
     let openings = shell::walls(&mut stage, &mats);
-    let panes = glazing::windows(&mut stage, &mats, &openings);
+    let [panes, bars] = glazing::windows(&mut stage, &mats, &openings);
     let (leaves, solids) = glazing::doors(&mut stage, &mats);
     let mut roof = roof::deck(&mut stage, &mats);
     roof.steel = roof::trusses(&mut stage, &mats);
@@ -479,17 +480,20 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     });
     let then = late::Today {
         car: running.parts,
+        lid: running.lid,
         car_solids,
         drums,
         wreck: wreck_at,
         panes,
-        windows: openings.windows,
+        windows: openings.windows.clone(),
         built: late::Built {
             groups,
             brick: openings.brick,
             roof,
             floor,
             rails,
+            bars,
+            windows: openings.windows,
         },
         leaves,
         valley,

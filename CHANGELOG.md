@@ -45,9 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - August 1988 in the depot is a shed at work: clean brick and swept concrete, both cars in fresh gloss with gold
   lining, whole windows with the evening in them, and a clock that goes. When the late tram leaves, one track tears
   out of the floor with the concrete still on it, and night fills the windows.
-- Whoever is in the late tram when it leaves the ground goes up with it. Outside the whole shed changes: petals of lit
-  glass grow round every window and along the walls, the bunting turns into petals, and drums, crates and
-  benches drift up round the car.
+- Whoever is in the late tram when it leaves the ground goes up with it, and has the best seat: the roof of the car
+  opens like a lid, the guests kneel on one bench and look out, and pair by pair the windows of the shed lift out of
+  their walls, turn to leaded glass and join into a tunnel that turns round the car. The walls follow them in blocks. On
+  the bell the roof shuts and the way is open; the ride begins in the same tunnel.
 - The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
   conductor punches it as a ticket.
 - The shed comes apart as the late tram leaves. The rails tear out and leave a bed of earth half a metre deep; the wall

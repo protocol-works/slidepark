@@ -92,11 +92,14 @@ pub fn night(scene: &mut Scene) -> NodeId {
 }
 
 /// What stands outside the arched windows, by the way one looks: the evening over the hill, and then the
-/// night, which comes from the doors. Uniform 0 = (how far the night has come, seconds).
+/// night, which comes from the doors. In the end there is coloured glass instead, light by light.
+/// Uniform 0 = (how far the night has come, seconds, -, how far along the shed there is).
 const OUTSIDE_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let time = model.custom[0].y;
+    let which = hash21(floor(vec2<f32>(in.uv.x / 0.4, (in.uv.y - 2.0) / 0.52)) + floor(in.world_pos.z / 5.0) * 3.0 + 0.5);
+    if ((model.custom[0].w - in.world_pos.z) / 7.0 > 0.15 + 0.8 * which) { discard; }
     // From window to window, away from the doors.
     let far = (in.world_pos.z + 20.0) / 40.0;
     let night = smoothstep(0.0, 1.0, model.custom[0].x * 1.9 - 0.9 * far);
@@ -165,7 +168,7 @@ pub fn windows(scene: &mut Scene, places: &[(f32, f32)]) -> NodeId {
     }
     let shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{STARS_WGSL}{OUTSIDE_WGSL}"))
         .with_double_sided(true)
-        .with_uniform(0, [0.0, 0.0, 1.0, 0.0]);
+        .with_uniform(0, [0.0, 0.0, 1.0, -99.0]);
     scene.add(
         Mesh::from_shader(Geometry::custom(glass.mesh()), shader)
             .with_name("late-windows")
@@ -248,6 +251,13 @@ pub fn over(scene: &mut Scene) -> NodeId {
 pub fn set(scene: &mut Scene, node: NodeId, k: f32, time: f32) {
     if let Some(shader) = scene.shader_mut(node) {
         (shader.uniforms[0][0], shader.uniforms[0][1]) = (k, time);
+    }
+}
+
+/// Fills the arched windows with other glass, which hangs behind this, up to `z` along the shed.
+pub fn fill(scene: &mut Scene, windows: NodeId, z: f32) {
+    if let Some(shader) = scene.shader_mut(windows) {
+        shader.uniforms[0][3] = z;
     }
 }
 

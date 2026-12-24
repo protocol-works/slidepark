@@ -3,6 +3,7 @@
 //! could not say it reliably: the system hands out no frames while something covers it.
 
 use crate::app::playthrough::{Playthrough, Route};
+use crate::app::window::{KEEPS, two_years};
 use crate::clock::Stopwatch;
 use crate::quality::Rendering;
 use crate::render::Headless;
@@ -51,14 +52,27 @@ pub fn pace(
     let mut run = Playthrough::new(world, route)?.at_later(later);
     let mut pace = Pace::default();
     let mut done = false;
+    let (mut frames, mut seen) = (0_u32, usize::MAX);
     while !done {
         let (name, then) = (run.scene_name(), run.game.goggles_on());
+        // The window has a room ready before anybody comes in, and keeps the year of it that is not to be seen.
+        if let Some(view) = run.game.view(headless.aspect())
+            && std::mem::replace(&mut seen, view.slot) != view.slot
+        {
+            headless.warm(view.slot, view.scene);
+        }
         let began = Stopwatch::start();
         for _ in 0..BATCH {
             for _ in 0..TICKS {
                 done = done || run.advance()?.done;
             }
             run.game.prepare_frame();
+            if frames.is_multiple_of(KEEPS)
+                && let Some(scene) = two_years(&run.game)
+            {
+                headless.warm(seen, scene);
+            }
+            frames = frames.wrapping_add(1);
             let view = run.game.view(headless.aspect()).ok_or("nothing to draw")?;
             headless.draw_live(&view);
         }

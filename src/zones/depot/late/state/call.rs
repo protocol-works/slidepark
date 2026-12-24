@@ -13,9 +13,22 @@ const CLOSE: f32 = 0.5;
 
 /// Whether somebody at `feet` stands on the ground that track `track` comes out of, or within `close` of it.
 pub fn on_track(track: usize, feet: Vec3, close: f32) -> bool {
-    let (from, to) = open_ground()[track];
-    let (from, to) = (from - Vec3::splat(close), to + Vec3::splat(close));
-    feet.x > from.x && feet.x < to.x && feet.z > from.z && feet.z < to.z && feet.y < 0.5
+    let [first, nose, below] = open_ground();
+    let near = |(from, to): (Vec3, Vec3), close: f32| {
+        let (from, to) = (from - Vec3::splat(close), to + Vec3::splat(close));
+        feet.x > from.x && feet.x < to.x && feet.z > from.z && feet.z < to.z && feet.y < 0.5
+    };
+    // Under the car one is no further in the way than it is wide: beside it is its door.
+    if track == 0 { near(first, close) } else { near(nose, close) || near(below, close.min(0.2)) }
+}
+
+/// Whether somebody at `feet` stands where the step comes down.
+fn under_step(feet: Vec3) -> bool {
+    let near = |(from, to): (Vec3, Vec3)| {
+        let off = (feet - feet.clamp(from, to)).with_y(0.0).length();
+        off < crate::player::RADIUS + 0.04 && feet.y < 0.6
+    };
+    steps::solids().into_iter().any(near)
 }
 
 /// Whether somebody at `feet` is on the step of the car, neither in nor out.
@@ -34,10 +47,14 @@ impl Night {
         })
     }
 
-    /// Whether the player, at `feet`, may set out: if they are in the car once there is something to see from it,
-    /// or else when its step is down.
-    fn leaves(&self, feet: Option<Vec3>) -> bool {
-        self.ready() || (self.risen() > SEEN && self.aboard(feet))
+    /// Whether somebody at `feet` is on the platform of the car, where the ride begins.
+    fn at_the_door(&self, feet: Option<Vec3>) -> bool {
+        self.aboard(feet) && feet.is_some_and(|feet| (feet.z - DOOR_Z).abs() < 0.50)
+    }
+
+    /// Whether the player may set out: once all has been seen, and they come to the door for that.
+    pub(super) fn leaves(&self) -> bool {
+        self.risen() > SEEN && self.free
     }
 
     /// Whether somebody at `feet` is on the way to the door, `dt` seconds later.
@@ -57,6 +74,7 @@ impl Night {
         // A moment for the last of them to be seen with it on.
         let worn = |head: &Head| matches!(head, Head::Worn(t) if *t > 1.4);
         let coming = matches!(self.call, Call::Invites(_)) && self.coming(dt, facts.feet);
+        let at_the_door = self.at_the_door(facts.feet);
         match &mut self.call {
             Call::Waits => {
                 if self.heads.iter().all(worn) {
@@ -105,9 +123,18 @@ impl Night {
                         acts.fall(ball, super::super::HANGS);
                     }
                 }
-                if was < READY && now >= READY {
+                // Its step comes down, but not round anybody's legs.
+                if now > STEPS && (self.steps > steps::DOWN || self.steps < steps::PEEPS || !facts.feet.is_some_and(under_step)) {
+                    let was = self.steps;
+                    self.steps += dt;
+                    if was < steps::DOWN && self.steps >= steps::DOWN {
+                        acts.cue("depot-gate", Vec3::new(2.1, 1.3, DOOR_Z), 0.5);
+                    }
+                }
+                if was < SEEN && now >= SEEN {
                     acts.cue("depot-bell", NOSE, 0.9);
                 }
+                self.free |= now >= SEEN && !at_the_door;
                 for (track, tears) in self.tears.iter_mut().enumerate() {
                     // It does not come up through somebody: it waits until they have gone.
                     let clear = !facts.feet.is_some_and(|feet| on_track(track, feet, CLOSE));
@@ -191,7 +218,7 @@ impl Night {
             }
         }
         for (track, ground) in OPEN_GROUND.into_iter().enumerate() {
-            acts.barrier(ground, !(risen && self.tears[track] > 0.0));
+            acts.barrier(ground, !(risen && self.tears[track.min(1)] > 0.0));
         }
         for tread in STAIRS..STAIRS + steps::TREADS as u32 {
             acts.barrier(tread, !(risen && self.ready()));
@@ -231,7 +258,7 @@ impl Night {
             (true, true) => 1 << BOOMBOX,
             (true, false) => 0,
         };
-        let leaves = self.leaves(facts.feet);
+        let leaves = self.leaves();
         acts.way = Some(summer && leaves);
         acts.shut = Some(match self.call {
             _ if !summer => "The late tram ran in August 1988",

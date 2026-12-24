@@ -73,6 +73,7 @@ impl Coats {
             sheets: repainted(mats.corrugated, 0xb4bab2, 0.6),
             timber: mats.wood,
             steel: enamel(mats.rust, &coat, 0x55695e),
+            iron: enamel(mats.iron, &coat, 0x35423f),
         };
         let all = vec![
             (scrubbed(mats.brick, 1.5), brick),
@@ -92,7 +93,7 @@ impl Coats {
             (mats.gear, enamel(mats.gear, &coat, 0x292724)),
             (
                 scrubbed(mats.joinery, 1.4),
-                repainted(mats.joinery, 0x5b7362, 0.42).with_normal_scale(0.35),
+                enamel(mats.joinery, &coat, 0x5b7362),
             ),
             (mats.tram_glass_dead, polished(mats.tram_glass)),
             (mats.tram_glass, polished(mats.tram_glass)),
