@@ -31,6 +31,7 @@ use crate::zones::OBSERVATORY;
 use door::Threshold;
 use nest::Nest;
 use sea::Sea;
+pub(crate) use sea::{DAWN_WGSL, SUN};
 pub use shut::Shut;
 use state::{HANDLE, LAY, LastDoor, OPEN, SWINGS};
 

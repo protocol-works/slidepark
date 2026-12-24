@@ -47,6 +47,48 @@ pub(super) fn add_buildings(
     lower.add(scene, ctx, hour)
 }
 
+/// One of the four, for whoever wants it alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum Building {
+    Observatory,
+    Greenhouse,
+    Cinema,
+    Depot,
+}
+
+impl Building {
+    /// Where it stands on the hill.
+    pub(in super::super) const fn stands(self) -> Vec3 {
+        match self {
+            Self::Observatory => super::OBSERVATORY,
+            Self::Greenhouse => super::GREENHOUSE,
+            Self::Cinema => super::CINEMA,
+            Self::Depot => super::DEPOT,
+        }
+    }
+}
+
+/// Adds one of them where it stands on the hill, without the hill. Returns the meshes it consists of.
+pub(in super::super) fn building(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    hour: &Hour,
+    which: Building,
+) -> BuildResult<Vec<NodeId>> {
+    let first = scene.meshes().len();
+    let mut own = Shared::default();
+    match which {
+        Building::Observatory => {
+            super::observatory::add(scene, ctx, hour, &mut own, &|_| false)?;
+        }
+        Building::Greenhouse => super::greenhouse::add(scene, ctx, hour, &mut own)?,
+        Building::Cinema => super::cinema::add(scene, ctx, &mut own)?,
+        Building::Depot => super::depot::add(scene, ctx, hour, &mut own)?,
+    }
+    own.add(scene, ctx, hour)?;
+    Ok(scene.meshes()[first..].iter().map(|m| m.node).collect())
+}
+
 impl Shared {
     /// Ivy hanging down a wall from the line `a` to `b`: curtains of different lengths, long in
     /// the middle of the run and wisps at its ends, so the mass has a ragged outline.

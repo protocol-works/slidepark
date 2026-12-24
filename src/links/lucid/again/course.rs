@@ -37,26 +37,28 @@ impl Leg {
 }
 
 /// Everything, in plan, and what each leg ends at.
-const LEGS: [Leg; 21] = [
+const LEGS: [Leg; 22] = [
     On(20.0), // the mouth of the tube
-    Round(70.0, 50.0),
-    On(32.0), // the slit of the dome
+    Round(70.0, 60.0),
+    On(40.0), // the slit of the dome
     On(38.0), // out of it by the other side
+    On(6.0),
+    // Back again, all across the valley.
+    Round(42.0, -150.0),
+    On(6.0),  // the west gable of the greenhouse
+    On(90.0), // its east gable
     On(8.0),
-    Round(42.0, -50.0),
-    Round(42.0, 90.0),
-    On(6.0),  // the east gable of the greenhouse
-    On(90.0), // its west gable
-    Round(36.0, -180.0),
-    On(10.0), // the west wall of the cinema
+    Round(45.0, -32.0),
+    Round(45.0, 32.0),
+    On(4.0),  // the west wall of the cinema
     On(42.0), // its east wall
     On(6.0),
-    Round(40.0, 90.0), // where the river is widest
-    On(135.0),         // where it leaves the ground
+    Round(40.0, 125.0), // where the river is widest
+    On(135.0),          // where it leaves the ground
     // Through the air it swings, so that one sees it ahead.
-    Round(120.0, -25.0),
-    Round(120.0, 50.0),
-    Round(120.0, -25.0),
+    Round(110.0, -55.0),
+    Round(110.0, 40.0),
+    Round(110.0, -20.0),
     On(44.0), // the rose
     On(36.0), // the mouth of the last tube
     On(15.0),
@@ -86,13 +88,13 @@ impl Stops {
         Self {
             mouth: end(0),
             dome: (end(2), end(3)),
-            nave: (end(7), end(8)),
-            hall: (end(10), end(11)),
-            wide: end(13),
-            lift: end(14),
-            rose: end(18),
-            tail: end(19),
-            end: end(20),
+            nave: (end(6), end(7)),
+            hall: (end(11), end(12)),
+            wide: end(14),
+            lift: end(15),
+            rose: end(19),
+            tail: end(20),
+            end: end(21),
         }
     }
 
@@ -134,7 +136,7 @@ const EASES: f32 = 28.0;
 const FALL: f32 = 0.1;
 
 /// How high it starts: so high that one looks out over the dome at all that is to come.
-const HIGH: f32 = 114.0;
+const HIGH: f32 = 118.0;
 
 /// How high the way is, by metres in plan.
 fn heights(stops: &Stops) -> [(f32, f32); 10] {
@@ -142,12 +144,12 @@ fn heights(stops: &Stops) -> [(f32, f32); 10] {
     [
         (-100.0, HIGH + 100.0 * FALL),
         (level, HIGH - level * FALL),
-        (stops.dome.0, 82.0),
-        (stops.dome.1, 79.5),
+        (stops.dome.0, 80.0),
+        (stops.dome.1, 77.5),
         (stops.nave.0, 45.5),
         (stops.nave.1, 45.0),
-        (stops.hall.0, 29.5),
-        (stops.hall.1, 29.2),
+        (stops.hall.0, 33.5),
+        (stops.hall.1, 33.2),
         (stops.wide, 17.5),
         (stops.lift, 11.5),
     ]
@@ -273,7 +275,7 @@ impl Way {
                 (stops.dome.0 - 8.0, 2.4),
                 (stops.dome.1 + 10.0, 2.4),
                 (stops.nave.0 - 15.0, 4.0),
-                (stops.hall.0 - 35.0, 4.0),
+                (stops.nave.1 + 12.0, 4.0),
                 (stops.hall.0 - 5.0, 2.0),
                 (stops.hall.1 + 5.0, 2.0),
                 (stops.wide, 6.0),
@@ -288,6 +290,9 @@ impl Way {
         let stops = &self.stops;
         smooth(stops.nave.0 - 50.0, stops.nave.0 - 22.0, s)
             * smooth(stops.lift + 45.0, stops.lift + 12.0, s)
+            * (1.0
+                - smooth(stops.hall.0 - 12.0, stops.hall.0 - 1.0, s)
+                    * smooth(stops.hall.1 + 12.0, stops.hall.1 + 1.0, s))
     }
 
     /// The river at `s`: its middle on the water, the way it goes in plan, and what is to the right of
@@ -317,27 +322,30 @@ pub fn looks() -> &'static [(f32, f32, f32)] {
         let s = way().stops;
         vec![
             (0.0, 0.0, 0.0),
-            (s.mouth - 2.0, 0.0, 0.0),
-            (s.mouth + 16.0, -0.12, -0.10),
-            (s.mouth + 44.0, 0.02, -0.24),
-            (s.dome.0 - 8.0, 0.0, 0.06),
+            // The rose is ahead and the whole way to it lies below, to the left.
+            (s.mouth - 4.0, 0.0, 0.0),
+            (s.mouth + 16.0, 0.34, -0.16),
+            (s.mouth + 58.0, 0.62, -0.20),
+            (s.dome.0 - 6.0, 0.0, 0.08),
             (s.dome.0 + 16.0, -0.25, 0.34),
-            (s.dome.1 + 4.0, 0.10, -0.06),
-            (s.dome.1 + 45.0, -0.30, -0.20),
-            (s.nave.0 - 12.0, 0.0, 0.14),
+            (s.dome.1 + 2.0, 0.10, 0.0),
+            // Round the valley: the river's next loops, and the rose behind them.
+            (s.dome.1 + 34.0, 0.55, -0.12),
+            (s.dome.1 + 72.0, 0.12, -0.04),
+            (s.nave.0 - 10.0, 0.0, 0.14),
             (s.nave.0 + 40.0, 0.0, 0.26),
-            (s.nave.1 + 6.0, 0.10, -0.04),
-            (s.nave.1 + 70.0, 0.34, 0.0),
+            (s.nave.1 + 6.0, 0.0, 0.0),
             (s.hall.0 - 4.0, 0.0, 0.08),
             (s.hall.0 + 16.0, 1.10, 0.14),
             (s.hall.1 - 6.0, 0.90, 0.12),
-            (s.hall.1 + 18.0, 0.0, 0.0),
-            (s.wide + 14.0, -0.55, 0.02),
-            (s.wide + 44.0, -0.10, 0.10),
-            (s.wide + 78.0, 0.10, 0.36),
-            (s.wide + 108.0, 0.0, 0.02),
-            (s.lift + 60.0, 0.0, 0.12),
-            (s.rose - 25.0, 0.0, 0.06),
+            (s.hall.1 + 24.0, -0.28, -0.04),
+            (s.wide + 22.0, 0.24, 0.06),
+            (s.wide + 48.0, -0.16, 0.08),
+            (s.wide + 78.0, 0.12, 0.36),
+            (s.lift + 30.0, 0.24, 0.18),
+            (s.lift + 100.0, -0.10, 0.16),
+            (s.rose - 90.0, 0.10, 0.12),
+            (s.rose - 25.0, 0.0, 0.04),
             (s.rose + 10.0, 0.0, 0.0),
         ]
     });

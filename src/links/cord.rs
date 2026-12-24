@@ -17,6 +17,8 @@ pub struct Aboard {
     pub pulled_at: Option<f32>,
     /// Said by the ride itself: what there is to be used is out of reach just now, and there is no prompt.
     pub away: bool,
+    /// Said by the ride itself: what the prompt says instead, where there is something else to be done.
+    pub says: Option<(&'static str, &'static str)>,
 }
 
 /// Something to be used on the way.
@@ -59,6 +61,11 @@ impl Cord {
             aboard.pulled_at = Some(progress);
         }
         near
+    }
+
+    /// What the prompt says just now: what to do, and with what.
+    pub fn prompt(&self) -> (&'static str, &'static str) {
+        (self.aboard.borrow().says).unwrap_or((self.verb, self.object))
     }
 
     /// Whether the scripted player pulls it now.

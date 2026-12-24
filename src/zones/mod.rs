@@ -18,6 +18,7 @@ mod hall;
 mod hotel;
 mod house;
 mod last_door;
+pub(crate) use last_door::{DAWN_WGSL, SUN};
 mod miniature;
 mod observatory;
 mod pier;

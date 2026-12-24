@@ -1,0 +1,171 @@
+//! The evening over the last ride. The sun is the rose: the sky glows round it, and what the river mirrors
+//! has it in it, so that the water becomes a road of rose and gold.
+
+use std::f32::consts::{PI, TAU};
+
+use relic::prelude::*;
+
+use super::rose::HUES;
+use crate::assets::{TexKind, register};
+use crate::links::hill::{GOLDEN, Hour, add_light};
+use crate::links::meshkit::{smooth, tint};
+use crate::zone::{BuildCtx, BuildResult};
+
+/// The evening of the first lap, with the sun down the valley, where the rose is.
+pub fn evening() -> Hour {
+    Hour {
+        sun_dir: Vec3::new(0.0, 0.22, 0.975).normalize(),
+        fog: (140.0, 1700.0),
+        environment: 0.62,
+        ..GOLDEN
+    }
+}
+
+/// How far away the sky is drawn, and how high its picture has the horizon, in radians.
+const AWAY: f32 = 870.0;
+const HORIZON: f32 = -0.05;
+
+/// The painted sky of the rides, but without a disc: the rose is where the sun would be. Uniforms: 0 =
+/// towards the rose, and how large it looks (the tangent of its half); 1 = gain, and the azimuth of the
+/// picture's middle; 2 = haze; 3 = light, and seconds.
+const SKY_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let dir = normalize(in.world_pos - scene.camera_pos.xyz);
+    let sun = model.custom[0].xyz;
+    let u = fract((atan2(dir.z, dir.x) - model.custom[1].w) / 6.2831853 + 0.5);
+    let elevation = asin(clamp(dir.y, -1.0, 1.0));
+    let v = clamp(1.0 - (elevation - HORIZON) / (1.5707963 - HORIZON), 0.004, 0.996);
+    // The picture does not close on itself: about its seam it is its own mirror image.
+    let own = textureSampleLevel(tex0, tex_sampler, vec2<f32>(u, v), 0.0).rgb;
+    let other = textureSampleLevel(tex0, tex_sampler, vec2<f32>(1.0 - u, v), 0.0).rgb;
+    let near = 0.5 * smoothstep(0.06, 0.0, min(u, 1.0 - u));
+    var color = mix(own, other, near) * model.custom[1].rgb;
+    // Where the picture has its own sun there is only the glow of the air.
+    let blot = smoothstep(0.075, 0.02, length(vec2<f32>((u - 0.5) * 6.2831853, elevation - 0.21) * vec2<f32>(0.5, 1.0)));
+    color = mix(color, vec3<f32>(1.15, 0.72, 0.36) * model.custom[1].rgb, blot * 0.6);
+    color = mix(color, model.custom[2].rgb, smoothstep(HORIZON, HORIZON - 0.3, elevation) * 0.8);
+    // Round the rose: a hem of light, and long soft rays that turn with it.
+    let ahead = max(dot(dir, sun), 0.02);
+    let side = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), sun));
+    let up = cross(sun, side);
+    let p = vec2<f32>(dot(dir, side), dot(dir, up)) / ahead / model.custom[0].w;
+    let r = length(p);
+    let outside = max(r - 0.92, 0.0);
+    let turn = atan2(p.y, p.x) + model.custom[3].w * 0.05236;
+    let rays = 0.72 + 0.28 * sin(turn * 11.0) * sin(turn * 7.0 - model.custom[3].w * 0.09);
+    let front = smoothstep(0.02, 0.4, dot(dir, sun));
+    let hem = exp(-outside * 2.6) * 0.75 + exp(-outside * 0.55) * 0.30 * rays;
+    color += (vec3<f32>(1.0, 0.42, 0.36) * exp(-outside * 1.8) * 0.5 + model.custom[3].rgb * hem) * front;
+    return vec4<f32>(color, 1.0);
+}
+"#;
+
+/// The sky.
+pub struct Sky {
+    dome: NodeId,
+}
+
+/// The colour of the painted sky towards `dir`, linear. The sun in it is towards `+Z`.
+fn painted(picture: &Texture2D, gain: [f32; 3], dir: Vec3) -> Vec3 {
+    let around = ((dir.z.atan2(dir.x) - PI * 0.5) / TAU + 0.5).rem_euclid(1.0);
+    let high = ((dir.y.clamp(-1.0, 1.0).asin() - HORIZON) / (PI * 0.5 - HORIZON)).clamp(0.0, 1.0);
+    let (wide, tall) = (picture.width() as usize, picture.height() as usize);
+    let texel = |u: f32| {
+        let x = ((u * wide as f32) as usize).min(wide - 1);
+        let y = (((1.0 - high) * tall as f32) as usize).min(tall - 1);
+        let at = (y * wide + x) * 4;
+        let part = |k: usize| {
+            let raw = picture.rgba().get(at + k).copied().unwrap_or(0);
+            (f32::from(raw) / 255.0).powf(2.2) * gain[k]
+        };
+        Vec3::new(part(0), part(1), part(2))
+    };
+    let near = 0.5 * smooth(0.06, 0.0, around.min(1.0 - around));
+    texel(around).lerp(texel(1.0 - around), near)
+}
+
+/// What the river and all that is smooth mirrors. The rose is in it far larger than it is, higher and
+/// lower: the river tilts, and what it mirrors tilts twice as much.
+fn mirrored(picture: &Texture2D, hour: &Hour) -> EnvironmentMap {
+    const WIDE: u32 = 384;
+    const HIGH: u32 = 192;
+    let hues = HUES.map(|hex| Vec3::from(tint(hex, 1.0)));
+    let ground = Vec3::from(tint(0x7a5a3c, 0.6));
+    let haze = Vec3::from(tint(hour.haze, 1.0)).lerp(Vec3::from(tint(hour.sun_color, 1.0)), 0.5);
+    let mut pixels = Vec::with_capacity((WIDE * HIGH) as usize);
+    for y in 0..HIGH {
+        let polar = (y as f32 + 0.5) / HIGH as f32 * PI;
+        for x in 0..WIDE {
+            let azimuth = ((x as f32 + 0.5) / WIDE as f32 - 0.5) * TAU;
+            let dir = Vec3::new(
+                polar.sin() * azimuth.cos(),
+                polar.cos(),
+                polar.sin() * azimuth.sin(),
+            );
+            let sky = painted(picture, hour.sky_gain, dir);
+            let base = sky.lerp(
+                haze.lerp(ground, smooth(0.1, 0.7, -dir.y)),
+                smooth(0.02, -0.12, dir.y),
+            );
+            // Radians to the side of the rose and over its middle.
+            let aside = (azimuth - PI * 0.5 + PI).rem_euclid(TAU) - PI;
+            let over = dir.y.clamp(-1.0, 1.0).asin() - 0.24;
+            let r = (aside / 0.62).hypot(over / if over > 0.0 { 1.05 } else { 0.62 });
+            let at = (r * (hues.len() - 1) as f32).min(hues.len() as f32 - 1.001);
+            let hue = hues[at as usize].lerp(hues[at as usize + 1], at.fract());
+            // As glass is: rows of petals with lead between them.
+            let row = 0.86 + 0.14 * (r * 10.0 * TAU).cos();
+            let light = hue * (1.5 + 3.4 * (1.0 - r).max(0.0).powi(2)) * row;
+            pixels.push(base.lerp(light, smooth(1.0, 0.72, r)).to_array());
+        }
+    }
+    EnvironmentMap::from_rgb_f32(WIDE, HIGH, pixels)
+}
+
+impl Sky {
+    /// Lights `scene`, and puts the sky round it.
+    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<Self> {
+        let panorama = add_light(scene, ctx, hour)?;
+        let picture = ctx.assets.pixels("links/hill_sky.jpg", TexKind::Color)?;
+        scene.set_environment(Some(
+            EnvironmentConfig::new(mirrored(&picture, hour)).with_skybox(false),
+        ));
+        let texture = register(scene, &panorama);
+        let (haze, warm) = (tint(hour.haze, 1.0), tint(hour.sun_color, 1.0));
+        let [r, g, b] = hour.sky_gain;
+        let look =
+            ShaderMaterial::from_fragment(format!("const HORIZON = {HORIZON:.4};{SKY_WGSL}"))
+                .with_uniform(0, [0.0, 0.0, 1.0, 0.2])
+                .with_uniform(1, [r, g, b, PI * 0.5])
+                .with_uniform(2, [haze[0], haze[1], haze[2], 1.0])
+                .with_uniform(3, [warm[0], warm[1], warm[2], 0.0])
+                .with_texture(0, texture)
+                .with_depth_write(false)
+                .with_double_sided(true);
+        let dome = scene.add(
+            Mesh::from_shader(Geometry::from(SphereGeometry::new(AWAY, 32)), look)
+                .with_name("again-sky")
+                .with_cast_shadow(false)
+                .with_receive_shadow(false)
+                .with_pickable(false)
+                .with_frustum_culled(false),
+        );
+        Ok(Self { dome })
+    }
+
+    /// Goes with the rider `at`, and glows round the rose, `wide` across, whose middle is at `rose`.
+    pub fn show(&self, scene: &mut Scene, at: Vec3, (rose, wide): (Vec3, f32), time: f32) {
+        if let Some(transform) = scene.transform_mut(self.dome) {
+            transform.position = at;
+        }
+        if let Some(shader) = scene.shader_mut(self.dome) {
+            // From close by it is all round one.
+            let to = rose - at + Vec3::Z * 40.0;
+            let size = (0.5 * wide / to.length()).min(1.2);
+            shader.uniforms[0] = to.normalize_or(Vec3::Z).extend(size).to_array();
+            shader.uniforms[1][3] = to.z.atan2(to.x);
+            shader.uniforms[3][3] = time;
+        }
+    }
+}

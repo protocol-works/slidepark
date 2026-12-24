@@ -6,12 +6,13 @@ use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::course::{Way, along};
-use super::grey;
+use super::shells::caps::grow;
 use super::shells::{Sites, flat};
 use crate::links::meshkit::{fbm, hash1, smooth};
+use crate::zone::{BuildCtx, BuildResult};
 
 /// From west to east and from north to south, and metres between two points of it near by.
-const BOUNDS: (f32, f32, f32, f32) = (-420.0, 420.0, -330.0, 700.0);
+const BOUNDS: (f32, f32, f32, f32) = (-340.0, 500.0, -330.0, 700.0);
 const CELL: f32 = 6.0;
 
 /// How high the hill is by metres down the valley.
@@ -32,6 +33,8 @@ pub struct Ground {
     /// The middle of the river about every five metres, and how much it lies on the hill there.
     river: Vec<(Vec3, f32, f32)>,
     sites: Sites,
+    /// Which way the river goes through the dome, as an angle in plan.
+    dome_faces: f32,
 }
 
 impl Ground {
@@ -46,6 +49,10 @@ impl Ground {
         Self {
             river,
             sites: *sites,
+            dome_faces: {
+                let (_, on, _) = way.water(0.5 * (way.stops.dome.0 + way.stops.dome.1));
+                on.z.atan2(on.x)
+            },
         }
     }
 
@@ -59,7 +66,7 @@ impl Ground {
 
     /// Its height at `(x, z)`.
     pub fn height(&self, x: f32, z: f32) -> f32 {
-        let sides = 34.0 * smooth(170.0, 420.0, (x + 90.0).abs());
+        let sides = 34.0 * smooth(170.0, 420.0, (x - 80.0).abs());
         let rough = 3.4 * fbm(x / 46.0, z / 46.0, 903) + 0.8 * fbm(x / 13.0, z / 13.0, 904);
         let mut high = along(&FALLS, z) + sides + rough;
         for site in self.sites.all() {
@@ -77,7 +84,14 @@ impl Ground {
 }
 
 /// The hill in one piece.
-pub fn hill(scene: &mut Scene, ground: &Ground) {
+pub fn hill(scene: &mut Scene, ctx: &mut BuildCtx<'_>, ground: &Ground) -> BuildResult<()> {
+    // As on the first lap: grass is matt, or it turns white against the sun.
+    let mut grass = ctx
+        .material(scene, "ground_meadow", 6.5)?
+        .with_color_hex(0xb9d6a4)
+        .with_hex_tiling(true);
+    grass.roughness_map = None;
+    grass.roughness = 1.0;
     let (west, east, north, south) = BOUNDS;
     // Close-meshed about the ride, wide at the sides.
     let lines = |low: f32, high: f32, core: (f32, f32)| -> Vec<f32> {
@@ -95,7 +109,7 @@ pub fn hill(scene: &mut Scene, ground: &Ground) {
         lines
     };
     let (xs, zs) = (
-        lines(west, east, (-324.0, 130.0)),
+        lines(west, east, (-150.0, 290.0)),
         lines(north, south, (-162.0, 480.0)),
     );
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
@@ -122,10 +136,11 @@ pub fn hill(scene: &mut Scene, ground: &Ground) {
         }
     }
     scene.add(
-        Mesh::new(Geometry::custom(mesh), grey(0x7d8468))
+        Mesh::new(Geometry::custom(mesh), grass)
             .with_name("again-hill")
             .with_cast_shadow(false),
     );
+    Ok(())
 }
 
 /// Mushrooms, from as high as a man to as high as the dome: the largest by the river.
@@ -133,7 +148,7 @@ pub fn mushrooms(scene: &mut Scene, ground: &Ground) {
     let mut places = Vec::new();
     for k in 0..900_u32 {
         let (x, z) = (
-            -330.0 + 470.0 * hash1(k, 911),
+            -160.0 + 470.0 * hash1(k, 911),
             -90.0 + 540.0 * hash1(k, 912),
         );
         let (off, level, lies) = ground.river(x, z);
@@ -158,38 +173,32 @@ pub fn mushrooms(scene: &mut Scene, ground: &Ground) {
             break;
         }
     }
-    let mut stem = crate::interact::kit::Parts::new();
-    stem.turned(
-        &[(0.085, 0.0), (0.06, 0.25), (0.05, 0.6), (0.06, 0.82)],
-        12,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-    );
-    let mut cap = crate::interact::kit::Parts::new();
-    cap.turned(
-        &[
-            (0.05, 0.80),
-            (0.40, 0.70),
-            (0.42, 0.74),
-            (0.36, 0.86),
-            (0.20, 0.97),
-            (0.0, 1.0),
-        ],
-        20,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-    );
-    for (part, hex, name) in [
-        (stem, 0xcfc6b4, "again-stems"),
-        (cap, 0xb06a52, "again-caps"),
+    // Those in the dome, round the telescope.
+    let (radius, wall, _) = super::shells::DRUM;
+    let base = ground.sites.dome.at + Vec3::Y * wall;
+    for (around, out, high) in [
+        (0.62_f32, 0.62, 12.5),
+        (1.15, 0.52, 8.5),
+        (1.75, 0.66, 14.0),
+        (2.50, 0.60, 10.0),
+        (3.85, 0.68, 9.0),
+        (5.60, 0.64, 11.0),
+        (5.05, 0.78, 6.0),
     ] {
-        let all = places.iter().map(|(at, lean, high)| {
-            Mat4::from_scale_rotation_translation(Vec3::splat(*high), *lean, *at)
-        });
-        scene.add_instanced_mesh(
-            InstancedMesh::from_matrices(Geometry::custom(part.mesh()), grey(hex), all)
-                .with_name(name)
-                .with_pickable(false),
-        );
+        let a = ground.dome_faces + around;
+        let at = base + Vec3::new(a.cos(), 0.0, a.sin()) * (radius * out);
+        places.push((
+            at,
+            Quat::from_rotation_z(0.05) * Quat::from_rotation_y(a),
+            high,
+        ));
     }
+    grow(
+        scene,
+        (places.iter())
+            .map(|(at, lean, high)| {
+                Mat4::from_scale_rotation_translation(Vec3::splat(*high), *lean, *at)
+            })
+            .collect(),
+    );
 }

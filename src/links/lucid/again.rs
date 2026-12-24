@@ -4,29 +4,29 @@
 //!
 //! - `again/course.rs`: the way, its height, its times, and everything that is told by metres along it;
 //! - `again/river.rs`: the water and what it runs in; `again/ground.rs`: the hill and its mushrooms;
-//! - `again/shells.rs`: the buildings; `again/rose.rs`: the sun;
+//! - `again/shells.rs`: the buildings; `again/rose.rs`: the sun; `again/sky.rs`: the evening round it;
 //! - `again/company.rs`: the guests, the tram and the whale; `again/ball.rs`: the ball one can hit.
 //!
-//! It stands in grey boxes for now: the shapes, the times and what it costs, not yet the looks.
+//! - `again/heart.rs`: what is behind it; `again/sheen.rs`: what light and shadow lie on the river.
 
 mod ball;
 mod company;
 pub mod course;
 mod ground;
+mod heart;
 mod river;
 mod rose;
+mod sheen;
 mod shells;
+mod sky;
 
 use relic::prelude::*;
 
 use super::kit::{RIDER, along};
 use super::{ENDS, style};
-use crate::assets::register;
 use crate::interact::kit::{find, plain};
 use crate::interact::things::Stuff;
 use crate::links::cord::{Aboard, Cord};
-use crate::links::hill::{GOLDEN, Hour, add_light};
-use crate::links::meshkit::tint;
 use crate::links::rail::Rail;
 use crate::links::tube::{Form, Section, TubeStyle, add_tube};
 use crate::links::{Bore, Link, RideMark};
@@ -35,71 +35,15 @@ use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 use company::Company;
 use course::{Way, looks, spec, way};
 use ground::Ground;
-use river::River;
+use heart::Heart;
 use rose::Rose;
+use sheen::Sheen;
 use shells::{Shells, Sites};
+use sky::{Sky, evening};
 
 /// What everything is made of until it has its looks.
 fn grey(hex: u32) -> StandardMaterial {
     plain(hex, 0.8, 0.0)
-}
-
-/// The evening of the first lap, with the sun down the valley, where the rose is.
-fn evening() -> Hour {
-    Hour {
-        sun_dir: Vec3::new(0.0, 0.22, 0.975).normalize(),
-        fog: (120.0, 1500.0),
-        ..GOLDEN
-    }
-}
-
-/// How far away the sky is drawn.
-const SKY: f32 = 870.0;
-
-/// The painted sky of the rides, but without a disc: the rose is where the sun would be. `custom` =
-/// towards the rose and the horizon's height; gain and the azimuth of the picture's middle; haze; light.
-const SKY_WGSL: &str = r#"
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let dir = normalize(in.world_pos - scene.camera_pos.xyz);
-    let sun = model.custom[0].xyz;
-    let horizon = model.custom[0].w;
-    let u = fract((atan2(dir.z, dir.x) - model.custom[1].w) / 6.2831853 + 0.5);
-    let elevation = asin(clamp(dir.y, -1.0, 1.0));
-    let v = clamp(1.0 - (elevation - horizon) / (1.5707963 - horizon), 0.004, 0.996);
-    // The picture does not close on itself: about its seam it is its own mirror image.
-    let own = textureSampleLevel(tex0, tex_sampler, vec2<f32>(u, v), 0.0).rgb;
-    let other = textureSampleLevel(tex0, tex_sampler, vec2<f32>(1.0 - u, v), 0.0).rgb;
-    let near = 0.5 * smoothstep(0.06, 0.0, min(u, 1.0 - u));
-    var color = mix(own, other, near) * model.custom[1].rgb;
-    color = mix(color, model.custom[2].rgb, smoothstep(horizon, horizon - 0.3, elevation) * 0.8);
-    let toward = max(dot(dir, sun), 0.0);
-    color += model.custom[3].rgb * (pow(toward, 60.0) * 0.8 + pow(toward, 9.0) * 0.22);
-    return vec4<f32>(color, 1.0);
-}
-"#;
-
-fn sky(scene: &mut Scene, hour: &Hour, panorama: &Texture2D) -> NodeId {
-    let texture = register(scene, panorama);
-    let (haze, warm) = (tint(hour.haze, 1.0), tint(hour.sun_color, 1.0));
-    let [r, g, b] = hour.sky_gain;
-    let look = ShaderMaterial::from_fragment(SKY_WGSL)
-        .with_uniform(0, hour.sun_dir.extend(-0.05).to_array())
-        .with_uniform(1, [r, g, b, hour.sun_dir.z.atan2(hour.sun_dir.x)])
-        .with_uniform(2, [haze[0], haze[1], haze[2], 1.0])
-        .with_uniform(3, [warm[0], warm[1], warm[2], 1.0])
-        .with_texture(0, texture)
-        .with_depth_write(false)
-        .with_double_sided(true);
-    scene.add(
-        Mesh::new(SphereGeometry::new(SKY, 32), StandardMaterial::default())
-            .with_shader(look)
-            .with_name("again-sky")
-            .with_cast_shadow(false)
-            .with_receive_shadow(false)
-            .with_pickable(false)
-            .with_frustum_culled(false),
-    )
 }
 
 /// The tube at one end of the ride, from `from` to `to` metres along it, open towards the river.
@@ -172,7 +116,7 @@ fn marks(way: &Way) -> Vec<RideMark> {
         (s.dome.1 + 40.0, "down-to-the-greenhouse"),
         (s.nave.0 + 12.0, "in-the-nave"),
         (s.nave.0 + 55.0, "palms-of-glass"),
-        (s.nave.1 + 60.0, "round-the-meadow"),
+        (s.nave.1 + 30.0, "round-the-meadow"),
         (s.hall.0 + 21.0, "one's-shadow"),
         (s.wide + 14.0, "tram-14"),
         (s.wide + 44.0, "everybody"),
@@ -196,8 +140,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let stops = way.stops;
     let hour = evening();
     let mut scene = blank_scene(hour.haze);
-    let panorama = add_light(&mut scene, ctx, &hour)?;
-    let sky = sky(&mut scene, &hour, &panorama);
+    let sky = Sky::new(&mut scene, ctx, &hour)?;
     let look = TubeStyle {
         sun_dir: hour.sun_dir,
         seen: true,
@@ -208,16 +151,23 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
 
     let sites = Sites::new(way);
     let ground = Ground::new(way, &sites);
-    ground::hill(&mut scene, &ground);
+    ground::hill(&mut scene, ctx, &ground)?;
     ground::mushrooms(&mut scene, &ground);
-    let river = River::new(&mut scene, way, |x, z| ground.height(x, z));
-    let shells = Shells::new(&mut scene, way, &sites);
+    river::lay(&mut scene, ctx, way, |x, z| ground.height(x, z))?;
+    let heart = Heart::new(&mut scene, way);
+    let shells = Shells::new(&mut scene, ctx, (way, &hour), &sites)?;
+    let sheen = Sheen::new(&mut scene, way);
     let mut rose = Rose::new(&mut scene, way);
     let stuff = Stuff::new(ctx, &mut scene);
     let aboard = Shared::<Aboard>::default();
-    let mut company = Company::new(&mut scene, way, &stuff, aboard.clone());
+    let mut company = Company::new(
+        &mut scene,
+        ctx,
+        way,
+        (&stuff, &hour, &sites.cinema),
+        aboard.clone(),
+    )?;
     let carriage = find(&scene, RIDER).first().copied();
-    let sun = way.water(stops.rose).0;
 
     let mut s = 0.0;
     let animate = move |scene: &mut Scene, time: f32| {
@@ -225,18 +175,12 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             .and_then(|rider| scene.transform_mut(rider))
             .map_or(Vec3::ZERO, |t| t.position);
         s = along(&way.rail, s, at);
-        if let Some(transform) = scene.transform_mut(sky) {
-            transform.position = at;
-        }
-        if let Some(shader) = scene.shader_mut(sky) {
-            let to = (sun - at).with_y((sun.y - at.y).max(-20.0)) + Vec3::Z * 60.0;
-            shader.uniforms[0] = to.normalize_or(Vec3::Z).extend(-0.05).to_array();
-            shader.uniforms[1][3] = to.z.atan2(to.x);
-        }
-        river.show(scene, way, s);
-        shells.show(scene, way, s);
+        sky.show(scene, at, (rose.at, 2.0 * rose::WIDE), time);
+        heart.show(scene, way, s, time);
+        shells.show(scene, way, s, rose.at);
+        sheen.show(scene, way, (s, time), company::whale::shadow(way, s));
         rose.show(scene, way, s, time);
-        company.show(scene, way, s, time);
+        company.show(scene, way, (s, time), rose.at);
     };
 
     let length = way.rail.length();
@@ -259,8 +203,11 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         cord: Some(Cord {
             verb: "Bat",
             object: "ball",
-            within: ((stops.wide - 22.0) / length, (stops.lift + 193.0) / length),
-            scripted: SCRIPTED.map(|at| (stops.wide + at) / length).to_vec(),
+            within: ((stops.hall.0 + 2.0) / length, (stops.lift + 193.0) / length),
+            scripted: ([stops.hall.0 + 13.0].into_iter())
+                .chain(SCRIPTED.map(|at| stops.wide + at))
+                .map(|at| at / length)
+                .collect(),
             aboard,
         }),
         carriage,
