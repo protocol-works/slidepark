@@ -242,6 +242,33 @@ impl Machine {
                 let corner = Vec3::new(a.min(b), y0, -0.10);
                 let (long, wide) = (Vec3::Y * (y1 - y0), Vec3::X * (b - a).abs());
                 plated(&mut body, corner, long, wide, 60 + (y1 * 9.0) as u32 % 7);
+                // Small ones down its edges and along every seam between two plates.
+                let rows = ((y1 - y0) / 1.6).ceil().max(1.0);
+                let columns = ((b - a).abs() / 1.6).ceil().max(1.0);
+                let mut small = |at: Vec2| {
+                    let at = at.extend(-0.10);
+                    gilt.rod(at, at - Vec3::Z * 0.03, 0.03, 8);
+                };
+                let high = ((y1 - y0 - 0.5) / 0.4).floor();
+                for column in 0..=columns as u32 {
+                    let x = a + (b - a) * column as f32 / columns;
+                    let beside = 0.07 * (b - a).signum();
+                    for off in [-beside, beside] {
+                        let within = (x + off - a) * (x + off - b) < 0.0;
+                        for k in (0..=high as u32).filter(|_| within) {
+                            small(Vec2::new(x + off, y0 + 0.3 + 0.4 * k as f32));
+                        }
+                    }
+                }
+                let along = ((b - a).abs() / 0.4).floor();
+                for row in 1..rows as u32 {
+                    let y = y0 + (y1 - y0) * row as f32 / rows;
+                    for k in 1..along as u32 {
+                        let x = a + (b - a) * k as f32 / along;
+                        small(Vec2::new(x, y - 0.07));
+                        small(Vec2::new(x, y + 0.07));
+                    }
+                }
                 let many = 9;
                 for k in 0..=many {
                     let x = a + (b - a) * k as f32 / many as f32;

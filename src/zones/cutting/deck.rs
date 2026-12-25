@@ -318,9 +318,10 @@ pub fn airbed(along: u32, round: u32) -> Parts {
         });
     }
     bed.block(
-        Vec3::new(0.34, 0.16, BED.y * 1.9),
+        // Over the ends of all its tubes.
+        Vec3::new(0.34, 0.16, BED.y * 2.06),
         0.07,
-        Vec3::new(-BED.x + 0.2, -0.04, 0.0),
+        Vec3::new(-BED.x + 0.15, -0.04, 0.0),
         LEVEL,
     );
     bed
@@ -338,12 +339,15 @@ fn tube(works: &mut Works<'_>) -> Vec<NodeId> {
             (Vec3::new(s * r, -THICK + THICK * t, c * r), [u * 0.5, v])
         });
     }
-    gores[1].turned(
-        &[(0.0, -0.075), (0.2, -0.070), (HOOP - THICK, -0.045)],
-        40,
-        Vec3::ZERO,
-        LEVEL,
-    );
+    // Striped canvas, laced to the ring: it is pulled down between the eyes, and hangs through in the middle.
+    let mut cloth = Parts::new();
+    cloth.sheet(96, 8, |u, v| {
+        let (s, c) = (TAU * u).sin_cos();
+        let r = (HOOP - THICK) * v;
+        let folds = 0.007 * (TAU * u * 16.0).cos() * v * v;
+        let at = Vec3::new(s * r, -0.078 + 0.036 * v * v + folds, c * r);
+        (at, [at.x * 0.62, at.z * 0.62])
+    });
     let look = |hex: u32| {
         plain(hex, 0.3, 0.0)
             .with_clearcoat(0.5, 0.2)
@@ -352,9 +356,13 @@ fn tube(works: &mut Works<'_>) -> Vec<NodeId> {
     let [red, white] = gores;
     let white = works.mover(white, look(0xf6efe0), "cutting-tube-white", Vec3::Y * LEDGE);
     works.unshaded(white);
+    let canvas = works.m.canvas.with_color_hex(0xbcdfe4);
+    let cloth = works.mover(cloth, canvas, "cutting-tube-cloth", Vec3::Y * LEDGE);
+    works.unshaded(cloth);
     vec![
         works.mover(red, look(0xd8452f), "cutting-tube", Vec3::Y * LEDGE),
         white,
+        cloth,
     ]
 }
 

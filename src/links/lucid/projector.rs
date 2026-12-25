@@ -410,7 +410,7 @@ pub fn dress(
     );
     let beam = Beam::new(scene, rail, &way, film, throws);
     let linings = [
-        add_lining(scene, rail, film, way.mouth - 0.05, -1.0, 17.0),
+        add_lining(scene, rail, film, way.mouth - 0.05, -1.0, 24.5),
         add_lining(scene, rail, film, way.screen + 0.05, 1.0, 14.0),
     ];
 

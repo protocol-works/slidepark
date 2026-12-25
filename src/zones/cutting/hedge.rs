@@ -1,5 +1,7 @@
 //! The hedge round the picture, clipped this morning. Nobody gets through it, but the pool does.
 
+use std::f32::consts::TAU;
+
 use relic::prelude::*;
 
 use super::mats::Works;
@@ -15,7 +17,7 @@ const HIGH: f32 = 2.3;
 const HALF: f32 = 0.45;
 const SHOULDER: f32 = 0.10;
 /// How much of a hedge a repeat of its leaves shows, in metres.
-const LEAVES: f32 = 1.35;
+const LEAVES: f32 = 0.9;
 
 /// What it looks like from its end, from the foot in front over the top to the foot behind: how far to
 /// the front, how high, and how far round that is, for one so `high` with its foot at `foot`.
@@ -95,7 +97,7 @@ pub fn build(works: &mut Works<'_>, left: f32, right: f32) {
     works.fix(own.body, m.leaves, "cutting-hedge");
     let sprigs = works.trinket(own.sprigs, m.sprigs, "cutting-bushes");
     works.unshaded(sprigs);
-    works.fix(own.earth, m.grass.with_color_hex(0x8a7458), "cutting-kerb");
+    works.fix(own.earth, m.grass.with_color_hex(0xf0dcb4), "cutting-kerb");
 }
 
 /// All there is of it.
@@ -160,7 +162,7 @@ impl Hedge {
             // Earth along the foot of it.
             self.earth.sheet(cells, 4, |u, v| {
                 let s = long * u;
-                let off = 0.62 - 0.35 * v + 0.03 * (s * 4.0).sin() * (1.0 - v);
+                let off = 0.62 - 0.35 * v;
                 let at = a + along * s + out * off;
                 (
                     at.with_y(0.006 + 0.05 * (v * 1.4).min(1.0)),
@@ -168,8 +170,26 @@ impl Hedge {
                 )
             });
         }
-        // Sprigs that have grown since, along the shoulders and here and there out of its front.
+        // Sprigs that have grown since, along the shoulders, here and there out of its front, and all over its
+        // top, on which one looks down from the deck.
         let count = (long / 0.10) as u32;
+        let over = (long * 9.0) as u32;
+        for k in 0..over {
+            let id = k + 5000 + ((a.x * 7.0 + a.z * 13.0).abs() * 11.0) as u32;
+            let s = (k as f32 + hash(id, 3)) / over as f32 * long;
+            let at = out * ((HALF - 0.12) * shash(id, 5)) + Vec3::Y * (high + 0.02);
+            let size = 0.18 + 0.12 * hash(id, 4);
+            // They lie, each a little to a side of its own.
+            let turn = Quat::from_rotation_y(TAU * hash(id, 6))
+                * Quat::from_rotation_x(0.35 * shash(id, 8) - 1.1);
+            let kind = (hash(id, 9) * 3.99).floor();
+            self.sprigs.card(
+                a + along * s + at,
+                turn * Vec3::X * size,
+                turn * Vec3::Y * size,
+                [kind * 0.25, 0.0, kind * 0.25 + 0.25, 1.0],
+            );
+        }
         for k in 0..count {
             let id = k + ((a.x * 7.0 + a.z * 13.0).abs() * 11.0) as u32;
             let s = (k as f32 + hash(id, 3)) / count as f32 * long;

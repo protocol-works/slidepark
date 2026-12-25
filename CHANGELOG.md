@@ -722,6 +722,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whoever played the visits to Terminus one after the other found the two hands that are held up there clapped already: the
   third visit began with a clap nobody had made, and a third of the clock was open for nothing on the last.
 - Whoever swam into the whale's slide low under the lifted basket got stuck in its mouth instead of sliding.
+- In the Cutting Room the splash that shows where the airbed belongs looks like water: a pale, glassy likeness of the real
+  one, with its foam. The trees behind the pool no longer end in a straight edge or a flat black trunk, the water that is
+  held still looks like water rather than green glass, the hedge has leaves on its top, and the slide out of it bends
+  away without a joint one sees.
+- The slides of the last lap end in round holes: the tubes had corners against the light. The last tube of the Deep
+  Sky's slide fades into the sea instead of ending in it, the tube on the way back opens in its bank of cloud
+  instead of behind a grey plate, the shadow on the screen of the film slide sits in its trough, and the film one
+  slides on is calmer close by.
 - The slides of the last lap go past more quietly: the net of light in the last tube of the Deep Sky's slide, the rings
   of the two open troughs, and on the last river the glitter of the water and the gilt and stones of the bank are calmer
   right beside the rider, where they blinked more than three times a second. In the distance they are as they were.
