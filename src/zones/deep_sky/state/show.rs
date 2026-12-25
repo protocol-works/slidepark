@@ -1,5 +1,5 @@
-//! What the whale does once she has all her stars: she fills with light, sings, waits a while for whoever
-//! did it to stand on her back, comes round and down to the jetty, and opens her mouth.
+//! What the whale does once she has all her stars: she fills with light, sings, comes round and down to the
+//! jetty, with whoever stands on her back, and opens her mouth.
 
 use relic::prelude::*;
 
@@ -9,8 +9,8 @@ use crate::zones::whale::body;
 
 /// Seconds until her light has run from her eye to her flukes, and that she is under way.
 pub const WAKES: f32 = 6.0;
-/// The most she waits for somebody to stand on her back before she sets out.
-pub const STAYS: f32 = 25.0;
+/// For how long she hangs there, awake, before she sets out: at once if somebody stands on her back.
+pub const STAYS: f32 = 4.0;
 pub const COMES: f32 = 32.0;
 /// The last seconds of the way, in which her mouth opens.
 const OPENS: f32 = 4.0;
@@ -31,7 +31,7 @@ pub enum Show {
     Hangs,
     /// Light runs through her, for so many seconds.
     Wakes(f32),
-    /// She is awake, and waits at her place for whoever filled her to stand on her, for so many seconds.
+    /// She is awake, and about to set out, for so many seconds.
     Stays(f32),
     /// She comes, since so many seconds.
     Comes(f32),
@@ -124,6 +124,12 @@ impl Show {
             Self::Comes(t) => ease((t - (COMES - OPENS)) / OPENS),
             Self::Waits => 1.0,
         }
+    }
+
+    /// How brightly the end of the jetty shines so that it is found, `0.0..=1.0`: from the moment she wakes until
+    /// her mouth opens there.
+    pub fn beckons(self) -> f32 {
+        ease(self.galaxy() * 2.0) * (1.0 - self.gape())
     }
 
     /// How hard she turns, to the left if positive, in radians for every metre of the room.

@@ -37,9 +37,10 @@ fn the_deep_sky_can_be_played_through() {
         ticks += 1;
         if let Some(shot) = &tick.shot {
             println!(
-                "{:7.2} s {shot}: feet {:.2}",
+                "{:7.2} s {shot}: feet {:.2}, {}",
                 ticks as f32 * TICK,
-                run.game.player().feet
+                run.game.player().feet,
+                run.game.hud().objective
             );
             if shot.ends_with("arrival") || shot.ends_with("the-sea") {
                 weigh(&run);
@@ -313,10 +314,10 @@ fn while_she_waits_every_throw_leads_to_her_back() {
     println!("on her back after {:.1} s at most", slowest as f32 * TICK);
 }
 
-/// Once she is awake she waits, for as long as she says and not longer, and goes as soon as somebody
+/// Once she is awake she sets out soon, for the jetty shines and they are told to go there; and goes as soon as somebody
 /// stands on her; not while they are in the air on their way there.
 #[test]
-fn she_waits_for_whoever_woke_her() {
+fn she_sets_out_soon() {
     let sets_out = |who: &dyn Fn(f32) -> Aboard| {
         let mut show = Show::Wakes(0.0);
         let mut acts = crate::interact::film::Acts::default();
@@ -331,14 +332,14 @@ fn she_waits_for_whoever_woke_her() {
     let near = |a: f32, b: f32| assert!((a - b).abs() < 0.1, "{a} and not {b}");
     near(sets_out(&|_| Aboard::Stands), WAKES);
     near(sets_out(&|_| Aboard::No), WAKES + STAYS);
-    let lands = |t| if t < 15.0 { Aboard::No } else { Aboard::Stands };
-    near(sets_out(&lands), 15.0);
+    let lands = |t| if t < 8.0 { Aboard::No } else { Aboard::Stands };
+    near(sets_out(&lands), 8.0);
     let late = |t| match t {
-        t if t < 29.0 => Aboard::No,
-        t if t < 33.0 => Aboard::Flies,
+        t if t < 9.0 => Aboard::No,
+        t if t < 13.0 => Aboard::Flies,
         _ => Aboard::Stands,
     };
-    near(sets_out(&late), 33.0);
+    near(sets_out(&late), 13.0);
 }
 
 /// What the puzzle asks for is where the hints say: the holes over their islands, and nobody can reach

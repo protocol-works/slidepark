@@ -125,6 +125,70 @@ fn nobody_falls_with_a_star_in_the_hand() {
     }
 }
 
+/// Whoever comes down somewhere because the sea or a star let go of them, or a cloud threw them there, has nobody
+/// before their eyes.
+#[test]
+fn one_lands_with_a_free_view() {
+    let people = super::super::looks::company::standing();
+    for island in &ISLANDS[..plan::BEACH] {
+        let lands = island.at + Vec3::new(island.lands.x, 0.0, island.lands.y);
+        assert!(
+            island.lands.length() < island.radius - 0.9,
+            "{lands}: at the edge"
+        );
+        for body in &people {
+            let far = lands.distance(*body);
+            assert!(far > 3.2, "{lands}: {far} m from {body}");
+        }
+    }
+}
+
+/// From wherever in the open they are when the sea is gone, or when they let go of a star that bore them, they
+/// come down on an island by themselves, at its free place unless they were lower than that.
+#[test]
+fn whoever_hangs_in_the_night_is_let_down() {
+    let hull = Hull::still(ROOST);
+    let (mut count, mut close, mut longest) = (0, 0, 0);
+    for k in 0..400 {
+        let a = k as f32 * 2.399;
+        let far = (k as f32 * 0.137).fract().sqrt() * (plan::EDGE - 2.0);
+        let high = 1.0 + (k as f32 * 0.293).fract() * 11.0;
+        let from = plan::MIDDLE + Vec3::new(a.cos() * far, high, a.sin() * far);
+        let inside = |up: f32| in_a_rock(from + Vec3::Y * up);
+        if inside(0.0) || inside(1.7) || hull.against(from + Vec3::Y, 1.2).is_some() {
+            continue;
+        }
+        let Some(down) = air::let_down(from, Vec3::ZERO, &hull) else {
+            continue;
+        };
+        let mut faller = Faller::at(from);
+        faller.flight = down;
+        let mut home = None;
+        for tick in 0..60 * 16 {
+            faller.tick(TICK);
+            let feet = faller.walks.feet;
+            let on = (ISLANDS[..plan::BEACH].iter()).find(|island| {
+                let off = (feet - island.at).with_y(0.0).length();
+                off < island.radius - 0.2 && (-0.4..0.05).contains(&(feet.y - island.at.y))
+            });
+            if let (Some(island), true) = (on, faller.walks.velocity.y < 0.0) {
+                home = Some((tick, feet, island));
+                break;
+            }
+        }
+        let (tick, feet, island) = home.unwrap_or_else(|| panic!("{from}: {:?}", faller.walks));
+        let lands = island.at + Vec3::new(island.lands.x, 0.0, island.lands.y);
+        count += 1;
+        close += u32::from((feet - lands).with_y(0.0).length() < 1.2);
+        longest = longest.max(tick);
+    }
+    println!(
+        "{close} of {count} at the free place, {:.1} s at most",
+        longest as f32 * TICK
+    );
+    assert!(count > 100 && close * 10 > count * 9, "{close} of {count}");
+}
+
 /// In the sea she takes none, and one that was never in it is too heavy: both are said, and which it was.
 #[test]
 fn a_wrong_try_is_answered() {
