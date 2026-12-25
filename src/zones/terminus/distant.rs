@@ -1,13 +1,13 @@
 //! Terminus as it is seen from the tram that comes in, or from a slide on a later visit: the setts, the
-//! waiting room, the arches with what is in them and the banks of cloud. There is nobody and nothing in it
-//! that can be used, and it stands wherever the line ends.
+//! waiting room, the arches with what is in them, the hall as it stands by then and the banks of cloud.
+//! There is nobody and nothing in it that can be used, and it stands wherever the line ends.
 
 use relic::prelude::*;
 
 use super::clouds::Clouds;
 use super::niches::Niches;
 use super::set::Set;
-use super::{arches, ground, plan, shelter, show, tower};
+use super::{arches, ground, hall, plan, shelter, show, tower, vault};
 use crate::zone::{BuildCtx, BuildResult};
 
 /// How bright the banks are lit on the first visit, and how much more on every other, as in `show.rs`.
@@ -48,6 +48,8 @@ impl Distant {
         shelter::build(&mut set);
         if visit > 0 {
             tower::build(&mut set);
+            hall::build(&mut set);
+            vault::Vault::distant(&mut set, root, visit);
         }
         let niches = Niches::new(&mut set, ctx)?;
         let (since, overhead) = (set.since, set.overhead);

@@ -166,7 +166,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let gleams = (0..show::GLEAMS.len())
         .map(|k| light(&mut scene, show::gleam(k), show::GLEAMS[k].3))
         .collect();
-    // There is nobody to light the setts up there but us.
+    // There is nobody to light the setts up there but us. From here its lamps are far off, and all of it
+    // would have their yellow.
+    for (light, _) in &mut lights {
+        light.intensity *= 0.45;
+    }
     lights.extend(show::glows());
     let flame = scene
         .point_lights()

@@ -688,6 +688,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Terminus looks like one place from near by as well. Behind its arches the wall no longer stands across the slides, and
+  the film leaves room for the second one instead of running through it. The panes of the waiting room are glass and let
+  the night in, the star in the setts is stone and brass on the first night too, and once one's eyes are used to that
+  night it is a little less dark. The hatch in the tower has a ring of cut stones, the arches wedges of one stone each,
+  lids have boards that are sawn to the round, benches flat iron, and the dials are old enamel. The heaps of cloud
+  fray at their edges, no mist lies in the slide one comes out of, and from the slides one sees the hall that
+  stands over the place.
 - The kerb of the landing the late tram stops at is one dressed stone after another, on the ride as in Terminus.
 - In Terminus one could no longer finish the third visit after letting go of the plant without the diamond, nor the second or
   the last one if a step or the ball came to lie on a roof. All of that goes back to where it was.
