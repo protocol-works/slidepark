@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   say that they are not for this, and the empty bracket says nothing until a board is wanted. A strip out of the photo
   booth is held upright, to be looked at.
 - The goggles' badge names the year their key leads to in every year, also in the picture of 1988, and only where the key
-  does something. No two years go by the same name: 1988, 1989, 1936, today.
+  does something. No two years go by the same name: 1988, 1989, 1936, today. An arrow between key and name says that it
+  is a way there, and not where one is.
 - The depot of the last lap after somebody played it who knew nothing about it. The late tram has a bracket at either end,
   over the headlamp: two brass hooks and the pale mark of a board, which can be seen from across the shed. Whoever has
   the board in hand can hang it from a few steps away, wherever on the front they look, or throw it there, and it leaves

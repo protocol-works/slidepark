@@ -94,11 +94,13 @@ pub fn leader(device: Device, leads: Leads, chapter: Chapter) -> El {
 pub type Leads = (Option<View>, Option<&'static str>);
 
 /// The key, and what it leads to: a year goes by its number, so that no two have the same name.
+/// The arrow says that it is a way there; without it the name is read as that of where one is.
 fn switch(device: Device, (turns_to, words): Leads, chapter: Chapter) -> El {
     row()
         .items_center()
-        .gap(9.0)
+        .gap(6.0)
         .child(cap(key(device, chapter), device))
+        .child(caption("→"))
         .child(caption(words.unwrap_or(match turns_to {
             None => "TODAY",
             Some(View::Then) => year(chapter),
