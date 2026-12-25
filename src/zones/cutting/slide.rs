@@ -339,16 +339,16 @@ const COURSE: [Vec3; 21] = [
     Vec3::new(1.31, -0.39, -5.69),
     Vec3::new(2.34, -0.57, -6.77),
     Vec3::new(3.63, -0.77, -7.50),
-    Vec3::new(4.90, -0.96, -8.26),
-    Vec3::new(5.91, -1.16, -9.35),
-    Vec3::new(6.45, -1.34, -10.73),
-    Vec3::new(6.45, -1.52, -12.21),
-    Vec3::new(5.91, -1.70, -13.59),
-    Vec3::new(4.91, -1.86, -14.68),
-    Vec3::new(3.70, -2.02, -15.55),
-    Vec3::new(2.49, -2.17, -16.42),
-    Vec3::new(1.28, -2.32, -17.30),
-    Vec3::new(0.08, -2.60, -18.16),
+    Vec3::new(4.94, -0.98, -8.24),
+    Vec3::new(5.97, -1.18, -9.34),
+    Vec3::new(6.53, -1.37, -10.74),
+    Vec3::new(6.53, -1.56, -12.24),
+    Vec3::new(5.99, -1.73, -13.66),
+    Vec3::new(4.95, -1.91, -14.74),
+    Vec3::new(3.75, -2.06, -15.63),
+    Vec3::new(2.56, -2.21, -16.55),
+    Vec3::new(1.35, -2.37, -17.43),
+    Vec3::new(0.05, -2.56, -18.17),
     Vec3::new(-0.98, -3.36, -18.92),
     Vec3::new(-1.93, -4.35, -19.58),
     Vec3::new(-2.78, -5.52, -20.12),
@@ -500,10 +500,9 @@ mod tests {
     fn the_first_bend_of_the_ride_lies_in_the_slide() {
         let way = leave(&way_out(), Vec3::ZERO, Vec3::new(1.0, -0.1, 0.0), 3.0);
         let middle: Vec<Vec3> = (0..=600).map(|k| course(k as f32 / 600.0)).collect();
-        for at in &way.path {
-            let off = (middle.iter()).fold(9.0_f32, |off, m| off.min(m.distance(*at)));
-            assert!(off + way.radius < BORE - 0.005, "{at}: {off}");
-        }
+        let off = |at: &Vec3| (middle.iter()).fold(9.0_f32, |off, m| off.min(m.distance(*at)));
+        let worst = way.path.iter().map(off).fold(0.0, f32::max);
+        assert!(worst + way.radius < BORE - 0.005, "{worst}");
         assert!(way.swap < FILMED + 2.5, "{} {FILMED}", way.swap);
     }
 }
