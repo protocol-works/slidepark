@@ -62,26 +62,26 @@ impl Night {
         if facts.holds(SKY) {
             return if summer {
                 (
-                    "A board, and an empty bracket on the nose of the tram.",
+                    "A board, and an empty bracket at either end of the tram.",
                     [
-                        "It says where the tram goes.",
-                        "The bracket is over the headlamp of the red tram.",
-                        "Stand before the nose of the red tram, aim at the bracket over the headlamp and press E.",
+                        "The red tram has an empty bracket for it at either end.",
+                        "The brackets are at chest height, over the headlamps: two hooks, and the pale mark of a board.",
+                        "Stand before either end of the red tram, look at the front over the headlamp and press E.",
                     ],
                 )
             } else {
                 (
                     "A board for the late tram. This is not the year it runs in.",
                     [
-                        "They are all waiting in August 1988.",
-                        "It fits the bracket over the headlamp of the red tram, in August 1988.",
-                        "Press V until it is August 1988, aim at the bracket over the headlamp of the red tram and press E.",
+                        "In August 1988 the red tram has an empty bracket for it at either end.",
+                        "The brackets are at chest height, over the headlamps: two hooks, and the pale mark of a board.",
+                        "Press V until it is August 1988. Stand before either end of the red tram, look at the front over the headlamp and press E.",
                     ],
                 )
             };
         }
         if self.queue.called() {
-            return self.boardless(facts.year);
+            return self.boardless(facts);
         }
         if let Some(index) = Self::in_hand(facts) {
             return whose(index, summer);
@@ -166,26 +166,43 @@ impl Night {
     }
 
     /// Everybody may get in, but the tram does not know where to go.
-    fn boardless(&self, year: Year) -> (&'static str, Hints) {
+    fn boardless(&self, facts: &Facts<'_>) -> (&'static str, Hints) {
+        let dropped = (facts.items.get(SKY).zip(facts.tints.get(SKY)))
+            .is_some_and(|(state, tint)| state.lies() && tint.year != Year::Film);
+        if dropped {
+            return (
+                "The late tram has no board. We let go of it somewhere.",
+                [
+                    "It lies where we let go of it, and in that year.",
+                    "The red tram has an empty bracket for it at either end, over the headlamp.",
+                    "Pick the board up with E, and hang it on either end of the red tram in August 1988. If it is nowhere to be seen, it is back on its string in 1936 in a minute or two.",
+                ],
+            );
+        }
         let objective = if self.sought > REMEMBERS {
             "The late tram has no board. It had one in 1936."
         } else {
             "The late tram has no board. It does not know where to go."
         };
-        let hints = if year == Year::Film {
+        let hints = if facts.year == Year::Film {
             [
                 "They made a film about the tram here. Look at what is left hanging.",
                 "A board hangs on a string before the doorway on the left.",
-                "Take the board SKY from its string before the left doorway with E. Then press V until it is August 1988, and hang it on the nose of the red tram.",
+                "Take the board SKY from its string before the left doorway with E. Then press V until it is August 1988, and hang it on either end of the red tram.",
             ]
         } else {
             [
-                "The bracket on the nose of the red tram is empty. A poster beside it shows what hung there.",
+                "The bracket at either end of the red tram is empty. A poster beside it shows what hung there.",
                 "The film on the poster was made in this shed in 1936. The board is still on its set.",
-                "Press V until it is 1936 and take the board SKY from its string before the left doorway. Then press V until it is August 1988, and hang it on the nose of the red tram.",
+                "Press V until it is 1936 and take the board SKY from its string before the left doorway. Then press V until it is August 1988, and hang it on either end of the red tram.",
             ]
         };
         (objective, hints)
+    }
+
+    /// Whether `who` has something on or in the hand that is not theirs.
+    fn tries(&self, who: usize) -> bool {
+        (self.heads.iter()).any(|head| matches!(head, Head::Tried { who: by, .. } | Head::Offered { who: by } if *by == who))
     }
 
     /// Answers for whoever looks at something that is empty, or shut, or in the wrong year.
@@ -206,14 +223,39 @@ impl Night {
                 say("lamp of No. 9", "Nothing on it yet. It is only 1988", lamp, 0.35, 2.5);
             }
         }
-        if !self.named && !self.up() {
-            if facts.holds(SKY) {
-                // Where it can be hung the bracket itself answers.
-                if !summer {
-                    say("bracket", "Nobody is here to ride it. They wait in August 1988", NOSE, 0.34, 2.5);
+        if summer && !facts.items.iter().any(|item| item.is_held()) {
+            // Of all who wait there, three have something to be asked about, and whoever was given the wrong thing.
+            for (index, head) in self.heads.iter().enumerate() {
+                let (item, owner) = HEADS[index];
+                match *head {
+                    Head::Tried { who, .. } | Head::Offered { who } => {
+                        let why = if item == CAP {
+                            "Wrong collar. It wants to go to somebody else"
+                        } else {
+                            "Wrong collar. They want to go to somebody else"
+                        };
+                        say(called(who), why, self.queue.all[who].head() - Vec3::Y * 0.2, 0.65, 3.2);
+                    }
+                    Head::Missing if !self.tries(owner) => {
+                        let (why, reach) = match owner {
+                            LISTENER => ("Her lead ends in the air", 3.6),
+                            LIFEGUARD => ("The sun is in his eyes, wherever those are", 6.0),
+                            _ => ("He is feeling for a cap that is not there", 3.6),
+                        };
+                        say(called(owner), why, self.queue.all[owner].head() - Vec3::Y * 0.15, 0.45, reach);
+                    }
+                    _ => {}
                 }
-            } else {
-                say("bracket", "Empty. It held a board once", NOSE, 0.34, 2.5);
+            }
+        }
+        if !self.named && !self.up() {
+            for end in ENDS {
+                if !facts.holds(SKY) {
+                    say("bracket", "Empty. It held a board once", end, 0.40, 3.0);
+                } else if !summer {
+                    // Where it can be hung the bracket itself answers.
+                    say("bracket", "Nobody is here to ride it. They wait in August 1988", end, 1.2, 2.2);
+                }
             }
         }
         if !summer || self.call == Call::Waits {
@@ -283,6 +325,16 @@ impl Night {
 
 /// Seconds from one dip of a lamp to the next, until it is lowest, and how much of its light is gone then.
 const DIPS: (f32, f32, f32) = (8.0, 1.1, 0.72);
+
+/// What `who` is called in a prompt.
+pub fn called(who: usize) -> &'static str {
+    match who {
+        CONDUCTOR => "conductor",
+        LIFEGUARD => "lifeguard",
+        LISTENER => "the one with the Walkman",
+        _ => "guest",
+    }
+}
 
 /// Somebody has thing `index` in the hand.
 fn whose(index: usize, summer: bool) -> (&'static str, Hints) {

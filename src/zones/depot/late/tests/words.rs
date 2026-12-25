@@ -171,6 +171,11 @@ fn whoever_looks_in_the_wrong_year_is_told_so() {
     assert_eq!(room.remark("bracket"), Some("Nobody is here to ride it. They wait in August 1988"));
     room.show(Year::Then);
     assert!(room.remark("bracket").is_none(), "there the bracket itself answers");
+    // Let go of there, it falls, and the hints say so.
+    room.let_go(SKY);
+    room.run(1.5);
+    assert!(room.now.items[SKY].pose.position.y < 0.3, "{:?}", room.now.items[SKY].pose);
+    assert!(room.plainly().starts_with("Pick the board up"));
 }
 
 #[test]
@@ -337,7 +342,7 @@ fn a_good_ticket_does_not_make_him_complete() {
     room.feet = room.night().queue.all[CONDUCTOR].manner.feet() + Vec3::new(-1.2, 0.0, 0.4);
     room.run(2.0);
     assert_eq!(room.night().strip.paper, Paper::Punched);
-    assert_eq!(room.doing(CONDUCTOR), Act::Pat);
+    assert!(matches!(room.doing(CONDUCTOR), Act::Raise(_) | Act::Watch | Act::Hang), "{:?}", room.doing(CONDUCTOR));
 }
 
 /// Wherever somebody waits at the gate: he gets to the bracket, or close enough to show it.
@@ -353,4 +358,30 @@ fn nobody_keeps_him_from_the_bracket() {
         room.run(15.0);
         assert!(room.ever(9.0, CONDUCTOR, Act::Point(board::POSTER)), "{feet}: {:?}", room.doing(CONDUCTOR));
     }
+}
+
+/// Whoever looks at one of the three with nothing in hand hears what is wrong with them, and nothing at the others.
+#[test]
+fn a_look_at_one_of_the_three_says_what_is_missing() {
+    let mut room = Room::new();
+    let three = ["the one with the Walkman", "lifeguard", "conductor"];
+    assert!(three.iter().all(|of| room.remark(of).is_none()), "nobody is there today");
+    room.show(Year::Then);
+    assert!(three.iter().all(|of| room.remark(of).is_some()) && room.remark("guest").is_none());
+    room.show(Year::Today);
+    room.take(SHADES);
+    room.show(Year::Then);
+    assert!(three.iter().all(|of| room.remark(of).is_none()), "the hands are full");
+    // The wrong one says so, for as long as they have them.
+    assert!(room.hand(SHADES, queue::DANCER));
+    room.run(0.3);
+    assert_eq!(room.remark("guest"), Some("Wrong collar. They want to go to somebody else"));
+    room.run(6.0);
+    assert!(room.remark("guest").is_some());
+    room.take(SHADES);
+    let seat = room.night().queue.all[LIFEGUARD].head();
+    room.throw(SHADES, seat - Vec3::X * 0.5, Vec3::X);
+    room.run(0.5);
+    assert!(room.remark("guest").is_none() && room.remark("lifeguard").is_none());
+    assert!(room.remark("conductor").is_some());
 }

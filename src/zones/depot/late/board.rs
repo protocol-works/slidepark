@@ -6,7 +6,7 @@ use std::f32::consts::PI;
 use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
-use super::state::NOSE;
+use super::state::ENDS;
 use super::{Kit, sheet};
 use crate::interact::kit::Parts;
 use crate::interact::spec::{Item, Nature, Pose3};
@@ -17,9 +17,10 @@ pub const SIZE: Vec3 = Vec3::new(0.64, 0.2, 0.014);
 /// The middle of the poster on the pier beside the nose of the car.
 pub const POSTER: Vec3 = Vec3::new(6.712, 2.02, -5.0);
 
-/// Where the board is in the bracket while the car is `lift` metres off the ground.
-pub fn hung(lift: f32) -> Pose3 {
-    Pose3::new(NOSE + Vec3::Y * lift, Quat::IDENTITY)
+/// Where the board is in the bracket on that end of the car while the car is `lift` metres off the ground.
+pub fn hung(end: usize, lift: f32) -> Pose3 {
+    let end = end.min(1);
+    Pose3::new(ENDS[end] + Vec3::Y * lift, Quat::from_rotation_y(PI * end as f32))
 }
 
 /// The back of the board that sends riders on to the trams, which hangs in the middle of the shed: to whoever comes
@@ -66,60 +67,59 @@ pub fn sky(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
     }
 }
 
-/// The empty bracket on the nose of tram 14: two hooks, a ledge, and paint that never saw the sun.
+/// The empty brackets on either end of tram 14: two hooks, two feet for a board to stand on, and the pale place where one
+/// kept the sun off the paint for fifty years.
 pub fn bracket(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
-    let at = Pose3::new(NOSE - Vec3::Z * 0.018, Quat::IDENTITY);
-    let mut iron = Parts::new();
     let (w, h) = (SIZE.x * 0.5, SIZE.y * 0.5);
-    // Uprights with a lip at the foot that the board stands on.
-    for x in [-w + 0.05, w - 0.05] {
+    let mut iron = Parts::new();
+    for side in [-1.0_f32, 1.0] {
+        // Where the rings of the board are.
+        let x = side * 0.24;
+        iron.block(Vec3::new(0.052, 0.040, 0.006), 0.002, Vec3::new(x, h + 0.040, -0.008), Quat::IDENTITY);
+        iron.bent(
+            &[
+                Vec3::new(x, h + 0.046, -0.006),
+                Vec3::new(x, h + 0.030, 0.008),
+                Vec3::new(x, h + 0.006, 0.018),
+                Vec3::new(x, h + 0.004, 0.034),
+                Vec3::new(x, h + 0.020, 0.046),
+                Vec3::new(x, h + 0.036, 0.047),
+            ],
+            0.0065,
+            8,
+        );
+        for off in [-0.018_f32, 0.018] {
+            iron.bead(0.005, Vec3::new(x + off, h + 0.040, -0.004), Quat::IDENTITY);
+        }
+        let x = side * (w - 0.05);
         iron.strap(
             &[
-                Vec3::new(x, h + 0.05, -0.006),
-                Vec3::new(x, -h - 0.010, -0.006),
-                Vec3::new(x, -h - 0.014, 0.0),
+                Vec3::new(x, -h - 0.040, -0.008),
+                Vec3::new(x, -h - 0.014, -0.006),
                 Vec3::new(x, -h - 0.014, 0.034),
-                Vec3::new(x, -h - 0.008, 0.038),
-                Vec3::new(x, -h + 0.024, 0.038),
+                Vec3::new(x, -h - 0.006, 0.038),
+                Vec3::new(x, -h + 0.018, 0.038),
             ],
             Vec3::X,
-            0.034,
+            0.040,
             0.005,
         );
-        for y in [h + 0.03, -h + 0.03] {
-            iron.bead(0.0085, Vec3::new(x, y, -0.002), Quat::IDENTITY);
-        }
     }
-    iron.strap(
-        &[
-            Vec3::new(-w, h - 0.02, -0.007),
-            Vec3::new(w, h - 0.02, -0.007),
-        ],
-        Vec3::Y,
-        0.026,
-        0.004,
-    );
-    // A clip that has nothing to hold.
-    iron.bent(
-        &[
-            Vec3::new(0.0, h + 0.006, -0.004),
-            Vec3::new(0.0, h + 0.028, 0.010),
-            Vec3::new(0.0, h + 0.020, 0.032),
-            Vec3::new(0.0, h - 0.006, 0.036),
-        ],
-        0.004,
-        7,
-    );
     let mut ghost = Parts::new();
-    ghost.block(
-        Vec3::new(SIZE.x + 0.01, SIZE.y + 0.01, 0.002),
-        0.001,
-        Vec3::new(0.0, 0.0, -0.012),
-        Quat::IDENTITY,
-    );
+    ghost.block(SIZE.with_z(0.002) + Vec3::new(0.012, 0.012, 0.0), 0.001, Vec3::Z * -0.012, Quat::IDENTITY);
+    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let mut both = |part: Parts, look, name: &str| {
+        let one = part.mesh();
+        let mut all = Parts::new();
+        for end in 0..ENDS.len() {
+            let Pose3 { position, rotation } = hung(end, 0.0);
+            all.add(&one, Mat4::from_rotation_translation(rotation, position + rotation * Vec3::Z * -0.018));
+        }
+        all.spawn(scene, look, name, still)
+    };
     vec![
-        iron.spawn(scene, kit.brass, "nose-bracket", at),
-        ghost.spawn(scene, kit.stuff.paint(0x7c2224), "nose-ghost", at),
+        both(iron, kit.brass, "nose-bracket"),
+        both(ghost, kit.stuff.matt(0x9a7768), "nose-ghost"),
     ]
 }
 

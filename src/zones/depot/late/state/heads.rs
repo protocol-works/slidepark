@@ -8,18 +8,16 @@ use relic::prelude::*;
 use super::super::queue::LIFEGUARD;
 use super::*;
 
+/// How far beside the middle of a bracket, over or under it and before it the board still finds the hooks.
+const CATCHES: Vec3 = Vec3::new(1.15, 1.1, 0.6);
+
 impl Night {
     /// Takes what is handed over, thrown up or hung on the nose.
     pub(super) fn receive(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         for (cradle, held) in facts.cradled.iter().enumerate() {
             let Some(item) = *held else { continue };
-            if cradle == BRACKET {
-                if !self.named {
-                    self.named = true;
-                    self.hung = 0.0;
-                    self.further();
-                    acts.cue("depot-hangs", NOSE, 0.8);
-                }
+            if let Some(end) = cradle.checked_sub(BRACKET) {
+                self.hangs(end, acts);
                 continue;
             }
             let who = hands_of(cradle);
@@ -36,8 +34,12 @@ impl Night {
         }
         self.hung += dt;
         // As long as the car stands on its rails the board can be taken off again.
-        if self.named && matches!(self.call, Call::Waits | Call::Boards(_)) {
-            self.named = facts.cradled.get(BRACKET).copied().flatten().is_some();
+        if matches!(self.call, Call::Waits | Call::Boards(_)) {
+            let cradled = facts.cradled.iter().skip(BRACKET).any(Option::is_some);
+            self.named &= cradled || facts.items.get(SKY).is_some_and(|state| state.lies());
+            if !cradled {
+                self.catch_board(facts, acts);
+            }
         }
         // What flies past close enough to the high chair is caught.
         let seat = self.queue.all[LIFEGUARD].head();
@@ -51,34 +53,63 @@ impl Night {
             acts.cue("depot-takes", seat, 0.8);
         }
         self.bat_back(dt, seat, facts, acts);
-        for (index, head) in self.heads.iter_mut().enumerate() {
-            match head {
-                Head::Missing => {}
+        for (index, (item, _)) in HEADS.into_iter().enumerate() {
+            self.heads[index] = match self.heads[index] {
+                Head::Missing => Head::Missing,
+                Head::Worn(t) => Head::Worn(t + dt),
+                Head::Tried { who, t } if t + dt < TRIES => Head::Tried { who, t: t + dt },
+                Head::Tried { who, .. } => {
+                    self.holds_out(item, who, acts);
+                    Head::Offered { who }
+                }
                 Head::Offered { who } => {
-                    let palm = self.queue.all[*who].palm();
-                    let there = (facts.items.get(HEADS[index].0)).is_some_and(|state| {
+                    let palm = self.queue.all[who].palm();
+                    let there = (facts.items.get(item)).is_some_and(|state| {
                         state.lies() && state.pose.position.distance(palm) < 0.6
                     });
-                    if !there {
-                        *head = Head::Missing;
+                    if there {
+                        self.holds_out(item, who, acts);
+                        Head::Offered { who }
+                    } else {
+                        Head::Missing
                     }
                 }
-                Head::Worn(t) => *t += dt,
-                Head::Tried { who, t } => {
-                    *t += dt;
-                    if *t >= TRIES {
-                        // It hangs over the hand that holds it out, for whoever knows better.
-                        let item = HEADS[index].0;
-                        let palm = self.queue.all[*who].palm() + Vec3::Y * 0.10;
-                        acts.drives
-                            .push((item, Drive::To(Pose3::new(palm, Quat::IDENTITY))));
-                        acts.fall(item, super::super::HANGS);
-                        acts.drives.push((item, Drive::Free(Vec3::ZERO)));
-                        *head = Head::Offered { who: *who };
-                    }
-                }
-            }
+            };
         }
+    }
+
+    /// The board hangs on that end of the car now.
+    fn hangs(&mut self, end: usize, acts: &mut Acts) {
+        if !self.named {
+            (self.named, self.end, self.hung) = (true, end, 0.0);
+            self.further();
+            acts.cue("depot-hangs", ENDS[end.min(1)], 0.8);
+        }
+    }
+
+    /// Thrown at the front of the car, or let go of before it, the board finds the hooks as well, and stays on them.
+    fn catch_board(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
+        let Some(state) = facts.items.get(SKY).filter(|state| state.lies()) else { return };
+        let here = facts.tints.get(SKY).is_some_and(|tint| tint.year == Year::Then);
+        let near = |end: &Vec3| {
+            let off = (state.pose.position - *end).abs();
+            off.x < CATCHES.x && off.y < CATCHES.y && off.z < CATCHES.z
+        };
+        let Some(end) = ENDS.iter().position(near).filter(|_| here) else {
+            self.named = false;
+            return;
+        };
+        self.hangs(end, acts);
+        acts.drives.push((SKY, Drive::To(super::super::board::hung(end, 0.0))));
+        acts.fall(SKY, super::super::HANGS);
+        acts.drives.push((SKY, Drive::Free(Vec3::ZERO)));
+    }
+
+    /// Where item `item` is in the hand of `who`, who holds it out: on the palm, and it goes where that goes.
+    fn held_out(&self, item: usize, who: usize) -> Pose3 {
+        let guest = &self.queue.all[who];
+        let over = if item == PHONES { 0.085 } else { 0.035 };
+        Pose3::new(guest.palm() + Vec3::Y * over, Quat::from_rotation_y(guest.facing()))
     }
 
     /// Whatever else flies at the high chair comes back down to whoever threw it.
@@ -104,6 +135,13 @@ impl Night {
             self.rest = self.rest.max(1.2);
             return;
         }
+    }
+
+    /// It weighs nothing on the hand that holds it out, for whoever knows better.
+    fn holds_out(&self, item: usize, who: usize, acts: &mut Acts) {
+        acts.drives.push((item, Drive::To(self.held_out(item, who))));
+        acts.fall(item, super::super::HANGS);
+        acts.drives.push((item, Drive::Free(Vec3::ZERO)));
     }
 
     /// How far `who` has been taken along by the car, or down with the shed.
@@ -135,7 +173,7 @@ impl Night {
             let mut pose = Pose3::new(on + Vec3::Y * (sinks + bobs + 0.2 * tip), turn);
             if matches!(head, Head::Tried { .. }) && t > TRIES * 0.55 {
                 let k = ease((t / TRIES - 0.55) / 0.3);
-                pose.position = pose.position.lerp(guest.palm() + Vec3::Y * 0.10, k);
+                pose.position = pose.position.lerp(self.held_out(item, who).position, k);
             }
             acts.drives.push((item, Drive::To(pose)));
         }
@@ -159,6 +197,10 @@ impl Night {
             if state.is_held() && !ball {
                 // In a hand it has its weight again, for whoever throws it.
                 acts.falls.push((item, None));
+            }
+            if item == SKY && state.lies() && !hung {
+                // Only on its set it weighs next to nothing.
+                acts.falls.push((item, (tint.year != home).then_some(super::super::DROPS)));
             }
             if state.is_held() || used || hung || kept || self.ball.flies() == Some(item) {
                 self.left[slot] = 0.0;

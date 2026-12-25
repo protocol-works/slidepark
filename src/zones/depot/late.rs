@@ -56,7 +56,7 @@ use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Collider, Zone};
 pub(super) use apart::{Built, Groups};
 pub(crate) use lost::{CAP_SITS, cap_parts as conductors_cap};
-use queue::{CAST, CONDUCTOR, DOOR_Z, LIFEGUARD, Queue};
+use queue::{DOOR_Z, LIFEGUARD, Queue};
 use state::{
     BALL, BRACKET, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
 };
@@ -65,6 +65,12 @@ use state::{
 const HANGS: Fall = Fall {
     way: Vec3::NEG_Y,
     weight: 0.0,
+};
+
+/// How the board of the film falls anywhere but on its set: like a board.
+const DROPS: Fall = Fall {
+    way: Vec3::NEG_Y,
+    weight: 1.0,
 };
 
 /// The materials all of it is made in.
@@ -274,7 +280,11 @@ fn add(
     let strip = gameplay.items[STRIP].parts[0];
     let mut shown = Vec::new();
     let toys = booth::toys(scene, kit, &mut shown);
-    let radio = [toys[0].parts[0], toys[0].parts[1]];
+    let lights = toys[0].parts[3];
+    let radio = [toys[0].parts[0], toys[0].parts[1], lights];
+    things::tiny(scene, lights);
+    let plays = Trigger::Flag(state::flags::PLAYS);
+    gameplay.effects.push(Effect::new(plays, 0.0, EffectKind::Show(lights)));
     gameplay.toys.extend(toys);
     let air = loose::decks(&then.drums.0);
     let parts: Vec<NodeId> = gameplay.items.iter().flat_map(|item| item.parts.iter().copied()).collect();
@@ -329,22 +339,22 @@ fn add(
         decks: car.into_iter().chain(air).chain([shut]).map(|solids| Deck { solids }).collect(),
         apart: true,
         stays_grey: true,
+        // Small things, in hands and on hooks that nobody gets quite close to.
+        reach: Some(3.1),
+        grasp: 0.12,
         machine: Some(run_by(late)),
         ..FilmSet::default()
     });
     show
 }
 
-/// The hands of everybody in reach, and the bracket of the car.
+/// The hands of everybody in reach, and the brackets of the car. Whoever comes with the board and looks anywhere at the
+/// front of the car, from a few steps away, may hang it there.
 fn cradles(people: &Queue) -> Vec<Cradle> {
     let mut all: Vec<Cradle> = (0..BRACKET)
         .map(state::hands_of)
         .map(|who| Cradle {
-            name: match who {
-                CONDUCTOR => "conductor",
-                queue::LISTENER => "the one with the Walkman",
-                _ => "guest",
-            },
+            name: state::called(who),
             verb: "Hand to",
             year: Year::Then,
             accepts: HEADS.iter().map(|(item, _)| *item).collect(),
@@ -354,17 +364,17 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
             radius: 0.36,
         })
         .collect();
-    all.push(Cradle {
+    all.extend((0..state::ENDS.len()).map(|end| Cradle {
         name: "bracket",
         verb: "Hang on",
         year: Year::Then,
         accepts: vec![SKY],
         wrong: "",
-        rest: board::hung(0.0),
-        focus: board::hung(0.0).position,
-        radius: 0.34,
-    });
-    debug_assert_eq!(all.len(), CAST);
+        rest: board::hung(end, 0.0),
+        focus: board::hung(end, 0.0).position,
+        radius: 1.3,
+    }));
+    debug_assert_eq!(all.len(), BRACKET + state::ENDS.len());
     all
 }
 

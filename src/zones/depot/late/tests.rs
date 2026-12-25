@@ -10,7 +10,7 @@ mod words;
 
 use relic::physics::PhysicsWorld;
 
-use super::queue::LISTENER;
+use super::queue::{CAST, CONDUCTOR, LISTENER};
 use super::state::{BOOMBOX, BOOTH, Call, HANDS, Head, LIFT};
 use super::*;
 use crate::assets::Assets;
@@ -483,5 +483,38 @@ fn nobody_walks_through_anybody_or_jumps() {
                 .distance(queue.all[b].manner.feet());
             assert!(off > 0.5, "{a} sits on {b}: {off} m");
         }
+    }
+}
+
+/// Either end does, by hand or thrown at it, and as long as it stands there the board comes off again.
+#[test]
+fn the_board_hangs_on_either_end_until_somebody_takes_it_off() {
+    for end in 0..state::ENDS.len() {
+        let mut room = Room::new();
+        room.show(Year::Film);
+        room.take(SKY);
+        room.show(Year::Then);
+        assert!(room.now.cradle(&room.game, BRACKET + end, SKY));
+        room.run(0.5);
+        assert!(room.night().named && room.night().end == end);
+        room.take(SKY);
+        room.run(0.2);
+        assert!(!room.night().named, "it is in the hand");
+        let out = if end == 0 { Vec3::Z } else { Vec3::NEG_Z };
+        room.throw(SKY, state::ENDS[end] + out * 1.5 + Vec3::Y * 0.4, out * -4.0);
+        room.run(1.5);
+        assert!(room.night().named && room.night().end == end, "{:?}", room.now.items[SKY].pose);
+        // It leaves with the car from there.
+        room.bring(PHONES, LISTENER);
+        room.throw_up();
+        room.bring(CAP, CONDUCTOR);
+        room.run(75.0);
+        let night = room.night();
+        assert!(night.ready(), "{:?}", night.call);
+        let hangs = room.now.items[SKY].pose.position;
+        assert!(hangs.distance(state::ENDS[end] + night.moved()) < 0.05, "{hangs}");
+        room.show(Year::Today);
+        room.show(Year::Then);
+        assert!(room.night().named);
     }
 }

@@ -101,7 +101,7 @@ pub struct Loose {
     drums: ([NodeId; 2], Vec<Thing>),
     crates: (NodeId, Vec<Thing>),
     benches: ([NodeId; 2], Vec<Thing>),
-    radio: ([NodeId; 2], Thing),
+    radio: ([NodeId; 3], Thing),
     /// When they were last drawn: while nothing moves the shadows of the shed need not be drawn anew.
     drawn: Shared<Option<f32>>,
 }
@@ -146,8 +146,8 @@ pub fn clear(feet: Option<Vec3>) -> bool {
 }
 
 impl Loose {
-    /// Builds what stands in for today's `drums` then, and the rest; `radio` is the boombox and its face.
-    pub fn new(scene: &mut Scene, kit: &Kit, drums: &[Drum], radio: [NodeId; 2]) -> Self {
+    /// Builds what stands in for today's `drums` then, and the rest; `radio` is the boombox, its face and its lights.
+    pub fn new(scene: &mut Scene, kit: &Kit, drums: &[Drum], radio: [NodeId; 3]) -> Self {
         let mut many = |part: Parts, look, things: &[Thing], name: &str| {
             let mesh = InstancedMesh::new(Geometry::custom(part.mesh()), look, things.len())
                 .with_name(name)
@@ -187,7 +187,9 @@ impl Loose {
                 own: next(),
             })
             .collect();
-        let bodies = many(side, kit.drum, &stand, "late-drums");
+        // Here the lettering stands on its feet the other way up than on a tube of the shed.
+        let [across, up] = kit.drum.uv_scale;
+        let bodies = many(side, kit.drum.with_uv_scale(across, -up), &stand, "late-drums");
         let lids = many(ends, kit.coats.lids, &stand, "late-drum-lids");
         if let Some(mesh) = scene.instanced_mesh_mut(bodies) {
             // Freshly painted, and not all of them in the same year.
