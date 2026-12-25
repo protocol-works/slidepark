@@ -29,6 +29,7 @@ mod play;
 mod queue;
 mod rails;
 mod rubble;
+mod saloon;
 mod scene;
 pub(super) mod sheet;
 mod sky;
@@ -50,6 +51,7 @@ use crate::interact::fall::Fall;
 use crate::interact::film::{Cradle, Deck, FilmSet, Thing, Year, run_by};
 use crate::interact::spec::{Effect, EffectKind, Gameplay, Item, Mark, Pose3, Trigger};
 use crate::interact::things::{self, Stuff};
+use crate::links::late::night;
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Collider, Zone};
 pub(super) use apart::{Built, Groups};
@@ -70,6 +72,8 @@ struct Kit {
     stuff: Stuff,
     /// The sides of the oil drums.
     drum: StandardMaterial,
+    /// The enamel of the boards that show the way.
+    way: StandardMaterial,
     /// Signs, tags and papers.
     sheet: StandardMaterial,
     /// The same with a back, for canvas.
@@ -94,6 +98,8 @@ struct Kit {
     office: StandardMaterial,
     /// Iron and glass that is lit from within.
     vision: crate::vision::Stuff,
+    /// What is over the heads in the car.
+    overhead: night::Overhead,
     /// The arched windows.
     windows: Vec<(f32, f32)>,
     /// The bulbs under the roof that burn again.
@@ -142,13 +148,16 @@ pub(super) fn join(
         .material(&mut zone.scene, "late", 1.0)?
         .with_rim(0.0)
         .with_roughness(0.62);
+    let stuff = Stuff::new(ctx, &mut zone.scene);
     let kit = Kit {
-        stuff: Stuff::new(ctx, &mut zone.scene),
+        overhead: night::overhead(&mut zone.scene, ctx, saloon::windows(), stuff.matt(0x8a2f2a))?,
+        stuff,
         sheet,
         canvas: sheet
             .with_double_sided(true)
             .with_roughness(0.95)
             .with_color_hex(0xf2f2f2),
+        way: StandardMaterial { emissive_map: mats.waysign.albedo_map, ..mats.waysign }.with_emissive(0.25),
         drum: mats.drum,
         brass: mats.brass,
         wood: mats.varnish.with_color_hex(0x9c9484),

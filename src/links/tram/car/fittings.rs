@@ -11,10 +11,10 @@ use super::{BAY, BULKHEAD, Batches, CarLight, END, FLOOR, HALF_WIDTH, HEAD, RISE
 use crate::zone::{BuildCtx, BuildResult};
 
 /// Height of the strap rails above the rail head, and their distance from the centre line.
-const STRAP_RAIL: f32 = 2.6;
-const STRAP_X: f32 = 0.52;
+pub(super) const STRAP_RAIL: f32 = 2.6;
+pub(super) const STRAP_X: f32 = 0.52;
 /// Where the lamps hang along the car.
-const LAMPS: [f32; 3] = [-2.0 * BAY, 0.0, 2.0 * BAY];
+pub(super) const LAMPS: [f32; 3] = [-2.0 * BAY, 0.0, 2.0 * BAY];
 
 /// Slatted benches down both sides of the saloon, on boarded risers, with an end board and
 /// arm rest by each doorway.
@@ -168,15 +168,29 @@ pub(super) fn brass(b: &mut Batches) {
     }
 }
 
+/// Opal glass round a filament: the middle of the globe burns, its edge only glows.
+pub(super) fn opal() -> [StandardMaterial; 2] {
+    [
+        StandardMaterial::from_hex(0xf2c58c)
+            .with_roughness(0.25)
+            .with_emissive(0.55)
+            .transparent(0.5),
+        StandardMaterial::from_hex(0xffd9a0).with_emissive(5.0),
+    ]
+}
+
+/// The leather of the straps.
+pub(super) fn leather(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<StandardMaterial> {
+    Ok(ctx
+        .material(scene, "tram_leather", 1.0)?
+        .with_uv_scale(1.0, 3.4)
+        .with_normal_scale(0.6))
+}
+
 /// The lamp globes, and the lights that travel with the car: one per lamp and the warm light
 /// the sunlit floor throws back up.
 pub(super) fn add_lamps(scene: &mut Scene, car: NodeId) -> Vec<CarLight> {
-    // Opal glass round a filament: the middle of the globe burns, its edge only glows.
-    let globe = StandardMaterial::from_hex(0xf2c58c)
-        .with_roughness(0.25)
-        .with_emissive(0.55)
-        .transparent(0.5);
-    let filament = StandardMaterial::from_hex(0xffd9a0).with_emissive(5.0);
+    let [globe, filament] = opal();
     let crown = SPRING + RISE;
     let mut lights = Vec::new();
     for z in LAMPS {
@@ -249,24 +263,26 @@ fn strap(batch: &mut Batch, z: f32, seed: i32) {
     band(batch, &hoop, width, 0.028, 0.005);
 }
 
+/// The straps of one group: every other one on one side.
+pub(super) fn straps(batch: &mut Batch, side: usize, parity: usize) {
+    for j in (parity..12).step_by(2) {
+        let z = -3.575 + 0.65 * j as f32;
+        strap(batch, z, j as i32 + side as i32 * 40);
+    }
+}
+
 /// Hangs the straps in four groups, each free to swing about its rail.
 pub(super) fn add_straps(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
     car: NodeId,
 ) -> BuildResult<[NodeId; 4]> {
-    let leather = ctx
-        .material(scene, "tram_leather", 1.0)?
-        .with_uv_scale(1.0, 3.4)
-        .with_normal_scale(0.6);
+    let leather = leather(scene, ctx)?;
     let mut groups = [car; 4];
     for (index, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
         for parity in 0..2 {
             let mut batch = Batch::new();
-            for j in (parity..12).step_by(2) {
-                let z = -3.575 + 0.65 * j as f32;
-                strap(&mut batch, z, j as i32 + index as i32 * 40);
-            }
+            straps(&mut batch, index, parity);
             let group = scene.add_group_to(
                 car,
                 "tram-straps",

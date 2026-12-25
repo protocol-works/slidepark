@@ -106,6 +106,37 @@ pub(super) struct Rope {
     light: usize,
 }
 
+/// The rope along the car, and the eyes it runs through.
+pub(super) fn strung() -> [Batch; 2] {
+    let (x, y) = RUNS;
+    let mut rope = Batch::new();
+    let mut eyes = Batch::new();
+    let hooks = 6;
+    for k in 0..hooks {
+        let z = |k: u32| BULKHEAD - LENGTH * k as f32 / hooks as f32;
+        // It hangs a little between two eyes.
+        const PIECES: u32 = 6;
+        for piece in 0..PIECES {
+            let at = |piece: u32| {
+                let t = piece as f32 / PIECES as f32;
+                let sag = 0.035 * 4.0 * t * (1.0 - t);
+                Vec3::new(x, y - sag, z(k) + (z(k + 1) - z(k)) * t)
+            };
+            rope.rod(at(piece), at(piece + 1), 0.007, 6);
+        }
+        let eye = Vec3::new(x, y, z(k));
+        eyes.rod(eye, eye + Vec3::Y * 0.26, 0.004, 6);
+        eyes.cone(
+            eye - Vec3::Z * 0.012,
+            eye + Vec3::Z * 0.012,
+            0.014,
+            0.014,
+            10,
+        );
+    }
+    [rope, eyes]
+}
+
 /// Where the rope runs, and where its pull hangs, in the car's coordinates.
 const RUNS: (f32, f32) = (0.24, 2.80);
 const PULL: Vec3 = Vec3::new(0.24, 2.80, -1.05);
@@ -118,32 +149,7 @@ impl Rope {
         cloth: StandardMaterial,
         brass: StandardMaterial,
     ) -> Self {
-        let (x, y) = RUNS;
-        let mut rope = Batch::new();
-        let mut eyes = Batch::new();
-        let hooks = 6;
-        for k in 0..hooks {
-            let z = |k: u32| BULKHEAD - LENGTH * k as f32 / hooks as f32;
-            // It hangs a little between two eyes.
-            const PIECES: u32 = 6;
-            for piece in 0..PIECES {
-                let at = |piece: u32| {
-                    let t = piece as f32 / PIECES as f32;
-                    let sag = 0.035 * 4.0 * t * (1.0 - t);
-                    Vec3::new(x, y - sag, z(k) + (z(k + 1) - z(k)) * t)
-                };
-                rope.rod(at(piece), at(piece + 1), 0.007, 6);
-            }
-            let eye = Vec3::new(x, y, z(k));
-            eyes.rod(eye, eye + Vec3::Y * 0.26, 0.004, 6);
-            eyes.cone(
-                eye - Vec3::Z * 0.012,
-                eye + Vec3::Z * 0.012,
-                0.014,
-                0.014,
-                10,
-            );
-        }
+        let [rope, eyes] = strung();
         let mut hang = Batch::new();
         hang.rod(Vec3::ZERO, Vec3::NEG_Y * 0.36, 0.007, 6);
         // A plaited grip with a tassel.

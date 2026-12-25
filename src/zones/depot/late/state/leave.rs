@@ -58,11 +58,16 @@ pub fn sits(who: usize, drives: f32) -> bool {
     drives > 2.6 + 0.24 * who as f32
 }
 
+/// Where the middle of the car of the ride would stand on its rails, if this were that one.
+pub fn middle(moved: Vec3) -> Vec3 {
+    Vec3::new(queue::car(0.0).x, night::under(queue::FLOOR), TRAM_Z) + moved
+}
+
 /// What the game is told `drives` seconds after it set out, when the car is so far from where it stood.
 pub fn departs(drives: f32, moved: Vec3) -> Departs {
     Departs {
-        // The floors of the two cars are not equally high over their rails.
-        car: Vec3::new(queue::car(0.0).x, queue::FLOOR - night::FLOOR, TRAM_Z) + moved,
+        // The ride has its rail under the seat, and not under the middle of the car.
+        car: middle(moved) + Vec3::X * night::SEAT,
         over: ((drives - GOES_OVER) / (THERE - GOES_OVER)).clamp(0.0, 1.0),
         ride: night::JOINS,
         gone: drives >= THERE,
@@ -71,7 +76,7 @@ pub fn departs(drives: f32, moved: Vec3) -> Departs {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::super::{HALF_L, tram};
+    use super::super::super::super::{HALF_L, TRACKS, tram};
     use super::*;
 
     /// It is out of the shed when the ride begins, as fast as that, and nothing of the shed is left round it.
@@ -96,6 +101,16 @@ mod tests {
             .find(|t| front(*t) < -HALF_L)
             .expect("it gets there");
         assert!(t > 2.0 && t < 6.0, "at the doors after {t}");
+    }
+
+    /// Whoever stands in the middle of the car still does when the ride has taken over: its car is built to the left of
+    /// the rail, which is under the seat.
+    #[test]
+    fn the_ride_has_the_same_middle() {
+        let moved = Vec3::new(0.1, 1.2, -40.0);
+        let seat = departs(THERE, moved).car;
+        assert!((seat.x - night::SEAT - TRACKS[1] - moved.x).abs() < 1e-5);
+        assert!((seat - Vec3::X * night::SEAT).distance(middle(moved)) < 1e-5);
     }
 
     /// Nobody has to hold on.

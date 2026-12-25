@@ -8,6 +8,7 @@ use super::super::{BOARDS, BRICK, FLOOR, Mats, tram};
 use super::Kit;
 use super::apart::Looks;
 use crate::assets::TexKind;
+use crate::assets::detail::{Grain, Surface};
 use crate::interact::kit::{Parts, repainted, scrubbed};
 use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult};
@@ -20,6 +21,8 @@ pub struct Coats {
     pub lids: StandardMaterial,
     /// What the shed itself is made of.
     pub shed: Looks,
+    /// The paint of the wreck, today.
+    wreck: StandardMaterial,
 }
 
 /// The first of them are brick.
@@ -105,6 +108,7 @@ impl Coats {
             all,
             lids: enamel(mats.rust, &coat, 0x525854),
             shed,
+            wreck: mats.livery_wreck,
         })
     }
 }
@@ -179,6 +183,8 @@ pub fn floor(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<StandardM
         .material_with(scene, "floor88", 8.0, FLOOR)?
         // It takes the light of a dozen lamps in the evening and must not go white.
         .with_color_hex(0xe2e0dc)
+        // The sun is low, and makes more of its relief than it is.
+        .with_normal_scale(0.5)
         .with_wetness(0.10)
         .with_rim(0.0))
 }
@@ -186,15 +192,22 @@ pub fn floor(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<StandardM
 /// Every mesh that is of something else then: which, what it is made of, and what it was.
 pub struct Fresh {
     coats: Vec<(NodeId, StandardMaterial, StandardMaterial)>,
+    /// The old paint of the wreck, seen from as near as the cap on its lamp has it.
+    flakes: Vec<(NodeId, StandardMaterial)>,
     /// The brick walls and the light that was baked for them, with the shade of the ivy in it that is not there yet:
     /// in 1988 they take theirs from the probes.
     walls: Shared<Vec<(NodeId, Option<Lightmap>)>>,
     on: Shared<bool>,
+    near: Shared<bool>,
 }
+
+/// Rust and flakes on the paint of the wreck, whose sheet has a hundred dots to the metre: one repeat in half a metre.
+const FLAKES: Surface = Surface::grain(Grain::Stone, 0.5, 0.45, 1.0);
 
 impl Fresh {
     /// Finds them among what stands in the `scene`.
-    pub fn new(scene: &Scene, coats: &Coats) -> Self {
+    pub fn new(scene: &Scene, all: &Coats) -> Self {
+        let coats = all;
         let bricks = &coats.all[..BRICKS];
         let walls = (scene.meshes().iter())
             .filter(|mesh| bricks.iter().any(|(old, _)| like(old, &mesh.material)))
@@ -206,15 +219,38 @@ impl Fresh {
                 Some((mesh.node, mesh.material, *new))
             })
             .collect();
+        let flakes = (scene.meshes().iter())
+            .filter(|mesh| like(&mesh.material, &all.wreck))
+            .map(|mesh| (mesh.node, mesh.material))
+            .collect();
         Self {
             coats,
+            flakes,
             walls: Shared::new(walls),
             on: Shared::new(false),
+            near: Shared::new(false),
         }
     }
 
-    /// Shows the shed in its new coat, or in its old one.
-    pub fn wear(&self, scene: &mut Scene, on: bool) {
+    /// Shows the shed in its new coat, or in its old one, in which one gets closer to the wreck `late` than before.
+    pub fn wear(&self, scene: &mut Scene, on: bool, late: bool) {
+        self.coat(scene, on);
+        let near = late && !on;
+        if self.near.replace(near) == near || on {
+            return;
+        }
+        for (node, old) in &self.flakes {
+            if let Some(material) = scene.material_mut(*node) {
+                *material = if near {
+                    FLAKES.fit_to(old.with_normal_scale(0.6), tram::SHEET, [0.0, 0.0])
+                } else {
+                    *old
+                };
+            }
+        }
+    }
+
+    fn coat(&self, scene: &mut Scene, on: bool) {
         if self.on.replace(on) == on {
             return;
         }

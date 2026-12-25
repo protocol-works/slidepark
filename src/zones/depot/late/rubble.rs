@@ -9,6 +9,7 @@ use relic::prelude::*;
 
 use super::super::TRACKS;
 use super::Kit;
+use super::bloom::dusk;
 use super::path::{self, TORN, Tear, WALL};
 use super::queue::DOOR_Z;
 use super::rails::{OPEN, tumbles};
@@ -298,6 +299,8 @@ pub struct Rubble {
     /// The line and the groove, and the pieces that have them.
     marked: [(NodeId, Vec<usize>); 2],
     gravel: NodeId,
+    /// The colour of their upper side by day.
+    worn: [f32; 3],
 }
 
 impl Rubble {
@@ -310,8 +313,8 @@ impl Rubble {
                 .with_reflect_in_mirrors(false);
             scene.add_instanced_mesh(mesh)
         };
-        // They lie in the light that comes in flat, which makes more of the relief than it is.
-        let worn = kit.floor.with_normal_scale(0.35);
+        // They lie in the light that comes in flat, and none of it was baked for them: they are darker for that.
+        let worn = kit.floor.with_normal_scale(0.8).with_color_hex(0x8e8a82);
         let sorts: Vec<_> = (0..SORTS.len())
             .map(|which| {
                 let all: Vec<usize> = (0..EDGES + HANGING)
@@ -338,6 +341,7 @@ impl Rubble {
             sorts,
             marked: [(line, lined), (groove, grooved)],
             gravel,
+            worn: worn.color,
         }
     }
 
@@ -350,6 +354,12 @@ impl Rubble {
 
     /// Draws it `t` seconds after the car let go, when the `tear` has run so far.
     pub fn draw(&self, scene: &mut Scene, tear: Tear, t: f32) {
+        let left = 1.0 - 0.75 * dusk(t);
+        for (nodes, _) in &self.sorts {
+            if let Some(mesh) = scene.instanced_mesh_mut(nodes[0]) {
+                mesh.material.color = self.worn.map(|c| c * left);
+            }
+        }
         let mut set = |node: NodeId, of: &[usize]| {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {
                 mesh.refit_matrices(|i, matrix| {

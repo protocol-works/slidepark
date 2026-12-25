@@ -10,9 +10,11 @@
 //! - `fittings.rs`: benches, brass, lamps, straps and the driver's controls.
 //! - `glass.rs`: the grimy panes.
 //! - `outside.rs`: roof, underframe and running gear.
+//! - `loan.rs`: what the car in the depot has of this one.
 
 mod fittings;
 mod glass;
+pub(in crate::links) mod loan;
 mod outside;
 mod parts;
 
@@ -28,7 +30,7 @@ use parts::{arch_skin, board, lunette, rib};
 /// Height of the passenger's eye above the rail: seated on the right-hand bench.
 pub(super) const EYE_HEIGHT: f32 = 1.76;
 /// How far right of the car's centre line the passenger sits.
-pub(super) const SEAT: f32 = 0.74;
+pub(in crate::links) const SEAT: f32 = 0.74;
 
 /// Top of the floor boards above the rail.
 pub(in crate::links) const FLOOR: f32 = 0.55;
@@ -85,6 +87,35 @@ struct Batches {
     livery: Batch,
     cream: Batch,
     roof: Batch,
+}
+
+/// What everything over the heads of the passengers is made of.
+struct Looks {
+    varnish: StandardMaterial,
+    ceiling: StandardMaterial,
+    adverts: StandardMaterial,
+    poles: StandardMaterial,
+    rails: StandardMaterial,
+}
+
+impl Looks {
+    fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let brass = ctx.material(scene, "tram_brass", 1.0)?.with_metallic(1.0);
+        Ok(Self {
+            varnish: ctx
+                .material(scene, "tram_varnish", 0.9)?
+                .with_normal_scale(0.3),
+            ceiling: ctx
+                .material(scene, "tram_ceiling", 1.0)?
+                .with_normal_scale(0.25)
+                .with_roughness(0.82),
+            adverts: ctx
+                .material(scene, "tram_adverts", 1.0)?
+                .with_roughness(0.62),
+            poles: brass.with_uv_scale(9.0, 0.5),
+            rails: brass.with_uv_scale(9.0, 1.0 / 0.65),
+        })
+    }
 }
 
 /// The walls, bulkheads, ends, floor and ceiling.
@@ -231,10 +262,18 @@ fn shell(b: &mut Batches) {
         Vec3::Y,
     );
 
-    // The ceiling: painted boards on the arch, a lamp at the middle of every second bay.
+    overhead(b, END + 0.02);
+    for end in [-1.0_f32, 1.0] {
+        rib(&mut b.varnish, end * (END - 0.05), 0.05, 0.05);
+    }
+}
+
+/// The ceiling, `far` to either side of the middle: painted boards on the arch, a lamp at the middle of every
+/// second bay.
+fn overhead(b: &mut Batches, far: f32) {
     arch_skin(
         &mut b.ceiling,
-        (-END - 0.02, END + 0.02),
+        (-far, far),
         (0.0, PI),
         28,
         0.0,
@@ -243,9 +282,6 @@ fn shell(b: &mut Batches) {
     );
     for k in 0..=6 {
         rib(&mut b.varnish, -BULKHEAD + BAY * k as f32, 0.05, 0.05);
-    }
-    for end in [-1.0_f32, 1.0] {
-        rib(&mut b.varnish, end * (END - 0.05), 0.05, 0.05);
     }
     // Advert cards in the cove above the windows, one panel of the sheet per bay.
     const COVE: f32 = 0.64;
@@ -291,13 +327,12 @@ pub(super) fn add_car(
         m.color = tint(hex, gain);
         m
     };
-    let brass = ctx.material(scene, "tram_brass", 1.0)?.with_metallic(1.0);
+    let looks = Looks::new(scene, ctx)?;
     let iron = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.3);
     let parts: [(Batch, StandardMaterial, &str, bool); 11] = [
         (
             b.varnish,
-            ctx.material(scene, "tram_varnish", 0.9)?
-                .with_normal_scale(0.3),
+            looks.varnish,
             "tram-varnish",
             true,
         ),
@@ -309,16 +344,13 @@ pub(super) fn add_car(
         ),
         (
             b.ceiling,
-            ctx.material(scene, "tram_ceiling", 1.0)?
-                .with_normal_scale(0.25)
-                .with_roughness(0.82),
+            looks.ceiling,
             "tram-ceiling",
             false,
         ),
         (
             b.adverts,
-            ctx.material(scene, "tram_adverts", 1.0)?
-                .with_roughness(0.62),
+            looks.adverts,
             "tram-adverts",
             false,
         ),
@@ -330,10 +362,10 @@ pub(super) fn add_car(
             "tram-benches",
             true,
         ),
-        (b.poles, brass.with_uv_scale(9.0, 0.5), "tram-brass", true),
+        (b.poles, looks.poles, "tram-brass", true),
         (
             b.rails,
-            brass.with_uv_scale(9.0, 1.0 / 0.65),
+            looks.rails,
             "tram-brass",
             false,
         ),
