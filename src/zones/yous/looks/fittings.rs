@@ -54,12 +54,16 @@ pub struct Fittings {
     pub handles: [NodeId; 4],
 }
 
-/// A light that is on or off, in the colour of `side`.
-fn glow(side: Side, on: bool) -> StandardMaterial {
+/// How brightly a lamp burns, and how brightly a plate does with somebody on it: that is right under one's eyes.
+const BURNS: f32 = 3.2;
+const SHINES: f32 = 1.2;
+
+/// Glass in the colour of `side`, lit so much from behind if it is `on`.
+fn glow(side: Side, on: bool, bright: f32) -> StandardMaterial {
     plain(side.colour(), 0.18, 0.0)
         .with_clearcoat(0.8, 0.05)
         .with_rim(0.05)
-        .with_emissive(if on { 3.2 } else { 0.03 })
+        .with_emissive(if on { bright } else { 0.03 })
 }
 
 /// The chain's way, for a shutter that is `up` by so much of its rise.
@@ -123,7 +127,7 @@ impl Fittings {
         }
         let foot = foot.mesh();
         let lamps = Side::ALL.map(|side| {
-            let node = works.mover(bulb.clone(), glow(side, false), "yous-lamp");
+            let node = works.mover(bulb.clone(), glow(side, false, BURNS), "yous-lamp");
             put(works.scene, node, LAMPS[side as usize], Quat::IDENTITY);
             let foot = works.mover(foot.clone(), m.brass, "yous-lamp-foot");
             put(works.scene, foot, LAMPS[side as usize], Quat::IDENTITY);
@@ -208,7 +212,8 @@ impl Fittings {
             ]
         });
         let mut ring = Parts::new();
-        ring.ring(Vec3::ZERO, Vec3::Z, 1.0, 0.02);
+        // It grows right before one's eyes: rounder than what is only to be looked at from across the room.
+        ring.add(&torus_mesh(1.0, 0.02, 8, 112), Mat4::IDENTITY);
         let ring = works.mover(
             ring.mesh(),
             plain(0xff_f3_d0, 0.3, 0.0).with_emissive(4.0),
@@ -283,9 +288,12 @@ impl Fittings {
         );
         let come = self.studs.show(scene, dt, yous.lamps());
         for ((k, side), on) in Side::ALL.into_iter().enumerate().zip(yous.lamps()) {
-            for (node, on) in [(self.lamps[k], come[k]), (self.plates[k], on)] {
+            for (node, on, bright) in [
+                (self.lamps[k], come[k], BURNS),
+                (self.plates[k], on, SHINES),
+            ] {
                 if let Some(mut node) = scene.node_mut_by_id(node) {
-                    node.set_material(glow(side, on));
+                    node.set_material(glow(side, on, bright));
                 }
             }
             // It gives way at once under whoever steps on it, and comes back slowly.

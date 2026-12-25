@@ -90,7 +90,8 @@ pub(super) fn leaf() -> MeshData {
     let mut bar = |x: (f32, f32), y: (f32, f32)| {
         let size = Vec3::new(x.1 - x.0, y.1 - y.0, LEAF);
         let at = Vec3::new((x.0 + x.1) * 0.5, (y.0 + y.1) * 0.5, 0.0);
-        parts.block(size, 0.003, at, still);
+        // Where two of them meet there is a joint, and no groove.
+        parts.block(size, 0.0015, at, still);
     };
     bar((0.0, 0.115), (0.006, high));
     bar((wide - 0.115, wide), (0.006, high));
@@ -105,11 +106,11 @@ pub(super) fn leaf() -> MeshData {
         let place = at.extend(0.0);
         let field = Vec3::new(half.x * 2.0 + 0.01, half.y * 2.0 + 0.01, 0.014);
         parts.block(field, 0.001, place, still);
-        let raised = Vec3::new(half.x * 2.0 - 0.07, half.y * 2.0 - 0.07, 0.028);
-        parts.block(raised, 0.009, place, still);
+        parts.add(&raised(half - 0.035), Mat4::from_translation(place));
         for side in [-1.0_f32, 1.0] {
             for face in [-1.0_f32, 1.0] {
-                let z = face * 0.012;
+                // A step back from the face of the leaf, which is a line one can see, and not a hair.
+                let z = face * 0.008;
                 let up = Vec3::new(0.016, half.y * 2.0, 0.018);
                 let on = place + Vec3::new(side * (half.x - 0.006), 0.0, z);
                 parts.block(up, 0.006, on, still);
@@ -120,6 +121,39 @@ pub(super) fn leaf() -> MeshData {
         }
     }
     parts.mesh()
+}
+
+/// A field of twice `half`, raised to either side: flat, with a slope all round that is wide enough to be seen from
+/// across a room.
+fn raised(half: Vec2) -> MeshData {
+    const SLOPE: f32 = 0.025;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let corners = [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    for face in [-1.0_f32, 1.0] {
+        let low = corners.map(|(x, y)| Vec3::new(x * half.x, y * half.y, face * 0.005));
+        let top = half - SLOPE;
+        let high = corners.map(|(x, y)| Vec3::new(x * top.x, y * top.y, face * 0.014));
+        let mut quad = |q: [Vec3; 4]| {
+            let normal = (q[1] - q[0]).cross(q[2] - q[0]).normalize_or(Vec3::Z) * face;
+            let base = mesh.vertices.len() as u16;
+            for at in q {
+                (mesh.vertices).push(Vertex::new(at.to_array(), normal.to_array(), [0.0; 2]));
+            }
+            // From behind it is wound the other way round.
+            let order = if face > 0.0 {
+                [0, 1, 2, 0, 2, 3]
+            } else {
+                [0, 2, 1, 0, 3, 2]
+            };
+            mesh.indices.extend(order.map(|k| base + k));
+        };
+        quad(high);
+        for k in 0..4 {
+            let next = (k + 1) % 4;
+            quad([low[k], low[next], high[next], high[k]]);
+        }
+    }
+    mesh
 }
 
 /// The knobs, with a rose under each.
@@ -185,11 +219,12 @@ pub(super) fn frame() -> MeshData {
         parts.block(size, 0.004, Vec3::new(x, high * 0.5 - 0.125, 0.0), still);
         for face in [-1.0_f32, 1.0] {
             // The architrave, and the plinth it stands on.
-            let z = face * (DEEP * 0.5 + 0.007);
+            // They sit deep in the post, or the round of their backs would show beside it.
+            let z = face * (DEEP * 0.5 + 0.001);
             let at = Vec3::new(side * (half + JAMB * 0.62), high * 0.5, z);
-            parts.block(Vec3::new(0.075, high + 0.1, 0.018), 0.006, at, still);
-            let foot = Vec3::new(side * (half + JAMB * 0.6), 0.05, z + face * 0.004);
-            parts.block(Vec3::new(0.09, 0.34, 0.03), 0.004, foot, still);
+            parts.block(Vec3::new(0.075, high + 0.1, 0.030), 0.012, at, still);
+            let foot = Vec3::new(side * (half + JAMB * 0.6), 0.05, z + face * 0.005);
+            parts.block(Vec3::new(0.09, 0.34, 0.040), 0.004, foot, still);
         }
         // What the leaf shuts against; on the side of the hinges there is no light through the crack.
         let deep = if side < 0.0 { 0.062 } else { 0.03 };
@@ -199,12 +234,12 @@ pub(super) fn frame() -> MeshData {
     let across = OPENING.x + JAMB * 2.0;
     let head = Vec3::Y * (high + JAMB * 0.5);
     parts.block(Vec3::new(across, JAMB, DEEP), 0.004, head, still);
-    for (wide, tall, deep, y) in [
-        (across + 0.012, 0.085, DEEP + 0.032, JAMB * 0.55),
-        (across + 0.034, 0.016, DEEP + 0.056, JAMB * 1.02),
+    for (wide, tall, deep, y, round) in [
+        (across + 0.012, 0.085, DEEP + 0.032, JAMB * 0.55, 0.012),
+        (across + 0.034, 0.016, DEEP + 0.056, JAMB * 1.02, 0.005),
     ] {
         let at = Vec3::Y * (high + y);
-        parts.block(Vec3::new(wide, tall, deep), 0.005, at, still);
+        parts.block(Vec3::new(wide, tall, deep), round, at, still);
     }
     parts.mesh()
 }
@@ -463,6 +498,8 @@ impl Threshold {
         let from = DOOR + Vec3::new(0.0, 1.6, -1.0);
         let to = DOOR + Vec3::new(0.0, 0.0, 1.6);
         let light = SpotLight::new(from, (to - from).normalize(), 0xff_b4_68, 0.0, 16.0, 0.4)
+            // Soft over most of its width, or its edge stands on the post.
+            .with_angles(0.10, 0.42)
             .with_cast_shadow(true);
         let light = scene.add_spot_light(light);
 

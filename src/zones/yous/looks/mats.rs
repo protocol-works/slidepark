@@ -9,6 +9,9 @@ use crate::zones::yous::plan::Side;
 /// The folder of the pictures.
 const DIR: &str = "yous";
 
+/// Metres of the bridge's boards, five of them, to one picture of them.
+pub const PLANK: f32 = 1.5;
+
 /// Everything a surface can be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Of {
@@ -93,8 +96,9 @@ impl Mats {
             .with_normal_scale(0.8)
             .with_metallic(0.8)
             .with_rim(0.0);
-        let brass = (ctx.assets.material(scene, DIR, "brass", 0.8)?)
-            .with_normal_scale(0.4)
+        // Rubbed smooth by hands: its grain is that of metal, and no hammer has been at it.
+        let brass = (ctx.assets.material(scene, DIR, "brass", 0.35)?)
+            .with_normal_scale(0.07)
             .with_metallic(0.92)
             .with_rim(0.0);
         // Paint that lies on boards, and the boards.
@@ -104,7 +108,7 @@ impl Mats {
         let wood = (ctx.assets.material(scene, "miniature", "boards", 1.0)?)
             .with_color_hex(0xe6_c8_a4)
             .with_rim(0.0);
-        let planks = (ctx.assets.material(scene, DIR, "plank", 1.5)?)
+        let planks = (ctx.assets.material(scene, DIR, "plank", PLANK)?)
             .with_normal_scale(0.8)
             .with_rim(0.0);
         // Its coordinates are its own, from edge to edge.
@@ -144,9 +148,9 @@ impl Mats {
         })
     }
 
-    /// The green paint on the back of the signs.
+    /// The green paint on the back of the signs, duller than their fronts.
     pub fn enamel(&self) -> StandardMaterial {
-        self.white.with_color_hex(0x2c_7a_5c)
+        self.white.with_color_hex(0x24_58_4a).with_roughness(0.55)
     }
 
     /// What `of` is made of.

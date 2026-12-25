@@ -707,6 +707,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fray at their edges, no mist lies in the slide one comes out of, and from the slides one sees the hall that
   stands over the place.
 - The kerb of the landing the late tram stops at is one dressed stone after another, on the ride as in Terminus.
+- What looked wrong on the way to the Other Yous and in it. The sea and the sun stay to be seen behind the last of the glass
+  tube, which was a grey sheet; no strip of gold stones hangs in the trough before the mouth any more. The brass of the room
+  looks like brass and not like crumpled foil, the boards of the bridge are worn where one walks, the signs have a back, and
+  the pipe under the bowl has an end. The robes have no grey lid in their collars, and their slippers have soles. Noon and
+  the way out are less bleached, and the ring of a clap is round.
+- The white door in the observatory is drawn in far fewer broken lines: its panels have a slope one can see from across the
+  room, and the light under it is softer. At the last door the leaving star glares less beside the sun, and the evening light
+  on the doorpost has no hard edge.
 - In Terminus one could no longer finish the third visit after letting go of the plant without the diamond, nor the second or
   the last one if a step or the ball came to lie on a roof. All of that goes back to where it was.
 - The last way out of Terminus took whoever walked at the clock while that was shut, and the stair of the second night could be
