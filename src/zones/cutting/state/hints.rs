@@ -6,8 +6,9 @@ use relic::prelude::*;
 
 use super::super::plan::{Bay, LEDGE, TOP};
 use super::super::{gust, take, tower};
-use super::leads::{Climb, HANGS, LEAPS, LONGER, STANDS, TRIES, WAITS};
+use super::leads::{Climb, HANGS, LEAPS, STANDS, TRIES, WAITS};
 use super::loans::Whose;
+use super::looks::Glance;
 use super::{BALL, Cutting, Hold};
 
 /// For how long after the padlock there is more to look at than the slide.
@@ -27,16 +28,18 @@ pub enum Next {
     Hangs,
     /// It has been put down somewhere.
     Left,
-    /// The goggles are on, and time has only run back to be looked at.
+    /// The goggles are on in the picture, and time has only run back to be looked at.
     Looks,
-    /// They have to get up: neither the splash nor the airbed is there,
+    /// They are on before the picture, where nothing runs back.
+    Outside,
+    /// They have to get up, and nothing has come down from there yet,
     Neither,
-    /// or only the splash is,
+    /// but the splash stands, which is no way up by itself.
     Splash,
-    /// or only the airbed,
+    /// The airbed has come down, and floats on the water,
     Airbed,
-    /// or both are.
-    Climbs,
+    /// or lies on the splash.
+    Rests,
     /// They are on the airbed, over the pool.
     Aboard,
     /// It flies with them.
@@ -62,107 +65,112 @@ pub enum Next {
 }
 
 impl Next {
-    /// What the hint key says of it: a nudge, the thing it is about, and exactly what to do.
+    /// What the hint key says of it: the next step, what does it and how, and exactly what to do.
     pub const fn hints(self) -> [&'static str; 3] {
         match self {
             Self::Wheels => [
-                "It is one afternoon, and it can be wound.",
-                "There are three wheels, one for each part of the picture.",
+                "Each of the three wheels winds a part of it.",
+                "What a wheel winds is on its dial: the diver, the wind, or the water of the slide.",
                 "Stand at a wheel, hold E and circle the mouse. The right one runs the slide, and somebody there has a key.",
             ],
             Self::Key => [
-                "Somebody had a key, and threw it.",
-                "The right wheel runs that moment. At its very end the key hangs on the lifeguard's chair.",
+                "The right wheel winds whoever had it.",
+                "They throw the key down from the tower. In the end it hangs on the lifeguard's chair.",
                 "Hold E on the right wheel and circle the mouse clockwise to its end. Take the key off the chair with E, with empty hands.",
             ],
             Self::Hangs => [
-                "What stands still can be taken.",
-                "It is the key with the red float, by the lifeguard's chair.",
+                "It is by the lifeguard's chair, on the right.",
+                "It is the key with the red float. It takes an empty hand.",
                 "Put down what you hold with Q, walk up to the red float by the chair on the right, and take it with E.",
             ],
             Self::Left => [
-                "It keeps still for as long as nobody takes it.",
-                "Nothing else opens the chain.",
+                "Nothing else opens the chain, so go back for it.",
+                "It is the key with the red float, and it has not moved.",
                 "Go back to where the key was put down, and pick it up with E, with empty hands.",
             ],
             Self::Looks => [
-                "It is only for as long as we look.",
-                "With the goggles off, everything goes back to where the wheels left it.",
-                "Press V to take the goggles off.",
+                "Goggles off, and it all comes down again.",
+                "What has come down takes along whoever stands on it. The airbed does.",
+                "Press V to take the goggles off. Climb onto what came down from the deck, and only then press V.",
+            ],
+            Self::Outside => [
+                "Goggles off, and into the picture.",
+                "What has come down in there goes back up with whoever stands on it.",
+                "Press V to take the goggles off. Walk into the picture, climb onto the airbed on the pool, and press V there.",
             ],
             Self::Neither => [
-                "The splash holds still when its wheel does.",
-                "The storm goes on. One of the airbeds comes down on the splash.",
-                "Left wheel: stop where the splash stands up all round. Middle wheel: on until an airbed lies on it. Climb onto the airbed, press V and keep the goggles on.",
+                "Something from up there can come down for us.",
+                "The wind blows an airbed off the sun deck and onto the pool. Stood on, it goes back up when V is pressed.",
+                "Hold E on the middle wheel and circle the mouse clockwise until an airbed lies on the pool. Climb onto it and press V.",
             ],
             Self::Splash => [
-                "The splash is a stair that ends in the air.",
-                "The gust over the deck goes on. One of its airbeds comes down on the splash.",
-                "Turn the middle wheel on, past where everything hangs, until an airbed lies on the splash. Then climb up to it.",
+                "The splash is too low. The middle wheel has more.",
+                "The wind blows an airbed off the sun deck and onto the splash. Stood on, it goes back up when V is pressed.",
+                "Hold E on the middle wheel and circle the mouse clockwise until an airbed lies on the splash. Climb onto it and press V.",
             ],
             Self::Airbed => [
-                "The airbed waits for something to lie on.",
-                "It belongs on the splash, when that stands up all round.",
-                "Turn the left wheel until the splash stands up all round under the airbed, and leave it there. Then climb up to it.",
+                "Go and stand on it.",
+                "The airbed goes back up to the deck when V is pressed, and takes along whoever stands on it.",
+                "Go to the edge of the pool, look at the airbed and climb on with E. Then press V, and stand still until it is over the deck.",
             ],
-            Self::Climbs => [
-                "Water that stands still bears us.",
-                "Its lumps go up round the pool, from the far left to the airbed.",
-                "Leave the goggles off. Step onto the lowest lump on the far left, jump from one to the next, and onto the airbed.",
+            Self::Rests => [
+                "Go and stand on it. The splash bears us.",
+                "The airbed goes back up to the deck when V is pressed, and takes along whoever stands on it.",
+                "Go up to the splash, look at the airbed on it and climb on with E. Then press V, and stand still until it is over the deck.",
             ],
             Self::Aboard => [
-                "It is too high for a jump.",
-                "Time runs back for as long as the goggles are on, and the airbed with it.",
-                "Stand on the airbed and press V. Keep the goggles on until it hangs over the deck.",
+                "Time runs back with the goggles on.",
+                "Press V, and the airbed goes back up to the sun deck with us.",
+                "Press V, and keep the goggles on until the airbed hangs over the deck. Then walk off it.",
             ],
             Self::Flies => [
-                "It knows the way.",
-                "It flies for as long as the goggles are on.",
-                "Keep the goggles on and stand still until it hangs over the deck. Then walk on.",
+                "Stand still, and keep the goggles on.",
+                "The airbed stops by itself over the sun deck.",
+                "Do not press V before the airbed hangs still over the deck. Then walk off it.",
             ],
             Self::Rises => [
-                "It falls back up for as long as the goggles are on.",
-                "When it stands, the ball beside it is the next step.",
+                "Up here the ball is the next step.",
+                "It falls back up for as long as V keeps the goggles on. When it stands, the ball beside it is the next step.",
                 "Wait until the water stands. Jump to the higher lump, from there to the ball, and from the ball to the deck.",
             ],
             Self::Gust => [
-                "It all hung up here a while ago.",
-                "The gust comes back for whoever looks through the goggles from the deck.",
-                "Press V and keep the goggles on until everything hangs still in the air. Then walk up it.",
+                "The wind comes back when time runs back.",
+                "Press V up here, and everything the wind took hangs in the air again.",
+                "Press V and keep the goggles on until everything hangs still. Then walk up it, starting with the airbed.",
             ],
             Self::Calm => [
-                "There is no wind up here yet.",
-                "The middle wheel has the gust.",
-                "Go down again. Turn the middle wheel until everything hangs in the air over the deck, and come up the same way.",
+                "The middle wheel has the wind.",
+                "What the wind takes up from this deck hangs in the air like steps, up to the slide.",
+                "Go down again. Turn the middle wheel until an airbed lies on the pool, climb onto it and press V.",
             ],
             Self::Stair => [
-                "It hangs there like a stair.",
-                "Airbed, towel, ring, airbed, chair, towel, parasol: each a little higher.",
+                "The airbed is the first step. It bears us.",
+                "Airbed, towel, ring, airbed, chair, towel, parasol: each a step higher, up to the slide.",
                 "Walk from one to the next, starting with the airbed. From the parasol, jump to the platform of the slide.",
             ],
             Self::Lock => [
-                "It fits.",
-                "The padlock is in the middle of the chain.",
+                "The padlock hangs in the middle of the chain.",
+                "The key with the red float fits the padlock.",
                 "Look at the padlock from close by, with the key in the hand, and press E.",
             ],
             Self::Fetch => [
-                "The key was in this lock once.",
-                "The red valve turns the same afternoon as the right wheel down there.",
+                "There is a red valve on this platform.",
+                "The red valve winds the same moments as the right wheel down there. The key was in the lock in one of them.",
                 "Hold E on the red valve and circle the mouse until the key is in the padlock. Leave it there, and take the key out with E.",
             ],
             Self::Dry => [
-                "The valve would know when it ran.",
-                "The red valve turns the same afternoon as the right wheel down there.",
-                "Hold E on the red valve and circle the mouse anticlockwise until the water runs. If the chain is up again, the key opens it.",
+                "Time runs back up here too when V is pressed.",
+                "With the goggles on it is earlier up here, and the water runs. The red valve does the same by hand.",
+                "Press V and keep the goggles on until the water runs. If the chain is up again, the key opens it.",
             ],
             Self::Early => [
-                "The valve will know when it runs.",
-                "The red valve turns the same afternoon as the right wheel down there.",
+                "The red valve can wind it on.",
+                "The red valve winds the same moments as the right wheel down there. In one of them the water runs.",
                 "Hold E on the red valve and circle the mouse clockwise until the water runs.",
             ],
             Self::Open => [
                 "Nothing is in the way any more.",
-                "The slide is the way out.",
+                "The mouth of the slide is behind where the chain was.",
                 "Walk into the mouth of the slide.",
             ],
         }
@@ -230,7 +238,9 @@ impl Cutting {
                 Climb::Tries(_) => true,
                 Climb::Done => false,
             };
-        if self.looks_back() {
+        if self.looks_beside && !self.beside {
+            Next::Outside
+        } else if self.looks_back() {
             Next::Looks
         } else if left {
             Next::Left
@@ -243,8 +253,8 @@ impl Cutting {
                 Next::Key
             }
         } else {
-            match (crown, self.stands_at(Bay::Deck, gust::DOWN)) {
-                (true, true) => Next::Climbs,
+            match (crown, self.bed_is_down()) {
+                (true, true) => Next::Rests,
                 (true, false) => Next::Splash,
                 (false, true) => Next::Airbed,
                 (false, false) => Next::Neither,
@@ -264,46 +274,42 @@ impl Cutting {
         match self.next {
             Next::Wheels => "The way out is up in the picture.",
             Next::Key => "Somebody had a key to that chain.",
-            Next::Hangs => "There it hangs, for whoever takes it.",
+            Next::Hangs => "There hangs the key, for whoever takes it.",
             Next::Left => "The key is still where we put it down.",
-            Next::Looks => "It runs back while we look.",
+            Next::Looks if self.bed_has_gone() => {
+                "It goes back where it came from, without us on it."
+            }
+            Next::Looks => "It all goes back where it came from.",
+            Next::Outside => "It only runs back with us in the picture.",
             Next::Neither | Next::Splash if self.hangs_long() => {
                 "It hangs well up there. One of them comes down again."
             }
             Next::Splash if matches!(leads.climb, Climb::Tries(since) if since > TRIES) => {
-                "Something might come down on it."
-            }
-            Next::Neither | Next::Splash
-                if matches!(leads.climb, Climb::Unseen(since) if since > STANDS)
-                    && (self.stands_at(Bay::Pool, take::CROWN)
-                        || self.stands_at(Bay::Pool, take::SPRING)) =>
-            {
-                "The splash stands there like a stair."
+                "It ends a long way under the deck."
             }
             Next::Neither | Next::Splash if self.unlocked => {
-                "The chain is off, and we are down here."
+                "The chain is off. Up again, by way of the sun deck."
             }
-            Next::Neither | Next::Splash if hold => "A key, and no steps up to the chain.",
-            Next::Neither | Next::Splash => "There are no steps up to that chain.",
-            Next::Airbed => "It lies on a splash that is not there.",
-            Next::Aboard
-                if leads.waits > LONGER
-                    || leads.leaps >= LEAPS
-                    || !self.stands_at(Bay::Deck, gust::DOWN) =>
-            {
-                "It would go back up, if the afternoon did."
+            Next::Neither | Next::Splash if hold => {
+                "Up to the chain on the tower, by way of the sun deck."
             }
-            Next::Aboard if leads.waits > WAITS => "It came down from up there.",
-            Next::Climbs | Next::Aboard => "The airbed lies on the splash.",
-            Next::Flies => "It goes back up.",
+            Next::Neither | Next::Splash => "The chain is up there, by way of the sun deck.",
+            Next::Airbed | Next::Rests => "That airbed came down from the sun deck.",
+            Next::Aboard if leads.waits > WAITS || leads.leaps >= LEAPS => {
+                "It goes back up when time runs back."
+            }
+            Next::Aboard => "This came from up there.",
+            Next::Flies => "It goes back where it came from.",
             Next::Rises => "It falls back up.",
-            Next::Gust | Next::Calm | Next::Stair if self.unlocked => {
-                "The chain is off, one floor up."
+            Next::Stair if self.unlocked => "What hangs there goes up to the slide.",
+            Next::Stair => "What hangs there goes up to the chain.",
+            Next::Gust if hold || self.unlocked => {
+                "One floor up from here, but the wind has gone by."
             }
-            Next::Gust | Next::Calm | Next::Stair if hold => {
-                "A key, and the chain is one floor up."
+            Next::Calm if hold || self.unlocked => {
+                "One floor up from here, but there is no wind yet."
             }
-            Next::Gust | Next::Calm | Next::Stair => "The chain is one floor up.",
+            Next::Gust | Next::Calm => "The chain is one floor up from here.",
             Next::Lock => "A key, and the chain it belongs to.",
             Next::Fetch => "Somebody had a key to this chain.",
             Next::Dry => "The slide ran earlier.",
@@ -312,6 +318,11 @@ impl Cutting {
             Next::Open if self.lets_go < LOOKS => "The afternoon lets go.",
             Next::Open => "The slide is open.",
         }
+    }
+
+    /// Whether the airbed had come down, and has gone back up with nobody on it because somebody looks.
+    fn bed_has_gone(&self) -> bool {
+        matches!(self.glances[Bay::Deck as usize], Glance::From(to) if Self::lies_at(to))
     }
 
     /// Whether the gust has hung over the deck for long, and does so now, and nobody has got up there.
@@ -350,7 +361,7 @@ mod tests {
                 (take::CROWN, gust::MOMENTS[0], Next::Splash),
                 (take::CROWN, gust::GUST, Next::Splash),
                 (12.0, gust::DOWN, Next::Airbed),
-                (take::CROWN, gust::DOWN, Next::Climbs),
+                (take::CROWN, gust::DOWN, Next::Rests),
             ] {
                 let mut room = room([pool, deck, tower], FLOOR);
                 room.loans.key = Whose::Kept;
@@ -358,8 +369,11 @@ mod tests {
                 assert_eq!(room.next, next, "{tower}, {pool}, {deck}");
                 let says = room.says(true);
                 assert!(!says.contains("slide"), "{says}");
-                let [.., plainly] = room.next.hints();
-                assert!(plainly.contains("airbed"), "{plainly}");
+                let [first, thing, plainly] = room.next.hints();
+                assert_ne!(first, says);
+                // The thing and what is done with it, and then with which hand.
+                assert!(thing.contains("airbed") && thing.contains("V is pressed"));
+                assert!(plainly.contains("airbed") && plainly.contains("press V"));
             }
         }
     }
@@ -414,10 +428,11 @@ mod tests {
             Next::Hangs,
             Next::Left,
             Next::Looks,
+            Next::Outside,
             Next::Neither,
             Next::Splash,
             Next::Airbed,
-            Next::Climbs,
+            Next::Rests,
             Next::Aboard,
             Next::Flies,
             Next::Rises,
@@ -442,6 +457,19 @@ mod tests {
     }
 
     #[test]
+    fn whoever_is_on_the_airbed_is_told_to_press_the_key_and_whoever_looks_from_outside_to_go_in() {
+        let mut room = room([13.0, gust::DOWN, tower::WATER], FLOOR);
+        room.feet = Some(room.bed().position);
+        room.next = room.next(true);
+        assert_eq!(room.next, Next::Aboard);
+        assert_eq!(room.says(true), "This came from up there.");
+        assert!(room.next.hints()[1].starts_with("Press V"));
+        room.feet = Some(FLOOR);
+        room.looks_beside = true;
+        assert_eq!(room.next(true), Next::Outside);
+    }
+
+    #[test]
     fn a_leap_changes_nothing_of_what_there_is_to_do() {
         let mut room = room([take::CROWN, gust::DOWN, tower::WATER], FLOOR);
         room.leads.climb = Climb::Tries(0.0);
@@ -449,10 +477,10 @@ mod tests {
         for feet in [stand(Bay::Pool), lump, lump + Vec3::Y * 0.6] {
             room.feet = Some(feet);
             room.next = room.next(false);
-            assert_eq!(room.next, Next::Climbs, "{feet}");
+            assert_eq!(room.next, Next::Rests, "{feet}");
         }
         // Nor does one on the airbed, or on the deck.
-        let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
+        let bed = room.bed().position;
         for high in [0.0, 0.4, 0.8] {
             room.feet = Some(bed + Vec3::Y * high);
             assert_eq!(room.next(false), Next::Aboard, "{high}");

@@ -87,9 +87,8 @@ const OUTFITS: [(Bay, Outfit); PEOPLE] = [
                 cloth: 0xd8432c,
                 trim: Some(0xfff2dc),
             },
-            Bottom::Shorts(0xf0e8d6),
+            Bottom::Trousers(0xf0e8d6),
         )
-        .socks()
         .bands(0xf2ead8),
     ),
     (
@@ -345,7 +344,7 @@ impl Cast {
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
         let pictures = Bay::ALL.map(|bay| {
             let last = self.film.len().saturating_sub(1);
-            ((room.t(bay) * RATE).round() as usize).min(last)
+            ((room.shown(bay) * RATE).round() as usize).min(last)
         });
         self.crowd.draw(scene, |index| {
             let (bay, _) = OUTFITS.get(index)?;

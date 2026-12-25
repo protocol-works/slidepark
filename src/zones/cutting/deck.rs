@@ -10,7 +10,7 @@ use super::gust::{
     self, BED, CANOPY, CANVAS, CLOTH, FLYERS as THINGS, HATS, HOOP, PAGES, PARASOL, RUG, TOWEL,
 };
 use super::mats::{Works, place, plank, slab};
-use super::plan::{Bay, LEDGE, LEDGE_AT};
+use super::plan::{Bay, LEDGE, LEDGE_AT, TOP_AT};
 use super::state::{Cutting, FLYERS};
 use crate::assets::TexKind;
 use crate::interact::kit::{Parts, plain};
@@ -168,7 +168,8 @@ pub fn build(
     // A rail along the front and beside the pool, with a gap where one comes up.
     let steel = plain(0xf2ece0, 0.35, 0.2);
     let mut rail = Parts::new();
-    let posts: [&[Vec3]; 2] = [
+    let side = high.x - 0.06;
+    let posts: [&[Vec3]; 3] = [
         &[
             Vec3::new(low.x + 0.08, LEDGE, high.y - 0.08),
             Vec3::new(1.05, LEDGE, high.y - 0.08),
@@ -179,6 +180,14 @@ pub fn build(
             Vec3::new(low.x + 0.08, LEDGE, -4.6),
             Vec3::new(low.x + 0.08, LEDGE, -6.4),
             Vec3::new(low.x + 0.08, LEDGE, low.y + 0.1),
+        ],
+        // Beside the tower and under its platform.
+        &[
+            Vec3::new(side, LEDGE, high.y - 0.08),
+            Vec3::new(side, LEDGE, -2.6),
+            Vec3::new(side, LEDGE, TOP_AT.1.y),
+            Vec3::new(side, LEDGE, -6.4),
+            Vec3::new(side, LEDGE, low.y + 0.1),
         ],
     ];
     for run in posts {
@@ -197,6 +206,16 @@ pub fn build(
         }
     }
     works.trinket(rail, steel, "cutting-rail");
+    // Beside the tower nobody gets off it, whatever they leap from: one goes over to the platform, or down to the pool.
+    works.solid(
+        Vec3::new(side - 0.03, LEDGE, TOP_AT.1.y),
+        Vec3::new(high.x + 0.10, LEDGE + 5.0, high.y),
+    );
+    works.solid(
+        // As high as a leap from the deck, and lower than what hangs before the platform.
+        Vec3::new(side - 0.03, LEDGE, low.y),
+        Vec3::new(high.x + 0.10, LEDGE + 1.25, TOP_AT.1.y),
+    );
 
     // What lies about. Every one has the middle of its upper side at its origin.
     let bed = |works: &mut Works<'_>, colour: u32| {
@@ -296,6 +315,9 @@ pub fn build(
         paper,
     })
 }
+
+/// How far something is lifted that trembles.
+const TREMBLES: f32 = 0.035;
 
 /// An airbed: so many patches along each of its tubes, and round it.
 pub fn airbed(along: u32, round: u32) -> Parts {
@@ -502,12 +524,23 @@ fn parasol(works: &mut Works<'_>) -> Vec<NodeId> {
 }
 
 impl Deck {
+    /// What the airbed is made of that comes down on the pool.
+    pub fn airbed(&self) -> Vec<NodeId> {
+        self.flyers[gust::CARPET].clone()
+    }
+
     /// Draws the moment that `room` has come to.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting, heads: &[Vec3; HATS]) {
-        let t = room.t(Bay::Deck);
+        let t = room.shown(Bay::Deck);
         for (index, nodes) in self.flyers.iter().enumerate() {
-            let mut pose = gust::flyer(index, t);
+            let mut pose = if index == gust::CARPET {
+                room.bed_at(t)
+            } else {
+                gust::flyer(index, t)
+            };
             pose.position.y -= room.low(FLYERS + index);
+            // It lies still long before it flies: what trembles then is not its time but the thing.
+            pose.position.y += TREMBLES * room.trembles(Bay::Deck).max(0.0);
             for node in nodes {
                 place(scene, *node, pose);
             }

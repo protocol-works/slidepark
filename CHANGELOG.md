@@ -27,6 +27,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The line with what there is to do never falls back to an earlier one when the diamond comes off. Whoever swims sees
   bubbles come up past them, sinks slowly when they do nothing and no longer rises by backing off. Things can be taken
   from three metres away.
+- The Cutting Room after somebody played it who knew nothing about it. It teaches one thing: what came down from up there
+  goes back when time does, and takes along whoever stands on it. The airbed lies on the water, or on the splash, and can
+  be climbed onto from every side with one press; it sags a little, nobody walks off it by accident, and in its corner the
+  goggles now say "Ride it back". Pressed beside it, it goes back to the deck, and is down again afterwards. What one
+  stands on says where it came from, and up on the deck each thing in the air says which is the next step, up to the
+  slide. After the key the objective names the tower, the chain and the sun deck; the hint key goes by the key, the splash
+  and where one stands. The wheels tremble at the first touch either way and knock at both ends, each dial has a picture
+  of what it winds, and its needle stays where a hand left it while the goggles run the picture back. The goggles run it
+  back only for somebody who is in the picture.
 - The depot of the last lap after somebody played it who knew nothing about it. The late tram has a bracket at either end,
   over the headlamp: two brass hooks and the pale mark of a board, which can be seen from across the shed. Whoever has
   the board in hand can hang it from a few steps away, wherever on the front they look, or throw it there, and it leaves
@@ -83,9 +92,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every attempt there was goes round the walls hand in hand and down the drain, and the player goes after them.
 - The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
   a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
-  backwards. What stands still in the picture bears whoever climbs it: a splash torn into tongues and mist, three
-  metres high, and a stair of airbeds, towels, a swimming ring and a deck chair that a gust has taken along, once out
-  over the pool. The three need each other: an airbed that the gust carries off comes to rest on the splash, and goes
+  backwards. What stands still in the picture bears whoever climbs it: a splash torn into tongues and mist,
+  and a stair of airbeds, towels, a swimming ring and a deck chair that a gust has taken along, once out
+  over the pool. The three need each other: an airbed that the gust carries off comes to rest on the pool, or on the splash if that stands there, and goes
   back up with whoever stands on it when they look through the diamond. The way it came stays in the air as
   film-coloured pictures of it, as all that a take has gone through does: a train of bathing costumes, crowns inside
   a crown, pages along their own way, which open like a fan once all three stand still. What is taken out of the
@@ -96,9 +105,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   into the reel, and the slide turns into a tunnel of film. Wheels that run freely and floors that come and go are
   there for any room.
 - The Cutting Room leads up into its picture: its line says what there is to do in the state the room is in, and the
-  hint key has three plainer ones for each. A gust that is left hanging shows where its airbed will come down, and an
-  airbed with nothing under it shows the splash it belongs on. Whoever looks through the diamond from the ground only
-  looks: what was made ready is there again afterwards, and a wheel turned with the goggles on stays turned.
+  hint key has three plainer ones for each. A gust that is left hanging shows where its airbed will come down. Whoever
+  looks through the diamond from the ground only looks: what was made ready is there again afterwards, and a wheel
+  turned with the goggles on stays turned.
 - The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
   like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
   place in August 1988. Three in a row, and a wave of light runs off to the far end: behind it every picture is that
@@ -772,10 +781,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whoever played the visits to Terminus one after the other found the two hands that are held up there clapped already: the
   third visit began with a clap nobody had made, and a third of the clock was open for nothing on the last.
 - Whoever swam into the whale's slide low under the lifted basket got stuck in its mouth instead of sliding.
-- In the Cutting Room the splash that shows where the airbed belongs looks like water: a pale, glassy likeness of the real
-  one, with its foam. The trees behind the pool no longer end in a straight edge or a flat black trunk, the water that is
-  held still looks like water rather than green glass, the hedge has leaves on its top, and the slide out of it bends
-  away without a joint one sees.
+- In the Cutting Room the splash no longer looks like a way up to the sun deck, nor does the ladder of the lifeguard's
+  chair, half of whose rungs are gone. Nobody gets off the deck on the side of the tower, where one ended up on the
+  grass behind the hedge. The airbed does not hang over calm water any more, the lifeguard has both legs, the hedge
+  goes on under the slide, and the edge of the picture is no black slab seen from inside. The pages that come past
+  one's shoulders at the end do so one by one, and no longer flicker.
+- In the Cutting Room the trees behind the pool no longer end in a straight edge or a flat black trunk, the water that
+  is held still looks like water rather than green glass, the hedge has leaves on its top, and the slide out of it
+  bends away without a joint one sees.
 - The slides of the last lap end in round holes: the tubes had corners against the light. The last tube of the Deep
   Sky's slide fades into the sea instead of ending in it, the tube on the way back opens in its bank of cloud
   instead of behind a grey plate, the shadow on the screen of the film slide sits in its trough, and the film one

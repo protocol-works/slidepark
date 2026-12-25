@@ -23,6 +23,7 @@ use crate::world::{LoadOptions, World};
 use crate::zone::{Collider, Pose};
 use crate::zones::CUTTING;
 
+mod airbed;
 mod naive;
 mod rides;
 
@@ -163,6 +164,11 @@ fn the_wheel_reaches_every_moment_and_lingers_at_three() {
         "{}",
         room.t(Bay::Pool)
     );
+}
+
+/// Where the airbed lies when the pool is at `pool`.
+fn lies(pool: f32) -> Vec3 {
+    gust::bed(gust::DOWN, take::holds(pool)).position
 }
 
 /// What bears somebody in `bay`.
@@ -309,7 +315,10 @@ fn one_gets_from_the_crown_onto_the_airbed_but_from_neither_to_the_ledge() {
     // With both of them there.
     let mut all = solid.clone();
     let mut put = |index: usize, t: f32| {
-        let (top, _) = perch(index, t).expect("it bears");
+        let (mut top, _) = perch(index, t).expect("it bears");
+        if index == FLYERS + gust::CARPET {
+            top = lies(CROWN);
+        }
         let mut own = set::solid(index);
         match &mut own {
             Collider::Mesh { position, .. } => *position += top,
@@ -340,7 +349,7 @@ fn one_gets_from_the_crown_onto_the_airbed_but_from_neither_to_the_ledge() {
     // And on its way it stays clear of what stands high.
     for k in 0..=200 {
         let t = gust::GUST + (gust::DOWN - gust::GUST) * k as f32 / 200.0;
-        let at = gust::flyer(gust::CARPET, t).position;
+        let at = gust::bed(t, take::holds(CROWN)).position;
         for n in 0..90 {
             let a = n as f32 * PI / 45.0;
             let r = take::leans(1.0);
@@ -488,7 +497,7 @@ fn the_script_stops_the_take_where_it_means_to() {
     // The three things that hang highest at the crown are where the script leaves them.
     let mut game = game();
     play(&mut game, until("climb-6"));
-    let top = gust::flyer(gust::CARPET, gust::DOWN).position;
+    let top = lies(CROWN);
     let off = game.player().feet - top;
     assert!(
         off.y.abs() < 0.08 && off.with_y(0.0).length() < 0.4,

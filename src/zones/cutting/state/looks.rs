@@ -1,8 +1,10 @@
-//! What the goggles do to the takes: whoever looks back from the ground only looks, wherever they stand. What has run
-//! back runs on again when the goggles come off, and only what has taken somebody along stays where it went.
+//! What the goggles do to the takes: whoever looks back from the ground of the picture only looks, and from outside of
+//! it nothing runs at all. What has run back runs on again when the goggles come off, and only what has taken somebody
+//! along stays where it went. The needles of the wheels show all the while where a hand has left them.
 
+use super::super::plan::DEEP;
 use super::super::take::LONG;
-use super::{Bay, Cutting};
+use super::{Bay, Cutting, Hold};
 
 /// How fast what somebody has only looked at runs on again, in seconds of the take per second, and how
 /// near to where it stood that is over.
@@ -10,6 +12,8 @@ const RUNS_ON: f32 = 9.0;
 const THERE: f32 = 0.003;
 /// For how long after a hand was on its wheel a take does not run back.
 const HELD: f32 = 2.0;
+/// Up to where along Z somebody in the gate is in the picture.
+const SILL: f32 = 0.45;
 /// How far a take has to have run back for somebody to have seen it, in seconds of its wheel.
 const SEEN: f32 = 0.3;
 
@@ -65,16 +69,33 @@ impl Cutting {
         on
     }
 
-    /// Whether the take of `bay` has somebody now, whom it takes back with it to what takes them on.
-    fn takes_along(&self, bay: Bay) -> bool {
-        self.feet.is_some_and(|feet| {
-            Bay::at(feet).is_some() && self.runs_back(bay) && self.stops(bay, feet) > 0.0
-        })
-    }
-
     /// Whether the hand has let go of the wheel of `bay` for long enough for time to run back there.
     pub(super) fn let_go_of(&self, bay: Bay) -> bool {
         self.rests[bay as usize] > HELD
+    }
+
+    /// Whether whoever is here, or what they stand on, is in the picture.
+    pub(super) fn is_in_it(&self) -> bool {
+        self.hold != Hold::Firm
+            || self
+                .feet
+                .is_some_and(|feet| (DEEP - 2.0..SILL).contains(&feet.z))
+    }
+
+    /// Moves the needles on, where the takes have moved by `moved` and the hands on the wheels by `hands`: they show
+    /// where a hand has left a wheel for as long as time only runs back to be looked at, and then where it is.
+    pub(super) fn point(&mut self, dt: f32, moved: [f32; 3], hands: [f32; 3]) {
+        for index in 0..3 {
+            let turned = self.reels[index].turned();
+            let needle = &mut self.needles[index];
+            let waits = self.beside || matches!(self.glances[index], Glance::From(_));
+            *needle = if waits {
+                (*needle + hands[index]).clamp(0.0, LONG)
+            } else {
+                let left = turned - (*needle + moved[index]);
+                turned - left * (-10.0 * dt).exp()
+            };
+        }
     }
 
     /// Whether something has run back only because somebody looks.

@@ -315,13 +315,15 @@ fn gate(works: &mut Works<'_>) {
     works.fix(brass, m.brass, "cutting-gate");
     works.fix(gilt, m.gilt, "cutting-gate-gilt");
     works.fix(black, m.iron, "cutting-gate-iron");
-    let iron = m.iron.with_color_hex(0x3a3532);
+    // Whoever stands in the picture sees it from its dark side, and it is no hole in that: there is a little light in
+    // it, and more in its holes, as behind every film.
+    let iron = m.iron.with_color_hex(0x4a413a).with_emissive(0.16);
     works.fix(edge, iron, "cutting-gate-edge");
     for (parts, look, name) in [
         (strips, m.gilt, "cutting-gate-strips"),
         (
             holes,
-            StandardMaterial::from_hex(0x0c0a09),
+            StandardMaterial::from_hex(0xffc58a).with_emissive(0.42),
             "cutting-gate-holes",
         ),
     ] {
