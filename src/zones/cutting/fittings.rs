@@ -190,12 +190,14 @@ pub fn chair(works: &mut Works<'_>) {
     let top = HOOK + Vec3::Y * 0.075;
     hook.bent(
         &[
-            top + Vec3::new(0.03, 0.03, -0.2),
-            top + Vec3::new(0.0, 0.02, -0.03),
+            // From under the corner of the seat.
+            Vec3::new(5.20, 1.72, -2.92),
+            top + Vec3::new(-0.07, 0.10, -0.11),
+            top + Vec3::new(0.0, 0.02, -0.035),
             top + Vec3::new(0.0, -0.012, 0.0),
-            top + Vec3::new(0.0, 0.015, 0.028),
+            top + Vec3::new(0.0, 0.020, 0.032),
         ],
-        0.006,
+        0.009,
         8,
     );
     works.trinket(hook, works.m.brass, "cutting-hook");

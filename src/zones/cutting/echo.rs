@@ -197,7 +197,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
         None => cloth,
     };
     let count = DIVES * ARMS / 2;
-    let divers = [(0.70, 0.30), (0.26, 0.20)].map(|(dense, glow)| {
+    let divers = [(0.50, 0.26), (0.20, 0.16)].map(|(dense, glow)| {
         many(
             costume(),
             gel(cloth, dense, glow, 0.25),
@@ -220,7 +220,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
             .with_translucency(0.0, 0xffffff),
         None => paper,
     };
-    let pages = [(0.60, 0.36), (0.34, 0.30)].map(|(dense, glow)| {
+    let pages = [(0.42, 0.30), (0.24, 0.24)].map(|(dense, glow)| {
         many(
             sheet_of_paper(4, 3),
             // Each side has a print of its own, and nobody reads one through the other.
@@ -247,7 +247,8 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     let keys = many(brass, gold, KEYS * WAYS, "cutting-keys", false);
     let beds = many(
         airbed(16, 8),
-        gel(cloth, 0.34, 0.28, 0.6),
+        // Without its stripes, and thin: the airbed that is there is the only one that looks like one.
+        gel(veil, 0.13, 0.12, 0.0),
         BEDS,
         "cutting-beds",
         true,
@@ -499,9 +500,11 @@ impl Echo {
             let k = slot as f32 / (BEDS - 1) as f32;
             let then = gust::trail(k);
             let own = ease(trail * 1.5 - 0.5 * k, 0.0, 1.0) * ease(t - then, 0.05, 0.3);
-            // And where it will go, the other way round, for whoever leaves it hanging.
-            let own = own.max(ease(ahead * 1.5 - 0.5 * (1.0 - k), 0.0, 1.0));
+            // And where it will go, the other way round, for whoever leaves it hanging. None of them lies on the
+            // water or low over it, where from the hall it would look like an airbed that is there.
             let pose = room.bed_at(then);
+            let own = own.max(ease(ahead * 1.5 - 0.5 * (1.0 - k), 0.0, 1.0));
+            let own = own * ease(pose.position.y, 2.1, 2.5);
             Some((pose, Vec3::splat(own * (0.86 - 0.22 * k)), k))
         });
 

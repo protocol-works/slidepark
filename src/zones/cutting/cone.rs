@@ -12,8 +12,8 @@ use crate::interact::spec::Pose3;
 
 /// Where the cone is held, and by when it is empty and let go of.
 pub const HELD: Vec3 = Vec3::new(6.22, 1.10, -2.12);
-pub const TIPS: f32 = 5.7;
-pub const LET_GO: f32 = 8.2;
+pub const TIPS: f32 = 5.5;
+pub const LET_GO: f32 = 5.9;
 /// How high the cone is, and how large the ice cream on it.
 const HIGH: f32 = 0.13;
 const SCOOP: f32 = 0.036;

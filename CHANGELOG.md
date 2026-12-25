@@ -36,6 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and where one stands. The wheels tremble at the first touch either way and knock at both ends, each dial has a picture
   of what it winds, and its needle stays where a hand left it while the goggles run the picture back. The goggles run it
   back only for somebody who is in the picture.
+- The Cutting Room after its second player, who got out. The slide takes nobody along who only stands before it: until
+  it runs one gets as far as to where its chain hangs, and then it takes a step. The board, the dial of the right wheel
+  and the line with what there is to do name the lifeguard and the key, and the first turn of that wheel sends the
+  lifeguard back from a fallen ice cream and over to under the tower with both arms up. The key hangs on an arm beside
+  the lifeguard's chair, clear of its legs, and the lifeguard makes room. The attendant at the valve stands beside it
+  and not where the player does. The trail of the airbed is a thin veil without stripes, and none of it lies on the
+  water; for as long as the airbed hangs in the air the line says which wheel brings it down. Before the picture the
+  reminder of the goggles says that they only do something in it, and the table in the middle sends whoever looks at it
+  on to the wheels.
 - The depot of the last lap after somebody played it who knew nothing about it. The late tram has a bracket at either end,
   over the headlamp: two brass hooks and the pale mark of a board, which can be seen from across the shed. Whoever has
   the board in hand can hang it from a few steps away, wherever on the front they look, or throw it there, and it leaves

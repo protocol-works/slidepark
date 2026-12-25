@@ -16,7 +16,7 @@ def face(size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(ROOT / "assets/shared/fonts/Inter-SemiBold.ttf"), size)
 
 
-def board(title: str, lines: list[tuple[str, str]], foot: str, ground, ink) -> Image.Image:
+def board(title: str, lines: list[tuple[str, str]], foot: str, ground, ink, sizes=(50, 32)) -> Image.Image:
     made = Image.new("RGB", (512, 1024), ground)
     draw = ImageDraw.Draw(made)
     draw.rounded_rectangle((18, 18, 493, 1005), 34, outline=ink, width=7)
@@ -33,8 +33,8 @@ def board(title: str, lines: list[tuple[str, str]], foot: str, ground, ink) -> I
     draw.line((90, 186, 422, 186), fill=ink, width=5)
     step = 640 // len(lines)
     for k, (what, more) in enumerate(lines):
-        centred(222 + k * step, what, 50)
-        centred(222 + 62 + k * step, more, 32)
+        centred(222 + k * step, what, sizes[0])
+        centred(222 + round(1.24 * sizes[0]) + k * step, more, sizes[1])
     centred(900, foot, 32)
     return made
 
@@ -46,9 +46,9 @@ def main() -> None:
         ("Tea", "hot again, later"),
     ], "No refunds before", CREAM, RED), (0, 0))
     sheet.paste(board("TODAY", [
-        ("A dive", "pool, left wheel"), ("A gust", "sun deck, middle"), ("The water", "slide, right wheel"),
-        ("A key is thrown", "a little later"),
-    ], "and as often as you like", BLUE, CREAM), (512, 0))
+        ("A dive", "pool, left wheel"), ("A gust", "sun deck, middle wheel"),
+        ("Lifeguard's key", "thrown, right wheel"),
+    ], "and as often as you like", BLUE, CREAM, (62, 40)), (512, 0))
     # Chips at the edges, where the iron shows.
     pick = random.Random(4)
     draw = ImageDraw.Draw(sheet)

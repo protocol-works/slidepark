@@ -26,6 +26,7 @@ use crate::zones::CUTTING;
 mod airbed;
 mod naive;
 mod rides;
+mod steps;
 
 const DT: f32 = 1.0 / 120.0;
 

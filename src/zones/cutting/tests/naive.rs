@@ -88,7 +88,7 @@ fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
     // The gust is left where it looks like a stair, over a deck that nobody gets up on.
     play(game, turns(Bay::Deck, gust::MOMENTS[0], gust::GUST));
     play(game, vec![Step::Wait(16.0)]);
-    told(game, "One of them comes down again");
+    told(game, "the airbed up there comes down");
 
     // The splash next, up to its end, and leaps there that lead nowhere.
     play(game, turns(Bay::Pool, MOMENTS[0], CROWN));
@@ -98,7 +98,7 @@ fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
         play(game, vec![Step::Jump, Step::Wait(1.2)]);
     }
     play(game, vec![Step::Wait(0.5)]);
-    told(game, "comes down again");
+    told(game, "the airbed up there comes down");
     let down: Vec<Vec3> = (0..last)
         .rev()
         .filter_map(|k| take::clot(k, CROWN))
