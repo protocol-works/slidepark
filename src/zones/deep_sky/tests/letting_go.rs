@@ -203,5 +203,45 @@ fn the_falling_star_lies_in_the_net() {
     let eye = rock.at + out.normalize() * (rock.radius - 0.7) + Vec3::Y * EYE_HEIGHT;
     assert!(eye.distance(CAUGHT) < 3.0, "{}", eye.distance(CAUGHT));
     assert!(out.length() > rock.radius + 0.3);
-    assert!(state::thing::DRIFTS <= 1.3);
+    const { assert!(state::thing::DRIFTS <= 1.3) };
+}
+
+/// Whoever swims at her, from wherever, is led round her and never gets in: her mouth is shut.
+#[test]
+fn nobody_swims_into_her() {
+    let hull = Hull::still(ROOST);
+    for k in 0..150 {
+        let (a, b) = (k as f32 * 2.399, (k as f32 * 0.137).fract() * 2.0 - 1.0);
+        let way = Vec3::new(a.cos(), b, a.sin()).normalize();
+        // At her middle, at her lips and at her tail.
+        let to = [Vec3::ZERO, Vec3::NEG_Z * 6.5, Vec3::Z * 4.0][k % 3];
+        let to = ROOST.place(to);
+        // From the nearest water that way: she is long, and it may lie along her.
+        let clear = |far: &f32| {
+            let feet = to - way * *far;
+            let near = |up: f32| hull.against(feet + Vec3::Y * up, 1.5).is_some();
+            ![0.3, 1.0, 1.7].into_iter().any(near)
+        };
+        let far = (6..90).map(|far| far as f32).find(clear).expect("water");
+        let mut faller = Faller::at(to - way * (far + 2.0));
+        faller.walks.wet = true;
+        let mut worst = (0.0_f32, Vec3::ZERO);
+        for _ in 0..60 * 10 {
+            // The player pulls at the water, and the room has the last word.
+            let walks = &mut faller.walks;
+            let on = (to - walks.feet).normalize_or_zero();
+            let speed = on * 4.4 + (walks.velocity - on * 4.4) * (-2.4 * TICK).exp();
+            (walks.look, walks.velocity) = (on, speed);
+            if let Some(speed) = faller.flight.step(TICK, &faller.walks, &mut faller.sag) {
+                faller.walks.velocity = speed;
+            }
+            faller.walks.feet += faller.walks.velocity * TICK;
+            let eye = faller.walks.feet + Vec3::Y * EYE_HEIGHT;
+            let deep = hull.against(eye, 0.0).map_or(0.0, |(deep, _)| deep);
+            if deep > worst.0 {
+                worst = (deep, hull.own(eye));
+            }
+        }
+        assert!(worst.0 < 0.15, "{way} to {to}: in her at {worst:?}");
+    }
 }

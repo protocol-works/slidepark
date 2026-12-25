@@ -27,6 +27,9 @@ pub struct Hull {
     pub from: f32,
 }
 
+/// How far along her her head is as wide as her lips are for whoever swims at them.
+const BLUNT: f32 = 0.06;
+
 /// How steep her skin may be to stand on: the least its way out points up.
 const STANDS: f32 = 0.45;
 
@@ -82,6 +85,32 @@ impl Hull {
             let deep = inside * wide.min(tall) * plan::SIZE;
             (deep, self.berth.turn * Vec3::new(out.x, out.y, 0.0))
         })
+    }
+
+    /// The same for whoever swims, who must not get in at her lips either: out is away from her skin along her
+    /// too, not only straight out from her middle.
+    pub fn shuts(&self, at: Vec3, spare: f32) -> Option<(f32, Vec3)> {
+        let own = self.own(at);
+        let s = own.z / body::LENGTH + 0.5;
+        let spare = spare / plan::SIZE;
+        // Her lips are as blunt as a head.
+        if self.from <= 0.0 && (-spare / body::LENGTH..0.0).contains(&s) {
+            let (top, bottom, wide) = girth(BLUNT)?;
+            let within = own.x.abs() < wide && (bottom..top).contains(&own.y);
+            return within.then(|| {
+                let deep = (spare + s * body::LENGTH) * plan::SIZE;
+                (deep, self.berth.turn * Vec3::NEG_Z)
+            });
+        }
+        let (deep, out) = self.against(at, spare * plan::SIZE)?;
+        // Towards her lips she gets thinner: how much from here on, for each metre of her.
+        let half = |s: f32| girth(s).map(|(top, bottom, wide)| (top - bottom) * 0.25 + wide * 0.5);
+        let (Some(before), Some(after)) = (half((s - 0.01).max(0.0)), half(s + 0.01)) else {
+            return Some((deep, out));
+        };
+        let along = -(after - before) / (0.02 * body::LENGTH);
+        let along = self.berth.turn * Vec3::Z * along.clamp(-3.0, 3.0);
+        Some((deep, (out + along).normalize_or(out)))
     }
 
     /// How high her back is over or under `feet`, and the way out of it there. Nothing beside her, and

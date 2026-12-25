@@ -52,7 +52,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     }
     let light = daylight(in.world_pos, n);
     let round = water_colour(n) * 1.25;
-    return vec4<f32>(drowned(sand * mix(round, light, shade) * 1.15, in.world_pos), 1.0);
+    // It has no edge: far off it is lost in the water.
+    let lost = smoothstep(34.0, 88.0, far);
+    let c = drowned(sand * mix(round, light, shade) * 1.15, in.world_pos);
+    return vec4<f32>(mix(c, water_colour(normalize(in.world_pos - scene.camera_pos.xyz)), lost), 1.0);
 }
 "#;
 
@@ -93,7 +96,7 @@ fn shades() -> [[f32; 4]; 6] {
 }
 
 /// How high the sand lies at `(x, z)`.
-fn sand(x: f32, z: f32) -> f32 {
+pub(super) fn sand(x: f32, z: f32) -> f32 {
     let dunes = 0.55 * (x * 0.13 + 1.3 * (z * 0.07).sin()).sin() * (z * 0.11 + 0.4).cos();
     let far = Vec2::new(x, z).length();
     let rises = ((far - 34.0) / 30.0).clamp(0.0, 1.0).powi(2) * 9.0;
@@ -182,13 +185,14 @@ pub fn add(
 
 fn dunes() -> MeshData {
     const CELLS: u16 = 96;
-    const WIDE: f32 = 170.0;
+    const FAR: f32 = 130.0;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for j in 0..=CELLS {
         for i in 0..=CELLS {
             let k = Vec2::new(f32::from(i), f32::from(j)) / f32::from(CELLS) * 2.0 - 1.0;
-            // Finer in the middle.
-            let at = k * (0.35 + 0.65 * k.abs()) * WIDE * 0.5;
+            // Round, and finer in the middle.
+            let far = k.x.abs().max(k.y.abs());
+            let at = k.normalize_or_zero() * (far * (0.25 + 0.75 * far) * FAR);
             let y = sand(at.x, at.y);
             let slope = |dx: f32, dz: f32| sand(at.x + dx, at.y + dz) - y;
             let n = Vec3::new(-slope(0.3, 0.0), 0.3, -slope(0.0, 0.3)).normalize();

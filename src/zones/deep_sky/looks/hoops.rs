@@ -9,6 +9,7 @@ use relic::prelude::*;
 
 use super::super::plan::{self, BED, HOOP as WIDE};
 use super::super::state::Sky;
+use super::bed::sand;
 use super::sparks::{self, Spark};
 use super::unseen;
 use crate::interact::kit::Parts;
@@ -89,7 +90,21 @@ impl Hoops {
             }
             // The pole, with a collar and two scrolls that hold the hoop.
             let foot = on(PI, WIDE + 0.17);
-            poles.rod(foot.with_y(BED - 0.5), foot, POLE, 14);
+            poles.rod(foot.with_y(BED - 1.5), foot, POLE, 14);
+            // It stands in a block of concrete, half in the sand.
+            poles.turned(
+                &[
+                    (0.0, -0.9),
+                    (0.44, -0.9),
+                    (0.42, 0.16),
+                    (0.36, 0.24),
+                    (0.10, 0.30),
+                    (0.0, 0.30),
+                ],
+                18,
+                foot.with_y(sand(foot.x, foot.z)),
+                Quat::IDENTITY,
+            );
             frames.turned(
                 &[
                     (0.0, -0.42),

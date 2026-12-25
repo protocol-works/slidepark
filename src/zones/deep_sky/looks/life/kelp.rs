@@ -5,7 +5,8 @@ use std::f32::consts::TAU;
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::super::super::plan::{BED, ISLANDS, LAWN};
+use super::super::super::plan::{ISLANDS, LAWN};
+use super::super::bed::sand;
 use super::super::ground::HEDGES;
 use super::super::water::sunken;
 use super::super::{hash, unseen};
@@ -57,6 +58,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// How deep a stand of it goes down into the sand.
+const ROOTS: f32 = 1.6;
+
 /// A dozen stalks of kelp together, thirty metres tall, standing at the origin.
 fn stand(blades: f32) -> MeshData {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
@@ -64,8 +68,10 @@ fn stand(blades: f32) -> MeshData {
         let roll = |k: u32| hash(stalk, 300 + k);
         let a = stalk as f32 * 2.399;
         let far = 4.6 * ((stalk as f32 + 0.5) / 12.0).sqrt();
-        let foot = Vec3::new(a.cos() * far, 0.0, a.sin() * far);
-        grow(&mut mesh, stalk, foot, 17.0 + 13.0 * roll(1), 1.0, blades);
+        // The sand is not level: every one of them comes up out of it.
+        let foot = Vec3::new(a.cos() * far, -ROOTS, a.sin() * far);
+        let tall = 17.0 + 13.0 * roll(1) + ROOTS;
+        grow(&mut mesh, stalk, foot, tall, 1.0, blades);
     }
     mesh
 }
@@ -199,11 +205,11 @@ pub fn add(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Vec<NodeId>
         .with_texture(0, register(scene, &picture))
         .with_double_sided(true);
     // Far off in the haze half the blades do, a little wider.
-    let wood = [0.82, 0.38].map(|blades| Geometry::custom(stand(blades)));
+    let wood = [0.66, 0.27].map(|blades| Geometry::custom(stand(blades)));
     let plant = |(x, z, turn, tall): (f32, f32, f32, f32)| {
         let far = Vec2::new(x, z).length() > 31.0;
         let mut mesh = unseen(wood[usize::from(far)].clone(), kelp.clone(), "kelp");
-        mesh.transform = Transform::from_translation(Vec3::new(x, BED - 0.3, z))
+        mesh.transform = Transform::from_translation(Vec3::new(x, sand(x, z), z))
             .with_rotation(Quat::from_rotation_y(turn))
             .with_scale(Vec3::new(1.0, tall, 1.0));
         scene.add(mesh)

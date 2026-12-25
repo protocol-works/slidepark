@@ -3,11 +3,11 @@
 
 use relic::prelude::*;
 
-use super::super::plan::{PUFFS, Puff};
+use super::super::plan::{HOOP, PUFFS, Puff};
 use super::super::state::Sky;
 use super::hers::{HERS_WGSL, Shine};
 use super::sky::MOON;
-use super::{hash, unseen};
+use super::{hash, hoops, unseen};
 use crate::interact::kit::Parts;
 use crate::sea::COMMON_WGSL;
 
@@ -121,6 +121,22 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 /// The clouds, and who presses which of them in.
 pub struct Puffs {
     nodes: Vec<NodeId>,
+    /// What lies of one of them before a pole that goes down through it.
+    sleeves: Vec<(usize, NodeId)>,
+}
+
+/// As far as a pole that stands in the vapour, and not to the far side of the round.
+fn sleeve(puff: &Puff, index: u32, pole: Vec3, wide: f32) -> Mesh {
+    const FAR_SIDE: &str = "if (dot(in.world_normal, d) < 0.0) { discard; }";
+    const END: &str = "let end = (-b + sqrt(root)) / a;";
+    let mut look = vapour(puff, index).with_double_sided(false);
+    look.wgsl = (look.wgsl.replace(FAR_SIDE, ""))
+        .replace(END, "let end = min((-b + sqrt(root)) / a, far / wide);")
+        .into();
+    let mut round = Parts::new();
+    let [low, high] = [-1.45, 0.65].map(|up| pole.with_y(puff.at.y + up * puff.radius));
+    round.rod(low, high.with_y(high.y.min(pole.y)), wide, 10);
+    unseen(Geometry::custom(round.mesh()), look, "puff-sleeve")
 }
 
 /// The heads of cloud `index`: one broad one to land on and others round it, some lower.
@@ -176,13 +192,24 @@ impl Puffs {
                 scene.add(mesh)
             })
             .collect();
-        Self { nodes }
+        let poles = hoops::feet().map(|at| at - Vec3::Y * (HOOP + 0.17));
+        let sleeves = (PUFFS.iter().enumerate())
+            .flat_map(|(k, puff)| poles.map(|pole| (k, puff, pole)))
+            .filter(|(_, puff, pole)| (*pole - puff.at).with_y(0.0).length() < puff.radius * 1.55)
+            .map(|(k, puff, pole)| {
+                let sleeve = sleeve(puff, k as u32, pole, hoops::POLE + 0.012);
+                (k, scene.add(sleeve))
+            })
+            .collect();
+        Self { nodes, sleeves }
     }
 
     pub fn show(&self, scene: &mut Scene, time: f32, sky: &Sky, shine: &Shine) {
-        for ((node, puff), sag) in self.nodes.iter().zip(&PUFFS).zip(&sky.sag) {
-            scene.set_visible(*node, !sky.wet);
-            if let Some(shader) = scene.shader_mut(*node) {
+        let all = (self.nodes.iter().copied().enumerate()).chain(self.sleeves.iter().copied());
+        for (k, node) in all {
+            let (puff, sag) = (&PUFFS[k], sky.sag[k]);
+            scene.set_visible(node, !sky.wet);
+            if let Some(shader) = scene.shader_mut(node) {
                 let off = (sky.feet - puff.at) / puff.radius;
                 let off = Vec2::new(off.x, off.z).clamp_length_max(0.9);
                 shader.uniforms[1] = [sag / puff.radius, off.x, off.y, time];

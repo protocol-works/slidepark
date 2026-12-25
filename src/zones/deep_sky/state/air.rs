@@ -527,8 +527,20 @@ fn turned_away(speed: Vec3, walks: &Walks) -> Vec3 {
         return speed;
     };
     let mut speed = speed;
-    for up in [0.3, 1.5] {
-        if let Some((deep, out)) = hull.against(walks.feet + Vec3::Y * up, 0.35) {
+    // Twice for a swimmer: what leads away from her below must not lead into her above.
+    let points: &[f32] = if walks.wet {
+        &[0.3, 1.0, 1.7, 1.0, 0.3, 1.7]
+    } else {
+        &[0.3, 1.5]
+    };
+    for up in points {
+        let at = walks.feet + Vec3::Y * up;
+        let skin = if walks.wet {
+            hull.shuts(at, 0.6)
+        } else {
+            hull.against(at, 0.35)
+        };
+        if let Some((deep, out)) = skin {
             if !walks.wet && out.y > 0.45 {
                 continue;
             }

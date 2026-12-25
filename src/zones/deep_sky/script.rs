@@ -114,7 +114,11 @@ pub fn solve() -> Vec<Step> {
         Step::WalkTo(Vec3::new(3.7, 0.0, 17.2)),
         Step::LookAt(Vec3::new(2.6, 1.5, 15.3)),
         Step::Wait(1.0),
-        Step::Shot("pebble"),
+        Step::ShotFrom {
+            name: "pebble",
+            eye: Vec3::new(4.4, 1.5, 18.6),
+            target: Vec3::new(-0.6, 3.2, 14.6),
+        },
         // The one that falls, from the rock of whoever has the net.
         Step::SprintTo(Vec3::new(6.0, 0.0, 17.3)),
         Step::Jump,
@@ -132,7 +136,12 @@ pub fn solve() -> Vec<Step> {
         Step::Wait(1.2),
         Step::LookAt(plan::CAUGHT),
         Step::Shot("in-the-net"),
-        Step::Wait(plan::GLOWS + plan::SLIPS + state::SOON),
+        Step::ShotFrom {
+            name: "the-catch",
+            eye: rock + Vec3::new(1.2, 2.0, -4.6),
+            target: rock + Vec3::new(-1.7, 1.6, -1.6),
+        },
+        Step::Wait(plan::GLOWS + plan::SLIPS + state::SOON + 1.3),
         Step::Shot("falling-star"),
         Step::Wait(1.4),
         Step::Goggles,
