@@ -712,7 +712,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   away without a joint one sees.
 - The slides of the last lap end in round holes: the tubes had corners against the light. The last tube of the Deep
   Sky's slide fades into the sea instead of ending in it, the tube on the way back opens in its bank of cloud
-  instead of behind a grey plate, and the shadow on the screen of the film slide sits in its trough.
+  instead of behind a grey plate, the shadow on the screen of the film slide sits in its trough, and the film one
+  slides on is calmer close by.
 - The slides of the last lap go past more quietly: the net of light in the last tube of the Deep Sky's slide, the rings
   of the two open troughs, and on the last river the glitter of the water and the gilt and stones of the bank are calmer
   right beside the rider, where they blinked more than three times a second. In the distance they are as they were.

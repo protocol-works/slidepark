@@ -200,8 +200,13 @@ pub fn build(works: &mut Works<'_>) -> Slide {
     let fall = works.mover(strands(), look, "cutting-fall", SPILL);
     // It lies in the bottom of the bore, and goes round the bend with it.
     let mut run = Parts::new();
-    run.sheet(28, 170, |u, v| {
+    // Where the ride's own tube begins it goes under the water in that, or it would lie on it until the scene
+    // changes and be gone after.
+    let under = (RIDDEN as f32 / LENGTHS as f32 + 0.01) / 0.44;
+    run.sheet(28, 120, |u, v| {
         let across = 2.0 * u - 1.0;
+        let sinks = 0.034 * ((v - 0.90) / 0.10).max(0.0);
+        let v = v * under;
         let runs = 1.0 - (1.0 - v / 0.03).max(0.0).powi(2);
         // As a skin of water that climbs the wall a little on the outside of the bend.
         let wide = runs * (0.52 + 0.025 * (v * 23.0).sin() + 0.012 * (v * 61.0).sin());
@@ -211,9 +216,9 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         let waves = 0.007 * (v * 150.0 + 4.0 * across * across).sin()
             + 0.005 * (v * 83.0 + across * 9.0).sin()
             + 0.006 * (across * 13.0 + (v * 17.0).sin() * 2.0).sin();
-        let r = BORE - 0.084 - deep * (0.022 + waves);
+        let r = BORE - 0.084 + sinks - deep * (0.022 + waves) * (1.0 - sinks / 0.034);
         let (s, c) = a.sin_cos();
-        (at - MOUTH + side * (r * s) - up * (r * c), [u, v])
+        (at - MOUTH + side * (r * s) - up * (r * c), [u, v / under])
     });
     let run = works.mover(run, look, "cutting-run", MOUTH);
     let splash = works.mover(rebounds(), look, "cutting-puddle", SPILL.with_y(0.0));
