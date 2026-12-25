@@ -144,36 +144,44 @@ impl Table<'_> {
     /// Turns to the heading and pitch.
     fn face(&mut self, yaw: f32, pitch: f32) -> BuildResult<()> {
         let pitch = pitch.clamp(-1.4, 1.4);
-        let way = yaw_forward(yaw) * pitch.cos() + Vec3::Y * pitch.sin();
-        let eye = self.game().player().view().eye;
-        self.play(Step::LookAt(eye + way * 4.0))
+        let view = self.game().player().view();
+        // Heading and pitch are those of whoever stands there, and they may stand on a wall.
+        let way = view.stance * (yaw_forward(yaw) * pitch.cos() + Vec3::Y * pitch.sin());
+        self.play(Step::LookAt(view.eye + way * 4.0))
+    }
+
+    /// How fast they go, in metres per second: along the ground they stand on, whichever way that is, or
+    /// through water. A room that takes them along or back does not count, only walls do.
+    fn pace(&self) -> f32 {
+        let player = self.game().player();
+        let own = player.view().stance.inverse() * player.velocity;
+        if player.swims() {
+            own.length()
+        } else {
+            own.with_y(0.0).length()
+        }
     }
 
     /// Walks this far forward and to the right, or until something is in the way.
     fn walk(&mut self, forward: f32, right: f32) -> BuildResult<()> {
         let far = forward.hypot(right).min(30.0);
-        let from = self.game().player().view().feet;
         let (mut gone, mut held) = (0.0, 0.0);
         while gone < far && held < BLOCKED {
-            let before = self.game().player().view().feet;
             self.tick(&Input {
                 forward: forward.clamp(-1.0, 1.0),
                 strafe: right.clamp(-1.0, 1.0),
                 ..Input::default()
             })?;
-            let step = (self.game().player().view().feet - before).with_y(0.0);
-            gone += step.length();
-            held = if step.length() < 0.25 * WALK_SPEED * TICK {
+            let pace = self.pace();
+            gone += pace * TICK;
+            held = if pace < 0.25 * WALK_SPEED {
                 held + TICK
             } else {
                 0.0
             };
         }
-        let made = (self.game().player().view().feet - from)
-            .with_y(0.0)
-            .length();
         if held >= BLOCKED {
-            println!("something is in the way after {made:.1} m");
+            println!("something is in the way after {gone:.1} m");
         }
         Ok(())
     }
