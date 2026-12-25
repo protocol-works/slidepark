@@ -387,6 +387,8 @@ pub struct Facts<'a> {
     pub struck: Option<usize>,
     /// The toy that was used since the last tick.
     pub used: Option<usize>,
+    /// The fixture the player has a hand on in this tick, for something that gives at the first touch.
+    pub working: Option<usize>,
     /// Whether the player reached out with an empty hand and there was nothing there to take: a wave.
     pub waves: bool,
     /// Whether the switch of the goggles has now been held down for a second ([`Acts::holds`]).
@@ -555,6 +557,9 @@ pub struct Acts {
     /// Whether it means something here to hold the switch of the goggles down for a second
     /// ([`Facts::held`]). They are switched only when it is let go before that.
     pub holds: bool,
+    /// What letting go of the thing in hand does now, if that is worth a prompt ("Set"): the key that uses
+    /// things does it then as well.
+    pub sets: Option<&'static str>,
     /// What the switch of the goggles leads to here, where the usual words do not do.
     pub leads_to: Option<&'static str>,
     /// Why the way out is shut, where the puzzle's own words do not do.
@@ -626,6 +631,7 @@ impl Acts {
         self.steps = 0;
         self.departs = None;
         self.toast = None;
+        self.sets = None;
         self.diamond = false;
         self.put = None;
         self.speed = None;
