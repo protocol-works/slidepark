@@ -370,7 +370,7 @@ impl Blooms {
                 mesh.refit_matrices(|index, matrix| {
                     if let Some(petal) = petals.get(index) {
                         *matrix = petal.at(t);
-                        matrix.w_axis.y -= fallen;
+                        matrix.w_axis.y += fallen * petal.goes();
                     } else if let Some(leaf) = self.leaves.get(index - petals.len()) {
                         *matrix = self.tunnel.leaf(leaf);
                     }

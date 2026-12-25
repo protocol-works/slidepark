@@ -88,8 +88,10 @@ impl Leaving {
     /// Hangs all that has nothing over it yet under one of them, but for what `stays`: `car` and `rails` under those,
     /// and of the rest what is called or is one of `high` over the car.
     pub fn sort(&self, scene: &mut Scene, stays: &[NodeId], [car, rails, high]: [&[NodeId]; 3]) {
-        // The wall with the doorways goes up as well, or it would come down through the car on its way out.
-        const HIGH: [&str; 9] = [
+        // The wall with the doorways goes up as well, or it would come down through the car on its way out, and so
+        // would the cords of the flags.
+        const HIGH: [&str; 10] = [
+            "bunting-cord",
             "late-trusses",
             "late-boards",
             "late-beams",
@@ -171,7 +173,7 @@ impl Apart {
 
     /// What hangs over everybody's heads and is not named.
     pub fn high(&self) -> impl Iterator<Item = NodeId> + '_ {
-        self.wheels.nodes()
+        self.wheels.nodes().chain(self.roof.hung.iter().copied())
     }
 
     /// What there is of the floor once that is torn.

@@ -202,16 +202,39 @@ pub struct Fresh {
 /// Rust and flakes on the paint of the wreck, whose sheet has a hundred dots to the metre: one repeat in half a metre.
 const FLAKES: Surface = Surface::grain(Grain::Stone, 0.5, 0.45, 1.0);
 
+/// Hangs a snippet of every coat, old and new, in the `scene`, where nobody ever sees one. The renderer readies what
+/// hangs in it, hidden or not, and keeps that ready: what is only put on when the goggles turn would hold up that frame.
+fn samples(scene: &mut Scene, coats: &[(NodeId, StandardMaterial, StandardMaterial)]) {
+    let mut looks: Vec<StandardMaterial> = Vec::new();
+    for look in coats.iter().flat_map(|(_, old, new)| [old, new]) {
+        if !looks.contains(look) {
+            looks.push(*look);
+        }
+    }
+    let mut snippet = Parts::new();
+    snippet.sheet(1, 1, |u, v| (Vec3::new(u, 0.0, v) * 0.01, [u, v]));
+    let snippet = Geometry::custom(snippet.mesh());
+    for look in looks {
+        let mesh = Mesh::new(snippet.clone(), look)
+            .with_name("late-sample")
+            .with_cast_shadow(false)
+            .with_pickable(false)
+            .with_reflect_in_mirrors(false);
+        let node = scene.add(mesh);
+        scene.set_visible(node, false);
+    }
+}
+
 impl Fresh {
     /// Finds them among what stands in the `scene`.
-    pub fn new(scene: &Scene, all: &Coats) -> Self {
+    pub fn new(scene: &mut Scene, all: &Coats) -> Self {
         let coats = all;
         let bricks = &coats.all[..BRICKS];
         let walls = (scene.meshes().iter())
             .filter(|mesh| bricks.iter().any(|(old, _)| like(old, &mesh.material)))
             .map(|mesh| (mesh.node, None))
             .collect();
-        let coats = (scene.meshes().iter())
+        let coats: Vec<_> = (scene.meshes().iter())
             .filter_map(|mesh| {
                 let (_, new) = coats.all.iter().find(|(old, _)| like(old, &mesh.material))?;
                 Some((mesh.node, mesh.material, *new))
@@ -221,6 +244,7 @@ impl Fresh {
             .filter(|mesh| like(&mesh.material, &all.wreck))
             .map(|mesh| (mesh.node, mesh.material))
             .collect();
+        samples(scene, &coats);
         Self {
             coats,
             flakes,

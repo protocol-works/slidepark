@@ -171,6 +171,8 @@ pub struct Lid {
     frames: Vec<NodeId>,
     trusses: Vec<NodeId>,
     pieces: Vec<Flock>,
+    /// What hangs from the trusses.
+    pub hung: Vec<NodeId>,
 }
 
 impl Lid {
@@ -227,6 +229,7 @@ impl Lid {
             frames,
             trusses,
             pieces,
+            hung: roof.hung,
         }
     }
 
