@@ -24,6 +24,7 @@
 //!
 //! The bell cord (`late/rings.rs`) can be pulled all the way.
 
+pub(crate) mod breath;
 mod evening;
 mod green;
 mod landing;
@@ -179,6 +180,7 @@ struct Show {
     rope: rings::Rope,
     passengers: passengers::Passengers,
     landing: landing::Landing,
+    breath: breath::Breath,
 }
 
 impl Show {
@@ -274,6 +276,7 @@ impl Show {
             .or_else(|| whale::Whale::eye(ride).filter(|eye| eye.length() < 60.0));
         (self.passengers).show(scene, (ride, time), &drawn, &self.rings, sight);
         (self.landing).show(scene, (ride, time), at + Vec3::Y * 1.76);
+        self.breath.hold(scene, breath::after(ride));
     }
 }
 
@@ -413,6 +416,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         .collect();
     let shots = shots();
     let ride = ride(&clock);
+    let breath = breath::Breath::of(&scene);
     let mut show = Show {
         clock,
         aboard,
@@ -432,6 +436,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         rope,
         passengers,
         landing,
+        breath,
     };
     show.show(&mut scene, 0.0);
     Ok(Link {

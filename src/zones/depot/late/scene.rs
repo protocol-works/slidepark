@@ -26,6 +26,7 @@ use super::{Kit, Today, booth, lost, sky, stage, worn};
 use crate::interact::film::Year;
 use crate::interact::spec::{Effect, EffectKind, Trigger};
 use crate::interact::things;
+use crate::links::late::breath::Breath;
 use crate::shared::Shared;
 use crate::zones::guests::Act;
 use crate::zones::guests::summer::Holiday;
@@ -83,6 +84,7 @@ pub struct Show {
     fresh: Fresh,
     /// The light of the shed as it was built, which fades as the night comes in.
     light: Shared<Option<Light>>,
+    breath: Shared<Option<Breath>>,
     /// The two lamps under the roof of the car.
     saloon: [usize; 2],
     /// The lamps that shine out of the car.
@@ -246,6 +248,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         dust: Dust::new(scene, kit),
         fresh,
         light: Shared::new(None),
+        breath: Shared::new(None),
         saloon,
         aglow,
         beckons: [over_the_shelf, by_the_cap],
@@ -461,6 +464,8 @@ impl Show {
                 put(scene, *node, nose, Quat::IDENTITY);
             }
         }
+        // At the very end, once everything has said how bright it is.
+        self.breath.borrow_mut().get_or_insert_with(|| Breath::of(scene)).hold(scene, leave::light(drives));
     }
 
     /// Turns the two lamps that want to be looked at down to `lamps`.
