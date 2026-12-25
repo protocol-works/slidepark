@@ -135,7 +135,7 @@ fn clear_the_mouth(scene: &mut Scene, rail: &Rail) {
     const APART: f32 = 1.2;
     const WIDE: f32 = 0.86;
     let length = rail.length();
-    let from = OPEN.1 * length - 2.5;
+    let from = OPEN.1 * length - 7.0;
     let many = ((length - from) / APART).ceil() as usize + 1;
     let points: String = (0..=many)
         .map(|k| rail.position((from + APART * k as f32).min(length)))
@@ -232,7 +232,7 @@ pub fn dress(
         scene,
         [
             (Vec3::X * -14.0, Vec3::X * 7.0, 3.6, 4.5),
-            (last - on * 13.0, last + on * 14.0, 4.5, 7.5),
+            (last - on * 14.2, last + on * 14.0, 4.8, 7.5),
         ],
     );
     clear_the_mouth(scene, rail);
