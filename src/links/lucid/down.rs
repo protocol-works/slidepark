@@ -25,7 +25,7 @@ use crate::zone::{Animator, BuildCtx, BuildResult};
 use crate::zones::deep_sky::looks::life::shoals::{BLUE, SILVER, School, Shoal};
 use crate::zones::deep_sky::looks::sky::VEIL_WGSL;
 use crate::zones::deep_sky::looks::water::sunken;
-use crate::zones::deep_sky::looks::{puffs, sky, unseen, water};
+use crate::zones::deep_sky::looks::{ground, puffs, sky, unseen, water};
 use crate::zones::deep_sky::plan::Puff;
 use crate::zones::guests::Act;
 use crate::zones::guests::summer::{Bottom, Casual, Holiday, Outfit, Top};
@@ -372,6 +372,11 @@ pub fn dress(
     ];
     let middle = crest.with_y(dives.surface + 0.7);
     let mut heavens = sky::Heavens::under(scene, ctx, middle, &[], &ways)?.murky(scene, MURK);
+    // The park one is on the way to.
+    let way: Vec<Vec3> = (0..=60)
+        .map(|k| rail.position(length * k as f32 / 60.0))
+        .collect();
+    let park = ground::from_afar(scene, ctx, middle, &way)?;
     // The last long bend is a round: its middle, to the left of the ride.
     let bend = 0.5 * (dives.down + 12.0 + dives.mouth - 7.0);
     let (on, right, _) = round(rail, bend, 0.0);
@@ -452,7 +457,7 @@ pub fn dress(
         for node in &fish {
             scene.set_visible(*node, wet);
         }
-        for node in &stars {
+        for node in stars.iter().chain(&park) {
             scene.set_visible(*node, !wet);
         }
         let there = (from..to).contains(&(s + 2.4));

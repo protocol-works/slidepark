@@ -38,18 +38,18 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let pores = noise2(q * vec2<f32>(5.0, 3.0)) * 0.6 + noise2(q * 13.0) * 0.4;
     let slope = vec2<f32>(noise2((q + vec2<f32>(e, 0.0)) * vec2<f32>(5.0, 3.0)) * 0.6 + noise2((q + vec2<f32>(e, 0.0)) * 13.0) * 0.4, noise2((q + vec2<f32>(0.0, e)) * vec2<f32>(5.0, 3.0)) * 0.6 + noise2((q + vec2<f32>(0.0, e)) * 13.0) * 0.4) - pores;
     let side = normalize(cross(smoothed, vec3<f32>(0.31, 0.90, 0.29)));
-    let n = normalize(smoothed + (side * slope.x + cross(smoothed, side) * slope.y) * 0.85 * close);
+    let n = normalize(smoothed + (side * slope.x + cross(smoothed, side) * slope.y) * 0.25 * close);
     let wet = model.custom[5].x;
     let g = model.custom[0].z;
     let front = mix(-8.6, 11.5, g);
     if (wet < 0.5 && in.uv.x > front) { discard; }
     let r = reflect(-view, n);
-    let gold = vec3<f32>(1.0, 0.58, 0.20);
-    let worn = (0.75 + 0.25 * noise2(vec2<f32>(in.uv.x * 9.0, in.uv.y * 14.0))) * mix(1.0, 0.55 + 0.75 * pores, close);
+    let gold = vec3<f32>(1.0, 0.72, 0.38);
+    let worn = (0.75 + 0.25 * noise2(vec2<f32>(in.uv.x * 9.0, in.uv.y * 14.0))) * mix(1.0, 0.80 + 0.33 * pores, close);
     // The light above her, the lamp of stars that she is, and what stands in the metal.
     var c = gold * worn * (0.10 + 0.55 * clamp(n.y * 0.6 + 0.4, 0.0, 1.0));
     c += gold * pow(max(r.y, 0.0), 3.0) * 1.1 + vec3<f32>(1.0, 0.85, 0.60) * pow(max(dot(r, normalize(vec3<f32>(0.25, 0.93, -0.26))), 0.0), 24.0) * 1.6;
-    c += vec3<f32>(0.45, 0.20, 0.75) * pow(1.0 - max(dot(n, view), 0.0), 3.0) * 0.55;
+    c += vec3<f32>(0.45, 0.20, 0.75) * pow(1.0 - max(dot(n, view), 0.0), 3.0) * 0.25;
     let brink = exp(-pow((in.uv.x - front) / 0.5, 2.0)) * step(0.001, g) * step(g, 0.999) * (1.0 - wet);
     c += vec3<f32>(0.75, 0.80, 1.0) * brink * 1.2;
     let keep = exp(-far * 0.45 * 0.021 * wet);

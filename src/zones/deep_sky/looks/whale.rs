@@ -77,7 +77,8 @@ fn left_eyed(mut look: ShaderMaterial) -> ShaderMaterial {
 const LOOK: Look<'static> = Look {
     stroke: (1.0, 0.5),
     bend: 0.0,
-    relief: 1.0,
+    // Its pores are laid out in her own metres, and here she is nearly four times as large.
+    relief: 0.35,
     wet: 0.75,
     straps: &[],
 };
@@ -214,7 +215,7 @@ impl Abroad {
             if let Some(shader) = scene.shader_mut(node) {
                 shader.uniforms[0] = [1.0, self.phase, 1.0, 0.0];
                 shader.uniforms[STROKE][1] = 0.22;
-                shader.uniforms[4] = [time, 0.86, 0.0, 0.0];
+                shader.uniforms[4] = [time, 0.45, 0.0, 0.0];
             }
         }
     }

@@ -4,6 +4,7 @@
 
 use std::f32::consts::{PI, TAU};
 
+use relic::core::sphere_mesh;
 use relic::prelude::*;
 
 use super::super::plan::{self, BED, HOOP as WIDE};
@@ -15,6 +16,8 @@ use crate::zone::{BuildCtx, BuildResult};
 
 /// How many bulbs a hoop has.
 const BULBS: u32 = 26;
+/// How thick the poles are.
+pub const POLE: f32 = 0.062;
 /// Seconds in which the bulbs swell and calm down.
 const SWELLS: f32 = 0.7;
 
@@ -29,10 +32,16 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let how = model.custom[0];
     // Two swells run up either side of it, no faster than somebody walks.
     let runs = 0.5 + 0.5 * cos((in.uv.x * 2.0 - how.z) * 6.2831853);
-    let c = vec3<f32>(1.0, 0.62, 0.26) * (0.5 + 1.1 * round) + vec3<f32>(1.0, 0.86, 0.62) * pow(round, 4.0) * 1.3;
+    // The glass glows amber, and what burns in it is far brighter than its edge.
+    let c = vec3<f32>(1.0, 0.56, 0.20) * (0.45 + 0.95 * round) + vec3<f32>(1.0, 0.86, 0.62) * pow(round, 7.0) * 5.4;
     return vec4<f32>(c * (how.x + how.w * runs) * exp(-far * 0.010), 1.0);
 }
 "#;
+
+/// Where the poles stand.
+pub fn feet() -> [Vec3; 5] {
+    plan::hoops().map(|(at, _)| at)
+}
 
 struct Hoop {
     at: Vec3,
@@ -80,7 +89,7 @@ impl Hoops {
             }
             // The pole, with a collar and two scrolls that hold the hoop.
             let foot = on(PI, WIDE + 0.17);
-            poles.rod(foot.with_y(BED - 0.5), foot, 0.062, 14);
+            poles.rod(foot.with_y(BED - 0.5), foot, POLE, 14);
             frames.turned(
                 &[
                     (0.0, -0.42),
@@ -96,9 +105,9 @@ impl Hoops {
                 Quat::IDENTITY,
             );
             for turn in [-1.0_f32, 1.0] {
-                let scroll: Vec<Vec3> = (0..=22)
+                let scroll: Vec<Vec3> = (0..=11)
                     .map(|i| {
-                        let k = i as f32 / 22.0;
+                        let k = i as f32 / 11.0;
                         let a = -0.4 + k * k * 7.2;
                         let r = 0.36 * (1.0 - 0.78 * k);
                         let middle = foot + side * (turn * 0.40) - Vec3::Y * 0.30;
@@ -108,20 +117,24 @@ impl Hoops {
                 frames.bent(&scroll, 0.017, 5);
             }
             let mut glass = Parts::new();
+            let mut bulb = sphere_mesh(1.0, 6, 12);
             let mut halos = Vec::new();
             for k in 0..BULBS {
                 let turn = (k as f32 + 0.5) / BULBS as f32;
                 let a = turn * TAU;
                 // One on either side of the channel.
                 for face in [-1.0, 1.0] {
-                    let foot = on(a, WIDE + 0.085) + way * (face * 0.07);
-                    let out = Quat::from_rotation_arc(Vec3::Y, way * face);
-                    glass.sheet(10, 6, |u, v| {
-                        let (b, c) = (-u * TAU, v * PI);
-                        let r = 0.062 * c.sin().max(0.0).powf(0.85);
-                        let q = out * Vec3::new(b.cos() * r, 0.080 * c.cos(), b.sin() * r);
-                        (foot + q, [turn, v])
-                    });
+                    let foot = on(a, WIDE + 0.085);
+                    frames.rod(foot, foot + way * (face * 0.034), 0.022, 5);
+                    for v in &mut bulb.vertices {
+                        v.uv[0] = turn;
+                    }
+                    let place = Mat4::from_scale_rotation_translation(
+                        Vec3::new(0.040, 0.050, 0.040),
+                        Quat::from_rotation_arc(Vec3::Y, way * face),
+                        foot + way * (face * 0.078),
+                    );
+                    glass.add(&bulb, place);
                 }
                 halos.push(Spark {
                     at: on(a, WIDE + 0.085),

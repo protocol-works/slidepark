@@ -21,8 +21,9 @@ pub type Hole = (Vec2, f32);
 const ROUND: usize = 72;
 const OUT: usize = 9;
 const DOWN: usize = 20;
-/// The row of the rock from which its picture lies flat under it, and the rows of a hole.
-const FLAT: usize = 11;
+/// The row of the rock from which its picture lies flat under it, about: that is where it turns under
+/// the island. And the rows of a hole.
+const FLAT: f32 = 7.0;
 const LIP: usize = 7;
 const WALL: usize = 6;
 /// How far round a hole the sand rolls over, and how far down it holds.
@@ -112,18 +113,19 @@ fn sheet(
     mesh
 }
 
-/// From vertex `first` of a sheet on, puts its picture on it from below: there the sheet is nearly
-/// level, and would be drawn out to threads. The row that begins it is there twice.
-fn lie_flat(mesh: &mut MeshData, first: usize) {
+/// Puts the picture of a sheet of `columns` on it from below, in every column from the row on that
+/// `first` gives: there the sheet is nearly level, and would be drawn out to threads.
+fn lie_flat(mesh: &mut MeshData, columns: usize, first: impl Fn(usize) -> usize) {
     let base = mesh.vertices.len();
-    let below: Vec<Vertex> = (mesh.vertices.iter().skip(first))
+    let below: Vec<Vertex> = (mesh.vertices.iter())
         .map(|v| Vertex::new(v.pos, v.normal, [v.pos[0], v.pos[2]]))
         .collect();
     mesh.vertices.extend(below);
     let (tris, _) = mesh.indices.as_chunks_mut::<3>();
-    for tri in tris {
-        if tri.iter().all(|i| usize::from(*i) >= first) {
-            *tri = tri.map(|i| (usize::from(i) - first + base) as u16);
+    for (k, tri) in tris.iter_mut().enumerate() {
+        let patch = k / 2;
+        if patch / (columns - 1) >= first(patch % (columns - 1)) {
+            *tri = tri.map(|i| (usize::from(i) + base) as u16);
         }
     }
 }
@@ -197,15 +199,22 @@ pub fn ground(island: &Island, seed: u32, hole: Option<Hole>) -> Ground {
         let y = -0.16 - island.deep * down * lean;
         Vec3::new(p.x, y, p.y)
     };
+    // How far down the rock each row is, all round alike: with a way of its own in every column the
+    // layers of the picture would run up and down in a zigzag.
+    let mut walked = [0.0; DOWN + 1];
+    for row in 0..DOWN {
+        let steps = (0..ROUND).map(|k| hangs(row, k).distance(hangs(row + 1, k)));
+        walked[row + 1] = walked[row] + steps.sum::<f32>() / ROUND as f32;
+    }
     let mut rock = sheet(DOWN + 1, columns, |row, column| {
         // In metres round the edge, and in metres down the rock from there.
-        let walked: f32 = (0..row)
-            .map(|row| hangs(row, column).distance(hangs(row + 1, column)))
-            .sum();
         let round = island.radius * std::f32::consts::TAU * turn(column);
-        (hangs(row, column), [round, walked])
+        (hangs(row, column), [round, walked[row]])
     });
-    lie_flat(&mut rock, FLAT * columns);
+    // The two pictures meet in a ragged line, as rock breaks.
+    lie_flat(&mut rock, columns, |column| {
+        (FLAT + 2.4 * noise(turn(column) * 17.0, 6.5, 17, seed + 13)).round() as usize
+    });
     if hole.is_some() {
         // Down through it, to where the rock outside comes in under it.
         let from = |row: usize, column: usize| {

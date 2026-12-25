@@ -131,6 +131,7 @@ struct Lit {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) at: vec2<f32>,
     @location(1) seed: f32,
+    @location(2) left: f32,
 };
 @vertex
 fn vs_main(v: VertIn) -> Lit {
@@ -139,11 +140,15 @@ fn vs_main(v: VertIn) -> Lit {
     let side = normalize(cross(away, along));
     let look = model.custom[0];
     let age = max(look.x - v.uv.x, 0.0);
-    let wide = max(look.z * (0.35 + 0.65 * smoothstep(0.0, 1.6, age)), length(away) * 0.0016);
+    // It runs out to nothing behind the star. What gets thinner than a point of the picture gets fainter.
+    let runs = pow(max(1.0 - age / look.y, 0.0), 1.6);
+    let own = look.z * (0.35 + 0.65 * smoothstep(0.0, 1.6, age)) * runs * smoothstep(0.0, 0.8, v.uv.x);
+    let wide = max(own, length(away) * 0.0016);
     var out: Lit;
     out.clip_pos = scene.view_proj * vec4<f32>(v.pos + side * v.uv.y * wide, 1.0);
     out.at = v.uv;
     out.seed = dot(v.pos, along);
+    out.left = own / wide;
     return out;
 }
 @fragment
@@ -158,7 +163,7 @@ fn fs_main(in: Lit) -> @location(0) vec4<f32> {
     // It comes to pieces as smoke does.
     let bits = 0.72 + 0.28 * sin(in.seed * 2.3 + sin(in.seed * 0.9) * 2.0) * smoothstep(0.4, 2.5, age);
     let tint = mix(vec3<f32>(0.55, 0.72, 1.0), vec3<f32>(1.0, 0.78, 0.45), exp(-age * 1.4));
-    return vec4<f32>(tint * (core + halo * 0.8 * bits) * left * look.w, 1.0);
+    return vec4<f32>(tint * (core + halo * 0.8 * bits) * left * in.left * look.w, 1.0);
 }
 "#;
 
@@ -379,7 +384,7 @@ impl Glows {
         let passed = sky.things[FALLING].passed().filter(|_| !sky.wet);
         scene.set_visible(self.wake, passed.is_some());
         if let (Some(t), Some(shader)) = (passed, scene.shader_mut(self.wake)) {
-            shader.uniforms[0] = [t, 3.4, 0.42, 1.0];
+            shader.uniforms[0] = [t, 1.6, 0.42, 1.0];
         }
         for (index, node) in self.gold.iter().enumerate() {
             let thing = &sky.things[index];

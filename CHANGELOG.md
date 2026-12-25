@@ -707,6 +707,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tunnel of petals is where the light is, and the back of the board over the tracks says something too. The stars are points, in
   the shed and on the ride, puddles have a wet rim, and the old paint of the wreck has a grain from near by.
 
+- The Deep Sky looks more like a place. Its islands are of rock and no longer of bark, the turf hangs over their edges
+  without streaks, and the far ones have grass on them. The bulbs of the hoops are small and burn, their poles fade into
+  the cloud, the cloud has no rim on the horizon, and the whale no longer has panes standing inside her. From the slides
+  that lead there and away one sees the islands of the park.
 - Terminus looks like one place from near by as well. Behind its arches the wall no longer stands across the slides, and
   the film leaves room for the second one instead of running through it. The panes of the waiting room are glass and let
   the night in, the star in the setts is stone and brass on the first night too, and once one's eyes are used to that

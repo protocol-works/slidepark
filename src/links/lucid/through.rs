@@ -25,7 +25,7 @@ use crate::zone::{Animator, BuildCtx, BuildResult};
 use crate::zones::deep_sky::looks::sparks::{self, quads};
 use crate::zones::deep_sky::looks::whale::Abroad;
 use crate::zones::deep_sky::looks::whale::skins::WITHIN_WGSL;
-use crate::zones::deep_sky::looks::{hash, puffs, sky, unseen, webs};
+use crate::zones::deep_sky::looks::{ground, hash, puffs, sky, unseen, webs};
 use crate::zones::deep_sky::plan::Puff;
 
 mod heart;
@@ -236,6 +236,11 @@ pub fn dress(
         ],
     );
     clear_the_mouth(scene, rail);
+    // Beyond her the park goes on.
+    let way: Vec<Vec3> = (0..=60)
+        .map(|k| rail.position(length * k as f32 / 60.0))
+        .collect();
+    let park = ground::from_afar(scene, ctx, bank.with_y(CLOUD), &way)?;
     // Vapour lies on that bank, or its edge would be a hard one.
     let across = on.cross(Vec3::Y).normalize_or(Vec3::Z);
     let round_cloud = puffs::round();
@@ -352,7 +357,7 @@ pub fn dress(
             glow(scene, *node, &glows, (1.0, 1.0));
         }
         scene.set_visible(feet, !outside);
-        for node in &vapour {
+        for node in vapour.iter().chain(&park) {
             scene.set_visible(*node, outside);
         }
         if let Some(shader) = scene.shader_mut(feet) {
