@@ -199,12 +199,14 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
         let hole = model.custom[h];
         let gap = length(p - hole.xyz);
         let empty = smoothstep(0.40, 0.52, gap);
-        ghost *= mix(empty, 1.0, hole.w);
-        pale += vec3<f32>(1.0, 0.62, 0.26) * hole.w * exp(-gap * 3.4) * 0.70;
-        ghost = min(ghost + hole.w * exp(-gap * 3.4) * 0.45, 1.0);
+        ghost *= mix(empty, 1.0, min(hole.w, 1.0));
+        // Where one is again, all of her round it has its light, seen from whichever side.
+        let shines = exp(-gap * 3.4) * 0.70 + exp(-gap * 0.85) * 0.20;
+        pale += vec3<f32>(1.0, 0.62, 0.26) * hole.w * shines;
+        ghost = min(ghost + hole.w * shines * 0.62, 1.0);
     }
     // With every star there is more light in her.
-    let has = (model.custom[1].w + model.custom[2].w + model.custom[3].w) / 3.0;
+    let has = min((model.custom[1].w + model.custom[2].w + model.custom[3].w) / 3.0, 1.0);
     pale += vec3<f32>(0.24, 0.26, 0.85) * has * has * (0.10 + 0.30 * haze * haze + 0.55 * rim) * select(1.0, 0.5, within);
     ghost = min(ghost + 0.16 * has * (0.5 + haze), 1.0);
     pale = pale / max(ghost, 0.08);

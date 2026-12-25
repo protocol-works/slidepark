@@ -1,8 +1,8 @@
 //! Who is here. Nobody says anything and nobody needs anything; but whoever watches them knows more:
 //!
-//! - One on the lawn lets go of a pebble and takes it again, over and over. In whichever world it was
-//!   taken last, that is how it falls.
-//! - One on the rock stands with a net under the way of the falling star and is late every time.
+//! - One on the lawn points up at the star on the lamp post for as long as it is there. After that they let go
+//!   of a pebble and take it again, over and over. In whichever world it was taken last, that is how it falls.
+//! - One on the rock catches the falling star in a net, over and over; it slips through every time.
 //! - Six swim in a ring and do what the player did a moment ago, one after the other.
 //! - One hangs on a parasol and drifts past her, down through the night and up through the sea.
 
@@ -10,11 +10,10 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::plan::{self, ISLANDS, LAWN, NET, STAND, TOWER};
+use super::super::plan::{self, CAUGHT, GLOWS, ISLANDS, LAWN, NET, STAND, STREAK, TOWER};
 use super::super::state::thing::At;
 use super::super::state::{FALLING, Sky};
 use super::parasol;
-use super::sparks::{Drift, Trail};
 use crate::interact::kit::{Parts, plain};
 use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::guests::Act;
@@ -60,6 +59,11 @@ const fn swims(ring: u32) -> Outfit {
 
 /// Where the one with the pebble stands, and which way they look: at whoever arrives.
 const SHOWS: Vec3 = Vec3::new(3.3, 0.0, 16.2);
+/// Where the one with the net stands on their rock.
+const CATCHES: Vec3 = Vec3::new(-1.45, 0.0, -1.55);
+/// How long the cane is from the lower hand to the hoop, and how wide the hoop and how deep the bag is.
+const CANE: f32 = 1.85;
+const BAG: (f32, f32) = (0.34, 0.52);
 /// How fast a pebble rises or falls, metres per second, and how far before they take it again.
 const PACE: f32 = 0.55;
 const FAR: (f32, f32) = (0.95, 0.80);
@@ -107,13 +111,6 @@ impl Pebble {
             Self::Taken { off, k } => off * (1.0 - k * k * (3.0 - 2.0 * k)),
         }
     }
-
-    fn falls(self) -> Option<bool> {
-        match self {
-            Self::Held { wet, .. } | Self::Falls { wet, .. } => Some(wet),
-            Self::Taken { .. } => None,
-        }
-    }
 }
 
 /// What the player did in one tenth of a second.
@@ -140,7 +137,6 @@ pub struct Company {
     guests: [Casual; ALL],
     pebble: Pebble,
     stone: NodeId,
-    trail: Trail,
     net: NodeId,
     parasol: parasol::Parasol,
     did: [Did; KEEPS],
@@ -158,15 +154,15 @@ impl Company {
         let board = ISLANDS[TOWER].at;
         let guests = std::array::from_fn(|k| match k {
             PEBBLE => Casual::on_foot(SHOWS, PI + 0.62),
-            CATCHER => Casual::on_foot(rock + Vec3::new(0.7, 0.0, -0.9), 0.2),
+            CATCHER => Casual::on_foot(rock + CATCHES, 0.75),
             FLOATS => Casual::on_foot(floats(0.3), 0.0),
             // By night they queue on the grass for the diving board.
             _ => Casual::on_foot(queue(board, k - SWIMMERS), 0.0),
         });
         let mut ball = Parts::new();
         ball.egg(Vec3::new(0.050, 0.038, 0.044), Vec3::ZERO, Quat::IDENTITY);
-        let white = plain(0xf4efe2, 0.35, 0.0).with_emissive(0.12);
-        let stone = scene.add(Mesh::new(Geometry::custom(ball.mesh()), white).with_name("pebble"));
+        let grey = plain(0x8c8880, 0.75, 0.0);
+        let stone = scene.add(Mesh::new(Geometry::custom(ball.mesh()), grey).with_name("pebble"));
         let net = net(scene, ctx)?;
         let parasol = parasol::add(scene, ctx, Transform::from_translation(floats(0.3)))?;
         let still = Did {
@@ -183,7 +179,6 @@ impl Company {
                 left: 2.5,
             },
             stone,
-            trail: Trail::new(scene, 20),
             net,
             parasol,
             did: [still; KEEPS],
@@ -198,7 +193,7 @@ impl Company {
     pub fn show(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
         let dt = (time - self.then).clamp(0.0, 0.1);
         self.then = time;
-        self.pebbles(scene, time, dt, sky);
+        self.pebbles(scene, dt, sky);
         self.catches(scene, dt, sky);
         self.drifts(scene, time, dt, sky);
         self.swims(dt, sky);
@@ -210,7 +205,16 @@ impl Company {
     }
 
     /// The pebble, and whoever it belongs to.
-    fn pebbles(&mut self, scene: &mut Scene, time: f32, dt: f32, sky: &Sky) {
+    fn pebbles(&mut self, scene: &mut Scene, dt: f32, sky: &Sky) {
+        // Up there, where nobody looks who has just come.
+        let star = &sky.things[1];
+        let shows = star.untouched();
+        scene.set_visible(self.stone, !shows);
+        self.guests[PEBBLE].watch(shows.then_some(star.pose.position));
+        if shows {
+            self.guests[PEBBLE].act(Act::Point(star.pose.position));
+            return;
+        }
         self.pebble = self.pebble.step(sky.wet, dt);
         let guest = &mut self.guests[PEBBLE];
         let front = SHOWS + Quat::from_rotation_y(guest.facing()) * Vec3::new(0.05, 1.12, -0.52);
@@ -230,47 +234,46 @@ impl Company {
             place.position = at;
             place.rotation = Quat::from_rotation_y(off * 2.0);
         }
-        let how = self.pebble.falls().map(|wet| Drift {
-            bubbles: wet,
-            much: 0.9,
-            lasts: 1.5,
-            far: if wet { 0.9 } else { 0.7 },
-            wide: (0.03, 0.12),
-            size: if wet { 0.016 } else { 0.022 },
-            tail: Vec3::ZERO,
-        });
-        self.trail.show(scene, time, at, how);
     }
 
-    /// The net comes down where the star was half a second ago; then they feel for what is missing over
-    /// their collar.
+    /// The net goes out to the star as it comes, holds it for a while, and has a hole in it; then they feel for
+    /// what is missing over their collar.
     fn catches(&mut self, scene: &mut Scene, dt: f32, sky: &Sky) {
-        let passed = sky.things[FALLING].passed().unwrap_or(9.0) - plan::NEAREST;
-        let guest = &mut self.guests[CATCHER];
-        let up = plan::streak(plan::NEAREST);
-        // In the sea it is slow, and they show whoever is with them where it is.
         let star = &sky.things[FALLING];
+        let guest = &mut self.guests[CATCHER];
+        // In the sea it is slow, and they show whoever is with them where it is.
         let sinks = matches!(star.at, At::Sinks(_)).then_some(star.pose.position);
+        let passed = star.passed().filter(|_| !sky.wet);
+        // From where it can be seen first to where it is held.
+        let k = passed.map_or(0.0, |t| ((t - 0.3) / (STREAK - 0.7)).clamp(0.0, 1.0));
+        let out = k * k * (3.0 - 2.0 * k);
+        let holds = passed.is_some_and(|t| t < STREAK + GLOWS + 0.3);
         guest.watch(Some(match sinks {
             Some(star) => star,
             None if sky.wet => sky.eye,
-            None => up,
+            None => CAUGHT,
         }));
-        let (act, lean) = match (sinks, passed) {
-            (Some(star), _) => (Act::Point(star), 0.25),
-            _ if sky.wet => (Act::Hang, 0.25),
-            (_, p) if p < 0.45 => (Act::Raise(up), 0.05),
-            (_, p) if p < 1.0 => (Act::Raise(up), 0.05 + 1.25 * ((p - 0.45) / 0.55)),
-            (_, p) if p < 2.6 => (Act::Pat, 1.30),
-            _ => (Act::Shade, 0.40),
-        };
-        guest.act(act);
+        guest.act(match (sinks, passed) {
+            (Some(star), _) => Act::Point(star),
+            _ if sky.wet => Act::Hang,
+            (_, Some(_)) if holds => Act::Raise(CAUGHT),
+            (_, Some(_)) => Act::Pat,
+            _ => Act::Shade,
+        });
         let hand = guest.palm();
-        let turn = Quat::from_rotation_y(guest.facing());
+        let rests = Quat::from_rotation_y(guest.facing()) * Quat::from_rotation_x(-0.30);
+        // Along the cane from the hands to the star, its bag hanging down.
+        let way = (CAUGHT - hand).normalize_or(Vec3::Y);
+        let down = (Vec3::NEG_Y - way * way.dot(Vec3::NEG_Y)).normalize_or(Vec3::Z);
+        let holding = Quat::from_mat3(&relic::glam::Mat3::from_cols(way.cross(down), way, down));
+        let out = if holds { out } else { 0.0 };
+        let turn = rests.slerp(holding, out);
+        // The hoop is under the star, wherever along the cane the hands are.
+        let at = hand.lerp(CAUGHT - down * 0.16 - way * CANE, out);
         if let Some(place) = scene.transform_mut(self.net) {
-            place.position += (hand - place.position) * (1.0 - (-dt * 14.0).exp());
-            let to = turn * Quat::from_rotation_x(-lean);
-            place.rotation = place.rotation.slerp(to, 1.0 - (-dt * 7.0).exp());
+            let slow = if holds { 14.0 } else { 5.0 };
+            place.position += (at - place.position) * (1.0 - (-dt * 14.0).exp());
+            place.rotation = place.rotation.slerp(turn, 1.0 - (-dt * slow).exp());
         }
     }
 
@@ -363,15 +366,15 @@ fn floats(k: f32) -> Vec3 {
 fn net(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
     let node = scene.add_group("net", Transform::from_translation(ISLANDS[LAWN].at));
     let mut cane = Parts::new();
-    cane.rod(Vec3::Y * -0.35, Vec3::Y * 1.55, 0.013, 8);
+    cane.rod(Vec3::Y * -0.35, Vec3::Y * 1.45, 0.013, 8);
     let mut brass = Parts::new();
-    brass.cone(Vec3::Y * 1.48, Vec3::Y * 1.60, 0.021, 0.017, 10);
-    let hoop = Vec3::Y * 1.85;
-    brass.ring(hoop, Vec3::Z, 0.25, 0.008);
+    brass.cone(Vec3::Y * 1.38, Vec3::Y * 1.52, 0.021, 0.017, 10);
+    let hoop = Vec3::Y * CANE;
+    brass.ring(hoop, Vec3::Z, BAG.0, 0.009);
     let mut cord = Parts::new();
     let bag = |a: f32, k: f32| {
-        let r = 0.25 * (1.0 - k * k).max(0.0).sqrt();
-        hoop + Vec3::new(a.cos() * r, a.sin() * r, 0.46 * k)
+        let r = BAG.0 * (1.0 - k * k).max(0.0).sqrt();
+        hoop + Vec3::new(a.cos() * r, a.sin() * r, BAG.1 * k)
     };
     for i in 0..18 {
         for side in [-1.0, 1.0] {

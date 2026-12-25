@@ -108,7 +108,9 @@ pub const LAWN_MIDDLE: Vec3 = Vec3::new(0.0, 1.6, 17.0);
 
 /// The foot of the lamp post on the lawn, and how high the star sits on it.
 pub const LAMP: Vec3 = Vec3::new(-5.4, 0.0, 13.6);
-pub const LAMP_STAR: f32 = 6.40;
+pub const LAMP_STAR: f32 = 6.78;
+/// How high the post itself is, with the cradle that the star hovers over.
+pub const LAMP_TOP: f32 = 6.06;
 /// The flame of the storm lantern on the bench of the lawn.
 pub const BENCH_LAMP: Vec3 = Vec3::new(3.78, 0.565, 18.98);
 /// The sunken pedal boat, on the bed.
@@ -299,32 +301,24 @@ pub fn leaving(star: usize, to: Vec3, k: f32) -> Vec3 {
     from * (j * j * j) + (a * (j * j * k) + b * (j * k * k)) * 3.0 + to * (k * k * k)
 }
 
-/// Where a star waits that was let go at `at` and lost: over the island nearest to that, where whoever is
-/// thrown back to it comes down. Each has a place of its own there.
-pub fn waits_at(star: usize, at: Vec3) -> Vec3 {
-    let aside = Vec3::new(star as f32 * 0.45 - 0.45, 1.15, 0.0);
-    // The deck of the diving board is one of them: from there one gets to her eye.
-    let deck = BOARD.with_z(BOARD_FROM + 0.62);
-    let islands = ISLANDS.map(|island| island.at + Vec3::new(island.lands.x, 0.0, island.lands.y));
-    islands.into_iter().fold(deck, |best, place| {
-        if place.distance_squared(at) < best.distance_squared(at) {
-            place
-        } else {
-            best
-        }
-    }) + aside
-}
+/// Where the star that falls lies in the net of whoever watches for it: beyond the edge of their rock, so
+/// that it falls on when it has slipped through.
+pub const CAUGHT: Vec3 = Vec3::new(13.0, 3.2, 15.9);
+/// Seconds it takes from the moment it can be seen until it is in the net, and how long that way is.
+pub const STREAK: f32 = 2.4;
+const LONG: f32 = 70.0;
+/// Seconds it lies there, and seconds from there down into the cloud.
+pub const GLOWS: f32 = 8.0;
+pub const SLIPS: f32 = 1.5;
+/// Seconds from the moment it can be seen until it is gone.
+pub const FALLS: f32 = STREAK + GLOWS + SLIPS;
 
-/// The way of the falling star: where it is nearest to the rock with the net, its way, and its speed.
-const PASSES: Vec3 = Vec3::new(13.4, 7.4, 14.4);
-const SPEED: f32 = 36.0;
-/// Seconds from the moment it can be seen to that, and to its end.
-pub const NEAREST: f32 = 1.7;
-pub const STREAK: f32 = 3.0;
-
-/// Where the falling star is `t` seconds after it can be seen first.
+/// Where the falling star is `t` seconds after it can be seen first. It gets slower the nearer it is to the
+/// net, and then falls through it.
 pub fn streak(t: f32) -> Vec3 {
-    PASSES + streak_way() * (SPEED * (t - NEAREST))
+    let left = (1.0 - t / STREAK).clamp(0.0, 1.0);
+    let slips = (t - STREAK - GLOWS).max(0.0);
+    CAUGHT - streak_way() * (LONG * left * left) - Vec3::Y * (5.5 * slips * slips)
 }
 
 /// The way it flies.

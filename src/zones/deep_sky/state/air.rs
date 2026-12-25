@@ -1,11 +1,12 @@
 //! What the air, the clouds and the water of the Deep Sky do to the player: they weigh a third, a
 //! cloud gives and throws them up again, higher the harder they came, and whoever misses all of them
-//! is rolled along by the great cloud below and thrown back to an island. While the whale waits for whoever
-//! woke her, every one of these throws leads up onto her back.
+//! is rolled along by the great cloud below and thrown back to an island. Whoever holds a star that wants
+//! up to her is borne by it. While the whale waits for whoever woke her, every one of these throws leads up
+//! onto her back.
 
 use relic::prelude::*;
 
-use super::super::plan::{self, CLOUD, EDGE, ISLANDS, MIDDLE, PUFFS, SURFACE};
+use super::super::plan::{self, CLOUD, EDGE, ISLANDS, LAMP, LAMP_TOP, MIDDLE, PUFFS, SURFACE};
 use super::hull::Hull;
 use crate::interact::film::Acts;
 
@@ -32,6 +33,18 @@ const FLANK: f32 = 8.5;
 /// How fast the parasol lets one down, and carries one along; and how much faster down who looks there.
 const DRIFTS: (f32, f32) = (1.0, 5.4);
 const DIVES: f32 = 2.4;
+
+/// How low, and how high, a star bears whoever holds it: over the great cloud, and before her flank.
+pub const BORNE: (f32, f32) = (CLOUD + 4.0, 12.0);
+/// How fast it takes them up from deep down, up towards her, and down again if they look there; and how fast
+/// out from under what is over them.
+const BEARS: (f32, f32, f32, f32) = (2.6, 0.75, 1.3, 2.2);
+/// How fast a swimmer still is right before something they could take, and from how near and how far off the
+/// eyes they slow down for it.
+const SLOWS: (f32, f32, f32) = (1.0, 1.6, 5.5);
+const FASTEST: f32 = 6.0;
+/// How near to the lamp post the water leads a swimmer round it.
+const ROUND_POST: (f32, f32) = (0.55, 1.1);
 
 /// Something soft that throws up whoever comes down on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,6 +86,10 @@ pub struct Walks {
     pub parasol: Option<f32>,
     /// Where on her back every throw leads now.
     pub calls: Option<Vec3>,
+    /// Whether they hold a star that wants up to her, in the air.
+    pub borne: bool,
+    /// The nearest thing they could take, if their hands are empty.
+    pub near: Option<Vec3>,
 }
 
 /// The height of cloud `index` at `at`, if it is over or under it.
@@ -157,7 +174,11 @@ impl Flight {
         }
         let Walks { feet, velocity, .. } = *walks;
         // Down into the great cloud, wherever that happens.
-        if feet.y < CLOUD && velocity.y <= 0.5 && !matches!(self, Self::Rolled { .. }) {
+        if feet.y < CLOUD
+            && !walks.borne
+            && velocity.y <= 0.5
+            && !matches!(self, Self::Rolled { .. })
+        {
             *self = Self::Rolled { to: nearest(feet) };
         }
         let sinks = *self;
@@ -184,6 +205,10 @@ impl Flight {
     fn goes(&mut self, dt: f32, walks: &Walks, sag: &mut [f32], velocity: Vec3) -> Option<Vec3> {
         let feet = walks.feet;
         match *self {
+            Self::Own | Self::Rolled { .. } | Self::Thrown { .. } if walks.borne => {
+                *self = Self::Own;
+                borne(dt, walks)
+            }
             Self::Own => {
                 if velocity.y < 0.0
                     && let Some(on) = soft_under(walks)
@@ -369,6 +394,70 @@ fn soft_under(walks: &Walks) -> Option<Soft> {
     })
 }
 
+/// The way out from under what hangs over somebody at `feet`, if anything does: an island, something built out
+/// over the edge of one, or a cloud.
+fn from_under(feet: Vec3) -> Option<Vec3> {
+    let round = ISLANDS
+        .iter()
+        .map(|island| (island.at, island.radius + 0.9, island.deep))
+        .chain(PUFFS.iter().map(|puff| (puff.at, puff.radius + 0.3, 1.6)));
+    for (at, wide, deep) in round {
+        let off = (feet - at).with_y(0.0);
+        if off.length() < wide && (at.y - deep - 5.0..at.y - 0.6).contains(&feet.y) {
+            return Some(off.normalize_or(Vec3::Z));
+        }
+    }
+    let on = Vec2::new(feet.x, feet.z);
+    let roof = plan::ROOFS
+        .iter()
+        .find(|roof| roof.over(on, on, 0.7) && (roof.under - 5.0..roof.under).contains(&feet.y))?;
+    // Out by the nearest of its long sides.
+    let (size, off) = (roof.to - roof.from, on - (roof.from + roof.to) * 0.5);
+    Some(if size.x > size.y {
+        Vec3::Z * if off.y < 0.0 { -1.0 } else { 1.0 }
+    } else {
+        Vec3::X * if off.x < 0.0 { -1.0 } else { 1.0 }
+    })
+}
+
+/// Where somebody at `feet` in the depths comes out over the great cloud: beside every island.
+pub fn above(feet: Vec3) -> Vec3 {
+    let mut at = feet.with_y(BORNE.0);
+    // Out from under one it may be under the next.
+    for _ in 0..8 {
+        let Some(out) = from_under(at) else { break };
+        at += out * 1.5;
+    }
+    at
+}
+
+/// In the air with a star in the hand that wants up to her: on an island one walks as ever, beside it one is
+/// borne, gently up, and down only as far as one looks there.
+fn borne(dt: f32, walks: &Walks) -> Option<Vec3> {
+    let Walks { feet, velocity, .. } = *walks;
+    let over = from_under(feet);
+    if velocity.y == 0.0 && over.is_none() {
+        return None;
+    }
+    let (low, high) = BORNE;
+    let wish = if feet.y < low {
+        BEARS.0
+    } else {
+        let up = BEARS.1 * ((high - feet.y) / 3.0).clamp(-1.0, 1.0);
+        let down = ((-walks.look.y - 0.42) / 0.3).clamp(0.0, 1.0);
+        let down = down * ((feet.y - low) / 2.0).clamp(0.0, 1.0);
+        up + (-BEARS.2 - up) * down
+    };
+    let mut speed = velocity;
+    speed.y = towards(speed.y, wish, 4.0, dt) + WEIGHT * dt;
+    if let Some(out) = over {
+        let has = speed.dot(out);
+        speed += out * (towards(has, BEARS.3.max(has), 5.0, dt) - has);
+    }
+    speed = turned_away(speed, walks);
+    Some(held_in(speed, feet, dt))
+}
+
 /// In the air, by oneself: her flanks turn one away, the edge of the world does, and the parasol
 /// carries one.
 fn glides(dt: f32, walks: &Walks) -> Option<Vec3> {
@@ -397,6 +486,15 @@ fn swims(dt: f32, walks: &Walks) -> Option<Vec3> {
             speed += walks.look * (15.0 * dt);
         }
     }
+    if let Some(near) = walks.near {
+        // Nobody shoots past what they came for.
+        let off = near - walks.feet - Vec3::Y * 1.6;
+        let far = ((off.length() - SLOWS.1) / (SLOWS.2 - SLOWS.1)).clamp(0.0, 1.0);
+        if speed.dot(off) > 0.0 && far < 1.0 {
+            speed = speed.clamp_length_max(SLOWS.0 + (FASTEST - SLOWS.0) * far);
+        }
+    }
+    speed = past_the_post(speed, walks.feet);
     let over = walks.feet.y + 2.0 - SURFACE;
     if over > 0.0 {
         speed.y = speed.y.min(-over * 2.0);
@@ -404,6 +502,23 @@ fn swims(dt: f32, walks: &Walks) -> Option<Vec3> {
     speed = turned_away(speed, walks);
     speed = held_in(speed, walks.feet, dt);
     (speed != walks.velocity).then_some(speed)
+}
+
+/// Round the lamp post: whoever swims right at it slides past.
+fn past_the_post(speed: Vec3, feet: Vec3) -> Vec3 {
+    let off = (feet - LAMP).with_y(0.0);
+    let near = (ROUND_POST.1 - off.length()) / (ROUND_POST.1 - ROUND_POST.0);
+    if near <= 0.0 || !(-1.8..LAMP_TOP).contains(&(feet.y - LAMP.y)) {
+        return speed;
+    }
+    let out = off.normalize_or(Vec3::X);
+    let into = -speed.dot(out);
+    if into <= 0.0 {
+        return speed;
+    }
+    let side = Vec3::new(-out.z, 0.0, out.x);
+    let side = side * if speed.dot(side) < 0.0 { -1.0 } else { 1.0 };
+    speed + (out + side) * (into * near.min(1.0))
 }
 
 /// Nobody gets into her.

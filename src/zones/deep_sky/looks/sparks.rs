@@ -32,7 +32,7 @@ pub fn quads(count: usize, corner: impl Fn(usize, [f32; 2]) -> Vertex) -> MeshDa
 }
 
 /// Uniform 0 = (how bright, how much they twinkle, how long their rays are, how large), 1 = (how far down
-/// their row they have come on, how bright they are before that, `1.0` if they come on one by one).
+/// their row they have come on, how bright they are before that, `1.0` if they come on one by one, how golden all of them are).
 const SPARK_WGSL: &str = r#"
 struct Lit {
     @builtin(position) clip_pos: vec4<f32>,
@@ -54,7 +54,7 @@ fn vs_main(v: VertIn) -> Lit {
     let h = hash22(v.pos.xy * 7.1 + v.pos.z * 3.3);
     let twinkle = 1.0 - look.y * (0.5 + 0.5 * sin(scene.time.x * (0.5 + 0.9 * h.x) + h.y * 6.28));
     let looks = unpacked(v.normal_oct);
-    let warm = looks.y;
+    let warm = mix(looks.y, 0.92, model.custom[1].w);
     var on = 1.0;
     if (model.custom[1].z > 0.5) {
         // A lamp comes on over a moment, a little too bright at first.

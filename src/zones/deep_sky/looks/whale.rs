@@ -21,7 +21,7 @@ use self::skins::{ALIVE_WGSL, GALAXY_WGSL, JAW_WGSL, PLACE_WGSL, STARS_WGSL, WIT
 use super::super::plan::{self, HOLES, JAW, SIZE};
 use super::super::state::hull::Stroke;
 use super::super::state::{REFUSES, Sky};
-use super::sparks;
+use super::sparks::{self, Spark};
 use super::water::sunken;
 use super::{hash, unseen};
 use crate::assets::{TexKind, register};
@@ -53,6 +53,9 @@ const MAKE: Make<'static> = Make {
     from_below: false,
     one_side: false,
 };
+
+/// Seconds in which the part of the drawing round a place swells with light, once, when its star is back.
+const SWELLS: f32 = 3.6;
 
 /// Where the point `at` of her goes, and how it turns, when her stroke has come to `phase` and she
 /// bends: as `bowed` in her shader.
@@ -231,8 +234,9 @@ pub struct Whale {
     within: NodeId,
     bones: NodeId,
     sockets: [Socket; HOLES],
-    lines: NodeId,
-    stars: NodeId,
+    /// The drawing, in three parts: what is nearest to each place.
+    lines: [NodeId; HOLES],
+    stars: [NodeId; HOLES],
     /// The rims of the three places, dark and waiting.
     rims: [NodeId; HOLES],
     /// What shows between the leaves in the sea: the night, in the two places with a cup behind them.
@@ -240,6 +244,8 @@ pub struct Whale {
     /// How far her eye has come round.
     looks: f32,
     lit: [f32; HOLES],
+    /// Seconds since each part of the drawing got its light back.
+    since: [f32; HOLES],
     /// How far the leaves of each place are shut, and which world it was a moment ago.
     shuts: [f32; HOLES],
     /// How far they part for a star that is held out to them in the sea.
@@ -275,22 +281,30 @@ impl Whale {
         let sockets = sockets(scene, ctx)?;
 
         let strokes = drawing();
-        let mut ends = Vec::new();
+        let mut ends: [Vec<LineVertexData>; HOLES] = Default::default();
+        let mut count = 0;
         for stroke in &strokes {
             for pair in stroke.windows(2) {
-                let k = ends.len() as u32;
+                let k = count;
+                count += 2;
                 let warm = hash(k, 520);
                 let color = [0.42 + 0.5 * warm, 0.62, 1.0 - 0.45 * warm, 1.0];
-                ends.extend(pair.iter().map(|p| LineVertexData {
+                let part = nearest_place((pair[0] + pair[1]) * 0.5);
+                ends[part].extend(pair.iter().map(|p| LineVertexData {
                     pos: *p * SIZE,
                     color,
                 }));
             }
         }
-        let lines = scene.add_lines(glowing(ends, 0.012, "constellation"));
-        let look = sparks::lit(1.0, 0.45, 0.9);
-        let dots = Geometry::custom(sparks::mesh(&points(&strokes)));
-        let stars = scene.add(unseen(dots, look, "whale-stars"));
+        let lines = ends.map(|ends| scene.add_lines(glowing(ends, 0.012, "constellation")));
+        let all = points(&strokes);
+        let stars = std::array::from_fn(|k| {
+            let part: Vec<Spark> = (all.iter().copied())
+                .filter(|star| nearest_place(star.at / SIZE) == k)
+                .collect();
+            let dots = Geometry::custom(sparks::mesh(&part));
+            scene.add(unseen(dots, sparks::lit(1.0, 0.45, 0.9), "whale-stars"))
+        });
         let rims = std::array::from_fn(|k| {
             let (at, out) = plan::hole(k);
             let turn = Quat::from_rotation_arc(Vec3::Z, out);
@@ -322,6 +336,7 @@ impl Whale {
             nights: [plan::BELLY, plan::BACK].map(|hole| night(scene, plan::hole(hole).1)),
             looks: 0.0,
             lit: [0.0; HOLES],
+            since: [SWELLS; HOLES],
             shuts: [0.0; HOLES],
             parts: [0.0; HOLES],
             wet: false,
@@ -347,14 +362,25 @@ impl Whale {
             self.looks = 0.0;
         }
         let begins = std::mem::take(&mut self.fresh);
-        for (lit, there) in self.lit.iter_mut().zip(sky.bright()) {
+        for ((lit, since), there) in (self.lit.iter_mut().zip(&mut self.since)).zip(sky.bright()) {
             let to = f32::from(u8::from(there));
+            if there && *lit < 0.001 && !begins {
+                *since = 0.0;
+            }
+            *since += dt;
             ease(lit, to, 1.4);
+            if !there && *lit < 0.001 {
+                *lit = 0.0;
+            }
             if begins {
                 *lit = to;
             }
         }
         ease(&mut self.drawn, 1.0 - galaxy, 1.0);
+        // One soft swell, and then it stays lit.
+        let swells = self
+            .since
+            .map(|t| ((t / SWELLS).min(1.0) * PI).sin().powi(2));
 
         let all = [self.alive, self.galaxy, self.within, self.bones];
         for node in all.into_iter().chain(self.eyes).chain(self.embers) {
@@ -381,7 +407,7 @@ impl Whale {
         scene.set_visible(self.galaxy, !alive);
         if let Some(shader) = scene.shader_mut(self.galaxy) {
             for (k, lit) in self.lit.iter().enumerate() {
-                shader.uniforms[1 + k][3] = *lit;
+                shader.uniforms[1 + k][3] = lit * (1.0 + 1.3 * swells[k] * (1.0 - galaxy));
             }
             // Before the jetty one stands close to her, and must not see one skin through another.
             let solid = (sky.show.gape() * 2.0).min(1.0);
@@ -437,7 +463,7 @@ impl Whale {
             socket.lean(scene, k, (at, turn), shut, self.lit[k]);
         }
         let drawn = !alive && self.drawn > 0.01;
-        for node in [self.lines, self.stars].into_iter().chain(self.rims) {
+        for node in (self.lines.into_iter()).chain(self.stars).chain(self.rims) {
             scene.set_visible(node, drawn);
             if let Some(place) = scene.transform_mut(node) {
                 (place.position, place.rotation) = (berth.at, berth.turn);
@@ -445,20 +471,33 @@ impl Whale {
         }
         // With every star the drawing gets clearer.
         let all: f32 = self.lit.iter().sum();
-        if let Some(lines) = scene.lines_mut(self.lines) {
-            lines.emissive = (0.08 + 0.26 * all) * self.drawn;
-        }
-        if let Some(shader) = scene.shader_mut(self.stars) {
-            shader.uniforms[0][0] = self.drawn * (0.36 + 0.40 * all);
+        for (k, (lit, swell)) in self.lit.iter().zip(swells).enumerate() {
+            let own = lit * (1.0 + 1.2 * swell);
+            if let Some(lines) = scene.lines_mut(self.lines[k]) {
+                lines.emissive = (0.08 + 0.12 * all + 0.55 * own) * self.drawn;
+            }
+            if let Some(shader) = scene.shader_mut(self.stars[k]) {
+                shader.uniforms[0][0] = self.drawn * (0.36 + 0.20 * all + 0.62 * own);
+                // The part that has its star is golden.
+                shader.uniforms[1][3] = 0.62 * lit;
+            }
         }
         for (k, node) in self.rims.iter().enumerate() {
             if let Some(rim) = scene.lines_mut(*node) {
-                // It breathes, slowly, until it has its star.
+                // It breathes, slowly, and is gone when it has its star.
                 let waits = 0.75 + 0.35 * (time * 0.9 + k as f32 * 2.1).sin();
-                rim.emissive = (waits * (1.0 - self.lit[k]) + 1.5 * self.lit[k]) * self.drawn;
+                rim.emissive = waits * (1.0 - self.lit[k]) * self.drawn;
             }
         }
     }
+}
+
+/// The place that `own` on her is nearest to: which part of the drawing it is of.
+fn nearest_place(own: Vec3) -> usize {
+    let far = |hole: &usize| plan::hole(*hole).0.distance(own);
+    (0..HOLES)
+        .min_by(|a, b| far(a).total_cmp(&far(b)))
+        .unwrap_or(0)
 }
 
 /// Lines of light, `wide` metres thick.

@@ -1,5 +1,6 @@
 //! The room as it is played: with the real player, the real clouds and the real weights.
 
+mod letting_go;
 mod newcomer;
 
 use relic::prelude::*;
@@ -111,6 +112,8 @@ impl Faller {
                 lift: 1.0,
                 parasol: None,
                 calls: None,
+                borne: false,
+                near: None,
             },
             flight: Flight::Own,
             sag: [0.0; PUFFS.len()],

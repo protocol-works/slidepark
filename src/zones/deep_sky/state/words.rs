@@ -1,43 +1,106 @@
 //! What the Deep Sky tells whoever plays it: the line for the state it is in, the three that the hint key
-//! gives one after the other, and what there is to say about her empty places to somebody with a star in
-//! the hand.
+//! gives one after the other about the star that matters now, and what there is to say about her empty
+//! places to somebody with a star in the hand.
 
-use super::super::plan::{self, BACK, BELLY, EYE, LEAVES};
+use relic::prelude::*;
+
+use super::super::plan::{self, LEAVES};
 use super::show::Show;
-use super::thing::{At, Thing};
-use super::{FALLING, STARS, Sky};
+use super::thing::{At, Thing, Wrong};
+use super::{FALLING, STARS, Sky, home};
 use crate::interact::film::{Acts, Facts, Remark};
 
 type Hints = [&'static str; 3];
 
 /// For how many seconds something that has just happened is explained.
-const EXPLAINS: f32 = 20.0;
+const EXPLAINS: f32 = 14.0;
 /// How near to a shut place a star is held out to it. The arm is long, and she is large.
 const HOLDS_OUT: f32 = 3.6;
+/// By how much another star has to be nearer before the hints are about that one.
+const NEARER: f32 = 4.0;
 
 /// What has just happened and wants a word.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Told {
     #[default]
     Nothing,
-    /// A star was let go of and lost: which way they fall, for so many seconds more.
-    Falls(f32),
-    /// The falling star was in the sea, and the night has it back.
-    Slipped(f32),
+    /// A star was let go of that sails back: which, why, and for how many seconds more that is said.
+    Strays { star: usize, why: Wrong, left: f32 },
 }
 
 impl Told {
-    /// Moves on by `dt`, with what has happened to `stars` in this tick: whether one was lost.
-    pub fn step(&mut self, dt: f32, lost: bool, stars: &[Thing]) {
+    /// Moves on by `dt`, with `stars` as they are in this tick. Returns what is to be read right away.
+    pub fn step(&mut self, dt: f32, stars: &[Thing]) -> Option<&'static str> {
+        let strays = (stars.iter().enumerate()).find_map(|(star, it)| Some((star, it.wrong?)));
+        if let Some((star, why)) = strays {
+            *self = Self::Strays {
+                star,
+                why,
+                left: EXPLAINS,
+            };
+            return Some(BACK[star.min(STARS - 1)]);
+        }
         *self = match *self {
-            _ if lost => Self::Falls(EXPLAINS),
-            _ if stars.iter().any(|star| star.slipped) => Self::Slipped(EXPLAINS * 0.5),
-            Self::Falls(left) if left > dt => Self::Falls(left - dt),
-            Self::Slipped(left) if left > dt => Self::Slipped(left - dt),
+            // Whoever has one in the hand again is further than that.
+            Self::Strays { .. } if stars.iter().any(|star| star.at == At::Held || star.goes()) => {
+                Self::Nothing
+            }
+            Self::Strays { star, why, left } if left > dt => Self::Strays {
+                star,
+                why,
+                left: left - dt,
+            },
             _ => Self::Nothing,
         };
+        None
     }
 }
+
+/// The star that the hints are about: the one in the hand, or else the one that was just let go of in vain,
+/// or else the one that is nearest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Focus(pub usize);
+
+impl Default for Focus {
+    fn default() -> Self {
+        Self(1)
+    }
+}
+
+impl Focus {
+    pub fn step(&mut self, feet: Option<Vec3>, told: &Told, stars: &[Thing]) {
+        if let Some(held) = stars.iter().position(|star| star.at == At::Held) {
+            self.0 = held;
+            return;
+        }
+        if let Told::Strays { star, .. } = *told {
+            self.0 = star;
+            return;
+        }
+        let Some(feet) = feet else { return };
+        // The one that falls is where it will be found, wherever it is now.
+        let far = |star: usize| match stars[star].at {
+            At::Sinks(_) => stars[star].pose.position.distance(feet),
+            _ => home(star).distance(feet),
+        };
+        let open = |star: usize| stars[star].hole().is_none();
+        let nearest = (0..stars.len())
+            .filter(|star| open(*star))
+            .min_by(|a, b| far(*a).total_cmp(&far(*b)));
+        if let Some(nearest) = nearest
+            && (!open(self.0) || far(nearest) + NEARER < far(self.0))
+        {
+            self.0 = nearest;
+        }
+    }
+}
+
+/// By star: what is read when it sails back.
+const BACK: [&str; STARS] = [
+    "It sails back to the pedal boat",
+    "It sails back to the lamp post",
+    "It sails back to the net",
+];
 
 /// How many are missing, and where to begin.
 const MISSING: [&str; STARS + 1] = [
@@ -53,68 +116,46 @@ const LEAVING: Hints = [
     "Watch where they come down. They have to go back to her.",
 ];
 
-/// By star: how to find it where it fell.
+/// By star: how to get at it where it is found.
 const FELL: [Hints; STARS] = [
     [
-        "One of her stars went down through the cloud.",
-        "It still shines through the cloud beside the lawn. In the sea, bubbles rise there.",
-        "Press V for the sea, swim down to the pedal boat where the bubbles start, and press E.",
+        "The star in the pedal boat went down through the cloud.",
+        "The star in the pedal boat lies on the bottom of the sea, beside the lawn, where the bubbles start.",
+        "Pedal boat: in the sea (V) look down beside the lawn, go forward along the bubbles to the glow, press E.",
     ],
     [
-        "One of her stars came down on the lawn.",
-        "It sits on top of the lamp post, too high for a hand.",
-        "Press V for the sea, swim up to the top of the lamp post, and press E.",
+        "The star on the lamp post came down on the lawn.",
+        "The star on the lamp post is too high for a hand. In the sea one can swim up to it.",
+        "Lamp post on the lawn: in the sea (V) look up and go forward to swim up, or jump, and press E at the star.",
     ],
     [
-        "One of her stars goes on falling.",
-        "It comes past whoever has the net, every few seconds, too fast for anybody.",
-        "Stand by the one with the net at night. Press V while the star is in the sky, then swim to it.",
+        "The falling star lands in a net, again and again.",
+        "The falling star lands in the net on the small rock beside the lawn. In the sea it is slow.",
+        "Falling star: at the rock with the net go into the sea (V), look at its glow, go forward, and press E.",
     ],
 ];
 
 const SINKING: Hints = [
-    "It is slow in the sea.",
-    "It sinks past the rock of whoever has the net, and rings.",
-    "Swim to the glow, press E, and stay in the sea until you have it.",
+    "The falling star is slow in the sea.",
+    "The falling star sinks from the net down to the sand, and rings on its way.",
+    "Falling star: stay in the sea, look down under the net, go forward to swim to its glow, and press E.",
 ];
 
-const WAITING: Hints = [
-    "One of her stars is where it was let go.",
-    "It waits over the island nearest to that, as bright as before.",
-    "Go to its glow and press E. Picked up in the sea it rises, picked up at night it falls.",
+/// For the star in the hand: with the sea in it by night, and in the sea, and without.
+const HOME: Hints = [
+    "The star in your hand wants up to her.",
+    "The star in your hand finds the way to her by itself, from wherever you are.",
+    "Let go of the star with Q. It flies home to her.",
 ];
-
-/// By hole, for somebody who holds a star that gets there.
-const GOES: [Hints; STARS] = [
-    [
-        "It was picked up in the sea. It rises.",
-        "One place is under her, over the stand with the balloons. They only open at night.",
-        "Stand between the balloons, press V until it is night, and let go with Q.",
-    ],
-    [
-        "It was picked up at night. It falls.",
-        "One place is on her back. A hole in the beach above her leads to it.",
-        "Press V, swim up to the beach over her back, press V again, and let go over the hole with Q.",
-    ],
-    [
-        "The last place is at her eye.",
-        "The diving board ends in front of it. The places only open at night.",
-        "Press V, swim up to the diving board, press V again, and throw it at her eye from the end.",
-    ],
+const ASLEEP: Hints = [
+    "The star in your hand is one of hers. In the sea she sleeps.",
+    "The star in your hand goes home to her at night, from wherever you are.",
+    "Press V until it is night, and let go of the star with Q. It flies home to her.",
 ];
-
-/// The same for a star that rises, where only the place on her back is left.
-const WELL: Hints = [
-    "The last place is on her back.",
-    "The sand of the beach above her runs into it, and takes a star along.",
-    "Press V, swim up to the beach over her back, press V again, and let go over the hole with Q.",
-];
-
-/// For a star that falls, where only the place under her is left.
-const TURNS: Hints = [
-    "It was picked up at night. It falls, and the last place is under her.",
-    "What is picked up in the sea rises.",
-    "Press V, let go with Q, take it again with E. Then stand between the balloons, press V, and let go.",
+const HEAVY: Hints = [
+    "The star in your hand was taken at night, and is heavy.",
+    "The star in your hand has to have been in the sea. That makes it light.",
+    "Press V for the sea, press V again until it is night, and let go of the star with Q.",
 ];
 
 const CALLS: Hints = [
@@ -139,33 +180,27 @@ const NOTHING_YET: &str = "There is nothing at the end of the jetty yet";
 const COMING: &str = "She is coming round to the jetty";
 
 impl Sky {
-    /// The hole that suits star `star` best as it falls now: a star that rises goes in from below, one
-    /// that falls from above, and her eye takes either.
-    pub fn suits(&self, star: usize) -> usize {
-        let filled = self.filled();
-        let ways = if self.things[star].wet {
-            [BELLY, EYE, BACK]
-        } else {
-            [BACK, EYE, BELLY]
-        };
-        (ways.into_iter().find(|hole| !filled[*hole])).unwrap_or(ways[0])
-    }
-
-    /// The star in the player's hand, and the hole it should go to.
+    /// The star in the player's hand, and the hole it would go to from here.
     pub fn brings(&self) -> Option<(usize, usize)> {
         let held = (self.things[..STARS].iter()).position(|star| star.at == At::Held)?;
-        (self.show == Show::Hangs).then(|| (held, self.suits(held)))
+        if self.show != Show::Hangs {
+            return None;
+        }
+        let (at, filled, berth) = (self.things[held].pose.position, self.filled(), self.berth());
+        let far = |hole: &usize| berth.place(plan::hole(*hole).0).distance(at);
+        let hole = (0..STARS)
+            .filter(|hole| !filled[*hole])
+            .min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        Some((held, hole))
     }
 
     /// Whether the star in the hand is held out to a hole that is shut.
     fn shut(&self) -> bool {
-        let Some((held, _)) = self.brings().filter(|_| self.wet) else {
+        let Some((held, hole)) = self.brings().filter(|_| self.wet) else {
             return false;
         };
-        let (at, filled) = (self.things[held].pose.position, self.filled());
-        let berth = self.berth();
-        (0..STARS)
-            .any(|hole| !filled[hole] && berth.place(plan::hole(hole).0).distance(at) < HOLDS_OUT)
+        let at = self.things[held].pose.position;
+        self.berth().place(plan::hole(hole).0).distance(at) < HOLDS_OUT
     }
 
     /// The line for the state it is all in.
@@ -181,21 +216,29 @@ impl Sky {
         if self.shut() {
             return "Shut. Her places only open at night.";
         }
-        match self.told {
-            Told::Falls(_) => {
-                return "Picked up in the sea, it rises. Picked up at night, it falls.";
-            }
-            Told::Slipped(_) => return "Out of the sea it is as fast as ever.",
-            Told::Nothing => {}
+        if let Some((held, _)) = self.brings() {
+            return match (self.wet, self.things[held].wet) {
+                (true, _) => "That is one of hers. She sleeps in the sea, and wakes at night.",
+                (_, true) => "It wants up to her. Let go of it, and it flies home.",
+                _ => "One of hers. Taken at night it is heavy: the sea makes it light.",
+            };
         }
-        if self.things[..STARS].iter().any(Thing::leaves) {
+        if let Told::Strays { why, .. } = self.told {
+            return match why {
+                Wrong::Asleep => "She sleeps in the sea, and takes no star. Let go of it at night.",
+                Wrong::Heavy => {
+                    "It has never been in the sea, and only falls. The sea makes it light."
+                }
+            };
+        }
+        let stars = &self.things[..STARS];
+        if stars.iter().any(Thing::leaves) {
             return "A whale, drawn in stars. She is losing some.";
         }
-        match (self.brings(), self.wet) {
-            (Some(_), false) => "That is one of hers. There is a place for it on her.",
-            (Some(_), true) => "That is one of hers. She sleeps with her places shut.",
-            _ => MISSING[self.lit().min(STARS)],
+        if stars.iter().any(Thing::goes) {
+            return "There it goes, home to her.";
         }
+        MISSING[self.lit().min(STARS)]
     }
 
     /// What the hint key says.
@@ -210,27 +253,18 @@ impl Sky {
         if stars.iter().any(Thing::leaves) {
             return LEAVING;
         }
-        if let Some((held, hole)) = self.brings() {
-            return match (self.things[held].wet, hole) {
-                (true, BACK) => WELL,
-                (false, BELLY) => TURNS,
-                _ => GOES[hole],
+        if let Some((held, _)) = self.brings() {
+            return match (self.wet, self.things[held].wet) {
+                (true, _) => ASLEEP,
+                (_, true) => HOME,
+                _ => HEAVY,
             };
         }
-        if matches!(stars[FALLING].at, At::Sinks(_)) {
+        let about = self.about.0.min(STARS - 1);
+        if about == FALLING && matches!(stars[FALLING].at, At::Sinks(_)) {
             return SINKING;
         }
-        if stars
-            .iter()
-            .any(|star| star.waits.is_some() && star.at == At::Home)
-        {
-            return WAITING;
-        }
-        // The one on the lawn is the easiest, and the one that falls the last.
-        let next = [1, 0, FALLING]
-            .into_iter()
-            .find(|star| !stars[*star].shines());
-        FELL[next.unwrap_or(0)]
+        FELL[about]
     }
 
     /// Says all of it.
@@ -250,12 +284,10 @@ impl Sky {
             if filled[leaves.hole] {
                 continue;
             }
-            let says = match (self.wet, leaves.hole, self.things[held].wet) {
-                (true, ..) => "She is shut in the sea",
-                (_, EYE, _) => "Throw it in from the diving board",
-                (_, BACK, _) => "Let go of it here",
-                (.., true) => "Let go of it, and it rises in",
-                _ => "Picked up at night it falls, and never gets in here",
+            let says = match (self.wet, self.things[held].wet) {
+                (true, _) => "She sleeps in the sea. Her places open at night",
+                (_, true) => "Let go of it, and it goes in by itself",
+                _ => "Too heavy: it has never been in the sea",
             };
             acts.remarks.push(Remark {
                 of: "empty place",

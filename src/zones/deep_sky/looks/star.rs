@@ -25,7 +25,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let n = normalize(in.world_normal);
     // The light is in the middle of it: the paper is brightest at the foot of each point.
     let k = in.uv.y;
-    var c = mix(vec3<f32>(1.0, 0.80, 0.46) * 3.6, vec3<f32>(1.0, 0.40, 0.10) * 1.15, smoothstep(0.0, 1.0, k));
+    var c = mix(vec3<f32>(1.0, 0.72, 0.30) * 3.3, vec3<f32>(1.0, 0.38, 0.06) * 1.35, smoothstep(0.0, 1.0, k));
     c *= 0.74 + 0.26 * dot(n, view);
     // The folds are doubled, and let less of it through.
     let fold = smoothstep(0.10, 0.02, min(in.uv.x, 1.0 - in.uv.x) * (1.15 - k));
@@ -167,6 +167,66 @@ fn fs_main(in: Lit) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// The way of a star that nobody holds, from one end to the other: a ribbon that glows where the star has
+/// been and goes out again from its beginning. `uv.x` is how far along; uniforms 0 to 3 = the four points of
+/// the curve, 4 = (how far the star is, how bright it is, how wide).
+const WAY_WGSL: &str = r#"
+struct Lit {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) at: vec2<f32>,
+    @location(1) left: f32,
+};
+fn along(k: f32) -> vec3<f32> {
+    let j = 1.0 - k;
+    return model.custom[0].xyz * j * j * j + (model.custom[1].xyz * j * j * k + model.custom[2].xyz * j * k * k) * 3.0 + model.custom[3].xyz * k * k * k;
+}
+@vertex
+fn vs_main(v: VertIn) -> Lit {
+    let look = model.custom[4];
+    let k = v.uv.x * min(look.x, 1.0);
+    let p = along(k);
+    let way = normalize(along(k + 0.01) - along(k - 0.01));
+    let away = p - scene.camera_pos.xyz;
+    let side = normalize(cross(away, way));
+    // Far off it stays a few points of the picture wide.
+    let wide = max(look.z, length(away) * 0.007);
+    var out: Lit;
+    out.clip_pos = scene.view_proj * vec4<f32>(p + side * v.uv.y * wide, 1.0);
+    out.at = vec2<f32>(k, v.uv.y);
+    out.left = mix(0.25, 1.0, v.uv.x) * smoothstep(0.0, 0.08, v.uv.x);
+    return out;
+}
+@fragment
+fn fs_main(in: Lit) -> @location(0) vec4<f32> {
+    let r = abs(in.at.y);
+    let glow = exp(-r * r * 60.0) * 1.3 + exp(-r * 4.5) * (1.0 - r) * 0.55;
+    // Dust in it, that stays where it is.
+    let dust = 0.75 + 0.25 * sin(in.at.x * 190.0) * sin(in.at.x * 71.0 + in.at.y * 5.0);
+    return vec4<f32>(mix(vec3<f32>(1.0, 0.40, 0.08), vec3<f32>(1.0, 0.74, 0.34), exp(-r * 9.0)) * glow * dust * in.left * model.custom[4].y, 1.0);
+}
+"#;
+
+/// The mesh of such a way.
+fn way(scene: &mut Scene) -> NodeId {
+    const STEPS: u16 = 72;
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    for i in 0..=STEPS {
+        let k = f32::from(i) / f32::from(STEPS);
+        for side in [-1.0, 1.0] {
+            (mesh.vertices).push(Vertex::new([k, 0.0, 0.0], [0.0, 1.0, 0.0], [k, side]));
+        }
+        if i < STEPS {
+            let a = i * 2;
+            mesh.indices.extend([a, a + 1, a + 2, a + 1, a + 3, a + 2]);
+        }
+    }
+    let look = ShaderMaterial::new(format!("{MODULE_WGSL}{WAY_WGSL}"))
+        .additive()
+        .with_depth_write(false)
+        .with_double_sided(true);
+    scene.add(unseen(Geometry::custom(mesh), look, "star-way"))
+}
+
 /// The mesh of it: a ribbon through where the star comes by.
 fn wake(scene: &mut Scene) -> NodeId {
     const STEPS: u16 = 48;
@@ -221,6 +281,8 @@ pub struct Glows {
     /// What the one that is leaving her draws behind it.
     comet: Trail,
     wake: NodeId,
+    /// The way each star is on, or was on last, and how much of that glows yet.
+    ways: [(NodeId, f32); STARS],
     /// What rises off the balloon stand to the hole in her belly, and the sand that runs through the
     /// beach onto the one in her back: which way a star has to come there.
     hints: [Trail; 2],
@@ -230,8 +292,6 @@ pub struct Glows {
     nears: [f32; STARS],
     /// How much each hole answers the star in the hand.
     calls: [f32; HOLES],
-    /// The way of the falling star, in the sea.
-    line: Trail,
     /// How much light there is under the cloud, over the pedal boat.
     pub under: f32,
     then: f32,
@@ -265,8 +325,9 @@ impl Glows {
             let look = sparks::lit(0.8, 0.35, 0.2);
             scene.add(unseen(dots.clone(), look, "star-place"))
         });
-        let trails = std::array::from_fn(|k| Trail::new(scene, [110, 46, 46, 22, 22, 22][k]));
+        let trails = std::array::from_fn(|k| Trail::new(scene, [110, 110, 80, 22, 22, 22][k]));
         let wake = wake(scene);
+        let ways = std::array::from_fn(|_| (way(scene), 0.0));
         Self {
             halos,
             gold,
@@ -274,11 +335,11 @@ impl Glows {
             comet: Trail::new(scene, 220),
             trails,
             wake,
+            ways,
             places,
             hints: [70, 90].map(|bits| Trail::new(scene, bits)),
             nears: [1.0; STARS],
             calls: [0.0; HOLES],
-            line: Trail::new(scene, 150),
             under: 0.0,
             then: 0.0,
         }
@@ -365,26 +426,32 @@ impl Glows {
         let there = sunk.untouched() || sunk.leaves() && sunk.pose.position.y < plan::CLOUD;
         let to = f32::from(u8::from(there && !sky.wet));
         self.under += (to - self.under) * (1.0 - (-dt * 1.6).exp());
-        // In the sea the way of the one that falls is a line of bubbles that runs past the net.
-        let falls = matches!(sky.things[FALLING].at, At::Falls(_)) && sky.wet;
-        self.line.show(
-            scene,
-            time,
-            plan::streak(1.12),
-            falls.then_some(Drift {
-                bubbles: true,
-                much: 1.0,
-                lasts: 13.0,
-                far: 0.5,
-                wide: (0.10, 0.45),
-                size: 0.15,
-                tail: plan::streak_way() * -34.0,
-            }),
-        );
         let passed = sky.things[FALLING].passed().filter(|_| !sky.wet);
         scene.set_visible(self.wake, passed.is_some());
         if let (Some(t), Some(shader)) = (passed, scene.shader_mut(self.wake)) {
             shader.uniforms[0] = [t, 1.6, 0.42, 1.0];
+        }
+        for (thing, (node, glows)) in sky.things.iter().zip(&mut self.ways) {
+            let on = thing.way();
+            // It goes out in its own time once the star is there.
+            *glows = if on.is_some() {
+                1.0
+            } else {
+                *glows * (-dt * 0.9).exp()
+            };
+            scene.set_visible(*node, *glows > 0.02);
+            let Some(shader) = scene.shader_mut(*node) else {
+                continue;
+            };
+            if let Some((way, k)) = on {
+                for (row, at) in [way.from, way.leaves, way.comes, way.to].iter().enumerate() {
+                    shader.uniforms[row] = at.extend(0.0).to_array();
+                }
+                shader.uniforms[4][0] = k;
+            }
+            let much = if sky.wet { 0.55 } else { 0.9 };
+            shader.uniforms[4][1] = *glows * much;
+            shader.uniforms[4][2] = 0.16;
         }
         for (index, node) in self.gold.iter().enumerate() {
             let thing = &sky.things[index];
@@ -401,7 +468,9 @@ impl Glows {
                 let breath = 1.0 + 0.10 * (time * 1.1 + index as f32 * 2.0).sin();
                 // The water keeps most of it.
                 let much = if sky.wet { 0.45 } else { 0.95 };
-                shader.uniforms[0] = [much * breath, 1.05 * far, 0.8, 0.0];
+                // Where one is to be found it has rays, as no lamp has.
+                let rays = if thing.waits() { 1.7 } else { 0.8 };
+                shader.uniforms[0] = [much * breath, 1.05 * far, rays, 0.0];
             }
         }
         // One leaves her after the other; the next is still slow when the last has come to its place.
@@ -440,27 +509,33 @@ impl Glows {
             let tail = (thing.velocity * 0.32).clamp_length_max(4.5);
             // The boat leaks: its bubbles go all the way up to the lawn.
             let boat = index == 0 && thing.untouched();
+            // Gold falls from the one over the lamp post, halfway down to the lawn.
+            let post = index == 1 && thing.untouched();
             let how = Drift {
                 bubbles: thing.wet || boat,
                 much: if is_star { 1.0 } else { 0.55 },
-                lasts: match (boat, thing.wet) {
-                    (true, _) => 15.0,
-                    (_, true) => 1.5,
+                lasts: match (boat, post, thing.wet) {
+                    (true, ..) => 15.0,
+                    (_, true, _) => 4.2,
+                    (.., true) => 1.5,
                     _ => 1.9,
                 },
-                far: match (boat, thing.wet) {
-                    (true, _) => 25.0,
-                    (_, true) => 1.5,
+                far: match (boat, post, thing.wet) {
+                    (true, ..) => 25.0,
+                    (_, true, _) => 3.4,
+                    (.., true) => 1.5,
                     _ => 0.95,
                 },
-                wide: match (boat, is_star) {
-                    (true, _) => (0.10, 0.75),
-                    (_, true) => (0.12, 0.30),
+                wide: match (boat, post, is_star) {
+                    (true, ..) => (0.10, 0.75),
+                    (_, true, _) => (0.20, 0.62),
+                    (.., true) => (0.12, 0.30),
                     _ => (0.24, 0.30),
                 },
-                size: match (boat, thing.wet) {
-                    (true, _) => 0.075,
-                    (_, true) => 0.026,
+                size: match (boat, post, thing.wet) {
+                    (true, ..) => 0.075,
+                    (_, true, _) => 0.060,
+                    (.., true) => 0.026,
                     _ => 0.034,
                 },
                 tail,

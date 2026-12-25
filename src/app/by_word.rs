@@ -161,7 +161,13 @@ impl Table<'_> {
                 strafe: right.clamp(-1.0, 1.0),
                 ..Input::default()
             })?;
-            let step = (self.game().player().view().feet - before).with_y(0.0);
+            // Whoever swims goes where they look, also straight up.
+            let step = self.game().player().view().feet - before;
+            let step = if self.game().player().swims() {
+                step
+            } else {
+                step.with_y(0.0)
+            };
             gone += step.length();
             held = if step.length() < 0.25 * WALK_SPEED * TICK {
                 held + TICK
@@ -169,9 +175,12 @@ impl Table<'_> {
                 0.0
             };
         }
-        let made = (self.game().player().view().feet - from)
-            .with_y(0.0)
-            .length();
+        let made = self.game().player().view().feet - from;
+        let made = if self.game().player().swims() {
+            made.length()
+        } else {
+            made.with_y(0.0).length()
+        };
         if held >= BLOCKED {
             println!("something is in the way after {made:.1} m");
         }

@@ -10,11 +10,12 @@ use super::super::state::thing::At;
 use super::ground;
 
 /// The colour of a bulb, and of a star.
-const BULB: u32 = 0xffb060;
-const STAR: u32 = 0xffb468;
+const BULB: u32 = 0xffcf9c;
+const STAR: u32 = 0xffac50;
 
-/// How strong a star is in its place, let go, in a hand, in the sea, and there in its place.
-const STARS: (f32, f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0, 1.3);
+/// How strong a star is in its place, let go, in a hand, in the sea, there in its place, and
+/// in the net.
+const STARS: (f32, f32, f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0, 1.3, 22.0);
 
 /// A lamp: which of the scene's lights it is, and how strong by night and in the sea.
 struct Lamp {
@@ -36,13 +37,13 @@ impl Lamps {
             let light = scene.add_point_light(PointLight::new(at, BULB, night, far));
             all.push(Lamp { light, night, sea });
         };
-        hang(scene, lookout, (24.0, 9.0), 12.0);
+        hang(scene, lookout, (13.0, 4.5), 12.0);
         let stand = ISLANDS[STAND].at + Vec3::new(1.7, 2.1, -1.0);
-        hang(scene, stand, (15.0, 6.0), 9.0);
-        hang(scene, BENCH_LAMP + Vec3::Y * 0.12, (3.4, 0.0), 6.5);
+        hang(scene, stand, (5.0, 2.2), 9.0);
+        hang(scene, BENCH_LAMP + Vec3::Y * 0.12, (1.5, 0.0), 6.5);
         for side in [-1.0, 1.0] {
             let post = MOUTH + Vec3::new(0.35, 0.70, side * (JETTY - 0.05));
-            hang(scene, post, (7.0, 0.0), 8.0);
+            hang(scene, post, (3.8, 0.0), 8.0);
         }
         // The bulbs of a hoop light its iron and the poles beside it.
         for (at, way) in plan::hoops() {
@@ -53,7 +54,7 @@ impl Lamps {
             }
         }
         for (at, size) in ground::far_lamps() {
-            hang(scene, at, (46.0, 0.0), 13.0 * size.sqrt());
+            hang(scene, at, (28.0, 0.0), 13.0 * size.sqrt());
         }
         let stars =
             [0; 3].map(|_| scene.add_point_light(PointLight::new(Vec3::ZERO, STAR, 0.0, 17.0)));
@@ -75,6 +76,7 @@ impl Lamps {
                 At::Home if sky.wet => STARS.4,
                 _ if sky.wet => STARS.3,
                 At::Home => STARS.0,
+                At::Falls(_) if thing.netted() => STARS.5,
                 At::Held => STARS.2,
                 _ => STARS.1,
             };
