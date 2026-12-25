@@ -10,7 +10,7 @@ use relic::prelude::*;
 
 use self::shore::{balloon_stand, beach, jetty, lookout, view};
 use super::super::plan::{
-    BENCH_LAMP, BOARD, BOARD_FROM, BOARD_HALF, ISLANDS, LAMP, LAMP_STAR, LAWN, TOWER,
+    BENCH_LAMP, BOARD, BOARD_FROM, BOARD_HALF, ISLANDS, LAMP, LAMP_TOP, LAWN, TOWER,
 };
 use crate::assets::{TexKind, register};
 use crate::interact::kit::{Parts, plain};
@@ -105,7 +105,7 @@ pub fn add(
         (
             "bulbs",
             pile.bulbs,
-            plain(0xffcf88, 0.5, 0.0).with_emissive(4.5),
+            plain(0xffe6c2, 0.5, 0.0).with_emissive(1.7),
         ),
         ("rope", pile.rope, plain(0xb49a70, 0.95, 0.0)),
         ("castles", pile.sand, sand),
@@ -121,7 +121,7 @@ pub fn add(
 
 /// Cast iron, tall, with a cradle on top in which the star sits instead of a lantern.
 fn lamp_post(pile: &mut Pile, colliders: &mut Vec<Collider>) {
-    let top = LAMP_STAR - 0.34;
+    let top = LAMP_TOP;
     pile.iron.turned(
         &[
             (0.0, -0.1),

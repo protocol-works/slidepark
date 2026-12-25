@@ -716,6 +716,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tunnel of petals is where the light is, and the back of the board over the tracks says something too. The stars are points, in
   the shed and on the ride, puddles have a wet rim, and the old paint of the wreck has a grain from near by.
 
+- In the Deep Sky the bottom of the sea has no edge any more, the kelp grows out of the sand, the poles of the hoops stand
+  in it and are lost softly in the clouds, and nobody swims in through the whale's skin.
+- The Deep Sky says what it is about. A star that was in the sea goes home to the whale by itself when it is let go of
+  at night, from wherever that is, along a glowing trail; whoever holds one does not fall but is borne by it. Let go of
+  in the sea, or without ever having been there, it sails back to where it lay, and a line says why. The falling star
+  lands in the net of the one on the small rock and stays there a while, and in the sea it is slow. A place that has its
+  star lights up its part of the drawing and has no ring any more. The star on the lamp post has rays and sheds gold,
+  the lamps are dimmer, somebody points up at it, and their pebble does not glow. The hints name the star that matters
+  now, stars can be taken from further off, and one swims more slowly past them and round the lamp post.
 - The Deep Sky looks more like a place. Its islands are of rock and no longer of bark, the turf hangs over their edges
   without streaks, and the far ones have grass on them. The bulbs of the hoops are small and burn, their poles fade into
   the cloud, the cloud has no rim on the horizon, and the whale no longer has panes standing inside her. From the slides

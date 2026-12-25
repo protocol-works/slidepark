@@ -9,6 +9,7 @@ use relic::prelude::*;
 
 use super::super::plan::{self, BED, HOOP as WIDE};
 use super::super::state::Sky;
+use super::bed::sand;
 use super::sparks::{self, Spark};
 use super::unseen;
 use crate::interact::kit::Parts;
@@ -67,6 +68,8 @@ impl Hoops {
             .with_metallic(0.0)
             .with_rim(0.0);
         let mut frames = Parts::new();
+        // What is too thin for a shadow that anybody would see.
+        let mut thin = Parts::new();
         let mut poles = Parts::new();
         let mut all = Vec::new();
         for (at, way) in plan::hoops() {
@@ -82,14 +85,28 @@ impl Hoops {
                 let back = way * if k % 2 == 0 { 0.05 } else { -0.05 };
                 // Every other one stops short of a pair of bulbs, and holds it.
                 if k % 2 == 0 {
-                    frames.rod(on(a, WIDE) + back, on(a, WIDE + 0.17) - back, 0.010, 4);
+                    thin.rod(on(a, WIDE) + back, on(a, WIDE + 0.17) - back, 0.010, 4);
                 } else {
-                    frames.rod(on(a, WIDE + 0.135), on(a, WIDE + 0.17), 0.024, 6);
+                    thin.rod(on(a, WIDE + 0.135), on(a, WIDE + 0.17), 0.024, 6);
                 }
             }
             // The pole, with a collar and two scrolls that hold the hoop.
             let foot = on(PI, WIDE + 0.17);
-            poles.rod(foot.with_y(BED - 0.5), foot, POLE, 14);
+            poles.rod(foot.with_y(BED - 1.5), foot, POLE, 14);
+            // It stands in a block of concrete, half in the sand.
+            poles.turned(
+                &[
+                    (0.0, -0.9),
+                    (0.44, -0.9),
+                    (0.42, 0.16),
+                    (0.36, 0.24),
+                    (0.10, 0.30),
+                    (0.0, 0.30),
+                ],
+                18,
+                foot.with_y(sand(foot.x, foot.z)),
+                Quat::IDENTITY,
+            );
             frames.turned(
                 &[
                     (0.0, -0.42),
@@ -117,7 +134,7 @@ impl Hoops {
                 frames.bent(&scroll, 0.017, 5);
             }
             let mut glass = Parts::new();
-            let mut bulb = sphere_mesh(1.0, 6, 12);
+            let mut bulb = sphere_mesh(1.0, 5, 10);
             let mut halos = Vec::new();
             for k in 0..BULBS {
                 let turn = (k as f32 + 0.5) / BULBS as f32;
@@ -125,7 +142,7 @@ impl Hoops {
                 // One on either side of the channel.
                 for face in [-1.0, 1.0] {
                     let foot = on(a, WIDE + 0.085);
-                    frames.rod(foot, foot + way * (face * 0.034), 0.022, 5);
+                    thin.rod(foot, foot + way * (face * 0.034), 0.022, 5);
                     for v in &mut bulb.vertices {
                         v.uv[0] = turn;
                     }
@@ -156,6 +173,8 @@ impl Hoops {
                 swell: 0.0,
             });
         }
+        let thin = Mesh::new(Geometry::custom(thin.mesh()), iron).with_name("hoop-struts");
+        scene.add(thin.with_cast_shadow(false));
         let frames = Mesh::new(Geometry::custom(frames.mesh()), iron).with_name("hoops");
         scene.add(frames);
         scene.add(Mesh::new(Geometry::custom(poles.mesh()), grey).with_name("hoop-poles"));

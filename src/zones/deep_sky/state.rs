@@ -1,8 +1,8 @@
 //! What goes on in the Deep Sky: pure state, stepped by the game and read by the animation.
 //!
 //! Two worlds share one place. Without the diamond it is night air, in which one weighs a third and
-//! clouds throw one up; with it, it is the sea. Everything that lies about is in both. A thing falls as
-//! things do in the world it was last taken hold of in: up if that was the sea, down if it was the air.
+//! clouds throw one up; with it, it is the sea. Everything that lies about is in both. A star that was in
+//! the sea in a hand wants up to her: by night it bears whoever holds it, and goes home when it is let go of.
 
 use relic::prelude::*;
 
@@ -16,6 +16,7 @@ pub mod hull;
 pub mod ride;
 pub mod show;
 pub mod thing;
+pub mod way;
 pub mod words;
 
 use air::{Flight, Walks};
@@ -23,8 +24,8 @@ use hull::{Hull, Stroke};
 use ride::Ride;
 use show::{Aboard, Show};
 pub use thing::SOON;
-use thing::Thing;
-use words::Told;
+use thing::{At, Thing};
+use words::{Focus, Told};
 
 /// The items, by index. The stars come first.
 pub const STARS: usize = 3;
@@ -42,8 +43,8 @@ pub fn home(item: usize) -> Vec3 {
     match item {
         0 => plan::PEDALO + Vec3::new(0.0, 1.25, 0.0),
         1 => plan::LAMP + Vec3::Y * plan::LAMP_STAR,
-        // Where the falling star comes from: nobody ever sees it there.
-        FALLING => plan::streak(0.0),
+        // In the net, for as long as it holds it.
+        FALLING => plan::CAUGHT,
         BALL => island(plan::LAWN, 4.072, 0.180, -3.435),
         BUOY => island(plan::VIEW, 1.9, 0.12, 1.7),
         _ => island(BEACH, -2.5155, 0.1429, -2.0925),
@@ -88,8 +89,9 @@ pub struct Sky {
     lift: f32,
     /// By hole: seconds since a star came to it from the wrong side.
     pub refused: [f32; STARS],
-    /// What has just happened and is still explained.
+    /// What has just happened and is still explained, and the star that the hints are about.
     pub told: Told,
+    pub about: Focus,
 }
 
 /// Longer ago than anybody remembers.
@@ -118,6 +120,7 @@ impl Default for Sky {
             lift: 1.0,
             refused: [LONG_AGO; STARS],
             told: Told::Nothing,
+            about: Focus::default(),
         }
     }
 }
@@ -198,6 +201,18 @@ impl Sky {
 }
 
 impl Sky {
+    /// The thing nearest to somebody with empty hands that they could take: near it they slow down.
+    fn within_reach(&self, facts: &Facts<'_>) -> Option<Vec3> {
+        if (0..ITEMS).any(|item| facts.holds(item)) {
+            return None;
+        }
+        let far = |at: &Vec3| at.distance(facts.eye);
+        (self.things[..=BALL].iter())
+            .filter(|thing| thing.waits())
+            .map(|thing| thing.pose.position)
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
+
     /// Whether the player has just come through a hoop, from `before` to where they are.
     fn leaps(&mut self, before: Vec3, acts: &mut Acts) {
         let up = Vec3::Y * 0.9;
@@ -250,8 +265,6 @@ impl Machine for Sky {
         for since in &mut self.refused {
             *since += dt;
         }
-        let losses = |things: &[Thing]| -> u32 { things.iter().map(|t| u32::from(t.losses)).sum() };
-        let lost = losses(&self.things[..STARS]);
         for index in 0..ITEMS {
             let around = thing::Around {
                 wet,
@@ -259,6 +272,7 @@ impl Machine for Sky {
                 hull: was,
                 hangs,
                 filled,
+                time: self.time,
             };
             self.things[index].step(dt, index, facts, acts, &around);
             if let Some(hole) = self.things[index].knocks.take()
@@ -278,8 +292,11 @@ impl Machine for Sky {
 
         let stars = &self.things[..STARS];
         // Once is enough: then somebody wants to know why.
-        acts.puzzled = losses(stars) > 0;
-        self.told.step(dt, losses(stars) > lost, stars);
+        acts.puzzled = stars.iter().any(|star| star.losses > 0);
+        if let Some(says) = self.told.step(dt, stars) {
+            acts.toast = Some(says);
+        }
+        self.about.step(facts.feet, &self.told, stars);
 
         // The whale.
         let who = match (self.ride.stands(), self.flight) {
@@ -315,6 +332,19 @@ impl Machine for Sky {
             return;
         };
         let before = std::mem::replace(&mut self.feet, feet);
+        // Whoever has a star that wants up to her does not fall.
+        let borne = !wet
+            && hangs
+            && self.things[..STARS]
+                .iter()
+                .any(|t| t.at == At::Held && t.wet);
+        if borne && crossed && feet.y < air::BORNE.0 {
+            // Under the cloud there is no night to be seen: they come up out of it while nothing is.
+            let (feet, look) = (air::above(feet), facts.look);
+            let yaw = (-look.x).atan2(-look.z);
+            acts.put = Some((feet, yaw, look.y.clamp(-1.0, 1.0).asin()));
+            self.feet = feet;
+        }
         (self.eye, self.look) = (facts.eye, facts.look);
         self.pace = facts.velocity;
         self.leaps(before, acts);
@@ -327,6 +357,8 @@ impl Machine for Sky {
             bounces: hangs,
             lift: self.lift,
             parasol: held.then_some(self.beat),
+            borne,
+            near: self.within_reach(facts),
             calls: (self.show.calls()).then(|| plan::ROOST.place(body::skin(plan::CALLS_TO, 0.0))),
         };
         // On her back, once she is awake.

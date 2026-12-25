@@ -211,14 +211,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 "#;
 
 /// A sleeve round what goes down through the cloud, in the colour of the cloud at its foot: it closes
-/// over it on the last metre and a half, for vapour has no edge that cuts.
+/// over it on the last few metres, for vapour has no edge that cuts.
 const SLEEVE_WGSL: &str = r#"
 @vertex
 fn vs_main(v: VertIn) -> VertOut { return shown(v.pos, unpacked(v.normal_oct), v.uv); }
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let h = top_near(in.world_pos.xz);
-    let hidden = smoothstep(1.5, 0.0, in.world_pos.y - h);
+    let hidden = pow(smoothstep(4.0, 0.0, in.world_pos.y - h), 1.4);
     if (hidden < 0.004) { discard; }
     return vec4<f32>(cloud_at(vec3<f32>(in.world_pos.x, h, in.world_pos.z)), hidden);
 }
@@ -445,7 +445,7 @@ impl Heavens {
         let mut parts = Parts::new();
         for at in rods {
             // From under its deepest hollow to over its highest crest.
-            let [low, high] = [CLOUD - 6.0, CLOUD + 5.0].map(|y| at.with_y(y));
+            let [low, high] = [CLOUD - 6.0, CLOUD + 6.5].map(|y| at.with_y(y));
             parts.rod(low, high, wide, 10);
         }
         let sleeves = unseen(Geometry::custom(parts.mesh()), look, "sleeves");

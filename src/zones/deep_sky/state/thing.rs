@@ -1,13 +1,15 @@
-//! What lies about in the Deep Sky, the stars first of all: it goes on falling as things did in the
-//! world it was last taken hold of in, and what gets lost comes back.
+//! What lies about in the Deep Sky, the stars first of all. A star that has the sea in it goes home to her by
+//! itself when it is let go of at night; any other sails back to where it lay. The other things go on falling as
+//! they did in the world they were last taken hold of in, and what gets lost comes back.
 
 use relic::prelude::*;
 
 use super::super::plan::{
-    self, BED, BELLY, CLOUD, DRAWS, EDGE, EYE, FUNNEL, FUNNEL_RADIUS, MIDDLE, STREAK, SURFACE,
+    self, BED, CAUGHT, CLOUD, DRAWS, FALLS, FUNNEL, FUNNEL_RADIUS, GLOWS, STREAK, SURFACE,
 };
 use super::hull::Hull;
 use super::show::ease;
+use super::way::Way;
 use super::{FALLING, STARS, home, lies};
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts};
@@ -16,31 +18,25 @@ use crate::interact::spec::Pose3;
 /// How heavily things rise that are of the sea, and fall that are of the air, in the air and in the
 /// water.
 const RISES: f32 = 0.2;
-const FALLS: f32 = 0.42;
+const FALLS_BY: f32 = 0.42;
 const SINKS: f32 = 0.12;
 /// How fast water takes the speed out of them, per second.
 const DRAG: f32 = 1.3;
-/// Seconds from one falling star to the next, and to the first in the night.
-const EVERY: f32 = 6.0;
+/// Seconds between one falling star and the next.
 pub const SOON: f32 = 2.5;
-/// How fast it sinks in the sea.
-const DRIFTS: f32 = 0.75;
-/// Seconds a star takes to go into a hole, and what is lost to come back.
-const GOES_IN: f32 = 1.1;
+/// How fast it sinks in the sea, a fifth of a swimmer's speed, and how much of that is left right before
+/// somebody who comes for it, from how near on.
+pub const DRIFTS: f32 = 0.5;
+const SHY: (f32, f32) = (0.35, 5.0);
+/// From how near a star in its flight can be snatched.
+const SNATCHED: f32 = 5.0;
+/// Seconds a star goes its own wrong way before it sails back, and what else is lost takes to come back.
+const SHOWS: f32 = 1.1;
 const COMES_BACK: f32 = 2.6;
-/// Seconds a star goes on for that was let go of and gets to no place of hers, until it is lost: in the
-/// sea it would take a minute to the top.
-const GOES_ON: f32 = 11.0;
-/// Seconds from one note to the next with which the star that was caught says where it is, and how high
-/// over the bed it comes to rest.
+/// Seconds from one note to the next with which the star that sinks says where it is, and how high over the
+/// bed it comes to rest.
 const RINGS: f32 = 3.0;
 const RESTS: f32 = 0.9;
-/// From how near somebody knows that it was slow, and is no longer.
-const SEEN: f32 = 12.0;
-/// How far from the middle of the hole in the beach, and how high over it, a star that rises is taken down
-/// with the sand all the same, and how fast.
-const WELL: (f32, f32) = (FUNNEL_RADIUS + 0.45, 2.1);
-const WELL_SPEED: f32 = 2.2;
 
 /// What a thing is at.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,50 +46,51 @@ pub enum At {
     Leaves(f32),
     /// Where it belongs.
     Home,
-    /// The falling star: on its way down the sky since so many seconds, or due in as many.
+    /// The falling star by night, since so many seconds, or due in as many: down the sky into the net, there
+    /// for a while, and on down ([`plan::streak`]).
     Falls(f32),
     /// The falling star in the sea, and seconds until it rings again.
     Sinks(f32),
     /// In a hand.
     Held,
-    /// Let go, and for how many seconds it has been going somewhere since.
+    /// Let go, and a star for how many seconds.
     Loose(f32),
-    /// On its way into a hole.
-    Drawn { hole: usize, from: Vec3, t: f32 },
+    /// A star on its way home to her, into a place that is kept for it.
+    Goes { hole: usize, way: Way, t: f32 },
     /// In a hole, for good.
     Shines(usize),
-    /// Lost, and on its way home.
-    Returns { from: Vec3, t: f32 },
+    /// Lost, and on its way back to where it lay.
+    Returns { way: Way, t: f32 },
+}
+
+/// Why a star does not go home that was let go of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wrong {
+    /// In the sea, where she sleeps.
+    Asleep,
+    /// It has never been in the sea.
+    Heavy,
 }
 
 /// One thing.
 #[derive(Clone, Copy, Debug)]
 pub struct Thing {
     pub at: At,
-    /// Whether it was last taken hold of in the sea.
+    /// Whether it was last taken hold of in the sea; of a star, whether it was in the sea in a hand.
     pub wet: bool,
     /// Where it is and how fast it goes.
     pub pose: Pose3,
     pub velocity: Vec3,
-    /// The hole it has just come to from the wrong side.
+    /// The hole it is held out to in the sea.
     pub knocks: Option<usize>,
-    /// How often it was let go and lost.
+    /// How often it was let go of in vain, and why, in the tick that happens.
     pub losses: u8,
-    /// Where it waits instead of where it started, since it was lost.
-    pub waits: Option<Vec3>,
-    /// Whether it was in the sea a moment ago and has gone back up to where it falls from.
-    pub slipped: bool,
+    pub wrong: Option<Wrong>,
 }
 
 /// How far round the hole in the beach the sand slides, and how fast it takes a thing along.
 const SLIDES: f32 = 2.4;
 const SLIDE_SPEED: f32 = 1.1;
-
-/// The funnel under her belly: how wide it is, how far down it reaches, and how fast it draws in.
-const FUNNELS: (f32, f32, f32) = (4.5, 9.0, 1.6);
-
-/// How far from her eye a star that comes towards it feels it, and how fast it is drawn on then.
-const FEELS: (f32, f32) = (7.5, 4.2);
 
 /// What a thing has to know of the rest.
 #[derive(Clone, Copy, Debug)]
@@ -106,6 +103,18 @@ pub struct Around {
     pub hangs: bool,
     /// Which holes are taken.
     pub filled: [bool; STARS],
+    /// Seconds since the room was new.
+    pub time: f32,
+}
+
+impl Around {
+    /// The open place on her that is nearest to `at`.
+    pub fn nearest(&self, at: Vec3) -> Option<usize> {
+        let far = |hole: &usize| self.hull.place(plan::hole(*hole).0).distance(at);
+        (0..STARS)
+            .filter(|hole| !self.filled[*hole])
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
 }
 
 /// Where a thing is when somebody comes for the first time: the stars are still hers.
@@ -128,8 +137,7 @@ impl Thing {
             velocity: Vec3::ZERO,
             knocks: None,
             losses: 0,
-            waits: None,
-            slipped: false,
+            wrong: None,
         }
     }
 
@@ -145,7 +153,7 @@ impl Thing {
 
     /// Whether it lies where it fell when it left her.
     pub fn untouched(&self) -> bool {
-        self.at == At::Home && self.waits.is_none()
+        self.at == At::Home
     }
 
     /// Whether it is on its way from her.
@@ -153,11 +161,37 @@ impl Thing {
         matches!(self.at, At::Leaves(_))
     }
 
-    /// Whether there is anything of it to be seen: the falling star is a streak by night, and nothing
-    /// in the sea until it is caught.
+    /// Whether it is on its way home to her.
+    pub fn goes(&self) -> bool {
+        matches!(self.at, At::Goes { .. })
+    }
+
+    /// The way it is on, and how much of it is behind it.
+    pub fn way(&self) -> Option<(Way, f32)> {
+        match self.at {
+            At::Goes { way, t, .. } | At::Returns { way, t } => Some((way, ease(t))),
+            _ => None,
+        }
+    }
+
+    /// Whether a hand could take it here and now.
+    pub fn waits(&self) -> bool {
+        match self.at {
+            At::Home | At::Sinks(_) => true,
+            At::Falls(_) => self.netted(),
+            _ => false,
+        }
+    }
+
+    /// Whether it lies in the net.
+    pub fn netted(&self) -> bool {
+        matches!(self.at, At::Falls(t) if (STREAK..STREAK + GLOWS).contains(&t))
+    }
+
+    /// Whether there is anything of it to be seen: the falling star is not always there.
     pub fn seen(&self, wet: bool) -> bool {
         match self.at {
-            At::Falls(t) => !wet && (0.0..STREAK).contains(&t),
+            At::Falls(t) => !wet && (0.0..FALLS).contains(&t),
             _ => true,
         }
     }
@@ -167,7 +201,6 @@ impl Thing {
     pub fn passed(&self) -> Option<f32> {
         match self.at {
             At::Falls(t) if t >= 0.0 => Some(t),
-            At::Falls(t) if t >= STREAK - EVERY => Some(t + EVERY),
             _ => None,
         }
     }
@@ -188,7 +221,7 @@ impl Thing {
     /// The hole it is in or on its way into.
     pub fn hole(&self) -> Option<usize> {
         match self.at {
-            At::Shines(hole) | At::Drawn { hole, .. } => Some(hole),
+            At::Shines(hole) | At::Goes { hole, .. } => Some(hole),
             _ => None,
         }
     }
@@ -210,12 +243,18 @@ impl Thing {
         let Some(item) = facts.items.get(index) else {
             return;
         };
+        self.wrong = None;
         if item.is_held() {
             if self.at != At::Held {
                 self.at = At::Held;
                 self.wet = around.wet;
                 let name = if self.wet { "sky-take-wet" } else { "sky-take" };
                 acts.cue(name, item.pose.position, 0.7);
+            }
+            if index < STARS && around.wet && !self.wet {
+                // The sea gets into it, also in a hand.
+                self.wet = true;
+                acts.cue("sky-take-wet", item.pose.position, 0.7);
             }
             acts.fall(index, self.weight(around.wet));
             (self.pose, self.velocity) = (item.pose, Vec3::ZERO);
@@ -230,7 +269,6 @@ impl Thing {
             return;
         }
         let was = self.at;
-        self.slipped = false;
         // What the sea has, the night has too, and the other way round.
         let elsewhere = item.gone() || around.crossed;
         let bring = |acts: &mut Acts, pose: Pose3, velocity: Option<Vec3>| {
@@ -290,9 +328,9 @@ impl Thing {
             }
             At::Home => {
                 if index < STARS {
-                    // It hangs where it is until a hand takes it: nothing else moves it.
-                    let at = self.waits.unwrap_or_else(|| home(index));
-                    self.pose = Pose3::new(at, lies(index));
+                    // It hangs where it is until a hand takes it, and turns.
+                    let turns = Quat::from_rotation_y(around.time * 0.35);
+                    self.pose = Pose3::new(home(index), turns * lies(index));
                     if elsewhere {
                         acts.drives.push((index, Drive::Away));
                     }
@@ -302,18 +340,27 @@ impl Thing {
                 // It may have been kicked about.
                 self.pose = item.pose;
                 if self.is_lost(around.wet) {
-                    self.at = At::Returns {
-                        from: self.pose.position,
-                        t: 0.0,
-                    };
+                    self.sails(index, around);
                 } else if elsewhere {
                     bring(acts, self.pose, Some(Vec3::ZERO));
                 }
             }
+            At::Held if index < STARS => {
+                self.pose = item.pose;
+                self.lets_go(item.went, around);
+                // Up or down: one hears which way it falls before one sees it.
+                let name = if self.wet { "sky-rises" } else { "sky-falls" };
+                acts.cue(name, self.pose.position, 1.0);
+                if self.goes() {
+                    acts.cue("sky-drawn", self.pose.position, 0.9);
+                    acts.drives.push((index, Drive::To(self.pose)));
+                } else {
+                    acts.fall(index, self.weight(around.wet));
+                }
+            }
             At::Held | At::Loose(_) => {
-                let gone = if let At::Loose(t) = was { t } else { 0.0 };
-                let moves = index < STARS && self.velocity.length() > 0.2;
-                self.at = At::Loose(if moves { gone + dt } else { gone });
+                let gone = if let At::Loose(t) = was { t + dt } else { 0.0 };
+                self.at = At::Loose(gone);
                 if !item.gone() {
                     let moved = (item.pose.position - self.pose.position) / dt.max(1e-4);
                     // In the tick it was let go it has only just left the hand.
@@ -323,58 +370,60 @@ impl Thing {
                     self.pose = item.pose;
                 }
                 acts.fall(index, self.weight(around.wet));
-                if was == At::Held && index < STARS {
-                    self.waits = Some(plan::waits_at(index, self.pose.position));
-                    // Up or down: one hears which way it falls before one sees it.
-                    let name = if self.wet { "sky-rises" } else { "sky-falls" };
-                    acts.cue(name, self.pose.position, 1.0);
+                if index < STARS {
+                    self.strays(dt, index, gone, acts, around);
+                } else {
+                    self.flies(dt, index, acts, around, was == At::Held);
                 }
-                self.flies(dt, index, acts, around, was == At::Held);
                 if matches!(self.at, At::Loose(_)) && elsewhere {
                     bring(acts, self.pose, Some(self.velocity));
                 }
             }
             At::Falls(t) => {
-                let t = t + dt;
                 if around.wet {
-                    let caught = around.crossed && (0.35..STREAK - 0.1).contains(&t);
-                    if caught {
-                        self.at = At::Sinks(0.6);
-                        // Where one can swim to, wherever the sea came upon it.
-                        let off = plan::streak(t) - MIDDLE;
-                        let near = off.with_y(0.0).clamp_length_max(EDGE - 4.0);
-                        let at = MIDDLE + near + Vec3::Y * off.y;
-                        self.pose = Pose3::new(at, Quat::IDENTITY);
-                        self.velocity = plan::streak_way() * 5.0;
-                        acts.cue("sky-caught", self.pose.position, 0.8);
-                        bring(acts, self.pose, Some(self.velocity));
-                    } else {
-                        self.at = At::Falls(-SOON);
-                        acts.drives.push((index, Drive::Away));
-                    }
-                } else if (0.0..STREAK).contains(&t) {
-                    // It takes a breath to come, and is nearest when that is loudest.
-                    if (t - dt..t).contains(&(plan::NEAREST - 0.7)) {
-                        acts.cue("sky-streak", plan::streak(plan::NEAREST), 0.9);
-                    }
-                    self.at = At::Falls(t);
-                    self.pose.position = plan::streak(t);
+                    // It is slow there, and by the net, unless one has just seen it somewhere near that.
+                    let seen = (0.0..FALLS).contains(&t) && plan::streak(t).distance(CAUGHT) < 9.0;
+                    let at = if seen { plan::streak(t) } else { CAUGHT };
+                    self.at = At::Sinks(0.6);
+                    self.pose = Pose3::new(at, Quat::IDENTITY);
+                    self.velocity = Vec3::ZERO;
+                    acts.cue("sky-caught", at, 0.8);
+                    acts.drives.push((index, Drive::Offer(self.pose)));
+                    return;
+                }
+                let next = t + dt;
+                // It takes a breath to come, and is there when that is loudest.
+                if (t..next).contains(&(STREAK - 1.1)) {
+                    acts.cue("sky-streak", CAUGHT, 0.9);
+                }
+                if (t..next).contains(&STREAK) {
+                    acts.cue("sky-back", CAUGHT, 0.7);
+                }
+                if (t..next).contains(&(STREAK + GLOWS)) {
+                    acts.cue("sky-falls", CAUGHT, 0.8);
+                }
+                self.at = At::Falls(if next >= FALLS { -SOON } else { next });
+                if !(0.0..FALLS).contains(&next) {
                     acts.drives.push((index, Drive::Away));
-                    acts.drives.push((index, Drive::To(self.pose)));
+                    return;
+                }
+                self.pose.position = plan::streak(next);
+                self.pose.rotation = Quat::from_rotation_y(next * 0.8);
+                // Out of the net it can be taken, and out of the air by whoever is quick.
+                if self.netted() || self.pose.position.distance(CAUGHT) < SNATCHED {
+                    acts.drives.push((index, Drive::Offer(self.pose)));
                 } else {
-                    self.at = At::Falls(if t >= STREAK { STREAK - EVERY } else { t });
-                    acts.drives.push((index, Drive::Away));
+                    bring(acts, self.pose, None);
+                    acts.drives.push((index, Drive::To(self.pose)));
                 }
             }
             At::Sinks(rings) => {
                 if !around.wet {
-                    self.at = At::Falls(-SOON);
-                    // Often somebody has caught it without having seen it: they are not told.
-                    self.slipped = facts.eye.distance(self.pose.position) < SEEN;
-                    acts.drives.push((index, Drive::Away));
+                    // By night it lies in the net again.
+                    self.rests(index, false);
+                    acts.drives.push((index, Drive::Offer(self.pose)));
                     return;
                 }
-                self.pose = item.pose;
                 // One hears where it is.
                 self.at = At::Sinks(if rings > dt {
                     rings - dt
@@ -382,28 +431,25 @@ impl Thing {
                     acts.cue("sky-tink", self.pose.position, 0.7);
                     RINGS
                 });
-                let sways = Vec3::X * (self.pose.position.y * 0.9).sin();
+                let high = self.pose.position.y;
+                let sways = Vec3::X * (high * 0.9).sin();
                 // On the bed it lies and waits.
-                let sinks = ((self.pose.position.y - BED - RESTS) * 1.5).clamp(0.0, 1.0);
-                let wish = (Vec3::NEG_Y * DRIFTS + sways * 0.25) * sinks;
-                self.velocity = wish + (self.velocity - wish) * (-1.8 * dt).exp();
-                acts.fall(index, Fall::nowhere());
-                acts.drives.push((index, Drive::Free(self.velocity)));
+                let sinks = ((high - BED - RESTS) * 1.5).clamp(0.0, 1.0);
+                let near = facts.eye.distance(self.pose.position) / SHY.1;
+                let waits = SHY.0 + (1.0 - SHY.0) * near.clamp(0.0, 1.0);
+                self.velocity = (Vec3::NEG_Y + sways * 0.3) * (DRIFTS * sinks * waits);
+                self.pose.position += self.velocity * dt;
+                self.pose.rotation = Quat::from_rotation_y(around.time * 0.35);
+                acts.drives.push((index, Drive::Offer(self.pose)));
             }
-            At::Drawn { hole, from, t } => {
-                let t = t + dt / GOES_IN;
-                let (own, out) = plan::hole(hole);
-                let (to, out) = (around.hull.place(own), around.hull.berth.turn * out);
-                // It goes round once on its way in.
-                let side = out.any_orthonormal_vector();
-                let round = Quat::from_axis_angle(out, t * 7.0) * side;
-                let off = round * (1.0 - t).max(0.0) * t.min(0.4) * 1.3;
-                self.pose.position = from.lerp(to, ease(t)) + off;
+            At::Goes { hole, way, t } => {
+                let t = t + dt / way.takes();
+                self.moves(&way, t, dt);
                 self.at = if t >= 1.0 {
-                    acts.cue("sky-lit", to, 1.0);
+                    acts.cue("sky-lit", way.to, 1.0);
                     At::Shines(hole)
                 } else {
-                    At::Drawn { hole, from, t }
+                    At::Goes { hole, way, t }
                 };
                 bring(acts, self.pose, None);
                 acts.drives.push((index, Drive::To(self.pose)));
@@ -415,25 +461,29 @@ impl Thing {
                     acts.drives.push((index, Drive::Away));
                 }
             }
-            At::Returns { from, t } => {
-                let t = t + dt / COMES_BACK;
-                let to = self.waits.unwrap_or_else(|| home(index));
-                let k = ease(t);
-                let high = 5.0 + from.distance(to) * 0.12;
-                let rises = Vec3::Y * high * 4.0 * k * (1.0 - k);
+            At::Returns { way, t } => {
+                let takes = if index < STARS {
+                    way.takes()
+                } else {
+                    COMES_BACK
+                };
+                let t = t + dt / takes;
+                self.moves(&way, t, dt);
                 // It turns once on its way, and comes down as it lay.
-                let turns = Quat::from_rotation_y((1.0 - k) * 5.0) * lies(index);
-                self.pose = Pose3::new(from.lerp(to, k) + rises, turns);
-                self.velocity = Vec3::ZERO;
+                let turns = Quat::from_rotation_y((1.0 - ease(t)) * 5.0);
+                self.pose.rotation = turns * lies(index);
                 if t < 1.0 {
-                    self.at = At::Returns { from, t };
+                    self.at = At::Returns { way, t };
                     bring(acts, self.pose, None);
                     acts.drives.push((index, Drive::To(self.pose)));
+                    return;
+                }
+                self.rests(index, around.wet);
+                acts.cue("sky-back", way.to, 0.8);
+                acts.falls.push((index, None));
+                if index < STARS {
+                    acts.drives.push((index, Drive::Offer(self.pose)));
                 } else {
-                    self.at = At::Home;
-                    self.pose = Pose3::new(to, lies(index));
-                    acts.cue("sky-back", to, 0.6);
-                    acts.falls.push((index, None));
                     acts.drives.push((index, Drive::To(self.pose)));
                     acts.drives.push((index, Drive::Free(Vec3::ZERO)));
                 }
@@ -441,89 +491,88 @@ impl Thing {
         }
     }
 
+    /// A star that has just left a hand at `speed`: with the sea in it, and at night, it goes home to the
+    /// open place that is nearest, from wherever that was.
+    pub fn lets_go(&mut self, speed: Vec3, around: &Around) {
+        let from = self.pose.position;
+        self.velocity = speed;
+        self.wrong = match (around.wet, self.wet) {
+            (true, _) => Some(Wrong::Asleep),
+            (false, false) => Some(Wrong::Heavy),
+            (false, true) => None,
+        };
+        let place = around
+            .nearest(from)
+            .filter(|_| self.wrong.is_none() && around.hangs);
+        self.at = match place {
+            Some(hole) => {
+                let (own, out) = plan::hole(hole);
+                let (to, out) = (around.hull.place(own), around.hull.berth.turn * out);
+                let way = Way::round(from, speed, to, out, &around.hull);
+                At::Goes { hole, way, t: 0.0 }
+            }
+            None => At::Loose(0.0),
+        };
+    }
+
+    /// Puts it `t` of the way along `way`.
+    fn moves(&mut self, way: &Way, t: f32, dt: f32) {
+        let at = way.at(ease(t));
+        self.velocity = (at - self.pose.position) / dt.max(1e-4);
+        self.pose.position = at;
+    }
+
+    /// Back where it is found.
+    fn rests(&mut self, index: usize, wet: bool) {
+        self.pose = Pose3::new(home(index), lies(index));
+        self.velocity = Vec3::ZERO;
+        self.at = match (index, wet) {
+            (FALLING, true) => At::Sinks(RINGS),
+            (FALLING, false) => At::Falls(STREAK),
+            _ => At::Home,
+        };
+    }
+
+    /// Sets out for where it is found.
+    fn sails(&mut self, index: usize, around: &Around) {
+        let (from, to) = (self.pose.position, home(index));
+        let way = if index < STARS {
+            Way::round(from, self.velocity, to, Vec3::Y, &around.hull)
+        } else {
+            Way::over(from, to)
+        };
+        self.at = At::Returns { way, t: 0.0 };
+    }
+
+    /// One tick of a star that does not go home: for a moment one sees which way it wants to go, and then it
+    /// sails back.
+    fn strays(&mut self, dt: f32, index: usize, gone: f32, acts: &mut Acts, around: &Around) {
+        if around.wet {
+            self.velocity *= (-DRAG * dt).exp();
+            acts.drives.push((index, Drive::Free(self.velocity)));
+        }
+        if gone > SHOWS || self.is_lost(around.wet) {
+            acts.cue("sky-lost", self.pose.position, 0.6);
+            self.losses = self.losses.saturating_add(1);
+            self.sails(index, around);
+        }
+    }
+
     /// How it falls.
     fn weight(&self, wet: bool) -> Fall {
         match (self.wet, wet) {
             (true, _) => Fall::up(RISES),
-            (false, false) => Fall::down(FALLS),
+            (false, false) => Fall::down(FALLS_BY),
             (false, true) => Fall::down(SINKS),
         }
     }
 
-    /// One tick on its own in the air or the water: into a hole, off her skin, or away for good.
+    /// One tick of anything else on its own in the air or the water: off her skin, down with the sand, or away.
     fn flies(&mut self, dt: f32, index: usize, acts: &mut Acts, around: &Around, first: bool) {
         let at = self.pose.position;
-        let mut funnelled = None;
-        if around.hangs {
-            for (hole, taken) in around.filled.iter().enumerate() {
-                let (own, out) = plan::hole(hole);
-                let (to, out) = (around.hull.place(own), around.hull.berth.turn * out);
-                let off = at - to;
-                // Only a star, from the one side only, not from the hand that passes by; and in the sea
-                // they are all shut.
-                let comes = index < STARS
-                    && !around.wet
-                    && off.dot(out) > 0.1
-                    && self.velocity.dot(out) < 0.2;
-                let aside = off.with_y(0.0).length();
-                if hole == BELLY
-                    && !taken
-                    && index < STARS
-                    && self.wet
-                    && !around.wet
-                    && (-FUNNELS.1..-0.1).contains(&off.y)
-                    && aside < FUNNELS.0
-                {
-                    let to = -off.with_y(0.0).clamp_length_max(1.0) * FUNNELS.2;
-                    funnelled = Some(to.with_y(self.velocity.y));
-                }
-                // Her eye is far from where anybody can stand: what is thrown well finds its way.
-                if hole == EYE
-                    && !taken
-                    && !around.wet
-                    && index < STARS
-                    && off.dot(out) > 0.1
-                    && self.velocity.dot(off) < 0.0
-                    && off.length() < FEELS.0
-                {
-                    funnelled = Some(-off.normalize_or_zero() * FEELS.1);
-                }
-                if !*taken && !first && comes && off.length() < DRAWS {
-                    acts.cue("sky-drawn", at, 0.9);
-                    self.at = At::Drawn {
-                        hole,
-                        from: at,
-                        t: 0.0,
-                    };
-                    return;
-                }
-                if !*taken && !first && !comes && off.length() < DRAWS * 1.4 {
-                    self.knocks = Some(hole);
-                }
-            }
-        }
         let off = (at - FUNNEL).with_y(0.0);
-        // The sand takes down whatever is let go over the hole itself, also what would rise.
-        let sinks = index < STARS
-            && self.wet
-            && around.hangs
-            && !around.filled[plan::BACK]
-            && off.length() < WELL.0
-            && (FUNNEL.y - 9.0..FUNNEL.y + WELL.1).contains(&at.y);
-        if let Some(wish) = funnelled.filter(|_| !first) {
-            // It winds in towards the place that waits for it.
-            self.velocity = wish + (self.velocity - wish) * (-3.0 * dt).exp();
-            acts.drives.push((index, Drive::Free(self.velocity)));
-        } else if !around.wet && !first && sinks {
-            let wish = (-off * 2.0).with_y(-WELL_SPEED);
-            self.velocity = wish + (self.velocity - wish) * (-9.0 * dt).exp();
-            acts.drives.push((index, Drive::Free(self.velocity)));
-        } else if !around.wet
-            && !first
-            && off.length() < SLIDES
-            && (at.y - FUNNEL.y) < 0.7
-            && at.y > FUNNEL.y - 9.0
-        {
+        let sand = !around.wet && (FUNNEL.y - 9.0..FUNNEL.y + 0.7).contains(&at.y);
+        if !first && sand && off.length() < SLIDES {
             // The sand of the beach runs into its hole and takes along what lies on it; in there a
             // thing falls down the middle.
             let to = if off.length() < FUNNEL_RADIUS * 0.6 {
@@ -549,11 +598,9 @@ impl Thing {
             self.velocity *= (-DRAG * dt).exp();
             acts.drives.push((index, Drive::Free(self.velocity)));
         }
-        let late = matches!(self.at, At::Loose(t) if t > GOES_ON);
-        if late || self.is_lost(around.wet) {
+        if self.is_lost(around.wet) {
             acts.cue("sky-lost", at, 0.6);
-            self.losses = self.losses.saturating_add(1);
-            self.at = At::Returns { from: at, t: 0.0 };
+            self.sails(index, around);
         }
     }
 

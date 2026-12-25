@@ -129,6 +129,9 @@ fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parasol: NodeId)
             apart: true,
             stays_grey: true,
             settles: true,
+            // Stars are taken in passing, by somebody who swims or flies.
+            reach: Some(3.5),
+            grasp: 0.30,
             ..FilmSet::default()
         }),
         items,
