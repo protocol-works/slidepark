@@ -148,7 +148,7 @@ impl Night {
                     acts.cue("depot-bell", NOSE, 0.9);
                 }
                 // Whoever is outside sees him from either end, and he shows them the door that is nearer.
-                if !aboard && now > STEPS - WALKS {
+                if now > STEPS - WALKS {
                     self.queue.stand_between();
                 }
                 // Whoever is in is driven off, without having to do anything. The conductor gets in last, and out

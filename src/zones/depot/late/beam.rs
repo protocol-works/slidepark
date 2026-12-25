@@ -8,7 +8,7 @@ use super::queue::Queue;
 use crate::interact::kit::Parts;
 
 /// How wide and how long it is, and how far it goes on behind him.
-const WIDE: f32 = 0.95;
+const WIDE: f32 = 1.25;
 const LONG: f32 = 8.4;
 const BEYOND: f32 = 0.55;
 
@@ -16,11 +16,11 @@ const BEYOND: f32 = 0.55;
 const BEAM_WGSL: &str = r"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let along = 1.0 - in.uv.y;
-    let side = exp(-pow((in.uv.x - 0.5) / 0.20, 2.0)) * smoothstep(0.0, 0.12, 0.5 - abs(in.uv.x - 0.5));
-    let comes = pow(smoothstep(0.0, 0.62, along), 1.5);
-    let goes = 1.0 - smoothstep(0.87, 1.0, along);
-    return vec4<f32>(vec3<f32>(1.0, 0.72, 0.42) * side * comes * goes * 0.42, 1.0);
+    let along = in.uv.y;
+    let side = exp(-pow((in.uv.x - 0.5) / 0.17, 2.0)) * smoothstep(0.0, 0.2, 0.5 - abs(in.uv.x - 0.5));
+    let comes = pow(smoothstep(0.0, 0.85, along), 1.6);
+    let goes = 1.0 - smoothstep(0.84, 1.0, along);
+    return vec4<f32>(vec3<f32>(1.0, 0.66, 0.34) * side * comes * goes * 0.27, 1.0);
 }
 ";
 
@@ -32,7 +32,7 @@ pub struct Beam {
 
 /// Where somebody whose collar is at `head` has the sun, and holds their hands up against it.
 pub fn against(head: Vec3) -> Vec3 {
-    head + sun_dir() * 0.34 + Vec3::Y * 0.04
+    head + sun_dir() * 0.22 - Vec3::Y * 0.02
 }
 
 impl Beam {

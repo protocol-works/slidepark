@@ -37,18 +37,17 @@ const BY_THE_QUEUE: (Vec3, f32) = (Vec3::new(0.30, 0.0, -2.6), PI);
 /// He stands clear of what he points at, and of the child on its way to the door.
 const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(0.25, 0.0, -7.05), -1.65);
 /// And once the car hangs in the air, between its two doors, where he is seen from either end of it.
-const BETWEEN: (Vec3, f32) = (Vec3::new(0.35, 0.0, DOOR_Z - 2.9), 0.9);
+const BETWEEN: (Vec3, f32) = (Vec3::new(0.35, 0.0, TRAM_Z - 0.6), 0.9);
 /// How far from there he may have stepped to make room, in metres.
 const NEARLY: f32 = 1.2;
 /// How the conductor gets from the first to the second: past the queue.
 const ROUND: [Vec3; 1] = [Vec3::new(0.30, 0.0, -4.8)];
-/// How he gets in himself at the end, to where he stands on the ride: to the foot of the step, up it, and through the
-/// car. How far off the ground each of these is while that hangs in the air is the lift's to say.
-const IN: [Vec3; 5] = [
-    Vec3::new(0.36, 0.0, DOOR_Z),
-    Vec3::new(1.90, tram::STEP + 0.012, DOOR_Z),
-    Vec3::new(2.75, FLOOR, DOOR_Z),
-    Vec3::new(TRACKS[1], FLOOR, DOOR_Z),
+/// How he gets in himself at the end, to where he stands on the ride: to the foot of the steps at the front, up them,
+/// and in, so that he passes nobody in the car. How far off the ground each of these is while that hangs in the air is the lift's to say.
+const IN: [Vec3; 4] = [
+    Vec3::new(0.36, 0.0, DOORS[1]),
+    Vec3::new(1.90, tram::STEP + 0.012, DOORS[1]),
+    Vec3::new(2.75, FLOOR, DOORS[1]),
     Vec3::new(TRACKS[1] + night::STAFF.0, FLOOR, TRAM_Z + night::STAFF.1),
 ];
 /// Seconds he lets somebody stand in his way in the car.
@@ -336,7 +335,7 @@ impl Queue {
 
     /// Whether he is in, and the gate can shut behind him.
     pub fn all_in(&self) -> bool {
-        self.climbs > 3
+        self.climbs > 2
     }
 
     /// Whether he is at his place at the front.

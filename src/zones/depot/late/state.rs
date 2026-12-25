@@ -85,7 +85,7 @@ const RISES: f32 = 6.5;
 /// Seconds after which it may leave: not before the shed has become a tunnel, or they would miss it. And how long
 /// before that the conductor gets in himself, if the player is in.
 pub(super) const SEEN: f32 = super::apart::DONE;
-const GETS_IN: f32 = 3.2;
+const GETS_IN: f32 = 5.0;
 /// Seconds the conductor waits at the most for somebody who is on the way to the door or stands on the step, and how
 /// close they are then; and seconds after which he waves in whoever stands there.
 const PATIENT: f32 = 8.0;

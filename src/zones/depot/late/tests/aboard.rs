@@ -257,7 +257,7 @@ fn the_doorways_are_shut_to_whoever_is_on_foot() {
 }
 
 /// Whoever walks at the steps of either door gets in, from ahead, from both sides and across their corners, and is
-/// driven off; and he who gets in last does so by the one door while they are in by the other.
+/// driven off.
 #[test]
 fn one_gets_in_at_either_end_and_from_every_side() {
     for door in queue::DOORS {
@@ -278,6 +278,8 @@ fn one_gets_in_at_either_end_and_from_every_side() {
             assert!(up.abs() < 0.05, "{} is not in the car, from {from} at {door}", player.feet);
             room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, TRAM_Z + (door - TRAM_Z).signum() * 2.4), 30.0);
             assert!(matches!(room.night().call, Call::Goes { .. }), "{}: {:?}", player.feet, room.night().call);
+            let off = (room.night().queue.all[CONDUCTOR].manner.feet() - player.feet).length();
+            assert!(off > 0.5, "the conductor is {off} m from them");
         }
     }
 }
@@ -323,7 +325,7 @@ fn the_conductor_is_seen_from_both_ends() {
     }
     let mut player = Player::at(crate::zone::Pose::new(room.feet, 0.0));
     let staff = |room: &Room| room.night().queue.all[CONDUCTOR].manner.feet();
-    for to in [Vec3::new(0.35, 0.0, -13.4), staff(&room), Vec3::new(0.35, 0.0, -8.8)] {
+    for to in [Vec3::new(0.35, 0.0, -14.6), staff(&room), Vec3::new(0.35, 0.0, -8.8)] {
         for _ in 0..30 {
             room.walk(&mut player, to, 0.1);
             let off = (staff(&room) - player.feet).with_y(0.0).length();
