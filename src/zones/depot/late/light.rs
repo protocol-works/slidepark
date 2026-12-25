@@ -4,10 +4,13 @@ use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::state::ease;
+use crate::interact::film::Year;
 
 /// The light of the shed: what there is of it, and what lets it in.
 pub struct Light {
     sun: f32,
+    /// How far its shadows are off what throws them.
+    bias: f32,
     /// Its colour.
     gold: [f32; 3],
     fill: f32,
@@ -26,6 +29,9 @@ pub struct Light {
     /// How much of the sun there was when it was last set, how far the rest had faded, and how far somebody was in the car.
     faded: [f32; 4],
 }
+
+/// How far they are off it in 1988.
+const CLOSE: f32 = 0.0008;
 
 /// How far an eye at `eye` is in the car, `0.0..=1.0`, when that is so far from where it stood: in there one looks out of the
 /// light of seven lamps, and sees them as one does who has got used to them.
@@ -50,13 +56,16 @@ impl Light {
     pub fn of(scene: &Scene, pale: &[NodeId], [yard, floor, wreck]: [&[NodeId]; 3], car: &[NodeId]) -> Self {
         let stays = |node: &NodeId| match node {
             node if yard.contains(node) => 0.03,
-            node if floor.contains(node) => 0.045,
+            node if floor.contains(node) => 0.08,
             // Its long side is all there is on the left, and it is far from any lamp.
             node if wreck.contains(node) => 0.38,
             _ => 0.20,
         };
+        // The opal glass of them hardly glows by itself.
+        let named = |node: NodeId| scene.graph().node(node).is_some_and(|node| node.name.starts_with("tram-lamp"));
         Self {
             sun: scene.directional_light.intensity,
+            bias: scene.directional_light.shadow_bias,
             gold: scene.directional_light.color,
             fill: scene.studio_fill_intensity,
             sky: scene.environment_intensity,
@@ -71,7 +80,8 @@ impl Light {
                 .map(|mesh| (mesh.node, mesh.material.emissive))
                 .collect(),
             globes: (scene.meshes().iter())
-                .filter(|mesh| car.contains(&mesh.node) && mesh.material.emissive > 2.0)
+                .filter(|mesh| car.contains(&mesh.node))
+                .filter(|mesh| mesh.material.emissive > 2.0 || named(mesh.node))
                 .map(|mesh| (mesh.node, mesh.material.emissive))
                 .collect(),
             lamps: (scene.point_lights().iter().enumerate())
@@ -87,9 +97,12 @@ impl Light {
 
     /// Lets the night in: what is left is a little of what the walls remember, and the lamps.
     /// Whoever is `aboard` looks out of the bright car, `0.0..=1.0`, whose lamps burn as bright as `burns` says.
-    /// On `film` the beams of the sun are as white as everything else.
-    pub fn fade(&mut self, scene: &mut Scene, [sun, dark, aboard, burns]: [f32; 4], film: bool) {
-        scene.directional_light.color = if film { [self.gold.iter().sum::<f32>() / 3.0; 3] } else { self.gold };
+    /// On film the beams of the sun are as white as everything else.
+    pub fn fade(&mut self, scene: &mut Scene, [sun, dark, aboard, burns]: [f32; 4], year: Option<Year>) {
+        scene.directional_light.color = if year == Some(Year::Film) { [self.gold.iter().sum::<f32>() / 3.0; 3] } else { self.gold };
+        // Its shadows keep closer to what throws them than in the other years, or the last of it comes in along the
+        // edge of the ceiling of the office.
+        scene.directional_light.shadow_bias = if year == Some(Year::Then) { CLOSE } else { self.bias };
         if self.faded == [sun, dark, aboard, burns] {
             return;
         }

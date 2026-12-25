@@ -22,6 +22,14 @@ pub fn hung(lift: f32) -> Pose3 {
     Pose3::new(NOSE + Vec3::Y * lift, Quat::IDENTITY)
 }
 
+/// The back of the board that sends riders on to the trams, which hangs in the middle of the shed: to whoever comes
+/// from there it says where the slide ends. It has the size and the place `landing.rs` gives it.
+pub fn way(scene: &mut Scene, kit: &Kit) -> NodeId {
+    let mut face = Parts::new();
+    face.card(Vec3::new(0.3, 4.55, -0.0225), Vec3::NEG_X * 1.6, Vec3::Y * 0.51, [0.0, 0.5, 1.0, 1.0]);
+    face.spawn(scene, kit.way, "late-way", Pose3::new(Vec3::ZERO, Quat::IDENTITY))
+}
+
 /// The board that says SKY, on both sides. It is a prop of the film.
 pub fn sky(scene: &mut Scene, kit: &Kit, home: Pose3) -> Item {
     let mut face = Parts::new();

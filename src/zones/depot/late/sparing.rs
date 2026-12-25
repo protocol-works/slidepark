@@ -1,5 +1,6 @@
 //! What the evening of 1988 does without, so that there is room in a frame for everybody who is there: what is small
-//! throws no shadow of its own and is in no puddle. In the other years it does both.
+//! throws no shadow of its own and is in no puddle. In the other years it does both. Nor is anything in a puddle
+//! whose old self is in none: the back of a board would be there without its face.
 
 use relic::prelude::*;
 
@@ -11,6 +12,8 @@ const SMALL: f32 = 1.3;
 pub struct Sparing {
     /// The small things, and whether each throws a shadow and is in the puddles in the other years.
     small: Vec<(NodeId, bool, bool)>,
+    /// What has a fresh coat and is in the puddles, though in its old one it is not.
+    coated: Vec<NodeId>,
     on: Shared<bool>,
 }
 
@@ -28,7 +31,16 @@ impl Sparing {
             .filter(small)
             .map(|mesh| (mesh.node, mesh.cast_shadow, mesh.reflect_in_mirrors))
             .collect();
-        Self { small, on: Shared::new(false) }
+        let shape = |mesh: &MeshEntry| match &mesh.geometry {
+            Geometry::Custom(shape) => Some(std::sync::Arc::as_ptr(shape)),
+            _ => None,
+        };
+        let dull: Vec<_> = (scene.meshes().iter()).filter(|mesh| !mesh.reflect_in_mirrors).filter_map(shape).collect();
+        let coated = (scene.meshes().iter())
+            .filter(|mesh| mesh.reflect_in_mirrors && shape(mesh).is_some_and(|own| dull.contains(&own)))
+            .map(|mesh| mesh.node)
+            .collect();
+        Self { small, coated, on: Shared::new(false) }
     }
 
     /// Does without them, or no longer.
@@ -39,6 +51,11 @@ impl Sparing {
         for &(node, casts, mirrored) in &self.small {
             if let Some(mesh) = scene.mesh_mut(node) {
                 (mesh.cast_shadow, mesh.reflect_in_mirrors) = (casts && !on, mirrored && !on);
+            }
+        }
+        for node in &self.coated {
+            if let Some(mesh) = scene.mesh_mut(*node) {
+                mesh.reflect_in_mirrors = !on;
             }
         }
     }

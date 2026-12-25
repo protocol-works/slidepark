@@ -4,7 +4,7 @@ use relic::prelude::*;
 
 use super::apart::{self, Apart, cut::under_one};
 use super::tunnel::{self, Leaving};
-use super::board::{Gate, bracket, other_gates, papers};
+use super::board::{Gate, bracket, other_gates, papers, way};
 use super::super::{TRACKS, TRAM_Z, WRECK_Z, tram};
 use super::queue::{CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, OUTFITS};
 use super::blind::Blinds;
@@ -17,6 +17,7 @@ use super::loose::Loose;
 use super::fresh::{self, Fresh};
 use super::rails::{self, Rails};
 use super::state::{Head, LIFT, Late, Night, ease, flags, leave};
+use super::saloon::Saloon;
 use super::sparing::Sparing;
 use super::steps::{self, Steps};
 use super::office::{Clock, ledgers};
@@ -103,7 +104,9 @@ pub struct Show {
 pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId, [NodeId; 2]), items: &[NodeId], effects: &mut Vec<Effect>) -> Show {
     // The chair, the canvas and what stands before it cast shadows; the rest is too small to be missed.
     let wreck = of_the_wreck(scene);
-    let lid = Lid::new(scene, &then.lid);
+    let side = (scene.meshes().iter()).find(|mesh| then.lid[0].contains(&mesh.node)).map(|mesh| mesh.material);
+    let saloon = Saloon::new(scene, kit, &then.car, &then.lid);
+    let lid = Lid::new(scene, saloon, side.unwrap_or_default());
     let first = scene.meshes().len();
     let fresh = Fresh::new(scene, &kit.coats);
     let mut show = |flag: u32, nodes: &[NodeId]| {
@@ -115,7 +118,6 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     let [sign, labels] = lost::sign(scene, kit);
     show(flags::SHED, &[sign]);
     show(flags::SUMMER, &[labels]);
-    show(flags::SUMMER, &[lid.eave]);
     let shelf_lamp = lost::lamp(scene, kit);
     show(flags::LATE, &shelf_lamp);
     show(flags::TODAY, &[dust, lost::lit(scene, kit), lost::wreck_lamp(scene, kit, then.wreck)]);
@@ -132,6 +134,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     show(flags::RISEN, &others);
     show(flags::LATE, &[gate.lattice, gate.board]);
     show(flags::SHED, &[papers(scene, kit)]);
+    show(flags::SUMMER, &[way(scene, kit)]);
     let (studio, string) = stage::studio(scene, kit);
     show(flags::SET, &studio);
     show(flags::HANGS, &[string]);
@@ -338,7 +341,7 @@ impl Show {
             scene.set_visible(leaf, night.is_none());
         }
         self.leaving.draw(scene, -moved.z, leave::fallen(drives));
-        self.fresh.wear(scene, summer.is_some());
+        self.fresh.wear(scene, summer.is_some(), night.is_some());
         self.sparing.draw(scene, summer.is_some());
         let rose = summer.map(|(night, _)| (night.risen(), night.tear()));
         self.apart.borrow_mut().draw(scene, rose, night.map_or(0.0, |(night, _)| night.time));
@@ -353,21 +356,24 @@ impl Show {
                 self.bunting.draw(scene, t);
             }
             self.steps.draw(scene, night.steps());
-            self.lid.draw(scene, t);
+            self.lid.draw(scene, Some(t));
             self.blinds.draw(scene, t, moved.y);
             // The sky opens, and what glows grows out of it towards the shed.
             let opens = ease((t - 1.0) / 9.0);
             scene.set_visible(self.night, opens > 0.0);
             sky::set(scene, self.night, opens, night.time);
-            sky::set(scene, self.windows, dusk(t), night.time);
+            // It is dark in the sky no sooner than on the ground.
+            let late = ease((dusk(t) - 0.35) / 0.65);
+            sky::set(scene, self.windows, late, night.time);
             sky::fill(scene, self.windows, super::tunnel::filled(t));
-            sky::set(scene, self.over, dusk(t), night.time);
+            sky::set(scene, self.over, late, night.time);
+            sky::nears(scene, self.over, leave::closes(drives));
             sky::set(scene, self.under, night.lift() / LIFT, night.time);
             sky::set(scene, self.marks, dusk(t), night.time);
             sky::drift(scene, self.stars, t, night.eye);
             self.dust.draw(scene, night.time, dusk(t));
             let leaving = (drives > 0.0).then(|| Leaving {
-                car: leave::departs(drives, moved).car,
+                car: leave::middle(moved),
                 drives,
                 turned: time * std::f32::consts::TAU / tunnel::TURNS,
             });
@@ -378,7 +384,7 @@ impl Show {
         } else if self.crowded.replace(false) {
             self.people.draw(scene, |_| None);
             self.blooms.borrow().hide(scene);
-            self.lid.draw(scene, 0.0);
+            self.lid.draw(scene, None);
             self.blinds.draw(scene, 0.0, 0.0);
             self.dust.hide(scene);
             scene.set_visible(self.night, false);
@@ -396,7 +402,7 @@ impl Show {
         let burns = leave::lamps(drives);
         let mut light = self.light.borrow_mut();
         let light = light.get_or_insert_with(|| Light::of(scene, &self.pale, [&self.yard, &self.floor, &self.wreck], &self.car));
-        light.fade(scene, [sun, dark, aboard, burns], night.is_some_and(|(_, year)| year == Year::Film));
+        light.fade(scene, [sun, dark, aboard, burns], night.map(|(_, year)| year));
         light.carry(scene, moved, aboard, burns);
         let burn = summer.map_or(0.0, |(night, _)| ease(night.risen() / 6.0)) * (1.0 - 0.94 * aboard) * burns;
         for (lamp, (at, (_, bright, _))) in self.saloon.into_iter().zip(SALOON) {

@@ -56,9 +56,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     night += vec3<f32>(0.070, 0.016, 0.085) * smoothstep(0.42, 0.90, near) * (0.35 + deep);
     night += vec3<f32>(0.010, 0.032, 0.085) * smoothstep(0.40, 0.85, far) * deep;
     let white = vec3<f32>(0.95, 0.88, 1.0);
-    night += white * star(q * 34.0 + p * 1.5, 0.11) * 2.4;
-    night += white * star(q * 71.0 + p * 0.6 + 31.0, 0.13) * 1.1;
-    night += white * star(q * 150.0 - 11.0, 0.18) * 0.5;
+    night += white * star(q * 34.0 + p * 1.5, 0.055) * 4.8;
+    night += white * star(q * 71.0 + p * 0.6 + 31.0, 0.065) * 2.2;
+    night += white * star(q * 150.0 - 11.0, 0.09) * 1.0;
     // The last of the light catches in the wisps.
     let rim = smoothstep(0.25, 0.75, inside) * smoothstep(1.0, 0.55, inside);
     night += mix(vec3<f32>(0.40, 0.09, 0.24), vec3<f32>(0.75, 0.32, 0.12), noise2(round * 3.0 + 5.0)) * rim * 0.55;
@@ -133,7 +133,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     dark += vec3<f32>(0.055, 0.026, 0.095) * band * smoothstep(0.30, 0.80, dust);
     dark += vec3<f32>(0.006, 0.030, 0.050) * smoothstep(0.45, 0.85, noise2(q * 2.4 - 5.0));
     let white = vec3<f32>(0.90, 0.88, 1.0);
-    dark += white * (star(q * 21.0, 0.085) * 2.6 + star(q * 47.0 + 31.0, 0.12) * 1.2 + star(q * 90.0 - 7.0, 0.17) * (0.3 + 0.9 * band));
+    // The stars are looked up by the way one looks, not by that through the glass: it would draw each of them out.
+    let straight = normalize(in.world_pos - scene.camera_pos.xyz);
+    let s = vec2<f32>(atan2(straight.x, -straight.z), straight.y * 1.15);
+    dark += white * (star(s * 21.0, 0.043) * 5.2 + star(s * 47.0 + 31.0, 0.06) * 2.4 + star(s * 90.0 - 7.0, 0.085) * (0.6 + 1.8 * band));
     var c = mix(evening, dark * 0.50, night);
     // Putty and a little dust in the corners of every light.
     let in_light = abs(fract(vec2<f32>(in.uv.x / 0.4, (in.uv.y - 2.0) / 0.52)) - 0.5) * 2.0;
@@ -179,7 +182,7 @@ pub fn windows(scene: &mut Scene, places: &[(f32, f32)]) -> NodeId {
 }
 
 /// The night all round, over the shed once that has no roof and under it once there is no hill. It comes up from behind the doors.
-/// Uniform 0 = (how far it has come, seconds).
+/// Uniform 0 = (how far it has come, seconds, how near it is to the night of the ride, in which there is more to see).
 const OVER_WGSL: &str = r#"
 // Stars all over the sky, with no pole where they crowd: on the six faces of a box round the eye.
 fn all_stars(dir: vec3<f32>, many: f32, size: f32) -> f32 {
@@ -219,10 +222,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     dark += (vec3<f32>(0.026, 0.020, 0.055) * band + vec3<f32>(0.066, 0.042, 0.050) * core) * (0.18 + 0.82 * lanes) * (0.55 + 0.9 * fine);
     let white = vec3<f32>(0.92, 0.90, 1.0);
     let gold = vec3<f32>(1.0, 0.74, 0.50);
-    dark += white * all_stars(dir, 11.0, 0.036) * 9.0;
-    dark += gold * all_stars(dir.zxy, 15.0, 0.040) * 6.0;
-    dark += white * (all_stars(dir, 31.0, 0.075) * 3.6 + all_stars(dir.yzx, 62.0, 0.12) * (0.8 + 2.4 * band));
-    return vec4<f32>(dark * 0.34, 1.0);
+    dark += white * all_stars(dir, 11.0, 0.018) * 18.0;
+    dark += gold * all_stars(dir.zxy, 15.0, 0.020) * 12.0;
+    dark += white * (all_stars(dir, 31.0, 0.038) * 7.2 + all_stars(dir.yzx, 62.0, 0.06) * (1.6 + 4.8 * band));
+    return vec4<f32>(dark * mix(0.34, 1.0, model.custom[0].z), 1.0);
 }
 "#;
 
@@ -251,6 +254,13 @@ pub fn over(scene: &mut Scene) -> NodeId {
 pub fn set(scene: &mut Scene, node: NodeId, k: f32, time: f32) {
     if let Some(shader) = scene.shader_mut(node) {
         (shader.uniforms[0][0], shader.uniforms[0][1]) = (k, time);
+    }
+}
+
+/// Lets the night over the shed go over into that of the ride, by `k`.
+pub fn nears(scene: &mut Scene, over: NodeId, k: f32) {
+    if let Some(shader) = scene.shader_mut(over) {
+        shader.uniforms[0][2] = k;
     }
 }
 

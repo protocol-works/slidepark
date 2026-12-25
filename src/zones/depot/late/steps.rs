@@ -26,11 +26,14 @@ const NEXT: f32 = 0.55;
 pub const DOWN: f32 = TAKES + NEXT * (TREADS - 1) as f32;
 /// So long the first of them has been on its way when it first looks out from under the car.
 pub const PEEPS: f32 = 0.35;
+/// How far it is on its way when the light in its edge comes on.
+const LIGHTS: f32 = 0.25;
 /// How thick a tread is.
 const THICK: f32 = 0.045;
 
 /// Where tread `k` is, the middle of its top, `t` seconds after they began to come down.
 fn tread(k: usize, t: f32) -> Vec3 {
+    let since = out(k, t);
     let k = k as f32;
     let under = Vec3::new(EDGE + 0.18, tram::STEP + LIFT - 0.07 - 0.05 * k, DOOR_Z);
     let there = Vec3::new(
@@ -39,7 +42,6 @@ fn tread(k: usize, t: f32) -> Vec3 {
         DOOR_Z,
     );
     // Out from under the car's own step first, and then down.
-    let since = (t - NEXT * k) / TAKES;
     let (out, down) = (ease(since * 1.8), ease((since - 0.25) / 0.75));
     let swings = 0.02 * (since * 9.0).sin() * (1.0 - since).clamp(0.0, 1.0);
     Vec3::new(
@@ -47,6 +49,11 @@ fn tread(k: usize, t: f32) -> Vec3 {
         under.y + (there.y - under.y) * down,
         DOOR_Z,
     )
+}
+
+/// How far tread `k` is on its way by then: nothing of it is out before `0.0`.
+fn out(k: usize, t: f32) -> f32 {
+    (t - NEXT * k as f32) / TAKES
 }
 
 /// What stands in the way of feet when it is down: each tread. The rest is the car's own.
@@ -114,14 +121,21 @@ impl Steps {
 
     /// Draws it `t` seconds after it began to come down.
     pub fn draw(&self, scene: &mut Scene, t: f32) {
-        for node in [self.treads, self.edges] {
+        for (node, from) in [(self.treads, 0.0), (self.edges, LIGHTS)] {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {
-                mesh.refit_matrices(|k, matrix| *matrix = Mat4::from_translation(tread(k, t)));
+                mesh.refit_matrices(|k, matrix| {
+                    // Folded away there is nothing of them to see, and no light in their edges.
+                    *matrix = if out(k, t) > from { Mat4::from_translation(tread(k, t)) } else { Mat4::ZERO };
+                });
             }
         }
         if let Some(mesh) = scene.instanced_mesh_mut(self.chains) {
             mesh.refit_matrices(|index, matrix| {
                 let (k, corner) = (index / 4, index % 4);
+                if out(k, t) <= 0.0 {
+                    *matrix = Mat4::ZERO;
+                    return;
+                }
                 let from = tread(k, t);
                 let over = match k {
                     0 => Vec3::new(EDGE + 0.18, tram::STEP + LIFT - 0.03, DOOR_Z),
