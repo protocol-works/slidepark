@@ -79,6 +79,8 @@ pub const OUTFITS: [Outfit; CAST] = [
         .bands(0xee5a8c)
         .gloves(WHITE),
     Outfit::new(Top::Dress(0xfff6ee), Bottom::Nothing)
+        // Nobody has legs to be seen: without stockings the shoes would walk by themselves.
+        .stockings(0xd8a03c)
         .shoes(0xd8a03c)
         .holds(Held::Towel, 0x3f9fb4),
     Outfit::new(
@@ -99,7 +101,9 @@ pub const OUTFITS: [Outfit; CAST] = [
         PALE,
     )
     .holds(Held::Radio, 0x2c2e33),
-    Outfit::new(Top::Dress(0xffe08c), Bottom::Nothing).shoes(0xe86a94),
+    Outfit::new(Top::Dress(0xffe08c), Bottom::Nothing)
+        .stockings(0xe86a94)
+        .shoes(0xe86a94),
     Outfit::new(
         Top::Shirt {
             cloth: 0x9ad0a0,

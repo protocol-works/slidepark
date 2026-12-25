@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
-use super::queue::CHAIR;
+use super::queue::{CHAIR, CHAIR_YAW};
 use super::sparing::board;
 use super::{Kit, sheet};
 use crate::interact::kit::{Parts, plain};
@@ -32,8 +32,8 @@ const STRIP: Vec3 = Vec3::new(0.040, 0.160, 0.002);
 pub fn solids() -> [(Vec3, Vec3); 3] {
     [
         (
-            CHAIR + Vec3::new(-0.62, 0.0, -0.5),
-            CHAIR + Vec3::new(0.55, 2.0, 0.5),
+            CHAIR + Vec3::new(-0.68, 0.0, -0.70),
+            CHAIR + Vec3::new(0.68, 2.0, 0.70),
         ),
         (
             BOOTH - Vec3::new(HALF.x, 0.0, HALF.z),
@@ -490,7 +490,7 @@ pub fn lamp(scene: &mut Scene) -> NodeId {
 /// The high chair of the lifeguard, in white paint, with a ladder in front.
 pub fn high_chair(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
     // Local axes: whoever sits in it looks along `-Z`.
-    let at = Pose3::new(CHAIR, Quat::from_rotation_y(FRAC_PI_2));
+    let at = Pose3::new(CHAIR, Quat::from_rotation_y(CHAIR_YAW));
     let mut wood = Parts::new();
     let mut beam = |a: Vec3, b: Vec3, wide: f32, thick: f32| {
         let along = (b - a).normalize_or(Vec3::Y);

@@ -5,20 +5,23 @@ use std::f32::consts::PI;
 
 use relic::prelude::*;
 
-use super::super::{board, lost, stage, worn};
-use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, FIRST, LIFEGUARD, LISTENER};
+use super::super::{beam, board, lost, stage, worn};
+use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, DOORS, FIRST, LIFEGUARD, LISTENER};
 use super::super::play::Paper;
 use super::call::under_step;
-use super::{CAP, Call, ENDS, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, POINTS, SHADES, SHELF, SHOWS, SKY, STRIP, TRIES, WAVES};
+use super::{BALLS, CALLS, CAP, Call, ENDS, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, POINTS, SHADES, SHELF, SHOWS, SKY, STRIP, TRIES, WAVES};
 use crate::interact::film::Facts;
 use crate::zones::guests::Act;
+
+/// How far ahead of themselves somebody holds what is not theirs, in metres.
+const NEAR_THEM: f32 = 0.30;
 
 impl Night {
     /// What everybody does with their hands and where they turn.
     pub(super) fn manners(&mut self, facts: &Facts<'_>) {
         let missing = self.missing();
         let boards = self.queue.called();
-        let sunny = Vec3::new(-20.0, 9.0, -30.0);
+        let sunny = self.queue.all[LIFEGUARD].head() + super::super::super::sun_dir() * 30.0;
         for who in 0..CAST {
             let tries = self
                 .heads
@@ -49,16 +52,20 @@ impl Night {
                 if t < TRIES * 0.55 {
                     (Act::Pat, Some(guest.head() + ahead * 3.0))
                 } else {
-                    (Act::Offer(to), Some(to))
+                    // Close to them: they have no sleeve that would show whose hand it is out there.
+                    let body = guest.manner.feet() + Vec3::Y * 1.3;
+                    let way = (to - body).with_y(0.0).normalize_or(Vec3::NEG_Z);
+                    (Act::Offer(body + way * NEAR_THEM), Some(to))
                 }
             } else {
                 match who {
                     CONDUCTOR => self.staff(facts, missing),
                     LIFEGUARD => {
                         let head = guest.head();
+                        let ahead = Quat::from_rotation_y(queue::CHAIR_YAW) * Vec3::NEG_Z;
                         match self.heads[1] {
                             _ if self.bats > 0.0 => {
-                                (Act::Raise(head + Vec3::new(-0.35, 0.18, 0.0)), None)
+                                (Act::Raise(head + Vec3::Y * 0.18 + ahead * 0.35), None)
                             }
                             // Thanks, and then he sees what is going on down there.
                             Head::Worn(t) if (0.4..2.7).contains(&t) => {
@@ -76,7 +83,11 @@ impl Night {
                                 let from = facts.feet.map_or(sunny, |feet| feet + Vec3::Y * 1.5);
                                 (Act::Want(from), Some(from))
                             }
-                            _ => (Act::Shade, Some(sunny)),
+                            _ => {
+                                // Both hands against it, and now and then he tries it lower, and flinches.
+                                let peeps = (self.time * 0.9).sin().powi(8) * (self.time * 0.31).sin().max(0.0);
+                                (Act::Raise(beam::against(head) - Vec3::Y * (0.16 * peeps)), Some(sunny))
+                            }
                         }
                     }
                     _ if boards => continue,
@@ -122,6 +133,10 @@ impl Night {
                 let to = self.queue.all[owner].head();
                 return (Act::Point(to), Some(to));
             }
+        } else if self.wants_the_ball(facts, who) {
+            // Up with both hands: whoever has a ball may throw it.
+            let from = facts.feet.map_or(guest.head(), |feet| feet + Vec3::Y * 1.4);
+            return (Act::Raise(guest.head() + Vec3::Y * 0.12), Some(from));
         } else {
             let lost = self.missing().is_some_and(|index| HEADS[index].0 != CAP);
             if self.idle > HELPS && lost && self.nearest(facts) == Some(who) {
@@ -151,6 +166,11 @@ impl Night {
         } else {
             (Act::Hang, None)
         }
+    }
+
+    /// Whether `who` in the queue is one of the two nearest to somebody who comes with a ball.
+    fn wants_the_ball(&self, facts: &Facts<'_>, who: usize) -> bool {
+        BALLS.iter().any(|ball| facts.holds(*ball)) && self.close(facts, who, 4.0) && self.beside(facts, who, who)
     }
 
     /// Whether the player is no more than `far` metres from `who`.
@@ -276,15 +296,21 @@ impl Night {
             Call::Goes { .. } => (if self.queue.at_the_front() { Act::Rest } else { Act::Hang }, None),
             Call::Rises(_) if self.queue.gets_in() => (Act::Hang, None),
             Call::Rises(t) => {
-                let door = Vec3::new(3.0, 1.3 + self.lift(), DOOR_Z);
+                // The door that is nearer to whoever is still outside.
+                let to = |z: &f32| facts.feet.map_or(0.0, |feet| (feet.z - z).abs());
+                let near = DOORS.into_iter().min_by(|a, b| to(a).total_cmp(&to(b))).unwrap_or(DOOR_Z);
+                let door = Vec3::new(3.0, 1.3 + self.lift(), near);
                 if self.aboard(facts.feet) {
                     // Whoever goes with it is seen off.
                     let up = (HOLDS + 2.0..HOLDS + 2.3).contains(&t);
                     let act = if up { Act::Tip(0.0) } else { Act::Hang };
                     (act, facts.feet.map(|feet| feet + Vec3::Y * 1.5))
                 } else if self.ready() {
-                    // All aboard.
-                    (Act::Point(door), Some(door))
+                    // All aboard: up with the cap, at whoever is still down here, and then the way in.
+                    match facts.feet {
+                        Some(feet) if (self.time / CALLS).fract() < 0.5 => (Act::Wave, Some(feet + Vec3::Y * 1.5)),
+                        _ => (Act::Point(door), Some(door)),
+                    }
                 } else if let Some(feet) = facts.feet.filter(|feet| t > 5.0 && under_step(*feet)) {
                     // Back a little, or it cannot come down.
                     let to = feet + Vec3::new(-0.2, 1.3, 0.0);

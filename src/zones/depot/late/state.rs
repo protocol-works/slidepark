@@ -85,18 +85,22 @@ const RISES: f32 = 6.5;
 /// Seconds after which it may leave: not before the shed has become a tunnel, or they would miss it. And how long
 /// before that the conductor gets in himself, if the player is in.
 pub(super) const SEEN: f32 = super::apart::DONE;
-const GETS_IN: f32 = 3.2;
+const GETS_IN: f32 = 5.0;
 /// Seconds the conductor waits at the most for somebody who is on the way to the door or stands on the step, and how
 /// close they are then; and seconds after which he waves in whoever stands there.
 const PATIENT: f32 = 8.0;
 const WAVES: f32 = 5.0;
 const COMES: f32 = 7.0;
+/// Seconds from one time he waves to whoever is not in yet to the next: he points to the door in between.
+const CALLS: f32 = 6.0;
 /// Seconds after which what nobody holds in the shed begins to float.
 const FLOATS: f32 = 3.0;
 /// Seconds the conductor shows the player in before it goes.
 const AFTER_YOU: f32 = 3.4;
 /// Seconds after which its step begins to come down.
 pub const STEPS: f32 = 9.4;
+/// So many seconds before that the conductor goes to stand between its doors, if nobody is in yet.
+const WALKS: f32 = 5.0;
 /// Seconds until one may get in, if nobody stands under the step.
 const READY: f32 = STEPS + super::steps::DOWN;
 const _: () = assert!(SEEN > READY);
@@ -312,7 +316,7 @@ impl Machine for Late {
             for wall in 0..LEAVES {
                 acts.barrier(wall, true);
             }
-            for wall in STAIRS..STAIRS + super::steps::TREADS as u32 {
+            for wall in STAIRS..STAIRS + super::steps::ALL as u32 {
                 acts.barrier(wall, true);
             }
             for wall in OPEN_GROUND {
@@ -359,10 +363,12 @@ pub const LEAVES: u32 = 10;
 pub const OPEN_GROUND: [u32; 3] = [14, 15, 16];
 pub const STAIRS: u32 = 17;
 /// What shuts the doorway of the late tram.
-pub const DOORWAY: u32 = STAIRS + super::steps::TREADS as u32;
+pub const DOORWAY: u32 = STAIRS + super::steps::ALL as u32;
 /// The boards over the two pits: so many people about, and nobody is to fall in.
 pub const PLANKS: [u32; 2] = [DOORWAY + 1, DOORWAY + 2];
-const _: () = assert!(PLANKS[1] < 32);
+/// The gate at the other end of the late tram.
+pub const FAR_GATE: u32 = PLANKS[1] + 1;
+const _: () = assert!(FAR_GATE < 32);
 /// The floors that move: the car, the step one gets in by, and the gate that shuts behind everybody.
 const CAR: [usize; 2] = [0, 1];
 pub(super) const SHUT_GATE: usize = 4;
@@ -458,7 +464,7 @@ impl Night {
         }
     }
 
-    /// How far the gate is folded, `0.0..=1.0`.
+    /// How far the gates are folded, `0.0..=1.0`.
     pub fn gate(&self) -> f32 {
         match self.call {
             Call::Waits => 0.0,

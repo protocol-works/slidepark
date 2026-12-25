@@ -12,6 +12,9 @@ pub const REACHES: f32 = 9.0;
 const OTHERS: f32 = 6.0;
 /// How far beside them one may look all the same, in radians.
 const ASIDE: (f32, f32) = (0.42, 0.13);
+/// How far beside the middle of what is aimed at the reticle may be for a throw to be offered: so much, and so much more
+/// for every metre. It is a little more than [`crate::interact::aim`] allows, since they turn on after they have pressed.
+const MEANT: (f32, f32) = (0.72, 0.03);
 /// Seconds it is in the air towards somebody: at least, and for every metre. And how high it goes.
 const FLIGHT: (f32, f32, f32) = (0.34, 0.065, 0.55);
 /// Seconds after which a miss is said to be one, if it has not come down yet.
@@ -40,6 +43,12 @@ pub(super) fn on_the_way(from: Vec3, to: Vec3, t: f32) -> (Vec3, bool) {
     (from.lerp(to, k) + Vec3::Y * up, k >= 1.0)
 }
 
+/// Whether somebody at `eye` who looks along `look` may have been offered to throw something at `at`.
+fn meant(eye: Vec3, look: Vec3, at: Vec3) -> bool {
+    let along = (at - eye).dot(look);
+    along > 0.0 && (at - eye - look * along).length() < MEANT.0 + MEANT.1 * along
+}
+
 /// How far something that flies off at `went` from somebody at `eye` who looks along `look` goes past `at`, in radians:
 /// only to the side, for one throws high and low.
 fn past(eye: Vec3, [look, went]: [Vec3; 2], at: Vec3) -> f32 {
@@ -66,7 +75,9 @@ impl Night {
     fn catcher(&self, index: usize, eye: Vec3, look: [Vec3; 2]) -> Option<usize> {
         let owner = HEADS[index].1;
         let head = |who: usize| self.queue.all[who].head();
-        if self.in_reach(index, eye) && past(eye, look, head(owner)) < ASIDE.0 {
+        // What was offered lands, from right under them as well, where every arc leads far past them.
+        let offered = meant(eye, look[0], head(owner));
+        if self.in_reach(index, eye) && (offered || past(eye, look, head(owner)) < ASIDE.0) {
             return Some(owner);
         }
         // The lifeguard bats it back.

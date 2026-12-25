@@ -167,11 +167,21 @@ impl Night {
         }
         if self.up() && !self.ready() {
             return (
-                "It is letting its step down. Stand back a little.",
+                "It is letting its steps down. Stand back a little.",
                 [
                     "It has left the ground without us, but not for good.",
-                    "A step comes down before the open door, if nobody stands there.",
-                    "Stand a pace back from the door until the step is down, then walk up it.",
+                    "Steps come down before both doors, if nobody stands there.",
+                    "Stand a pace or two back from the doors until the steps are down, then walk up them.",
+                ],
+            );
+        }
+        if self.up() {
+            return (
+                "The late tram is ready. Up the steps, at either end.",
+                [
+                    "The conductor waves, and points to the nearer door.",
+                    "Both doors of the red tram are open. Steps hang before them, with lights in their edges.",
+                    "Walk up the steps before either door of the red tram, and stay in.",
                 ],
             );
         }
@@ -180,11 +190,7 @@ impl Night {
             [
                 "The conductor is holding out his arm.",
                 "The door of the red tram is open.",
-                if self.up() {
-                    "Walk up the step into the red tram, and stay in."
-                } else {
-                    "Walk in through the open gate of the red tram, and stay in."
-                },
+                "Walk in through the open gate of the red tram, and stay in.",
             ],
         )
     }
@@ -322,7 +328,7 @@ fn lacks(index: usize, found: Found, year: Year) -> Hints {
     // What there is to see of it in 1988, and what there is to know anywhere else.
     let sign = match (year == Year::Then, index) {
         (true, 0) => "The last in the queue has a Walkman whose lead ends in the air.",
-        (true, 1) => "The lifeguard on the high chair has to hold a hand up against the sun.",
+        (true, 1) => "The lifeguard on the high chair holds both hands up against the sun.",
         (true, _) => "The conductor beside the queue keeps patting the place where his cap should be.",
         (false, 0) => "The headphones that somebody misses in August 1988 have been found since.",
         (false, 1) => "The sunglasses that the lifeguard misses in August 1988 have been found since.",

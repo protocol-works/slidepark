@@ -1,5 +1,8 @@
-//! The step of the late tram. The car hangs higher than anybody can climb, so its step lets itself down:
-//! four treads that hang from one another by chains, one after the other.
+//! The steps of the late tram. The car hangs higher than anybody can climb, so at either end of its side a step lets
+//! itself down: four treads that hang from one another by chains, one after the other, each of them wider than the last
+//! and round it, so that one gets up them from ahead and from both sides.
+
+use std::f32::consts::FRAC_PI_2;
 
 use relic::core::math::hash;
 use relic::core::torus_mesh;
@@ -7,14 +10,16 @@ use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::Kit;
-use super::queue::DOOR_Z;
+use super::queue::DOORS;
 use super::sparing::board;
 use super::state::{LIFT, ease};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
 
-/// How many treads there are, how deep each is, and how much lower than the last.
+/// How many treads there are before a door, how deep each is, and how much lower than the last.
 pub const TREADS: usize = 4;
+/// And before both.
+pub const ALL: usize = TREADS * DOORS.len();
 const DEEP: f32 = 0.30;
 const LOWER: f32 = (LIFT + tram::STEP) / (TREADS + 1) as f32;
 /// Half as wide as the doorway they lead to.
@@ -32,24 +37,25 @@ pub const PEEPS: f32 = 0.35;
 const LIGHTS: f32 = 0.25;
 /// How thick a tread is.
 const THICK: f32 = 0.045;
+/// The boards of a tread: one ahead and one to either side. The first has none at its sides.
+const BOARDS: usize = 3;
+/// The chains of a tread: from its two corners, and from where its sides end under the car.
+const CHAINS: usize = 4;
 
-/// Where tread `k` is, the middle of its top, `t` seconds after they began to come down.
-fn tread(k: usize, t: f32) -> Vec3 {
+/// Where tread `k` is before the door at `z`, the middle of the top of its front, `t` seconds after they began to come
+/// down.
+fn tread(k: usize, z: f32, t: f32) -> Vec3 {
     let since = out(k, t);
     let k = k as f32;
-    let under = Vec3::new(EDGE + 0.18, tram::STEP + LIFT - 0.07 - 0.05 * k, DOOR_Z);
-    let there = Vec3::new(
-        EDGE - DEEP * (k + 0.5),
-        tram::STEP + LIFT - LOWER * (k + 1.0),
-        DOOR_Z,
-    );
+    let under = Vec3::new(EDGE + 0.18, tram::STEP + LIFT - 0.07 - 0.05 * k, z);
+    let there = Vec3::new(EDGE - DEEP * (k + 0.5), tram::STEP + LIFT - LOWER * (k + 1.0), z);
     // Out from under the car's own step first, and then down.
     let (out, down) = (ease(since * 1.8), ease((since - 0.25) / 0.75));
     let swings = 0.02 * (since * 9.0).sin() * (1.0 - since).clamp(0.0, 1.0);
     Vec3::new(
         under.x + (there.x - under.x) * out + swings,
         under.y + (there.y - under.y) * down,
-        DOOR_Z,
+        z,
     )
 }
 
@@ -58,18 +64,37 @@ fn out(k: usize, t: f32) -> f32 {
     (t - NEXT * k as f32) / TAKES
 }
 
-/// What stands in the way of feet when it is down: each tread. The rest is the car's own.
-pub fn solids() -> [(Vec3, Vec3); TREADS] {
-    std::array::from_fn(|k| {
-        let top = tread(k, 60.0);
+/// Half as wide as tread `k` is.
+fn half(k: usize) -> f32 {
+    HALF + DEEP * k as f32
+}
+
+/// Where board `part` of tread `k` lies: its middle, its turn and its length. Its outer edge is on its `-X`.
+fn plank(k: usize, part: usize, z: f32, t: f32) -> (Vec3, Quat, f32) {
+    let front = tread(k, z, t);
+    if part == 0 {
+        return (front, Quat::IDENTITY, half(k) * 2.0);
+    }
+    // Its sides reach back to the car, as far as it has come out from under that.
+    let side = if part == 1 { 1.0_f32 } else { -1.0 };
+    let long = (EDGE - front.x - DEEP * 0.5).max(0.0);
+    let at = Vec3::new(EDGE - long * 0.5, front.y, z + side * (half(k) - DEEP * 0.5));
+    (at, Quat::from_rotation_y(FRAC_PI_2 * side), long)
+}
+
+/// What stands in the way of feet when they are down: each tread, and all that is under it. The rest is the car's own.
+pub fn solids() -> [(Vec3, Vec3); ALL] {
+    std::array::from_fn(|index| {
+        let (k, z) = (index % TREADS, DOORS[index / TREADS]);
+        let top = tread(k, z, 60.0);
         (
-            Vec3::new(top.x - DEEP * 0.5, 0.0, DOOR_Z - HALF),
-            Vec3::new(top.x + DEEP * 0.5, top.y, DOOR_Z + HALF),
+            Vec3::new(top.x - DEEP * 0.5, 0.0, z - half(k)),
+            Vec3::new(EDGE, top.y, z + half(k)),
         )
     })
 }
 
-/// The meshes of it: the treads, their lit edges, and the chains.
+/// The meshes of them: the treads, their lit edges, and the chains.
 pub struct Steps {
     treads: NodeId,
     edges: NodeId,
@@ -85,11 +110,12 @@ impl Steps {
                 .with_pickable(false);
             scene.add_instanced_mesh(mesh)
         };
-        let mut board = Parts::new();
+        // One metre of tread.
+        let mut metre = Parts::new();
         for i in 0..3 {
             let x = (i as f32 - 1.0) * DEEP / 3.0;
-            board.block(
-                Vec3::new(DEEP / 3.0 - 0.008, THICK, HALF * 2.0 - 0.04),
+            metre.block(
+                Vec3::new(DEEP / 3.0 - 0.008, THICK, 0.985),
                 0.006,
                 Vec3::new(x, -THICK * 0.5, 0.0),
                 Quat::IDENTITY,
@@ -98,7 +124,7 @@ impl Steps {
         // A strip of light under its edge, so that nobody misses it in the dark.
         let mut edge = Parts::new();
         edge.block(
-            Vec3::new(0.022, 0.014, HALF * 2.0 - 0.10),
+            Vec3::new(0.022, 0.014, 0.95),
             0.005,
             Vec3::new(-DEEP * 0.5 + 0.012, -THICK - 0.003, 0.0),
             Quat::IDENTITY,
@@ -108,15 +134,15 @@ impl Steps {
         for i in 0..22 {
             let turn = if i % 2 == 0 { Vec3::X } else { Vec3::Z };
             // As round as a link of that size needs to be.
-            let link = torus_mesh(0.016, 0.0045, 5, 12);
+            let link = torus_mesh(0.016, 0.0045, 4, 10);
             let turned = Quat::from_rotation_arc(Vec3::Z, turn);
             chain.add(&link, Mat4::from_rotation_translation(turned, Vec3::Y * (i as f32 + 0.5) / 22.0));
         }
         let glow = plain(0xffc27a, 0.6, 0.0).with_emissive(2.2);
         Self {
-            treads: many(board, kit.wood, TREADS, "late-treads"),
-            edges: many(edge, glow, TREADS, "late-tread-lights"),
-            chains: many(chain, kit.brass, TREADS * 4, "late-tread-chains"),
+            treads: many(metre, kit.wood, ALL * BOARDS, "late-treads"),
+            edges: many(edge, glow, ALL * BOARDS, "late-tread-lights"),
+            chains: many(chain, kit.brass, ALL * CHAINS, "late-tread-chains"),
         }
     }
 
@@ -124,34 +150,43 @@ impl Steps {
         [self.treads, self.edges, self.chains]
     }
 
-    /// Draws it `t` seconds after it began to come down.
+    /// Draws them `t` seconds after they began to come down.
     pub fn draw(&self, scene: &mut Scene, t: f32) {
+        let which = |index: usize| (index % TREADS, DOORS[index / TREADS]);
         for (node, from) in [(self.treads, 0.0), (self.edges, LIGHTS)] {
             if let Some(mesh) = scene.instanced_mesh_mut(node) {
-                mesh.refit_matrices(|k, matrix| {
+                mesh.refit_matrices(|index, matrix| {
+                    let (k, z) = which(index / BOARDS);
+                    let (at, turn, long) = plank(k, index % BOARDS, z, t);
                     // Folded away there is nothing of them to see, and no light in their edges.
-                    *matrix = if out(k, t) > from { Mat4::from_translation(tread(k, t)) } else { Mat4::ZERO };
+                    let there = out(k, t) > from && long > 0.02;
+                    *matrix = if there {
+                        Mat4::from_scale_rotation_translation(Vec3::new(1.0, 1.0, long), turn, at)
+                    } else {
+                        Mat4::ZERO
+                    };
                 });
             }
         }
         if let Some(mesh) = scene.instanced_mesh_mut(self.chains) {
             mesh.refit_matrices(|index, matrix| {
-                let (k, corner) = (index / 4, index % 4);
+                let ((k, z), corner) = (which(index / CHAINS), index % CHAINS);
                 if out(k, t) <= 0.0 {
                     *matrix = Mat4::ZERO;
                     return;
                 }
-                let from = tread(k, t);
-                let over = match k {
-                    0 => Vec3::new(EDGE + 0.18, tram::STEP + LIFT - 0.03, DOOR_Z),
-                    _ => tread(k - 1, t) - Vec3::Y * THICK,
+                let side = if corner < 2 { -1.0 } else { 1.0 };
+                let (a, b) = if corner % 2 == 0 {
+                    // From its corner to that of the tread before it, or to the car's own step.
+                    let at = |k: usize| tread(k, z, t) + Vec3::new(0.04 - DEEP * 0.5, 0.0, side * (half(k) - 0.05));
+                    let over = Vec3::new(EDGE + 0.05, tram::STEP + LIFT - 0.03, z + side * (HALF - 0.05));
+                    (at(k), k.checked_sub(1).map_or(over, |k| at(k) - Vec3::Y * THICK))
+                } else {
+                    // And straight up under the car from where its side ends.
+                    let high = tread(k, z, t).y;
+                    let foot = Vec3::new(EDGE - 0.05, high, z + side * (half(k) - 0.05));
+                    (foot, foot.with_y(tram::STEP + LIFT + 0.10) + Vec3::X * 0.42)
                 };
-                let side = if corner < 2 { -1.0 } else { 1.0 } * (HALF - 0.05);
-                let fore = if corner % 2 == 0 { -1.0 } else { 1.0 } * (DEEP * 0.5 - 0.04);
-                let (a, b) = (
-                    from + Vec3::new(fore, 0.0, side),
-                    over + Vec3::new(fore, 0.0, side),
-                );
                 let long = a.distance(b).max(0.01);
                 let turn = Quat::from_rotation_arc(Vec3::Y, (b - a) / long);
                 *matrix = Mat4::from_scale_rotation_translation(Vec3::new(1.0, long, 1.0), turn, a);
@@ -208,18 +243,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_can_be_climbed_when_it_is_down() {
-        let mut was = 0.0;
-        let own = [tram::STEP, tram::FLOOR].map(|high| high + 0.012 + LIFT);
-        for top in solids().iter().rev().map(|(_, top)| top.y).chain(own) {
-            assert!(top > was && top - was < 0.42, "from {was} to {top}");
-            was = top;
+    fn they_can_be_climbed_when_they_are_down() {
+        for door in 0..DOORS.len() {
+            let mut was = 0.0;
+            let own = [tram::STEP, tram::FLOOR].map(|high| high + 0.012 + LIFT);
+            let treads = &solids()[door * TREADS..][..TREADS];
+            for top in treads.iter().rev().map(|(_, top)| top.y).chain(own) {
+                assert!(top > was && top - was < 0.42, "from {was} to {top}");
+                was = top;
+            }
+            // Each is round the one above it, by the depth of a foot, ahead and to both sides.
+            for pair in treads.windows(2) {
+                let ((from, to), (below, beyond)) = (pair[0], pair[1]);
+                for more in [from.x - below.x, from.z - below.z, beyond.z - to.z] {
+                    assert!((more - DEEP).abs() < 1e-3, "{more}");
+                }
+            }
         }
-        let lowest = tread(TREADS - 1, DOWN + 0.1).y;
+        let lowest = tread(TREADS - 1, DOORS[0], DOWN + 0.1).y;
         assert!((lowest - LOWER).abs() < 0.02, "{lowest}");
-        // They end up in a row, none under another.
-        for k in 1..TREADS {
-            assert!((tread(k - 1, 60.0).x - tread(k, 60.0).x - DEEP).abs() < 1e-3);
+    }
+
+    /// The boards of a tread lie where its solid part is: nobody stands on air, and none lies on another.
+    #[test]
+    fn the_boards_are_where_one_stands() {
+        for (index, (from, to)) in solids().into_iter().enumerate() {
+            let (k, z) = (index % TREADS, DOORS[index / TREADS]);
+            let (front, _, wide) = plank(k, 0, z, 60.0);
+            assert!((front.x - DEEP * 0.5 - from.x).abs() < 1e-3 && (wide - (to.z - from.z)).abs() < 1e-3);
+            for part in 1..BOARDS {
+                let (at, _, long) = plank(k, part, z, 60.0);
+                assert!((at.x + long * 0.5 - EDGE).abs() < 1e-3);
+                assert!((at.x - long * 0.5 - (front.x + DEEP * 0.5)).abs() < 1e-3);
+                assert!((at.z - z).abs() + DEEP * 0.5 <= half(k) + 1e-3);
+            }
         }
     }
 }

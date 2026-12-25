@@ -11,7 +11,7 @@ mod words;
 
 use relic::physics::PhysicsWorld;
 
-use super::queue::{CAST, CONDUCTOR, LISTENER};
+use super::queue::{CAST, CONDUCTOR, DOOR_Z, LISTENER};
 use super::state::{BOOMBOX, BOOTH, Call, HANDS, Head, LIFT};
 use super::*;
 use crate::assets::Assets;

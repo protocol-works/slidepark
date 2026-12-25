@@ -403,7 +403,9 @@ pub(super) fn boardable(at: Vec3) -> [Vec<crate::zone::Collider>; 2] {
             v(b0.max(b1), FLOOR + 0.5, BULKHEAD - 0.12),
         );
         for end in [-1.0_f32, 1.0] {
-            // Corner of the platform beyond the doorway, and the step board.
+            // Corner of the platform beyond the doorway, and the step board. Whoever stands on the platform is kept
+            // a hand's breadth further from the posts of the doorway, or one of them is half of all they see.
+            let (x0, x1) = (side * (HALF_WID - 0.18), x1);
             let (z0, z1) = (end * DOORWAY.1, end * HALF_LEN);
             solid(
                 v(x0.min(x1), FLOOR, z0.min(z1)),

@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use super::super::super::{TRACKS, TRAM_Z, tram};
-use super::super::queue::{self, DOOR_Z};
+use super::super::queue::{self, DOOR_Z, DOORS};
 use super::super::{loose, open_ground, steps};
 use super::*;
 
@@ -26,7 +26,7 @@ pub fn on_track(track: usize, feet: Vec3, close: f32) -> bool {
     }
 }
 
-/// Whether somebody at `feet` stands where the step comes down.
+/// Whether somebody at `feet` stands where the steps come down.
 pub(super) fn under_step(feet: Vec3) -> bool {
     let near = |(from, to): (Vec3, Vec3)| {
         let off = (feet - feet.clamp(from, to)).with_y(0.0).length();
@@ -35,16 +35,21 @@ pub(super) fn under_step(feet: Vec3) -> bool {
     steps::solids().into_iter().any(near)
 }
 
-/// Whether somebody at `feet` is on the step of the car, neither in nor out.
-fn on_step(feet: Vec3) -> bool {
-    let edge = TRACKS[1] - tram::HALF_WID;
-    (edge - 0.62..edge + 0.05).contains(&feet.x) && (feet.z - DOOR_Z).abs() < 0.8
+/// How far somebody at `feet` is from the nearer door, along the car.
+fn beside_a_door(feet: Vec3) -> f32 {
+    DOORS.into_iter().map(|z| (feet.z - z).abs()).fold(f32::MAX, f32::min)
 }
 
-/// Whether the gate can shut behind somebody at `feet`, who is in the car.
+/// Whether somebody at `feet` is on a step of the car, neither in nor out.
+fn on_step(feet: Vec3) -> bool {
+    let edge = TRACKS[1] - tram::HALF_WID;
+    (edge - 0.62..edge + 0.05).contains(&feet.x) && beside_a_door(feet) < 0.8
+}
+
+/// Whether the gates can shut behind somebody at `feet`, who is in the car.
 fn clear_of_the_gate(feet: Vec3) -> bool {
     let inside = TRACKS[1] - tram::HALF_WID + crate::player::RADIUS;
-    feet.x > inside || (feet.z - DOOR_Z).abs() > 0.9
+    feet.x > inside || beside_a_door(feet) > 0.9
 }
 
 impl Night {
@@ -60,8 +65,9 @@ impl Night {
 
     /// Whether somebody at `feet` is on the way to the door, `dt` seconds later.
     fn coming(&mut self, dt: f32, feet: Option<Vec3>) -> bool {
-        let door = Vec3::new(TRACKS[1] - tram::HALF_WID, 0.0, DOOR_Z);
-        let off = feet.map_or(f32::MAX, |feet| (feet - door).with_y(0.0).length());
+        let doors = DOORS.map(|z| Vec3::new(TRACKS[1] - tram::HALF_WID, 0.0, z));
+        let far = |feet: Vec3| doors.map(|door| (feet - door).with_y(0.0).length());
+        let off = feet.map_or(f32::MAX, |feet| far(feet).into_iter().fold(f32::MAX, f32::min));
         let (nearest, since) = &mut self.comes;
         *since += dt;
         if off < *nearest - 0.05 {
@@ -140,6 +146,10 @@ impl Night {
                 }
                 if was < SEEN && now >= SEEN {
                     acts.cue("depot-bell", NOSE, 0.9);
+                }
+                // Whoever is outside sees him from either end, and he shows them the door that is nearer.
+                if now > STEPS - WALKS {
+                    self.queue.stand_between();
                 }
                 // Whoever is in is driven off, without having to do anything. The conductor gets in last, and out
                 // again after somebody who does: nobody is left behind.
@@ -232,6 +242,7 @@ impl Night {
         acts.flag(flags::PLAYS, summer && self.music.plays());
         let open = summer && self.gate() > 0.9;
         acts.barrier(GATE, open);
+        acts.barrier(FAR_GATE, open);
         for wall in SUMMER_WALLS {
             acts.barrier(wall, !summer);
         }
@@ -274,7 +285,7 @@ impl Night {
         for (track, ground) in OPEN_GROUND.into_iter().enumerate() {
             acts.barrier(ground, !(risen && self.tears[track.min(1)] > 0.0));
         }
-        for tread in STAIRS..STAIRS + steps::TREADS as u32 {
+        for tread in STAIRS..STAIRS + steps::ALL as u32 {
             acts.barrier(tread, !(risen && self.ready()));
         }
         // In another year one can stand where in this one there is no floor any more.
@@ -296,6 +307,8 @@ impl Night {
             Some("In any other year there is nothing under you here")
         } else if there {
             Some("In August 1988 there is no floor here any more")
+        } else if !summer && self.steps > 0.0 && rises && facts.feet.is_some_and(under_step) {
+            Some("In August 1988 the steps of the late tram hang here")
         } else {
             stands.then_some("Something else stood here then")
         };

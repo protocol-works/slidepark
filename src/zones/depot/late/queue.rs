@@ -29,20 +29,25 @@ pub const FATHER: usize = 11;
 
 /// Where the platform doorway is along the car, and the top of the car's floor.
 pub const DOOR_Z: f32 = TRAM_Z + (tram::DOORWAY.0 + tram::DOORWAY.1) * 0.5;
+/// Both doorways of the late tram: that one, and the one at the end where it goes.
+pub const DOORS: [f32; 2] = [DOOR_Z, 2.0 * TRAM_Z - DOOR_Z];
 pub const FLOOR: f32 = tram::FLOOR + 0.012;
 /// The place of the conductor beside the queue, where whoever comes in sees all of him, and at the nose of the car.
 const BY_THE_QUEUE: (Vec3, f32) = (Vec3::new(0.30, 0.0, -2.6), PI);
 /// He stands clear of what he points at, and of the child on its way to the door.
 const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(0.25, 0.0, -7.05), -1.65);
-/// How the conductor gets from one to the other: past the queue.
+/// And once the car hangs in the air, between its two doors, where he is seen from either end of it.
+const BETWEEN: (Vec3, f32) = (Vec3::new(0.35, 0.0, TRAM_Z - 0.6), 0.9);
+/// How far from there he may have stepped to make room, in metres.
+const NEARLY: f32 = 1.2;
+/// How the conductor gets from the first to the second: past the queue.
 const ROUND: [Vec3; 1] = [Vec3::new(0.30, 0.0, -4.8)];
-/// How he gets in himself at the end, to where he stands on the ride: to the foot of the step, up it, and through the
-/// car. How far off the ground each of these is while that hangs in the air is the lift's to say.
-const IN: [Vec3; 5] = [
-    Vec3::new(0.36, 0.0, DOOR_Z),
-    Vec3::new(1.90, tram::STEP + 0.012, DOOR_Z),
-    Vec3::new(2.75, FLOOR, DOOR_Z),
-    Vec3::new(TRACKS[1], FLOOR, DOOR_Z),
+/// How he gets in himself at the end, to where he stands on the ride: to the foot of the steps at the front, up them,
+/// and in, so that he passes nobody in the car. How far off the ground each of these is while that hangs in the air is the lift's to say.
+const IN: [Vec3; 4] = [
+    Vec3::new(0.36, 0.0, DOORS[1]),
+    Vec3::new(1.90, tram::STEP + 0.012, DOORS[1]),
+    Vec3::new(2.75, FLOOR, DOORS[1]),
     Vec3::new(TRACKS[1] + night::STAFF.0, FLOOR, TRAM_Z + night::STAFF.1),
 ];
 /// Seconds he lets somebody stand in his way in the car.
@@ -51,6 +56,8 @@ const BEARS: f32 = 2.5;
 const SIGHT: Vec3 = Vec3::new(-3.4, 6.0, -30.0);
 /// The seat of the lifeguard: the floor under feet that hang.
 pub const CHAIR: Vec3 = Vec3::new(3.6, 0.0, 6.6);
+/// He looks at the shelf and along the queue, and into the sun.
+pub const CHAIR_YAW: f32 = 0.62;
 const HIGH: f32 = 1.59;
 /// How far apart people queue, in metres.
 const APART: f32 = 0.88;
@@ -121,6 +128,8 @@ pub struct Queue {
     ways: [Way; CAST],
     /// How much of the way to the nose the conductor has set out on.
     legs: usize,
+    /// Whether he is to stand between the doors.
+    between: bool,
     /// How much of the way [`IN`] he has set out on, whether he is to, and seconds he has had to wait on it.
     climbs: usize,
     let_in: bool,
@@ -213,7 +222,7 @@ impl Default for Queue {
                     let (at, yaw) = BY_THE_QUEUE;
                     Casual::on_foot(at, yaw)
                 }
-                LIFEGUARD => Casual::new(CHAIR + Vec3::Y * HIGH, FRAC_PI_2, Bearing::Seated),
+                LIFEGUARD => Casual::new(CHAIR + Vec3::Y * HIGH, CHAIR_YAW, Bearing::Seated),
                 _ => {
                     let (at, yaw) = place(who);
                     Casual::on_foot(at, yaw)
@@ -225,6 +234,7 @@ impl Default for Queue {
             all,
             ways: [Way::Waits; CAST],
             legs: 0,
+            between: false,
             climbs: 0,
             let_in: false,
             waited: 0.0,
@@ -296,15 +306,21 @@ impl Queue {
         }
     }
 
-    /// Where the conductor walks to now.
-    fn conducts(&self) -> Vec3 {
+    /// Has the conductor stand between the doors, once he has been to the nose.
+    pub fn stand_between(&mut self) {
+        self.between |= self.legs > ROUND.len();
+    }
+
+    /// Where the conductor walks to now, and which way he looks there.
+    fn conducts(&self) -> (Vec3, f32) {
+        let last = if self.between { BETWEEN } else { AT_THE_NOSE };
         let next = self.legs.checked_sub(1).and_then(|leg| ROUND.get(leg));
-        next.copied().unwrap_or(AT_THE_NOSE.0)
+        next.map_or(last, |at| (*at, last.1))
     }
 
     /// Whether he has got there.
     fn conducted(&self) -> bool {
-        self.all[CONDUCTOR].manner.feet().distance(self.conducts()) < 0.12
+        self.all[CONDUCTOR].manner.feet().distance(self.conducts().0) < 0.12
     }
 
     /// Whether the conductor is to get in as well. Whoever got out again is not left behind: then he does, too.
@@ -319,7 +335,7 @@ impl Queue {
 
     /// Whether he is in, and the gate can shut behind him.
     pub fn all_in(&self) -> bool {
-        self.climbs > 3
+        self.climbs > 2
     }
 
     /// Whether he is at his place at the front.
@@ -358,24 +374,27 @@ impl Queue {
             aside(&mut self.all[CONDUCTOR], BY_THE_QUEUE.0, feet, dt);
             return;
         }
-        if self.conducted() {
+        let at = self.all[CONDUCTOR].manner.feet();
+        let (to, yaw) = self.conducts();
+        if self.legs > ROUND.len() && self.all[CONDUCTOR].there() && at.distance(to) < NEARLY {
+            // Nor does anybody walk through him where he has got to.
+            aside(&mut self.all[CONDUCTOR], to, feet, dt);
             return;
         }
-        let at = self.all[CONDUCTOR].manner.feet();
-        if self.legs <= ROUND.len() && taken(at, self.conducts(), feet) {
+        if self.legs <= ROUND.len() && taken(at, to, feet) {
             // Whoever stands on his way there does not keep him from showing them the bracket.
             self.legs += 1;
         }
-        let to = self.conducts();
+        let (to, _) = self.conducts();
         let staff = &mut self.all[CONDUCTOR];
         let by = if taken(at, to, feet) { at } else { round_them(at, to, feet).unwrap_or(to) };
-        staff.go(by, PACE, AT_THE_NOSE.1);
+        staff.go(by, PACE, yaw);
     }
 
-    /// Whether the conductor is at the nose of the car, or as near as whoever stands in his place lets him.
+    /// Whether the conductor is at the nose of the car, or between its doors, or as near as whoever stands in his place lets him.
     pub fn at_the_nose(&self) -> bool {
         let staff = &self.all[CONDUCTOR];
-        self.legs > ROUND.len() && staff.there() && staff.manner.feet().distance(self.conducts()) < 0.9
+        self.legs > ROUND.len() && staff.there() && staff.manner.feet().distance(self.conducts().0) < NEARLY
     }
 
     /// Moves everybody on by `dt` seconds. `feet` are the player's, whom nobody stands in the way of,
