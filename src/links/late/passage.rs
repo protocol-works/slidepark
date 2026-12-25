@@ -58,6 +58,8 @@ const GOES: (f32, f32) = (12.2, 17.5);
 /// Until when the tunnel is seen behind, and glows.
 const SEEN: (f32, f32) = (17.0, 21.0);
 
+/// How bright the lamp of each row is: enough for a shimmer on the ceiling of the car.
+const LIGHTS: f32 = 15.0;
 /// The colours of the neon, row by row from the mouth on: amber, and then further and further into the
 /// night. Numbers round the wheel of [`crate::neon::hue`].
 const HUES: [f32; ROWS] = [0.41, 0.47, 0.60, 0.76, 0.93, 1.02, 0.84];
@@ -163,7 +165,7 @@ fn fs_main(in: Night) -> @location(0) vec4<f32> {
     night += vec3<f32>(0.006, 0.034, 0.060) * smoothstep(0.42, 0.85, noise2(q * 3.4 - 5.0));
     let white = vec3<f32>(0.92, 0.89, 1.0);
     let s = vec2<f32>(around, high * 1.15);
-    night += white * (star(s * 17.0, 0.075) * 3.4 + star(s * 41.0 + 31.0, 0.11) * 1.7 + star(s * 83.0 - 7.0, 0.17) * (0.3 + 0.9 * band));
+    night += white * (star(s * 17.0, 0.038) * 6.8 + star(s * 41.0 + 31.0, 0.055) * 3.4 + star(s * 83.0 - 7.0, 0.085) * (0.6 + 1.8 * band));
     // From the mouth on it frays, in wisps, and the last of the sun catches in them.
     let along = (1.0 - in.uv.y) * LONG / CAP;
     let round = clamp(1.0 - along, 0.0, 1.0);
@@ -598,7 +600,7 @@ impl Passage {
                     seconds: f32::MAX,
                 };
                 let node = neon.hang(scene, &shape, 0.045, Transform::default(), still);
-                neon.shine(scene, &shape, 1, 26.0, 14.0);
+                neon.shine(scene, &shape, 1, LIGHTS, 14.0);
                 if let Some(tubes) = scene.lines_mut(node) {
                     tubes.blend_mode = BlendMode::Additive;
                     tubes.depth_write = false;
