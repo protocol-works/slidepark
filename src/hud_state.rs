@@ -204,6 +204,8 @@ pub struct HudState {
     pub turns_to: Option<View>,
     /// What the room calls that, where the usual words do not do.
     pub leads_to: Option<&'static str>,
+    /// Whether the room keeps the goggles on what they show now, and their key does nothing.
+    pub fixed: bool,
     /// There is something to look at that nothing on the screen may stand in front of: no way on,
     /// no strip of stops.
     pub quiet: bool,

@@ -162,6 +162,8 @@ pub struct Strip {
     /// What the goggles had in hand in them, as a column of the sheet they are painted on.
     pub shows: usize,
     pub paper: Paper,
+    /// Where it is held up, for as long as it is in the hand.
+    pub held: Option<Pose3>,
 }
 
 /// What has become of it.
@@ -182,6 +184,8 @@ pub enum Paper {
 
 /// Seconds the strip stays before the eye, and how far off.
 const EYED: (f32, f32) = (3.0, 0.40);
+/// Where it is in the hand afterwards, upright and towards the eye: right of it, below it and before it.
+const UPRIGHT: Vec3 = Vec3::new(0.21, -0.135, -0.50);
 /// Seconds the conductor takes over a ticket, and how near he has to be.
 const PUNCH: (f32, f32) = (1.8, 2.0);
 /// Seconds he shows afterwards that it is not the ticket that is wanting.
@@ -268,6 +272,7 @@ impl Night {
                         self.strip = Strip {
                             shows: POSED.iter().position(shows).map_or(0, |k| k.min(4) + 1),
                             paper: Paper::New,
+                            held: None,
                         };
                     }
                     self.booth = Booth::Drops(0.0);
@@ -300,17 +305,22 @@ impl Night {
         let near = |feet: Vec3| feet.distance(staff.manner.feet()) < PUNCH.1;
         let reach =
             facts.year == Year::Then && self.call == Call::Waits && facts.feet.is_some_and(near);
+        let look = facts.look.normalize_or(Vec3::NEG_Z);
+        let turn = Quat::from_rotation_y((-look.x).atan2(-look.z))
+            * Quat::from_rotation_x(look.y.clamp(-1.0, 1.0).asin());
+        // Turned in a little, and never quite straight.
+        let upright = Pose3::new(
+            facts.eye + turn * UPRIGHT,
+            turn * Quat::from_rotation_y(-0.30) * Quat::from_rotation_z(-0.07),
+        );
         self.strip.paper = match (self.strip.paper, held) {
-            (Paper::New, Some(state)) => Paper::Eyed(0.0, state.pose),
-            (Paper::Eyed(t, _), Some(state)) if t < EYED.0 => {
+            (Paper::New, Some(_)) => Paper::Eyed(0.0, upright),
+            (Paper::Eyed(t, _), Some(_)) if t < EYED.0 => {
                 let k = ease(t / 0.45) * ease((EYED.0 - t) / 0.45);
-                let look = facts.look.normalize_or(Vec3::NEG_Z);
-                let turn = Quat::from_rotation_y((-look.x).atan2(-look.z))
-                    * Quat::from_rotation_x(look.y.clamp(-1.0, 1.0).asin());
                 let at = facts.eye + look * EYED.1;
                 let pose = Pose3::new(
-                    state.pose.position.lerp(at, k),
-                    state.pose.rotation.slerp(turn, k),
+                    upright.position.lerp(at, k),
+                    upright.rotation.slerp(turn, k),
                 );
                 Paper::Eyed(t + dt, pose)
             }
@@ -330,6 +340,10 @@ impl Night {
             (Paper::Under(_), None) => Paper::Kept,
             (paper, _) => paper,
         };
+        self.strip.held = held.map(|_| match self.strip.paper {
+            Paper::Eyed(_, pose) => pose,
+            _ => upright,
+        });
     }
 
     /// The queue bats a ball from hand to hand, and in the end back to whoever threw it.

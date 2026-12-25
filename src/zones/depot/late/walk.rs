@@ -5,7 +5,7 @@
 use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
-use super::queue::{self, CHAIR, CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, Queue};
+use super::queue::{self, CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, Queue};
 use super::state::{self, BALL, CAP, PHONES, SHADES, SKY, STRIP};
 use super::{booth, lost};
 use crate::script::Step;
@@ -32,35 +32,40 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
     let chest = |who: usize| people.all[who].head() - Vec3::Y * 0.3;
     let beside = |who: usize| people.all[who].manner.feet() + Vec3::X * -1.15;
     let gate = Vec3::new(step, 1.5, DOOR_Z);
-    let aisle = [Vec3::new(0.6, 0.0, 8.6), Vec3::new(0.0, 0.0, -3.0)];
-    let shelf = Vec3::new(6.1, 0.0, 12.15);
-    let office = Vec3::new(4.9, 0.0, 12.2);
+    let aisle = [Vec3::new(0.6, 0.0, 8.6), Vec3::new(-0.8, 0.0, -3.0)];
+    let shelf = lost::BEFORE;
     let mut steps = vec![
         Step::Wait(0.6),
         Step::Shot("late"),
-        // Today: the shelf, and what lies on it.
-        Step::WalkTo(Vec3::new(0.9, 0.0, 10.4)),
-        Step::WalkTo(office),
-        Step::WalkTo(Vec3::new(5.5, 0.0, 12.0)),
-        Step::LookAt(lost::TOP + Vec3::new(-0.06, 0.02, 0.0)),
+        // The first thing the goggles show is who waits here.
+        Step::Goggles,
+        Step::Wait(1.2),
+        Step::Shot("late-queue"),
+        Step::Goggles,
+        Step::Wait(1.0),
+        Step::Goggles,
+        Step::Wait(0.6),
+        // Today: the shelf at the end of the queue, and what lies on it.
+        Step::WalkTo(Vec3::new(1.4, 0.0, 7.6)),
+        Step::LookAt(lost::TOP + Vec3::Y * 0.4),
+        Step::Wait(0.3),
+        Step::Shot("late-lost"),
+        Step::WalkTo(shelf + Vec3::Z * 0.35),
+        Step::LookAt(lost::TOP + Vec3::new(0.0, 0.02, 0.0)),
         Step::Wait(0.3),
         Step::Shot("late-shelf"),
         Step::WalkTo(shelf),
         Step::LookAtItem(PHONES),
         Step::Interact,
         Step::Wait(0.3),
-        Step::WalkTo(office),
-        Step::WalkTo(aisle[0]),
+        Step::WalkTo(Vec3::new(0.6, 0.0, 5.2)),
         Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
         Step::LookAt(Vec3::new(2.3, 1.3, -7.0)),
         Step::Shot("late-gate"),
         // 1988: everybody is there.
         Step::Goggles,
         Step::Wait(1.0),
-        Step::Goggles,
-        Step::Wait(0.6),
-        Step::Shot("late-queue"),
-        Step::WalkTo(Vec3::new(0.9, 0.0, 4.1)),
+        Step::WalkTo(Vec3::new(0.9, 0.0, 5.6)),
         Step::LookAt(people.all[LIFEGUARD].head() - Vec3::Y * 0.35),
         Step::Shot("late-lifeguard"),
         Step::WalkTo(beside(LISTENER)),
@@ -80,8 +85,8 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
         Step::LookAtItem(BALL),
         Step::Interact,
         Step::Wait(0.3),
-        Step::WalkTo(Vec3::new(-0.5, 0.0, -2.6)),
-        Step::LookAt(people.all[queue::FIRST + 4].head()),
+        Step::WalkTo(Vec3::new(-0.9, 0.0, -1.2)),
+        Step::LookAt(people.all[queue::FIRST + 6].head()),
         Step::Throw,
         Step::Film {
             name: "late-ball",
@@ -138,23 +143,23 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
     // Back to today for the other two.
     steps.extend([
         Step::Goggles,
+        Step::Wait(1.0),
+        Step::Goggles,
         Step::WalkTo(aisle[0]),
-        Step::WalkTo(office),
         Step::WalkTo(shelf),
         Step::LookAtItem(SHADES),
         Step::Interact,
         Step::Wait(0.3),
-        Step::WalkTo(office),
-        Step::WalkTo(Vec3::new(1.0, 0.0, CHAIR.z)),
+        Step::WalkTo(Vec3::new(0.7, 0.0, 5.4)),
         Step::Goggles,
-        Step::Wait(1.0),
-        Step::Goggles,
-        Step::Wait(0.5),
+        Step::Wait(1.1),
         Step::LookAt(people.all[LIFEGUARD].head() + Vec3::Y * 0.12),
         Step::Wait(0.2),
         Step::Throw,
         Step::Wait(1.8),
         Step::Shot("late-sunglasses"),
+        Step::Goggles,
+        Step::Wait(1.0),
         Step::Goggles,
         Step::WalkTo(Vec3::new(-2.2, 0.0, 5.5)),
         Step::LookAtItem(CAP),
@@ -163,24 +168,21 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Interact,
         Step::Wait(0.3),
         Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
-        Step::WalkTo(aisle[1]),
-        Step::WalkTo(Vec3::new(0.1, 0.0, -8.4)),
+        Step::WalkTo(Vec3::new(-0.7, 0.0, -1.4)),
         Step::Goggles,
-        Step::Wait(1.0),
-        Step::Goggles,
-        Step::Wait(0.5),
+        Step::Wait(1.1),
         Step::LookAt(chest(CONDUCTOR)),
         Step::Interact,
         Step::Wait(1.2),
         Step::Shot("late-capped"),
+        Step::WalkTo(aisle[1]),
         Step::WalkTo(Vec3::new(-1.3, 0.0, -4.4)),
         Step::LookAt(gate),
         Step::Wait(3.05),
         Step::Shot("late-boarding"),
         // 1936: the only thing in the shed that says where to.
         Step::Goggles,
-        Step::Wait(1.0),
-        Step::Goggles,
+        Step::Wait(0.6),
         // From behind the camera, which looks at it too.
         Step::WalkTo(Vec3::new(0.8, 0.0, -9.7)),
         Step::LookAt(Vec3::new(-1.3, 1.9, -16.5)),
@@ -195,6 +197,8 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Wait(0.3),
         Step::WalkTo(Vec3::new(-1.5, 0.0, -11.6)),
         Step::WalkTo(Vec3::new(-0.2, 0.0, -6.0)),
+        Step::Goggles,
+        Step::Wait(1.0),
         Step::Goggles,
         Step::Wait(0.6),
         Step::LookAt(state::NOSE - Vec3::Y * 0.2),

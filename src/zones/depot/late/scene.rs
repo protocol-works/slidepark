@@ -6,7 +6,7 @@ use super::apart::{self, Apart, cut::under_one};
 use super::tunnel::{self, Leaving};
 use super::board::{Gate, bracket, other_gates, papers, way};
 use super::super::{TRACKS, TRAM_Z, WRECK_Z, tram};
-use super::queue::{CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, OUTFITS};
+use super::queue::{CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, outfits};
 use super::blind::Blinds;
 use super::bloom::{Blooms, dusk};
 use super::bunting::Bunting;
@@ -21,8 +21,7 @@ use super::saloon::Saloon;
 use super::sparing::Sparing;
 use super::steps::{self, Steps};
 use super::office::{Clock, ledgers};
-use super::play::Paper;
-use super::{Kit, Today, booth, lost, sky, stage, worn};
+use super::{Kit, Today, booth, lost, planks, sky, stage, worn};
 use crate::interact::film::Year;
 use crate::interact::spec::{Effect, EffectKind, Trigger};
 use crate::interact::things;
@@ -123,7 +122,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
     let shelf_lamp = lost::lamp(scene, kit);
     show(flags::LATE, &shelf_lamp);
     show(flags::TODAY, &[dust, lost::lit(scene, kit), lost::wreck_lamp(scene, kit, then.wreck)]);
-    show(flags::LATE, &[ledgers(scene, kit)]);
+    show(flags::LATE, &[ledgers(scene, kit), planks::planks(scene, kit)]);
     let clock = Clock::new(scene, kit);
     show(flags::SUMMER, &clock.nodes);
     let eyed = booth::before_the_eye(scene, kit);
@@ -189,7 +188,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         effects.push(Effect::new(Trigger::Flag(flag), seconds, on));
         index
     };
-    let over_the_shelf = light(flags::LATE, 0.0, lost::BULB, lost::GLOW);
+    let over_the_shelf = light(flags::LATE, 0.0, lost::bulb(), lost::GLOW);
     for bulb in kit.bulbs {
         light(flags::TODAY, 0.0, bulb - Vec3::Y * 0.1, lost::BURNS);
     }
@@ -215,7 +214,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         wreck,
         floor: floor.into_iter().chain(apart.floor()).collect(),
         apart: Shared::new(apart),
-        people: Holiday::new(scene, &OUTFITS),
+        people: Holiday::new(scene, &outfits()),
         gate,
         rails,
         loose,
@@ -477,19 +476,16 @@ impl Show {
         }
     }
 
-    /// Draws the strip of pictures: in the hand, or before the eye.
+    /// Draws the strip of pictures: where it lies, or held up before the eye.
     fn strip(&self, scene: &mut Scene, night: &Night) {
         let [held, eyed] = self.strips;
         let [across, down] = night.strip.part();
-        let at = match night.strip.paper {
-            Paper::Eyed(_, pose) => Some(pose),
-            _ => None,
-        };
+        let at = night.strip.held;
         scene.set_visible(eyed, at.is_some());
         if let Some(pose) = at {
             put(scene, eyed, pose.position, pose.rotation);
         }
-        // While it is before the eye there is nothing in the hand: that column of the sheet is empty.
+        // While it is held up there is nothing where a hand has it: that column of the sheet is empty.
         let hand = if at.is_some() { 7.0 / 8.0 } else { across };
         for (node, column) in [(held, hand), (eyed, across)] {
             if let Some(material) = scene.material_mut(node) {

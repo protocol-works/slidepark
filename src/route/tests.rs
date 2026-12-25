@@ -144,7 +144,7 @@ fn the_last_lap_goes_up_by_tram_and_out_and_back_three_times() {
     assert_eq!((route.reels(), route.lit()), (3, 0));
     assert!(route.views(HOUSE).is_empty());
     assert_eq!(take(&mut route, HOUSE, 0), DEPOT);
-    assert_eq!(route.views(DEPOT), [View::Film, View::Then]);
+    assert_eq!(route.views(DEPOT), [View::Then, View::Film]);
     assert_eq!(take(&mut route, DEPOT, 0), TERMINUS);
     // There is nothing to be seen of the world next door before the diamond is found, once.
     assert!(route.views(TERMINUS).is_empty());

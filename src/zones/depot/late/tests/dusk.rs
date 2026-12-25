@@ -74,7 +74,7 @@ fn dusk() {
     let still = Input::default();
     for tick in 0..260 {
         let put_on = Input {
-            goggles: tick == 60 || tick == 140,
+            goggles: tick == 60,
             ..Input::default()
         };
         game.step(1.0 / 60.0, &put_on);

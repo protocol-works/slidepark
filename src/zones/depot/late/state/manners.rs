@@ -35,7 +35,14 @@ impl Night {
             };
             let to = tries.map(|(thing, _)| owner(thing));
             let guest = self.queue.all[who];
-            let (act, look) = if let (Some((_, t)), Some(to)) = (tries, to) {
+            let flies = self.heads.iter().find_map(|head| match head {
+                Head::Flies { who: by, from, .. } if *by == who => Some(*from),
+                _ => None,
+            });
+            let (act, look) = if let Some(from) = flies {
+                // Both hands up for it.
+                (Act::Raise(guest.head() + Vec3::Y * 0.05), Some(from))
+            } else if let (Some((_, t)), Some(to)) = (tries, to) {
                 // On, left, right, no; and out it goes to whose it is.
                 let side = Quat::from_rotation_y((t * 3.2).sin() * 0.7);
                 let ahead = Quat::from_rotation_y(guest.facing()) * side * Vec3::NEG_Z;
@@ -54,7 +61,7 @@ impl Night {
                                 (Act::Raise(head + Vec3::new(-0.35, 0.18, 0.0)), None)
                             }
                             // Thanks, and then he sees what is going on down there.
-                            Head::Worn(t) if (0.7..2.7).contains(&t) => {
+                            Head::Worn(t) if (0.4..2.7).contains(&t) => {
                                 (Act::Wave, facts.feet.map(|feet| feet + Vec3::Y * 1.5))
                             }
                             // They are off, and he stays. He waves until they have gone.
@@ -65,7 +72,7 @@ impl Night {
                                 (Act::Hang, Some(self.queue.all[CONDUCTOR].head()))
                             }
                             // Up here with them.
-                            _ if facts.holds(SHADES) && self.close(facts, who, 7.0) => {
+                            _ if facts.holds(SHADES) && self.close(facts, who, super::thrown::REACHES) => {
                                 let from = facts.feet.map_or(sunny, |feet| feet + Vec3::Y * 1.5);
                                 (Act::Want(from), Some(from))
                             }

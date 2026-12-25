@@ -219,6 +219,8 @@ pub struct HudModel {
     pub turns_to: Option<View>,
     /// What the room calls that, where the usual words do not do.
     pub leads_to: Option<&'static str>,
+    /// See [`crate::hud_state::HudState::fixed`].
+    pub fixed: bool,
     /// Neither the strip nor the way on is shown.
     pub quiet: bool,
     /// The stop strip is up: for a while after anything on it has changed.
@@ -461,6 +463,7 @@ impl ModelTracker {
         assign!(viewer, hud.viewer);
         assign!(turns_to, hud.turns_to);
         assign!(leads_to, hud.leads_to);
+        assign!(fixed, hud.fixed);
         assign!(quiet, hud.quiet);
         assign!(markers, markers);
         assign!(exit_to, exit_to);

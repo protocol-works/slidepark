@@ -8,6 +8,7 @@ use relic::prelude::*;
 
 use super::super::clutter::{DRUMS, Drum};
 use super::Kit;
+use super::sparing::board;
 use super::state::ease;
 use crate::interact::kit::Parts;
 use crate::shared::Shared;
@@ -291,7 +292,7 @@ fn crate_() -> Parts {
     let mut parts = Parts::new();
     let half = CRATE * 0.5;
     let mut slat = |size: Vec3, at: Vec3| {
-        parts.block(size, 0.004, at, Quat::IDENTITY);
+        board(&mut parts, size, 0.004, at, Quat::IDENTITY);
     };
     for k in 0..4 {
         let y = -half.y + 0.05 + k as f32 * (CRATE.y - 0.10) / 3.0;
@@ -319,12 +320,12 @@ fn bench() -> [Parts; 2] {
     let half = BENCH * 0.5;
     for k in 0..5 {
         let z = -half.z + 0.045 + k as f32 * 0.0875;
-        wood.block(Vec3::new(BENCH.x, 0.030, 0.070), 0.006, Vec3::new(0.0, half.y - 0.015, z), Quat::IDENTITY);
+        board(&mut wood, Vec3::new(BENCH.x, 0.030, 0.070), 0.006, Vec3::new(0.0, half.y - 0.015, z), Quat::IDENTITY);
     }
     // Its back, which leans on nothing.
     for k in 0..3 {
         let at = Vec3::new(0.0, half.y + 0.17 + 0.11 * k as f32, half.z + 0.02 + 0.025 * k as f32);
-        wood.block(Vec3::new(BENCH.x, 0.082, 0.022), 0.006, at, Quat::from_rotation_x(0.22));
+        board(&mut wood, Vec3::new(BENCH.x, 0.082, 0.022), 0.006, at, Quat::from_rotation_x(0.22));
     }
     for x in [-half.x + 0.16, half.x - 0.16] {
         let on = |y: f32, z: f32| Vec3::new(x, y, z);

@@ -144,9 +144,14 @@ impl Game {
             Stage::Zone(zone) => (self.play.film(zone)).and_then(|film| film.acts.leads_to),
             Stage::Link(_) => None,
         };
+        let fixed = match stage {
+            Stage::Zone(zone) => (self.play.film(zone)).is_some_and(|film| film.acts.refuses.is_some()),
+            Stage::Link(_) => false,
+        };
         let hud = self.play.hud_mut();
         (hud.viewer, hud.turns_to) = (self.goggles.viewer(), turns_to);
         hud.leads_to = leads_to;
+        hud.fixed = fixed;
         (hud.chapter, hud.depth) = self.route.chapter();
         if let Stage::Zone(zone) = stage
             && hud.phase == Phase::Playing

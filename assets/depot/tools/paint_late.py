@@ -210,18 +210,13 @@ for day in range(1, 32):  # 1 August 1988 was a Monday.
 put(worn(img, 0.22, 4), 320, 160)
 
 # --- Tags on a string: one per lost thing. --------------------------------------------------------
-for i in range(3):
+for i in range(2):
     img, d = new(192, 80, (206, 178, 126))
     box(d, 3, 3, 189, 77, 8, outline=(160, 130, 84), width=2)
     d.ellipse([10 * S, 32 * S, 26 * S, 48 * S], fill=(150, 120, 80))
     d.ellipse([14 * S, 36 * S, 22 * S, 44 * S], fill=(40, 34, 28))
-    if i < 2:
-        text(d, (112, 28), "LOST", 15, (120, 84, 54), spread=5)
-        text(d, (112, 54), "31. 8. 88", 26, (44, 50, 92), spread=1)
-    else:
-        # Whoever wrote this one knew where the thing was.
-        text(d, (106, 22), "CAP: ON THE", 19, (44, 50, 92), spread=1)
-        text(d, (107, 53), "LAMP OF No. 9", 25, (44, 50, 92), wide=0.80)
+    text(d, (112, 28), "LOST", 15, (120, 84, 54), spread=5)
+    text(d, (112, 54), "31. 8. 88", 26, (44, 50, 92), spread=1)
     put(worn(img, 0.35, 5 + i, (150, 120, 80)), 320, 416 + i * 80)
 
 # --- The painted sky that hangs in the doorways. --------------------------------------------------
@@ -366,6 +361,19 @@ halo, chip = np.clip(1.8 - ragged, 0, 1)[..., None], np.clip((0.4 - ragged) * 3,
 a = a * (1 - 0.5 * halo) + np.array([146, 92, 54], np.float32) * 0.5 * halo
 a = a * (1 - chip) + np.array([52, 40, 34], np.float32) * chip
 put(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), 512, 160)
+
+# --- The card where the cap lay: where it hangs now, and which way that is from the shelf. ---------
+# As brown as the labels, for it stands right under the lamp.
+img, d = new(96, 180, (128, 112, 84))
+box(d, 3, 3, 93, 177, 4, outline=(104, 18, 14), width=3)
+text(d, (48, 31), "CAP", 36, (104, 18, 14), wide=1.02, spread=1)
+text(d, (48, 63), "HANGS ON", 14.5, (18, 14, 12))
+text(d, (48, 82), "THE LAMP OF", 11.5, (18, 14, 12))
+text(d, (48, 104), "TRAM", 21, (18, 14, 12), spread=1)
+text(d, (48, 126), "No. 9", 25, (18, 14, 12))
+d.line([(22 * S, 155 * S), (78 * S, 155 * S)], fill=(104, 18, 14), width=6 * S)
+d.polygon([(12 * S, 155 * S), (32 * S, 143 * S), (32 * S, 167 * S)], fill=(104, 18, 14))
+put(worn(img, 0.12, 71), 512, 460)
 
 # --- The boombox from the front. ------------------------------------------------------------------
 img, d = new(384, 192, (150, 152, 156))

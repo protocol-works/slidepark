@@ -12,13 +12,13 @@ use crate::world::{LoadOptions, World};
 
 const TICK: f32 = 1.0 / 60.0;
 
-struct Newcomer {
-    game: Game,
+pub(super) struct Newcomer {
+    pub(super) game: Game,
     late: Shared<Late>,
 }
 
 impl Newcomer {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let depot = crate::world::zone_index("depot").expect("there is a depot");
         let world = World::load(&LoadOptions {
             quality: BakeQuality::Off,
@@ -34,7 +34,7 @@ impl Newcomer {
     }
 
     /// Does all of that, one after the other.
-    fn does(&mut self, steps: &[Step]) {
+    pub(super) fn does(&mut self, steps: &[Step]) {
         let mut walk = ScriptRunner::new(steps.to_vec());
         while !walk.finished() {
             let mut view = self.game.player().view();
@@ -47,7 +47,7 @@ impl Newcomer {
     }
 
     /// Presses the key of the goggles until they show `year`.
-    fn turns_to(&mut self, year: Year) {
+    pub(super) fn turns_to(&mut self, year: Year) {
         for _ in 0..4 {
             if self.late.borrow().night().is_some_and(|(_, now)| now == year) {
                 return;
@@ -57,7 +57,7 @@ impl Newcomer {
         panic!("the goggles do not show {year:?}");
     }
 
-    fn night(&self) -> state::Night {
+    pub(super) fn night(&self) -> state::Night {
         *self.late.borrow().night().expect("it is the last lap").0
     }
 
@@ -85,10 +85,9 @@ impl Newcomer {
 }
 
 const GATE: Vec3 = Vec3::new(TRACKS[1] - tram::HALF_WID - 0.075, 1.6, DOOR_Z);
-/// Where one stands before the shelf, and the way there past the office.
-const SHELF: Vec3 = Vec3::new(6.1, 0.0, 12.15);
-const OFFICE: Vec3 = Vec3::new(4.9, 0.0, 12.2);
-const AISLE: Vec3 = Vec3::new(0.6, 0.0, 8.6);
+/// Where one stands before the shelf, and the way there.
+const SHELF: Vec3 = lost::BEFORE;
+const AISLE: Vec3 = Vec3::new(0.6, 0.0, 5.6);
 
 #[test]
 fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
@@ -101,6 +100,7 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     player.does(&[
         Step::Wait(0.6),
         Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
+        Step::WalkTo(Vec3::new(-0.8, 0.0, -3.0)),
         Step::WalkTo(Vec3::new(0.3, 0.0, DOOR_Z)),
         Step::LookAt(GATE),
         Step::Interact,
@@ -114,15 +114,15 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     player.does(&[Step::LookAt(GATE), Step::Wait(0.1)]);
     assert_eq!(player.reads(), "Shut until everybody is complete");
     player.does(&[
+        Step::WalkTo(Vec3::new(-0.8, 0.0, -3.0)),
         Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
         Step::WalkTo(AISLE),
-        Step::WalkTo(OFFICE),
         Step::WalkTo(SHELF),
         Step::LookAt(state::SHELF),
         Step::Wait(0.1),
     ]);
     assert_eq!(player.reads(), "Nothing here yet. It is only 1988");
-    assert!(player.asks().starts_with("Press V until it is today. The headphones"));
+    assert!(player.asks().starts_with("Press V until it is today. Take the headphones"));
 
     // The headphones, to the wrong one, who holds them out again.
     player.turns_to(Year::Today);
@@ -131,9 +131,8 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     // On the way through 1936 there is a board, and full hands.
     player.turns_to(Year::Film);
     player.does(&[
-        Step::WalkTo(OFFICE),
         Step::WalkTo(AISLE),
-        Step::WalkTo(Vec3::new(0.0, 0.0, -3.0)),
+        Step::WalkTo(Vec3::new(-0.8, 0.0, -3.0)),
         Step::WalkTo(Vec3::new(0.8, 0.0, -9.7)),
         Step::WalkTo(Vec3::new(-1.5, 0.0, -11.6)),
         Step::WalkTo(Vec3::new(-2.4, 0.0, -15.3)),
@@ -145,7 +144,7 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     player.does(&[
         Step::WalkTo(Vec3::new(-1.5, 0.0, -11.6)),
         Step::WalkTo(Vec3::new(0.0, 0.0, -6.0)),
-        Step::WalkTo(Vec3::new(0.0, 0.0, 0.0)),
+        Step::WalkTo(Vec3::new(-0.8, 0.0, 0.0)),
     ]);
     player.turns_to(Year::Then);
     let wrong = queue::DANCER;
@@ -172,17 +171,15 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     player.turns_to(Year::Today);
     player.does(&[
         Step::WalkTo(AISLE),
-        Step::WalkTo(OFFICE),
         Step::WalkTo(SHELF),
         Step::LookAtItem(SHADES),
         Step::Interact,
         Step::Wait(0.2),
-        Step::WalkTo(OFFICE),
         Step::WalkTo(AISLE),
     ]);
     player.turns_to(Year::Then);
     player.does(&[Step::LookAt(Vec3::new(-1.0, 1.4, 4.0)), Step::Throw, Step::Wait(1.5)]);
-    assert!(player.asks().starts_with("They lie where we let go of them"));
+    assert!(player.asks().starts_with("They go up to the lifeguard"));
     player.does(&[
         Step::WalkToItem(SHADES),
         Step::LookAtItem(SHADES),
@@ -208,8 +205,7 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     player.turns_to(Year::Then);
     player.does(&[
         Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
-        Step::WalkTo(Vec3::new(0.0, 0.0, -3.0)),
-        Step::WalkTo(Vec3::new(0.1, 0.0, -8.4)),
+        Step::WalkTo(Vec3::new(-0.8, 0.0, -2.4)),
         Step::LookAt(chest(CONDUCTOR)),
         Step::Wait(0.1),
     ]);

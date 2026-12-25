@@ -10,7 +10,7 @@ use super::{HALF_GAUGE, HALF_L, HALF_W, Mats, TRACKS, WALL_T};
 /// Depth of the inspection pits.
 pub(super) const PIT_DEPTH: f32 = 1.35;
 /// Half the width of an inspection pit.
-const PIT_HALF: f32 = 0.52;
+pub(super) const PIT_HALF: f32 = 0.52;
 
 /// An inspection pit between the rails of `track`, from `z0` to `z1` (`z0 < z1`), with steps
 /// at the `z1` end.

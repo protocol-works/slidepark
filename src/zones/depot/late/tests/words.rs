@@ -4,7 +4,7 @@ use super::*;
 use crate::zones::guests::Act;
 
 impl Room {
-    fn acts(&self) -> &crate::interact::film::Acts {
+    pub(super) fn acts(&self) -> &crate::interact::film::Acts {
         &self.now.film.as_ref().expect("a film set").acts
     }
 
@@ -17,8 +17,13 @@ impl Room {
         self.acts().hints.expect("there always are some")[2]
     }
 
+    /// The first hint.
+    pub(super) fn first(&self) -> &'static str {
+        self.acts().hints.expect("there always are some")[0]
+    }
+
     /// The remark on `of`, if there is one now.
-    fn remark(&self, of: &str) -> Option<&'static str> {
+    pub(super) fn remark(&self, of: &str) -> Option<&'static str> {
         self.acts().remarks.iter().find(|remark| remark.of == of).map(|remark| remark.says)
     }
 
@@ -39,14 +44,14 @@ impl Room {
 #[test]
 fn the_objective_follows_every_step_of_the_way() {
     let mut room = Room::new();
-    assert_eq!(room.objective(), "The late tram is in. Its gate is shut.");
-    assert!(room.plainly().contains("Press V until it is August 1988"));
+    assert_eq!(room.objective(), "Somebody is waiting for the late tram, in August 1988.");
+    assert!(room.plainly().starts_with("Press V. That is August 1988"));
     room.show(Year::Then);
     assert!(room.objective().contains("Three are missing something"));
-    assert!(room.plainly().starts_with("Press V until it is today. The headphones"));
+    assert!(room.plainly().starts_with("Press V until it is today. Take the headphones"));
     room.show(Year::Today);
     assert!(room.objective().contains("Three are missing something"));
-    assert!(room.plainly().starts_with("The headphones lie on the lost-property shelf"));
+    assert!(room.plainly().starts_with("Go to the shelf under the sign LOST PROPERTY and take the headphones"));
     room.take(PHONES);
     room.run(0.1);
     assert_eq!(room.objective(), "Somebody is missing these headphones.");
@@ -139,11 +144,12 @@ fn the_plainest_hint_knows_where_a_thing_was_left() {
     room.take(PHONES);
     room.let_go(PHONES);
     room.run(0.5);
-    assert!(room.plainly().starts_with("They lie where we let go of them"), "{}", room.plainly());
+    assert!(room.first().starts_with("The headphones lie"), "{}", room.first());
+    assert!(room.first().ends_with("in August 1988."), "{}", room.first());
     // By the queue somebody keeps an eye on it, but not for ever.
     room.show(Year::Today);
     room.run(75.0);
-    assert!(room.plainly().starts_with("The headphones lie on the lost-property shelf"));
+    assert!(room.plainly().starts_with("Go to the shelf under the sign LOST PROPERTY and take the headphones"));
 }
 
 #[test]
@@ -151,6 +157,7 @@ fn whoever_looks_in_the_wrong_year_is_told_so() {
     let mut room = Room::new();
     assert!(room.remark("lost property").is_none(), "there they are");
     assert_eq!(room.remark("gate"), Some("Shut. The late tram ran in August 1988"));
+    assert!(room.remark("bracket").is_none(), "nobody needs a board yet");
     room.show(Year::Then);
     assert_eq!(room.remark("lost property"), Some("Nothing here yet. It is only 1988"));
     assert_eq!(room.remark("lamp of No. 9"), Some("Nothing on it yet. It is only 1988"));
@@ -360,14 +367,18 @@ fn nobody_keeps_him_from_the_bracket() {
     }
 }
 
-/// Whoever looks at one of the three with nothing in hand hears what is wrong with them, and nothing at the others.
+/// Whoever looks at one of the three with nothing in hand hears what is wrong with them, and something else at the others.
 #[test]
 fn a_look_at_one_of_the_three_says_what_is_missing() {
     let mut room = Room::new();
     let three = ["the one with the Walkman", "lifeguard", "conductor"];
     assert!(three.iter().all(|of| room.remark(of).is_none()), "nobody is there today");
     room.show(Year::Then);
-    assert!(three.iter().all(|of| room.remark(of).is_some()) && room.remark("guest").is_none());
+    assert!(three.iter().all(|of| room.remark(of).is_some()));
+    // And everybody else has something to be said about them, each their own.
+    let said: Vec<_> = room.acts().remarks.iter().filter(|remark| remark.of == "guest").map(|remark| remark.says).collect();
+    let differ: std::collections::HashSet<_> = said.iter().collect();
+    assert!(said.len() == CAST - 3 && differ.len() == said.len(), "{said:?}");
     room.show(Year::Today);
     room.take(SHADES);
     room.show(Year::Then);
@@ -375,13 +386,15 @@ fn a_look_at_one_of_the_three_says_what_is_missing() {
     // The wrong one says so, for as long as they have them.
     assert!(room.hand(SHADES, queue::DANCER));
     room.run(0.3);
-    assert_eq!(room.remark("guest"), Some("Wrong collar. They want to go to somebody else"));
+    let wrong = |room: &Room| room.acts().remarks.iter().filter(|remark| remark.says.starts_with("Wrong collar")).count();
+    assert_eq!(wrong(&room), 1);
     room.run(6.0);
-    assert!(room.remark("guest").is_some());
+    assert_eq!(wrong(&room), 1);
     room.take(SHADES);
     let seat = room.night().queue.all[LIFEGUARD].head();
     room.throw(SHADES, seat - Vec3::X * 0.5, Vec3::X);
     room.run(0.5);
-    assert!(room.remark("guest").is_none() && room.remark("lifeguard").is_none());
+    assert_eq!(wrong(&room), 0);
+    assert_eq!(room.remark("lifeguard"), Some("Sees everything now, and stays up there"));
     assert!(room.remark("conductor").is_some());
 }

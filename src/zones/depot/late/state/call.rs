@@ -237,6 +237,9 @@ impl Night {
         }
         let film = facts.year == Year::Film;
         acts.barrier(SHELF_WALL, false);
+        for pit in PLANKS {
+            acts.barrier(pit, false);
+        }
         for wall in FILM_WALLS {
             acts.barrier(wall, !film);
         }
@@ -305,7 +308,8 @@ impl Night {
         self.strung = board.map(|state| state.pose.position).filter(near);
         acts.flag(flags::HANGS, film && self.strung.is_some());
         // Only what is his is aimed at the lifeguard: he bats back anything else, and is no toy.
-        let his = matches!(self.heads[1], Head::Missing) && facts.holds(SHADES);
+        // And only from where he catches it.
+        let his = matches!(self.heads[1], Head::Missing) && facts.holds(SHADES) && self.in_reach(1, facts.eye);
         acts.early = u32::from(!summer || !his) << HIGH_CHAIR;
         // The radio is out of reach once it hangs in the air.
         acts.absent_toys = match (summer, loose) {
@@ -313,6 +317,10 @@ impl Night {
             (true, true) => 1 << BOOMBOX,
             (true, false) => 0,
         };
+        // Nor does a second press do anything while the booth takes its pictures.
+        if self.booth != Booth::Dark {
+            acts.absent_toys |= 1 << BOOTH;
+        }
         // It leaves with whoever is in it, and by itself.
         acts.way = Some(false);
         acts.shut = Some(match self.call {

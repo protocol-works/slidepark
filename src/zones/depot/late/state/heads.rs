@@ -57,6 +57,20 @@ impl Night {
             self.heads[index] = match self.heads[index] {
                 Head::Missing => Head::Missing,
                 Head::Worn(t) => Head::Worn(t + dt),
+                Head::Flies { who, from, t } => {
+                    let to = self.queue.all[who].head();
+                    if !super::thrown::on_the_way(from, to, t + dt).1 {
+                        Head::Flies { who, from, t: t + dt }
+                    } else {
+                        acts.cue("depot-takes", to, 0.8);
+                        if who == HEADS[index].1 {
+                            self.further();
+                            Head::Worn(0.0)
+                        } else {
+                            Head::Tried { who, t: 0.0 }
+                        }
+                    }
+                }
                 Head::Tried { who, t } if t + dt < TRIES => Head::Tried { who, t: t + dt },
                 Head::Tried { who, .. } => {
                     self.holds_out(item, who, acts);
@@ -157,6 +171,11 @@ impl Night {
         for ((item, owner), head) in HEADS.into_iter().zip(self.heads) {
             let (who, t) = match head {
                 Head::Missing | Head::Offered { .. } => continue,
+                Head::Flies { who, from, t } => {
+                    let (at, _) = super::thrown::on_the_way(from, self.queue.all[who].head(), t);
+                    acts.drives.push((item, Drive::To(Pose3::new(at, Quat::from_rotation_y(t * 5.0)))));
+                    continue;
+                }
                 Head::Worn(t) => (owner, t),
                 Head::Tried { who, t } => (who, t),
             };
@@ -211,6 +230,7 @@ impl Night {
             let heads = HEADS.iter().any(|(thing, _)| *thing == item);
             if (heads && !tint.colour) || (item == SKY && tint.colour) {
                 self.left[slot] = 0.0;
+                acts.toast = HEADS.iter().position(|(thing, _)| *thing == item).map(super::thrown::returned).or(acts.toast);
                 acts.drives.push((item, Drive::Home));
                 continue;
             }
@@ -228,10 +248,8 @@ impl Night {
             let far = state.pose.position.distance(from) > 4.0;
             let place = super::super::home(item).distance(state.pose.position) > 0.9;
             // What lies about in its own year is only of no use where nobody would find it.
-            // A ball may lie anywhere but in one of the pits, where no arm is long enough.
-            let sunk = state.pose.position.y < -0.4;
             let away = place && !ball && !tended && (far || state.pose.position.y > 2.6);
-            let lost = astray || sunk || away;
+            let lost = astray || away;
             // And from there it is gone after a while as well, or the shelf stays empty for somebody who forgot it.
             let heeded = heads && tended && place;
             self.left[slot] = match (lost, heeded) {
@@ -239,13 +257,14 @@ impl Night {
                 (_, true) => self.left[slot] + dt / 3.0,
                 _ => 0.0,
             };
-            let most = if (hidden && (astray || heeded)) || sunk {
+            let most = if hidden && (astray || heeded) {
                 FORGOTTEN.0
             } else {
                 FORGOTTEN.1
             };
-            if self.left[slot] > most && !seen && (hidden || far || sunk) {
+            if self.left[slot] > most && !seen && (hidden || far) {
                 self.left[slot] = 0.0;
+                acts.toast = HEADS.iter().position(|(thing, _)| *thing == item).map(super::thrown::returned).or(acts.toast);
                 acts.drives.push((item, Drive::Home));
             }
         }

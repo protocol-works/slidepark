@@ -4,10 +4,18 @@
 
 use relic::prelude::*;
 
+use crate::assets::uv;
+use crate::interact::kit::Parts;
 use crate::shared::Shared;
 
 /// How large something may be at most, along its longest side, to be small, in metres.
 const SMALL: f32 = 1.3;
+
+/// A board of `size` with its edges taken off by `edge`: a fifth of what a round edge takes, and of a crate one sees no
+/// more than that.
+pub fn board(parts: &mut Parts, size: Vec3, edge: f32, at: Vec3, turn: Quat) {
+    parts.add(&uv::rounded_box_m(size, edge, 1), Mat4::from_rotation_translation(turn, at));
+}
 
 pub struct Sparing {
     /// The small things, and whether each throws a shadow and is in the puddles in the other years.

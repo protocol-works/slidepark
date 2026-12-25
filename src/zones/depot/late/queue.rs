@@ -7,9 +7,9 @@ use relic::prelude::*;
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::state::{LIFT, leave};
 use crate::links::late::night;
-use crate::zones::guests::summer::Casual;
-use crate::zones::guests::summer::aboard::{self, like};
-pub use crate::zones::guests::summer::aboard::{CAST, OUTFITS};
+use crate::zones::guests::summer::aboard;
+pub use crate::zones::guests::summer::aboard::CAST;
+use crate::zones::guests::summer::{Casual, Outfit};
 use crate::zones::guests::{Act, Bearing};
 
 /// The conductor, by the gate.
@@ -18,24 +18,24 @@ pub const CONDUCTOR: usize = 0;
 pub const LIFEGUARD: usize = 1;
 /// The first in the queue.
 pub const FIRST: usize = 2;
-/// The one with the Walkman.
-pub const LISTENER: usize = 5;
+/// The one with the Walkman, who came late: the last in the queue, next to the shelf with what is lost.
+pub const LISTENER: usize = 13;
 /// The one who can do more than tap a foot.
 pub const DANCER: usize = 8;
 
-/// The last two: somebody small, and whose hand they hold.
-pub const CHILD: usize = 12;
-pub const FATHER: usize = 13;
+/// Somebody small, and whose hand they hold.
+pub const CHILD: usize = 10;
+pub const FATHER: usize = 11;
 
 /// Where the platform doorway is along the car, and the top of the car's floor.
 pub const DOOR_Z: f32 = TRAM_Z + (tram::DOORWAY.0 + tram::DOORWAY.1) * 0.5;
 pub const FLOOR: f32 = tram::FLOOR + 0.012;
-/// The place of the conductor by the gate, and at the nose of the car.
-const BY_THE_GATE: (Vec3, f32) = (Vec3::new(1.30, 0.0, DOOR_Z - 0.95), PI);
+/// The place of the conductor beside the queue, where whoever comes in sees all of him, and at the nose of the car.
+const BY_THE_QUEUE: (Vec3, f32) = (Vec3::new(0.30, 0.0, -2.6), PI);
 /// He stands clear of what he points at, and of the child on its way to the door.
 const AT_THE_NOSE: (Vec3, f32) = (Vec3::new(0.25, 0.0, -7.05), -1.65);
 /// How the conductor gets from one to the other: past the queue.
-const ROUND: [Vec3; 1] = [Vec3::new(0.45, 0.0, DOOR_Z + 0.2)];
+const ROUND: [Vec3; 1] = [Vec3::new(0.30, 0.0, -4.8)];
 /// How he gets in himself at the end, to where he stands on the ride: to the foot of the step, up it, and through the
 /// car. How far off the ground each of these is while that hangs in the air is the lift's to say.
 const IN: [Vec3; 5] = [
@@ -53,7 +53,7 @@ const SIGHT: Vec3 = Vec3::new(-3.4, 6.0, -30.0);
 pub const CHAIR: Vec3 = Vec3::new(3.6, 0.0, 6.6);
 const HIGH: f32 = 1.59;
 /// How far apart people queue, in metres.
-const APART: f32 = 0.78;
+const APART: f32 = 0.88;
 /// How high the benches of the car are over its floor, and how far from the middle those kneel who look out.
 const BENCH: f32 = 0.462;
 const KNEELS: f32 = 0.80;
@@ -65,6 +65,38 @@ const PATIENCE: f32 = 40.0;
 /// How close to somebody who walks the player has to be to be in the way, how far ahead they look for that, and
 /// how far to the side they pass.
 const IN_THE_WAY: (f32, f32, f32) = (0.50, 1.0, 0.62);
+
+/// How far from the player's feet somebody in the queue keeps theirs, in metres.
+const KEEPS: f32 = 0.62;
+/// How fast they step round them, in metres a second.
+const ROUND_THEM: f32 = 2.4;
+
+/// Who in the car of the ride `who` is.
+const fn rides(who: usize) -> usize {
+    match who {
+        5 => 11,
+        CHILD => 12,
+        FATHER => 13,
+        12 => 10,
+        LISTENER => 5,
+        _ => who,
+    }
+}
+
+/// What each of them came in.
+pub fn outfits() -> [Outfit; CAST] {
+    std::array::from_fn(|who| aboard::OUTFITS[rides(who)])
+}
+
+/// `guest` as `who` is.
+fn like(guest: Casual, who: usize) -> Casual {
+    aboard::like(guest, rides(who))
+}
+
+/// Where between the two rows `who` sits, and how far along them.
+fn sits_at(who: usize) -> (f32, f32) {
+    aboard::seat(rides(who))
+}
 
 /// Where somebody is between the queue and their seat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,14 +138,14 @@ pub fn place(who: usize) -> (Vec3, f32) {
     }
     // The child takes up no place of its own.
     let nth = who.saturating_sub(FIRST);
-    let k = (nth - usize::from(who == FATHER)) as f32;
-    // Nobody stands quite in line.
-    let off = 0.10 * (k * 2.4).sin();
-    let at = Vec3::new(1.52 + off, 0.0, DOOR_Z + 1.05 + APART * k);
+    let k = (nth - usize::from(who >= FATHER)) as f32;
+    // Nobody stands quite in line, and the line slants, so that whoever comes in sees all of them side by side.
+    let off = 0.08 * (k * 2.4).sin() + 0.075 * k;
+    let at = Vec3::new(1.36 + off, 0.0, DOOR_Z + 1.05 + APART * k);
     (at, 0.14 * (k * 1.7 + 0.6).sin())
 }
 
-/// Where the hands of the last two meet, who are at `child` and at `father`: what `who` of them does.
+/// Where the hands of those two meet, who are at `child` and at `father`: what `who` of them does.
 fn hand_in_hand(who: usize, child: Vec3, father: Vec3) -> Option<Act> {
     if child.distance(father) > 0.68 {
         return None;
@@ -135,7 +167,7 @@ fn seat(who: usize) -> (Vec3, f32) {
 
 /// The same to the centimetre as it is there: they have taken it by the time the ride begins.
 fn berth(who: usize) -> (Vec3, f32) {
-    let (side, z) = aboard::seat(who);
+    let (side, z) = sits_at(who);
     let at = Vec3::new(TRACKS[1] + side * aboard::SIDE, FLOOR, TRAM_Z + z);
     (at, side * FRAC_PI_2)
 }
@@ -144,10 +176,10 @@ fn berth(who: usize) -> (Vec3, f32) {
 /// beside the other, so that the rest of the windows and the way to them are free; and the others at their own window.
 fn window(who: usize) -> (Vec3, f32) {
     let (at, _) = seat(who);
-    let (side, own) = aboard::seat(who);
+    let (side, own) = sits_at(who);
     let z = if side < 0.0 {
-        let left = |other: &usize| aboard::seat(*other).0 < 0.0;
-        let before = |other: &usize| aboard::seat(*other).1 < own;
+        let left = |other: &usize| sits_at(*other).0 < 0.0;
+        let before = |other: &usize| sits_at(*other).1 < own;
         let nth = (FIRST..CAST).filter(left).filter(before).count();
         TRAM_Z - 3.25 + 0.60 * nth as f32
     } else {
@@ -178,7 +210,7 @@ impl Default for Queue {
         let all = std::array::from_fn(|who| {
             let guest = match who {
                 CONDUCTOR => {
-                    let (at, yaw) = BY_THE_GATE;
+                    let (at, yaw) = BY_THE_QUEUE;
                     Casual::on_foot(at, yaw)
                 }
                 LIFEGUARD => Casual::new(CHAIR + Vec3::Y * HIGH, FRAC_PI_2, Bearing::Seated),
@@ -213,7 +245,7 @@ impl Queue {
         }
     }
 
-    /// What the last two do, who hold hands as long as they stand and walk side by side.
+    /// What father and child do, who hold hands as long as they stand and walk side by side.
     pub fn hands(&self, who: usize) -> Option<Act> {
         let together = |who: usize| matches!(self.ways[who], Way::Waits | Way::Walks(0));
         let feet = |who: usize| self.all[who].manner.feet();
@@ -320,8 +352,13 @@ impl Queue {
     }
 
     /// Lets the conductor walk round whoever is at `feet`, and wait if they stand where he wants to.
-    fn conduct(&mut self, feet: Option<Vec3>) {
-        if self.legs == 0 || self.conducted() {
+    fn conduct(&mut self, dt: f32, feet: Option<Vec3>) {
+        if self.legs == 0 {
+            // As long as he waits he makes room as everybody does.
+            aside(&mut self.all[CONDUCTOR], BY_THE_QUEUE.0, feet, dt);
+            return;
+        }
+        if self.conducted() {
             return;
         }
         let at = self.all[CONDUCTOR].manner.feet();
@@ -347,11 +384,11 @@ impl Queue {
         if self.gets_in() {
             self.climb(dt, feet, lift);
         } else {
-            self.conduct(feet);
+            self.conduct(dt, feet);
         }
         let mut held_up = false;
         for who in FIRST..CAST {
-            let hand = (who >= CHILD).then(|| self.hands(who)).flatten();
+            let hand = matches!(who, CHILD | FATHER).then(|| self.hands(who)).flatten();
             // He sees to it that the small one is in first.
             let after = who == FATHER && !matches!(self.ways[CHILD], Way::Walks(2..) | Way::Sits);
             // Nor does anybody walk into the one before them who has to wait.
@@ -361,8 +398,8 @@ impl Queue {
             let guest = &mut self.all[who];
             match self.ways[who] {
                 Way::Waits => {
-                    // The last two set out together.
-                    let turn = NEXT * (who.min(CHILD) - FIRST) as f32 + 0.6;
+                    // Those two set out together.
+                    let turn = NEXT * (who - usize::from(who >= FATHER) - FIRST) as f32 + 0.6;
                     if self.boards.is_some_and(|t| t > turn) {
                         guest.watch(None);
                         guest.act(Act::Hang);
@@ -486,17 +523,27 @@ fn round_them(at: Vec3, to: Vec3, feet: Option<Vec3>) -> Option<Vec3> {
     Some((feet + side * by + on * 0.25).with_y(at.y + (to.y - at.y) * 0.5 * f32::from(to.y > at.y + 0.1)))
 }
 
-/// Lets `guest`, whose place is `home`, make room for whoever is at `feet`.
+/// Lets `guest`, whose place is `home`, make room for whoever is at `feet`: they step back from them, and round them to
+/// where they stood, so that nobody walks through them.
 fn aside(guest: &mut Casual, home: Vec3, feet: Option<Vec3>, dt: f32) {
-    let away = feet.map_or(Vec3::ZERO, |feet| {
-        let off = (home - feet).with_y(0.0);
-        let near = 0.95 - off.length();
-        if near <= 0.0 {
-            return Vec3::ZERO;
-        }
-        off.normalize_or(Vec3::X) * near.min(0.55)
-    });
     let at = guest.manner.feet();
-    let to = home + away;
-    guest.slide(at + (to - at) * (1.0 - (-5.0 * dt).exp()));
+    let soon = 1.0 - (-5.0 * dt).exp();
+    let straight = at + (home - at) * soon;
+    let Some(feet) = feet.filter(|feet| (feet.y - at.y).abs() < 1.0) else {
+        return guest.slide(straight);
+    };
+    let (from, goal) = ((at - feet).with_y(0.0), (home - feet).with_y(0.0));
+    let wide = KEEPS + 0.12;
+    // How close the way home leads past them.
+    let way = goal - from;
+    let along = (-from.dot(way) / way.length_squared().max(1e-6)).clamp(0.0, 1.0);
+    if (from + way * along).length() > wide {
+        return guest.slide(straight);
+    }
+    let side = from.normalize_or(goal.normalize_or(Vec3::NEG_X));
+    let turn = if goal.length() < 0.1 { 0.0 } else { side.cross(goal).y.atan2(side.dot(goal)) };
+    let most = ROUND_THEM * dt / wide;
+    let off = (from.length() + (wide - from.length()) * soon).max(KEEPS);
+    let side = Quat::from_rotation_y(turn.clamp(-most, most)) * side;
+    guest.slide((feet + side * off).with_y(at.y));
 }
