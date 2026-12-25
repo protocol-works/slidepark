@@ -92,7 +92,16 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // None of them lies in the slide that comes in.
     let along = clamp(dot(in.world_pos.xz - SLIDE.xy, SLIDE.zw) / dot(SLIDE.zw, SLIDE.zw), 0.0, 1.0);
     let clear = smoothstep(1.1, 2.4, distance(in.world_pos.xz, SLIDE.xy + SLIDE.zw * along));
-    let alpha = smoothstep(0.62 - 0.24 * smoothstep(0.02, 0.24, k), 0.92, wool) * thick * smoothstep(0.6, 3.5, far) * select(clear, 1.0, layer < 1.5 || layer > 3.5);
+    // Nor in the rooms behind the arches: there it would be cut off along their floors.
+    var rooms = ARCHES;
+    var room = 1.0;
+    for (var n = 0; n < 3; n++) {
+        let off = in.world_pos.xz - rooms[n].xy;
+        let deep = dot(off, rooms[n].zw);
+        let aside = abs(dot(off, vec2<f32>(-rooms[n].w, rooms[n].z)));
+        room = min(room, max(1.0 - smoothstep(-1.9, -0.6, deep), smoothstep(2.4, 3.6, aside)));
+    }
+    let alpha = smoothstep(0.62 - 0.24 * smoothstep(0.02, 0.24, k), 0.92, wool) * thick * smoothstep(0.6, 3.5, far) * select(clear * room, 1.0, layer < 1.5 || layer > 3.5);
     var color = vec3<f32>(0.030, 0.030, 0.072) * (0.5 + wool);
     let last = normalize(vec3<f32>(model.custom[0].x, 0.16, model.custom[0].z));
     let west = max(dot(-to_eye / max(far, 0.01), last), 0.0);
@@ -152,10 +161,20 @@ impl Clouds {
             "const SLIDE = vec4<f32>({:.4}, {:.4}, {:.4}, {:.4});",
             lip.x, lip.z, off.x, off.z
         );
-        let mut shader = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{slide}{WISP_WGSL}"))
-            .transparent()
-            .with_double_sided(true)
-            .with_depth_write(false);
+        let arches = std::array::from_fn::<_, 3, _>(|k| {
+            let (at, way) = (arch(k), THROUGH[k]);
+            format!(
+                "vec4<f32>({:.4}, {:.4}, {:.4}, {:.4})",
+                at.x, at.z, way.x, way.z
+            )
+        })
+        .join(", ");
+        let arches = format!("const ARCHES = array<vec4<f32>, 3>({arches});");
+        let mut shader =
+            ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{slide}{arches}{WISP_WGSL}"))
+                .transparent()
+                .with_double_sided(true)
+                .with_depth_write(false);
         for (k, way) in THROUGH.into_iter().enumerate() {
             let at = arch(k) + way * 7.0 + Vec3::Y * 1.5;
             shader = shader.with_uniform(2 + k, [at.x, at.y, at.z, 0.0]);

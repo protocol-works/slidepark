@@ -122,7 +122,7 @@ pub fn roles() -> Vec<Role> {
             arch(0),
             (0, 0),
             shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4))
-                .socks()
+                .stockings(0x2f6fb4)
                 .gloves(WHITE),
             0.98,
         ),
@@ -201,7 +201,7 @@ pub fn roles() -> Vec<Role> {
             stills::JUMPS,
             v(-14.0, 7.0),
             shirt(0xf0c040, Some(0xd8483a), Bottom::Shorts(0x2f6fb4))
-                .socks()
+                .stockings(0x2f6fb4)
                 .gloves(WHITE),
             0.70,
         ),
@@ -209,7 +209,8 @@ pub fn roles() -> Vec<Role> {
             Part::Licks,
             stills::LICKS,
             v(-10.4, 5.2),
-            holds(shirt(0x8fd0bd, Some(WHITE), Bottom::Shorts(0xc4b48e)).socks()).gloves(WHITE),
+            holds(shirt(0x8fd0bd, Some(WHITE), Bottom::Shorts(0xc4b48e)).stockings(0x3c7a6a))
+                .gloves(WHITE),
             0.98,
         ),
     ] {
@@ -256,7 +257,7 @@ pub fn roles() -> Vec<Role> {
         (
             (Part::Offers, OFFERS, super::shelter::BOARD),
             shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4))
-                .socks()
+                .stockings(0x2f6fb4)
                 .gloves(WHITE),
             0.72,
         ),
@@ -277,7 +278,7 @@ pub fn roles() -> Vec<Role> {
         ),
         (
             wonders(-21.4, 11.8),
-            shirt(0xd8b0c8, Some(WHITE), Bottom::Shorts(0xc4b48e)).socks(),
+            shirt(0xd8b0c8, Some(WHITE), Bottom::Shorts(0xc4b48e)).stockings(0x3c7a6a),
             1.0,
         ),
         (

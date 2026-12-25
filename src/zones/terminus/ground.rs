@@ -30,6 +30,56 @@ pub fn build(set: &mut Set<'_>) {
     peg(set);
 }
 
+/// How far they go on under the edge of the landing.
+const LAPS: f32 = 0.03;
+
+/// A corner of a field of setts, and where that is in their picture.
+#[derive(Clone, Copy)]
+struct Corner {
+    at: Vec3,
+    uv: Vec2,
+}
+
+/// What is left of `field` where `inside` is not negative.
+fn cut(field: &[Corner], inside: impl Fn(Vec3) -> f32) -> Vec<Corner> {
+    let mut left = Vec::with_capacity(field.len() + 1);
+    for (k, from) in field.iter().enumerate() {
+        let to = &field[(k + 1) % field.len()];
+        let (a, b) = (inside(from.at), inside(to.at));
+        if a >= 0.0 {
+            left.push(*from);
+        }
+        if (a >= 0.0) != (b >= 0.0) {
+            let t = a / (a - b);
+            left.push(Corner {
+                at: from.at.lerp(to.at, t),
+                uv: from.uv.lerp(to.uv, t),
+            });
+        }
+    }
+    left
+}
+
+/// Lays `field`, trodden a little hollow here and there.
+fn fan(mesh: &mut MeshData, field: &[Corner]) {
+    if field.len() < 3 {
+        return;
+    }
+    let base = mesh.vertices.len() as u16;
+    for Corner { at, uv } in field {
+        let lies = 0.006 * ((at.x * 1.3).sin() * (at.z * 0.9).cos() - 1.0);
+        let tilt = Vec3::new(0.012 * (at.x * 1.3).cos(), 1.0, 0.009 * (at.z * 0.9).sin());
+        mesh.vertices.push(Vertex::new(
+            at.with_y(UNDER + lies).to_array(),
+            tilt.normalize().to_array(),
+            uv.to_array(),
+        ));
+    }
+    for k in 1..field.len() as u16 - 1 {
+        mesh.indices.extend([base, base + k, base + k + 1]);
+    }
+}
+
 /// Setts in rings round the middle, each course laid to its own round.
 fn courses() -> MeshData {
     const SECTORS: u16 = 96;
@@ -39,25 +89,26 @@ fn courses() -> MeshData {
         let low = f32::from(ring) * COURSE;
         let high = (low + COURSE).min(ROUND - 0.4);
         let repeats = (TAU * (low + high) * 0.5 / 1.9).round().max(1.0);
-        let base = mesh.vertices.len() as u16;
-        for k in 0..=SECTORS {
+        let corner = |k: u16, r: f32| {
             let turn = f32::from(k) / f32::from(SECTORS);
             let way = Vec2::from_angle(turn * TAU);
-            for r in [low, high] {
-                let at = MIDDLE + Vec3::new(way.x, 0.0, way.y) * r;
-                // Trodden a little hollow here and there.
-                let lies = 0.006 * ((at.x * 1.3).sin() * (at.z * 0.9).cos() - 1.0);
-                let tilt = Vec3::new(0.012 * (at.x * 1.3).cos(), 1.0, 0.009 * (at.z * 0.9).sin());
-                mesh.vertices.push(Vertex::new(
-                    at.with_y(UNDER + lies).to_array(),
-                    tilt.normalize().to_array(),
-                    [turn * repeats, r / 1.9],
-                ));
+            Corner {
+                at: MIDDLE + Vec3::new(way.x, 0.0, way.y) * r,
+                uv: Vec2::new(turn * repeats, r / 1.9),
             }
-        }
+        };
         for k in 0..SECTORS {
-            let a = base + k * 2;
-            mesh.indices.extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+            let field = [
+                corner(k, low),
+                corner(k + 1, low),
+                corner(k + 1, high),
+                corner(k, high),
+            ];
+            // The landing is laid over it: where both are, one would come through the other.
+            let edge = STRIP.0 + LAPS;
+            fan(&mut mesh, &cut(&field, |at| edge - at.x));
+            let rest = cut(&field, |at| at.x - edge);
+            fan(&mut mesh, &cut(&rest, |at| at.z - STRIP.2 + LAPS));
         }
     }
     mesh
