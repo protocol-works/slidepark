@@ -26,6 +26,8 @@ pub struct Footing {
     pub stance: Quat,
     /// What they are in.
     pub medium: Medium,
+    /// How fast somebody in water sinks who does nothing, in metres per second.
+    pub sinks: f32,
 }
 
 impl Default for Footing {
@@ -33,6 +35,7 @@ impl Default for Footing {
         Self {
             stance: Quat::IDENTITY,
             medium: Medium::Air { pull: 1.0 },
+            sinks: 0.0,
         }
     }
 }
@@ -43,6 +46,7 @@ impl Footing {
         Self {
             stance: Quat::IDENTITY,
             medium: Medium::Air { pull },
+            sinks: 0.0,
         }
     }
 
@@ -51,7 +55,14 @@ impl Footing {
         Self {
             stance: Quat::IDENTITY,
             medium: Medium::Water,
+            sinks: 0.0,
         }
+    }
+
+    /// The same where whoever does nothing sinks to the floor at that speed.
+    pub const fn sinking(mut self, speed: f32) -> Self {
+        self.sinks = speed;
+        self
     }
 
     /// The same where `up` is up: a wall or the ceiling is the floor.

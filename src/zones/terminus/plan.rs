@@ -14,7 +14,9 @@ pub const BRINK: f32 = 12.3;
 pub const LID: f32 = 13.4;
 /// The straight part of the landing: from the kerb to its far side, and its two ends.
 pub const KERB: f32 = -1.42;
-pub const STRIP: (f32, f32, f32) = (-7.92, -17.4, 12.6);
+pub const STRIP: (f32, f32, f32) = (-7.92, -8.95, 12.6);
+/// Where a railing closes it, behind the tram: what goes on there lies in the cloud.
+pub const END: f32 = -8.4;
 
 /// The way through each of the three arches, out into the sky.
 pub const THROUGH: [Vec3; 3] = [
@@ -140,6 +142,8 @@ pub const DOWN: Vec3 = Vec3::new(-2.15, 2.12, 4.35);
 /// somebody without a head can reach.
 pub const CLEAT: Vec3 = Vec3::new(-1.24, 2.64, 5.40);
 pub const KNOT: Vec3 = Vec3::new(-1.27, 2.10, 5.44);
+/// Where the rope hangs before the platform once the pole is down.
+pub const SLACK: Vec3 = Vec3::new(-1.72, 1.05, 4.90);
 
 /// The hinge of the basket over the first mouth, the edge its chain is made fast to when it is shut,
 /// and how long that chain is.

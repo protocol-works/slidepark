@@ -1,13 +1,13 @@
 //! The stair to the second arch, which has come apart. Time and again its steps leap up from the setts,
 //! are a stair for the blink of an eye, and fall down again on the other side. Whoever puts the diamond
-//! on stops the clock: what stands still holds. Two steps are missing. They lie about elsewhere, and hang
-//! in the air wherever they are let go, if they were picked up while time stood still.
+//! on stops the clock: what stands still holds. Two steps are missing: what
+//! becomes of them is in [`super::lent`].
 
 use relic::prelude::*;
 
-use super::plan::{self, SLAB, STEPS};
-use super::state::{LENT, MENDED, SLABS, Terminus, ease};
-use crate::interact::film::{Acts, Drive, Facts, Year};
+use super::plan::{self, STEPS};
+use super::state::{MENDED, Terminus, ease};
+use crate::interact::film::{Acts, Facts};
 use crate::interact::spec::Pose3;
 
 /// Seconds from one leap to the next, and when in between the steps are where they belong.
@@ -22,9 +22,10 @@ pub const NEAR: [f32; 2] = [1.1, 1.6];
 const BEAT: f32 = 0.24;
 /// How near somebody has to be for the steps to leap at all: whoever arrives sees it from where they stand.
 const CALLS: f32 = 11.0;
-/// How near its place a lent step has to be let go of to be drawn there, and how long that takes.
-const DRAWN: f32 = 0.95;
-const GLIDES: f32 = 0.45;
+/// How straight somebody has to look at the stair, and for how many seconds round its moment, to have seen it, and how
+/// long round that is.
+const LOOKS: (f32, f32) = (0.80, 0.45);
+const ROUND: f32 = 0.55;
 
 /// The last step that takes along whoever stands on it when it leaps: from there on up one has to walk.
 const TAKES: usize = 2;
@@ -36,48 +37,6 @@ pub const LEAP: [usize; 6] = [0, 1, 2, 5, 6, 7];
 pub const FILM: f32 = 0.01;
 /// Where a floor is that is not there.
 const GONE: Vec3 = Vec3::new(0.0, -40.0, 0.0);
-
-/// A step somebody else had a use for.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Slab {
-    /// It lies there, or is in a hand, as things are.
-    #[default]
-    Loose,
-    /// It was let go of while time stood still, and comes to rest: from where, to where, for so long.
-    Glides(Pose3, Pose3, f32),
-    /// It hangs in the air with its middle there.
-    Hangs(Vec3),
-}
-
-impl Slab {
-    /// Where its middle hangs, or will in a moment, if it does.
-    fn at(self) -> Option<Vec3> {
-        match self {
-            Self::Loose => None,
-            Self::Glides(_, to, _) => Some(to.position),
-            Self::Hangs(at) => Some(at),
-        }
-    }
-
-    /// Whether it hangs in one of the gaps of the stair.
-    pub fn mends(self) -> bool {
-        matches!(self, Self::Hangs(at) if gaps().iter().any(|gap| gap.distance(at) < 0.05))
-    }
-}
-
-/// Where the middles of the two missing steps belong.
-fn gaps() -> [Vec3; 2] {
-    LENT.map(|k| plan::stair(k).0 - Vec3::Y * SLAB.y * 0.5)
-}
-
-/// The gap a lent step is drawn into that is let go of at `at`, if there is one near that the `other` does not
-/// fill.
-pub fn gap(at: Vec3, other: Slab) -> Option<Vec3> {
-    (gaps().into_iter())
-        .filter(|gap| gap.distance(at) < DRAWN)
-        .filter(|gap| other.at().is_none_or(|other| other.distance(*gap) > 0.05))
-        .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
-}
 
 /// The stair.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -212,61 +171,6 @@ pub fn calls(feet: Vec3) -> bool {
     (feet - foot).with_y(0.0).length() < CALLS
 }
 
-/// Lets go of the lent steps where they were let go of, while time stands still, and lays down what
-/// can be stood on.
-pub fn hold(
-    slabs: &mut [Slab; 2],
-    released: [bool; 2],
-    dt: f32,
-    facts: &Facts<'_>,
-    acts: &mut Acts,
-) {
-    for n in 0..slabs.len() {
-        let (item, other) = (SLABS[n], slabs[1 - n]);
-        let slab = &mut slabs[n];
-        let Some(state) = facts.items.get(item) else {
-            continue;
-        };
-        if state.is_held() {
-            *slab = Slab::Loose;
-        } else if released[n] {
-            *slab = Slab::Glides(state.pose, rests(state.pose.position, other), 0.0);
-            acts.cue("terminus-rises", state.pose.position, 0.6);
-        }
-        if let Slab::Glides(from, to, since) = slab {
-            *since += dt;
-            let k = ease(*since / GLIDES);
-            let pose = Pose3::new(
-                from.position.lerp(to.position, k),
-                from.rotation.slerp(to.rotation, k),
-            );
-            acts.drives.push((item, Drive::To(pose)));
-            if *since >= GLIDES {
-                acts.drives.push((item, Drive::Free(Vec3::ZERO)));
-                acts.cue("terminus-step", to.position, 0.6);
-                *slab = Slab::Hangs(to.position);
-            }
-        }
-        acts.decks[LEAP.len() + n] = match *slab {
-            Slab::Hangs(at) if facts.year == Year::Beside => at,
-            _ => GONE,
-        };
-    }
-}
-
-/// Where a lent step comes to rest that is let go of at `at`: in a gap of the stair if it is near one,
-/// and level in any case. It hangs no higher than the stair goes, so nobody can build themselves a way to where
-/// they never get it back from.
-fn rests(at: Vec3, other: Slab) -> Pose3 {
-    let at = gap(at, other).unwrap_or(at.with_y(at.y.clamp(SLAB.y * 0.5 + 0.01, highest())));
-    Pose3::new(at, Quat::IDENTITY)
-}
-
-/// How high the middle of a lent step gets to hang at most: level with the landing.
-fn highest() -> f32 {
-    plan::stair(STEPS - 1).0.y - SLAB.y * 0.5
-}
-
 /// The floors of the steps that leap: solid while they hang still or lie, and in between only for
 /// whoever stands on one of the first few.
 pub fn floors(stair: Stair, stopped: bool, feet: Option<Vec3>, time: f32, acts: &mut Acts) {
@@ -292,7 +196,7 @@ pub fn floors(stair: Stair, stopped: bool, feet: Option<Vec3>, time: f32, acts: 
 
 impl Terminus {
     /// The second: the stair to the next arch does not stay whole for longer than a blink.
-    pub fn second(&mut self, dt: f32, facts: &Facts<'_>, released: [bool; 2], acts: &mut Acts) {
+    pub fn second(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let stopped = self.stopped();
         if !stopped && self.since == 0.0 && self.missed().is_some() {
             self.misses = self.misses.saturating_add(1);
@@ -316,12 +220,7 @@ impl Terminus {
             ][beat];
             acts.cue(note, plan::stair(beat).0, 0.7);
         }
-        let looks = (plan::stair(4).0 - facts.eye).normalize_or(facts.look);
-        if let (Stair::Leaps(was, _), Stair::Leaps(now, _)) = (was, self.stair)
-            && looks.dot(facts.look) > 0.6
-        {
-            self.leapt |= was < APEX && now >= APEX;
-        }
+        self.watches(dt, facts);
         if stopped && self.since == 0.0 {
             // One hears by how much it was missed.
             if let Some(early) = self.missed() {
@@ -333,7 +232,8 @@ impl Terminus {
                 acts.cue(name, self.stair.step_at(4, self.time).position, 0.8);
             }
         }
-        hold(&mut self.slabs, released, dt, facts, acts);
+        self.lends(dt, facts, acts);
+        self.stood |= stopped && self.missed().is_none();
         let up = plan::stair(STEPS - 1).0;
         let climbs =
             (facts.feet).is_some_and(|feet| feet.y > up.y - 0.1 && feet.distance(up) < 1.6);
@@ -341,6 +241,18 @@ impl Terminus {
         if climbs && stopped && self.slabs.iter().all(|slab| slab.mends()) {
             acts.step(MENDED);
         }
+    }
+
+    /// Whoever has had the whole stair before their eyes for a moment knows that it was one, and nobody else does.
+    fn watches(&mut self, dt: f32, facts: &Facts<'_>) {
+        let whole = matches!(self.stair, Stair::Leaps(since, _) if (since - APEX).abs() < ROUND);
+        let to = (plan::stair(4).0 - facts.eye).normalize_or(facts.look);
+        self.watched = if whole && facts.feet.is_some() && to.dot(facts.look) > LOOKS.0 {
+            self.watched + dt
+        } else {
+            0.0
+        };
+        self.leapt |= self.watched > LOOKS.1;
     }
 }
 
@@ -360,14 +272,6 @@ mod tests {
                 let far = at(j as f32 * 0.01, true).distance(at(j as f32 * 0.01 + 0.01, true));
                 assert!(far < 0.05, "step {k}: {far}");
             }
-        }
-    }
-
-    #[test]
-    fn no_step_hangs_higher_than_the_stair() {
-        for y in [0.0, 1.5, 3.0, 9.0, 24.0] {
-            let rests = rests(Vec3::new(-9.0, y, 3.0), Slab::Loose).position.y;
-            assert!((0.0..=highest() + 1e-4).contains(&rests), "{y}: {rests}");
         }
     }
 
@@ -406,17 +310,6 @@ mod tests {
         }
         let twitches = |time: f32| Stair::Leaps(0.0, true).step_at(2, time).position;
         assert!((0..200).any(|j| twitches(j as f32 * 0.1) != twitches(0.0)));
-    }
-
-    /// Two steps never come to hang in the same gap, however near to it they are let go of.
-    #[test]
-    fn every_gap_takes_one_step() {
-        let [low, high] = gaps();
-        let between = low.lerp(high, 0.4);
-        assert_eq!(gap(between, Slab::Loose), Some(low));
-        assert_eq!(gap(between, Slab::Hangs(low)), Some(high));
-        assert!(Slab::Hangs(high).mends() && !Slab::Hangs(between).mends());
-        assert_eq!(gap(low + Vec3::X * 2.0, Slab::Loose), None);
     }
 
     /// Whoever stands where one comes out of the slide sees it leap without a step.

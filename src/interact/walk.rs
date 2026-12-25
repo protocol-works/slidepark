@@ -9,7 +9,7 @@ use super::runtime::{Place, Walker, wheel_of};
 use super::spec::Trigger;
 use super::wheel::Rim;
 use super::{Deed, Play, ZONE_NAMES, film, float};
-use crate::hud_state::{Chapter, Phase};
+use crate::hud_state::{Chapter, Phase, Prompt};
 use crate::input::Input;
 use crate::player::Player;
 use crate::puzzle::Outcome;
@@ -86,6 +86,10 @@ impl Play {
             ),
         };
         let mut found = false;
+        // What letting go would do just now, for a hand that has nothing else before it.
+        let sets = (runtime.film.as_ref())
+            .and_then(|film| film.acts.sets)
+            .filter(|_| matches!(self.target, Target::None | Target::Remark(_)));
 
         let mut ride = exits
             .iter()
@@ -140,10 +144,13 @@ impl Play {
             Hands::Carrying { item, grip } => {
                 let item = *item;
                 if let Some(def) = gameplay.items.get(item) {
+                    let bulky = (gameplay.film.as_ref())
+                        .filter(|_| def.nature.ball)
+                        .map_or(0.0, |set| set.bulky);
                     grip.step(
                         dt,
                         &view,
-                        carry::sweep_radius(def.half),
+                        carry::sweep_radius(def.half) + bulky,
                         def.hold,
                         runtime.props(),
                     );
@@ -225,16 +232,16 @@ impl Play {
                                 hands = Hands::Empty;
                             }
                         }
-                        Target::Remark(_) => {
+                        Target::Remark(_) if sets.is_none() => {
                             if let Some(remark) = filming::remark(runtime, gameplay, self.target) {
                                 self.hud.push_toast(remark.says);
                             }
                         }
                         // Putting it down has a key of its own.
-                        Target::None | Target::Trace(_) => {}
+                        Target::None | Target::Trace(_) | Target::Remark(_) => {}
                     }
                 }
-                let let_go = input.drop || throw;
+                let let_go = input.drop || throw || (input.interact && sets.is_some());
                 if let Hands::Carrying { item, grip } = hands
                     && (let_go || ride.is_some())
                 {
@@ -371,6 +378,12 @@ impl Play {
             .map(|(fixture, _)| Handle::Fixture(fixture))
             .or_else(|| self.hands.on());
         runtime.relax(dt, gameplay, held_handle);
+        if let Some(film) = &mut runtime.film {
+            film.work(match held_handle {
+                Some(Handle::Fixture(index)) => Some(index),
+                _ => None,
+            });
+        }
         runtime.pass(gameplay, walkers, self.signals.then, player.feet);
 
         let walker = Walker {
@@ -479,6 +492,14 @@ impl Play {
             && (carried.is_none() || matches!(self.target, Target::Remark(_)))
         {
             self.hud.prompt = Some(remark.prompt());
+        }
+        if let (Some(verb), Some(item)) = (sets, carried) {
+            self.hud.prompt = Some(Prompt {
+                verb,
+                object: item.name,
+                available: true,
+                ..Prompt::default()
+            });
         }
         if let Some(prompt) = &mut self.hud.prompt {
             prompt.object = gameplay.called(prompt.object, then);

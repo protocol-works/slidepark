@@ -38,6 +38,16 @@ pub fn lent() -> [Pose3; 2] {
     ]
 }
 
+/// Where the beach ball lies.
+pub fn ball() -> Pose3 {
+    Pose3::new(Vec3::new(-12.9, 0.2, 13.4), Quat::from_rotation_z(0.4))
+}
+
+/// And where on the third visit: before whoever arrives, from where it rolls to the tower as soon as that is down.
+pub fn rolls() -> Pose3 {
+    Pose3::new(Vec3::new(-14.9, 0.2, 2.3), Quat::from_rotation_z(0.4))
+}
+
 /// The plant on the hatch: up is out of the wall there.
 pub fn pot() -> Pose3 {
     Pose3::new(
@@ -132,11 +142,12 @@ fn plant(scene: &mut Scene, stuff: &Stuff, skins: &Skins, home: Pose3) -> Item {
     }
 }
 
-/// Copies of what hangs somewhere, for whatever year is on show: the ring on the hook, the plant in the
+/// Copies of what hangs somewhere, for whatever year is on show: the ring or the ball on the hook, the plant in the
 /// holder, and the group of the plant as today sees it on the lid.
 #[derive(Default)]
 pub struct Twins {
     pub ring: Vec<NodeId>,
+    pub ball: Vec<NodeId>,
     pub pot: Vec<NodeId>,
     pub stands: Option<NodeId>,
 }
@@ -154,12 +165,7 @@ pub fn furnish(
     let slabs = [slab(scene, skins, first), slab(scene, skins, second)];
     let stood = pot();
     let pot = plant(scene, stuff, skins, stood);
-    let ball = things::beach_ball(
-        scene,
-        stuff,
-        [0xd8402f, 0x2f7fb8],
-        Pose3::new(Vec3::new(-12.9, 0.2, 13.4), Quat::from_rotation_z(0.4)),
-    );
+    let ball = things::beach_ball(scene, stuff, [0xd8402f, 0x2f7fb8], ball());
     // Today the plant is there for as long as nobody has taken it, and not before there is a tower.
     // The group comes before what it holds.
     let stands = scene.add_group("terminus-pot-here", Transform::default());
@@ -172,7 +178,7 @@ pub fn furnish(
             })
             .collect()
     };
-    let [ring_here, pot_here, pot_hung] = [&ring, &pot, &pot].map(&mut twins);
+    let [ring_here, ball_here, pot_here, pot_hung] = [&ring, &ball, &pot, &pot].map(&mut twins);
     for node in &pot_here {
         scene.graph_mut().set_parent(*node, Some(stands));
     }
@@ -185,7 +191,7 @@ pub fn furnish(
         name: "hook",
         verb: "Hang on",
         year: Year::Beside,
-        accepts: vec![state::RING],
+        accepts: vec![state::RING, state::BALL],
         wrong: "",
         rest: hook,
         focus: plan::hook(),
@@ -201,7 +207,7 @@ pub fn furnish(
         wrong: "",
         rest: Pose3::new(at, stood.rotation),
         focus: at,
-        radius: 0.42,
+        radius: 0.6,
     };
     let effects = pot_here
         .iter()
@@ -219,7 +225,8 @@ pub fn furnish(
                 name: "rope",
                 verb: "Pull",
                 focus: KNOT + Vec3::Y * 0.12,
-                radius: 0.34,
+                // One pulls at it from as far off as one sees that it is one.
+                radius: 0.75,
                 step: ROPE,
                 hold: 0.9,
                 wheel: None,
@@ -229,7 +236,7 @@ pub fn furnish(
                 name: "hand",
                 verb: "Clap",
                 focus: super::people::PALMS[0],
-                radius: 0.30,
+                radius: 0.55,
                 step: CLAPPED,
                 hold: 0.0,
                 wheel: None,
@@ -239,23 +246,31 @@ pub fn furnish(
                 name: "hand",
                 verb: "Clap",
                 focus: super::people::PALMS[1],
-                radius: 0.30,
+                radius: 0.55,
                 step: state::SHOOK,
                 hold: 0.0,
                 wheel: None,
                 parts: Vec::new(),
             },
         ],
-        toys: vec![Toy {
-            name: "bell cord",
+        // The cord under the roof, and the rope of the pole, which rings the same bell on the last visit: at its knot
+        // and where it hangs lowest.
+        toys: [
+            ("bell cord", CORD, 0.5, cord),
+            ("bell rope", KNOT + Vec3::Y * 0.12, 0.75, knot),
+            ("bell rope", plan::SLACK, 0.7, knot),
+        ]
+        .map(|(name, focus, radius, part)| Toy {
+            name,
             verb: "Pull",
-            focus: CORD,
-            radius: 0.26,
-            parts: vec![cord],
+            focus,
+            radius,
+            parts: vec![part],
             states: 1,
             start: 0,
             wheel: None,
-        }],
+        })
+        .to_vec(),
         // The whole of it counts, from one end to the other.
         marks: [0.0, -0.58, 0.58]
             .map(|x| Mark {
@@ -275,6 +290,9 @@ pub fn furnish(
             machine: Some(run_by(played)),
             apart: true,
             stays_grey: true,
+            reach: Some(3.1),
+            grasp: 0.2,
+            bulky: 0.12,
             ..FilmSet::default()
         }),
         puzzle: puzzle(),
@@ -289,6 +307,7 @@ pub fn furnish(
     };
     let twins = Twins {
         ring: ring_here,
+        ball: ball_here,
         pot: pot_hung,
         stands: Some(stands),
     };

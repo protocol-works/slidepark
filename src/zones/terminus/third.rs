@@ -11,10 +11,12 @@ use crate::interact::film::{Acts, Drive, Facts};
 use crate::player::{EYE_HEIGHT, Footing};
 
 /// How long one has to push against the foot of the tower to be on its wall.
-const PUSHES: f32 = 0.4;
+const PUSHES: f32 = 0.12;
 /// How near the front that is, and how far to the side of its middle one can be to stand on it.
 const TOUCHES: f32 = 0.62;
 const ASIDE: f32 = 1.85;
+/// How far to the side one can walk at it: past its corners one does not get, but nearly.
+const CORNERS: f32 = plan::TOWER_HALF + 0.25;
 /// How near the middle of the lid somebody stands on it.
 const ON_LID: f32 = plan::SHAFT + 0.12;
 
@@ -63,6 +65,10 @@ impl Terminus {
     /// it on and pushes against it.
     pub fn third(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.climbs(dt, facts, acts);
+        if self.beside && self.since == 0.0 && !self.told[2] {
+            self.told[2] = true;
+            acts.toast = Some("Down is somewhere else now");
+        }
         if self.hatch == Leaf::Shut {
             // It has always stood up there, and what is down for it is the wall.
             acts.fall(POT, Fall::new(Vec3::Z, 1.0));
@@ -113,7 +119,7 @@ impl Terminus {
             return;
         }
         let off = feet - TOWER;
-        let before = off.z < 0.2 && off.z > -4.2 && off.x.abs() < ASIDE;
+        let before = off.z < 0.2 && off.z > -4.2 && off.x.abs() < CORNERS;
         if !self.stands[0] || !self.beside || feet.y > 1.0 || !before {
             self.pushed = 0.0;
             return;
@@ -140,7 +146,10 @@ impl Terminus {
         acts.footing = Footing::air(1.0).on(up);
         let (yaw, pitch) = heading(facts.look, up, Vec3::Y);
         let feet = facts.eye - up * EYE_HEIGHT;
-        acts.put = Some((feet.with_z(feet.z.min(TOWER.z)), yaw, pitch));
+        // Whoever comes at a corner is taken as far in as one can stand.
+        let x = (feet.x).clamp(TOWER.x - ASIDE, TOWER.x + ASIDE);
+        let at = Vec3::new(x, feet.y, feet.z.min(TOWER.z));
+        acts.put = Some((at, yaw, pitch));
     }
 }
 
