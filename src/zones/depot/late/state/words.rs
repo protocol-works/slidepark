@@ -1,14 +1,10 @@
 //! What the last evening says in words: the objective, which follows the state the evening is in, what the hint
-//! key has to say about that, plainer with every press, and what whoever looks at something gets to hear that
-//! plays no part yet.
+//! key has to say about that, plainer with every press.
 
 use relic::prelude::*;
 
-use super::super::super::{TRACKS, tram};
-use super::super::queue::DOOR_Z;
 use super::super::{home, home_year, lost};
 use super::*;
-use crate::interact::film::Remark;
 
 /// Three lines about one state, the plainest last.
 type Hints = [&'static str; 3];
@@ -26,7 +22,18 @@ enum Found {
     /// In the hand of somebody whose it is not, who holds it out.
     Offered,
     /// Wherever it was let go of.
-    About,
+    About(There),
+}
+
+/// About where that is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum There {
+    /// In 1988: under the high chair, among those who wait, or anywhere else.
+    Chair,
+    Queue,
+    Then,
+    /// In another year.
+    Else,
 }
 
 impl Night {
@@ -49,7 +56,20 @@ impl Night {
         let lies = facts.items.get(item).zip(facts.tints.get(item)).is_none_or(|(state, tint)| {
             tint.year == home_year(item) && state.pose.position.distance(home(item)) < PLACE
         });
-        if lies { Found::AtHome } else { Found::About }
+        let state = facts.items.get(item).zip(facts.tints.get(item)).filter(|_| !lies);
+        let Some((state, tint)) = state else { return Found::AtHome };
+        let far = |who: usize| {
+            (self.queue.all[who].manner.feet() - state.pose.position).with_y(0.0).length()
+        };
+        Found::About(if tint.year != Year::Then {
+            There::Else
+        } else if far(LIFEGUARD) < 3.0 {
+            There::Chair
+        } else if (FIRST..CAST).any(|who| far(who) < 2.5) {
+            There::Queue
+        } else {
+            There::Then
+        })
     }
 
     /// The objective and the hints for what is going on now: the first that fits.
@@ -88,11 +108,11 @@ impl Night {
         }
         if !self.seen {
             return (
-                "The late tram is in. Its gate is shut.",
+                "Somebody is waiting for the late tram, in August 1988.",
                 [
-                    "It is the wrong year for a late tram.",
-                    "It ran in August 1988, and the goggles show that as well.",
-                    "Press V until it is August 1988, and look at who is waiting there.",
+                    "Nobody is here today. The goggles show who was.",
+                    "In August 1988 there is a queue here, all along the red tram.",
+                    "Press V. That is August 1988. Then look straight ahead, at the queue beside the red tram.",
                 ],
             );
         }
@@ -102,7 +122,11 @@ impl Night {
             3 => "Nobody rides until all are complete. Three are missing something.",
             _ => "All of them are complete.",
         };
-        let hints = match self.missing() {
+        // First of all what they have had in the hand already.
+        let lost = |index: &usize| {
+            !matches!(self.heads[*index], Head::Worn(_)) && self.found(*index, facts) != Found::AtHome
+        };
+        let hints = match (0..HEADS.len()).find(lost).or_else(|| self.missing()) {
             Some(index) => lacks(index, self.found(index, facts), facts.year),
             None => ["Listen.", "The conductor opens the gate.", "Wait a moment by the red tram."],
         };
@@ -200,81 +224,6 @@ impl Night {
         (objective, hints)
     }
 
-    /// Whether `who` has something on or in the hand that is not theirs.
-    fn tries(&self, who: usize) -> bool {
-        (self.heads.iter()).any(|head| matches!(head, Head::Tried { who: by, .. } | Head::Offered { who: by } if *by == who))
-    }
-
-    /// Answers for whoever looks at something that is empty, or shut, or in the wrong year.
-    pub(super) fn remarks(&self, facts: &Facts<'_>, acts: &mut Acts) {
-        let summer = facts.year == Year::Then;
-        let film = facts.year == Year::Film;
-        let mut say = |of, says, at, radius, reach| {
-            acts.remarks.push(Remark { of, says, at, radius, reach });
-        };
-        let missing = |index: usize| matches!(self.heads[index], Head::Missing);
-        if summer && self.call == Call::Waits {
-            // Whoever is pointed there looks for it there, thirty years too soon.
-            if missing(0) || missing(1) {
-                say("lost property", "Nothing here yet. It is only 1988", SHELF, 0.6, 2.5);
-            }
-            if missing(2) {
-                let lamp = lost::homes()[2].position;
-                say("lamp of No. 9", "Nothing on it yet. It is only 1988", lamp, 0.35, 2.5);
-            }
-        }
-        if summer && !facts.items.iter().any(|item| item.is_held()) {
-            // Of all who wait there, three have something to be asked about, and whoever was given the wrong thing.
-            for (index, head) in self.heads.iter().enumerate() {
-                let (item, owner) = HEADS[index];
-                match *head {
-                    Head::Tried { who, .. } | Head::Offered { who } => {
-                        let why = if item == CAP {
-                            "Wrong collar. It wants to go to somebody else"
-                        } else {
-                            "Wrong collar. They want to go to somebody else"
-                        };
-                        say(called(who), why, self.queue.all[who].head() - Vec3::Y * 0.2, 0.65, 3.2);
-                    }
-                    Head::Missing if !self.tries(owner) => {
-                        let (why, reach) = match owner {
-                            LISTENER => ("Her lead ends in the air", 3.6),
-                            LIFEGUARD => ("The sun is in his eyes, wherever those are", 6.0),
-                            _ => ("He is feeling for a cap that is not there", 3.6),
-                        };
-                        say(called(owner), why, self.queue.all[owner].head() - Vec3::Y * 0.15, 0.45, reach);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        if !self.named && !self.up() {
-            for end in ENDS {
-                if !facts.holds(SKY) {
-                    say("bracket", "Empty. It held a board once", end, 0.40, 3.0);
-                } else if !summer {
-                    // Where it can be hung the bracket itself answers.
-                    say("bracket", "Nobody is here to ride it. They wait in August 1988", end, 1.2, 2.2);
-                }
-            }
-        }
-        if !summer || self.call == Call::Waits {
-            let gate = Vec3::new(TRACKS[1] - tram::HALF_WID - 0.075, tram::FLOOR + 0.9, DOOR_Z);
-            let why = if summer {
-                "Shut until everybody is complete"
-            } else {
-                "Shut. The late tram ran in August 1988"
-            };
-            say("gate", why, gate, 0.6, 2.5);
-        }
-        if film
-            && self.kept
-            && let Some(state) = facts.items.get(SKY)
-        {
-            say("tram board", "Our hands are full. That goes down first", state.pose.position, 0.35, 2.2);
-        }
-    }
-
     /// Holds the board of the film where it is while the hands are full: whatever is in them would only leave its colour
     /// there, and nobody has a use for grey headphones.
     pub(super) fn keep_board(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
@@ -307,7 +256,7 @@ impl Night {
         if let Some(lamp) = self.beckons {
             let t = (self.idle - HELPS).rem_euclid(DIPS.0);
             if t < dt {
-                acts.cue("depot-press", [lost::BULB, lost::homes()[2].position][lamp], 0.35);
+                acts.cue("depot-press", [lost::bulb(), lost::homes()[2].position][lamp], 0.35);
             }
         }
     }
@@ -326,28 +275,18 @@ impl Night {
 /// Seconds from one dip of a lamp to the next, until it is lowest, and how much of its light is gone then.
 const DIPS: (f32, f32, f32) = (8.0, 1.1, 0.72);
 
-/// What `who` is called in a prompt.
-pub fn called(who: usize) -> &'static str {
-    match who {
-        CONDUCTOR => "conductor",
-        LIFEGUARD => "lifeguard",
-        LISTENER => "the one with the Walkman",
-        _ => "guest",
-    }
-}
-
 /// Somebody has thing `index` in the hand.
 fn whose(index: usize, summer: bool) -> (&'static str, Hints) {
     match index {
         0 => (
             "Somebody is missing these headphones.",
             [
-                "Somebody's music ends in the air.",
-                "They belong to a Walkman in the queue of August 1988, on somebody in a pink and green tracksuit.",
+                "Somebody in August 1988 has a Walkman, and nothing on the ears.",
+                "They belong to somebody in a pink and green tracksuit, the last in the queue of August 1988.",
                 if summer {
-                    "Stand before the one in the pink and green tracksuit, aim just over the collar and press E."
+                    "Stand before the one in the pink and green tracksuit, the last in the queue, and press E."
                 } else {
-                    "Press V until it is August 1988. Stand before the one in the pink and green tracksuit, aim just over the collar and press E."
+                    "Press V until it is August 1988. Stand before the one in the pink and green tracksuit, the last in the queue, and press E."
                 },
             ],
         ),
@@ -355,23 +294,23 @@ fn whose(index: usize, summer: bool) -> (&'static str, Hints) {
             "Somebody is missing these sunglasses.",
             [
                 "Somebody sits up high and has the sun in his face.",
-                "They are the lifeguard's, on the high chair in August 1988. He does not come down for them.",
+                "They are the lifeguard's, on the high chair in August 1988. He does not come down, but he catches well.",
                 if summer {
-                    "Stand before the high chair, aim just over his collar and press E. That throws them."
+                    "Stand anywhere near the high chair, look up at the lifeguard and press E. That throws them."
                 } else {
-                    "Press V until it is August 1988. Stand before the high chair, aim just over his collar and press E. That throws them."
+                    "Press V until it is August 1988. Stand anywhere near the high chair, look up at the lifeguard and press E. That throws them."
                 },
             ],
         ),
         _ => (
             "Somebody is missing this cap.",
             [
-                "Somebody by the gate keeps patting the place where it should be.",
-                "It is the conductor's, beside the gate of the red tram in August 1988.",
+                "Somebody in uniform keeps patting the place where it should be.",
+                "It is the conductor's, who stands beside the queue in August 1988.",
                 if summer {
-                    "Stand before the conductor, aim just over his collar and press E."
+                    "Stand before the conductor, beside the queue, look at him and press E."
                 } else {
-                    "Press V until it is August 1988. Stand before the conductor by the red tram, aim just over his collar and press E."
+                    "Press V until it is August 1988. Stand before the conductor, beside the queue, look at him and press E."
                 },
             ],
         ),
@@ -382,46 +321,65 @@ fn whose(index: usize, summer: bool) -> (&'static str, Hints) {
 fn lacks(index: usize, found: Found, year: Year) -> Hints {
     // What there is to see of it in 1988, and what there is to know anywhere else.
     let sign = match (year == Year::Then, index) {
-        (true, 0) => "Somebody in the queue has a Walkman whose lead ends in the air.",
+        (true, 0) => "The last in the queue has a Walkman whose lead ends in the air.",
         (true, 1) => "The lifeguard on the high chair has to hold a hand up against the sun.",
-        (true, _) => "The conductor keeps patting the place where his cap should be.",
-        (false, _) => "Lost things turn up later. Some take thirty years.",
+        (true, _) => "The conductor beside the queue keeps patting the place where his cap should be.",
+        (false, 0) => "The headphones that somebody misses in August 1988 have been found since.",
+        (false, 1) => "The sunglasses that the lifeguard misses in August 1988 have been found since.",
+        (false, _) => "The cap that the conductor misses in August 1988 has been found since.",
     };
     match found {
         Found::AtHome => {
             let where_to = match index {
-                0 | 1 => "What was lost here in 1988 still lies in this shed today, on a shelf under a small lamp.",
-                _ => "What was lost here in 1988 is still in this shed today. A tag on the lost-property shelf says where the cap is.",
+                0 | 1 => "What was lost in August 1988 lies on the lost-property shelf today, at the end of the queue.",
+                _ => "The cap hangs on a headlamp today: that of the old green tram, across the shed from the lost-property shelf.",
             };
             let how = match (year == Year::Today, index) {
-                (true, 0) => "The headphones lie on the lost-property shelf at the back of the shed, by the office. Take them with E.",
-                (true, 1) => "The sunglasses lie on the lost-property shelf at the back of the shed, by the office. Take them with E.",
-                (true, _) => "The cap hangs on the headlamp of the old green tram, No. 9. Take it with E.",
-                (false, 0) => "Press V until it is today. The headphones lie on the lost-property shelf at the back of the shed, by the office.",
-                (false, 1) => "Press V until it is today. The sunglasses lie on the lost-property shelf at the back of the shed, by the office.",
-                (false, _) => "Press V until it is today. The cap hangs on the headlamp of the old green tram, No. 9.",
+                (true, 0) => "Go to the shelf under the sign LOST PROPERTY and take the headphones with E.",
+                (true, 1) => "Go to the shelf under the sign LOST PROPERTY and take the sunglasses with E.",
+                (true, _) => "Go to the old green tram, No. 9, on the left. Take the cap from its headlamp with E.",
+                (false, 0) => "Press V until it is today. Take the headphones from the shelf under the sign LOST PROPERTY with E.",
+                (false, 1) => "Press V until it is today. Take the sunglasses from the shelf under the sign LOST PROPERTY with E.",
+                (false, _) => "Press V until it is today. Take the cap from the headlamp of the old green tram, No. 9, with E.",
             };
             [sign, where_to, how]
         }
         Found::Offered => [
             "It did not fit. Things like that belong to one person only.",
-            "Whoever has it now holds it out towards whose it is.",
+            match index {
+                0 => "The headphones go to the one in the pink and green tracksuit, the last in the queue.",
+                1 => "The sunglasses go up to the lifeguard on the high chair.",
+                _ => "The cap goes to the conductor beside the queue.",
+            },
             match index {
                 0 => "In August 1988, take the headphones back with E and hand them to the one in the pink and green tracksuit.",
                 1 => "In August 1988, take the sunglasses back with E and throw them up to the lifeguard.",
-                _ => "In August 1988, take the cap back with E and hand it to the conductor by the red tram.",
+                _ => "In August 1988, take the cap back with E and hand it to the conductor beside the queue.",
             },
         ],
-        Found::About => [
-            sign,
-            match index {
-                0 => "We had the headphones in our hands already.",
-                1 => "We had the sunglasses in our hands already.",
-                _ => "We had the cap in our hands already.",
+        Found::About(there) => [
+            match (index, there) {
+                (0, There::Chair) => "The headphones lie on the floor by the high chair, in August 1988.",
+                (1, There::Chair) => "The sunglasses lie on the floor by the high chair, in August 1988.",
+                (_, There::Chair) => "The cap lies on the floor by the high chair, in August 1988.",
+                (0, There::Queue) => "The headphones lie on the floor beside the queue, in August 1988.",
+                (1, There::Queue) => "The sunglasses lie on the floor beside the queue, in August 1988.",
+                (_, There::Queue) => "The cap lies on the floor beside the queue, in August 1988.",
+                (0, There::Then) => "The headphones lie where we let go of them, in August 1988.",
+                (1, There::Then) => "The sunglasses lie where we let go of them, in August 1988.",
+                (_, There::Then) => "The cap lies where we let go of it, in August 1988.",
+                (0, There::Else) => "The headphones lie where we let go of them, today.",
+                (1, There::Else) => "The sunglasses lie where we let go of them, today.",
+                (_, There::Else) => "The cap lies where we let go of it, today.",
             },
             match index {
-                0 | 1 => "They lie where we let go of them. If they are nowhere to be seen, they are back on the lost-property shelf in a minute or two, today.",
-                _ => "It lies where we let go of it. If it is nowhere to be seen, it is back on the lamp of the green tram in a minute or two, today.",
+                0 | 1 => "Take them from there with E, or leave them: in a minute or two they are back on the lost-property shelf, today.",
+                _ => "Take it from there with E, or leave it: in a minute or two it is back on the lamp of the green tram, today.",
+            },
+            match index {
+                0 => "They go to the one in the pink and green tracksuit, the last in the queue of August 1988.",
+                1 => "They go up to the lifeguard of August 1988: look at him from near the high chair and press E.",
+                _ => "It goes to the conductor beside the queue of August 1988.",
             },
         ],
     }

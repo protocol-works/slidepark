@@ -5,25 +5,37 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::super::{TRACKS, WRECK_Z, tram};
+use super::sparing::board;
 use super::state::{CAP, SHADES};
 use super::{Kit, sheet};
 use crate::interact::kit::Parts;
 use crate::interact::spec::{Item, Nature, Pose3};
 use crate::interact::things::Stuff;
 
-/// The top of the shelf: its middle, and half of it.
-pub const TOP: Vec3 = Vec3::new(6.1, 1.0, 13.03);
+/// The top of the shelf: its middle, and half of it. It stands at the near end of the queue, and looks at whoever comes in.
+pub const TOP: Vec3 = Vec3::new(2.55, 1.0, 4.62);
 const HALF: Vec2 = Vec2::new(0.65, 0.17);
+/// Where one stands before it.
+pub const BEFORE: Vec3 = Vec3::new(TOP.x, 0.0, TOP.z + 0.80);
+/// The middle of its top as it is built: over the origin, with its front to `-Z`.
+const HERE: Vec3 = Vec3::new(0.0, TOP.y, 0.0);
+
+/// Where that stands in the shed.
+fn stands() -> Pose3 {
+    Pose3::new(TOP.with_y(0.0), Quat::from_rotation_y(PI))
+}
+
+/// `at`, on the shelf as it is built, in the shed.
+fn in_the_shed(at: Vec3) -> Vec3 {
+    let Pose3 { position, rotation } = stands();
+    position + rotation * at
+}
 
 /// Where each of the three lies today. The clean places in the dust are painted for them.
 pub fn homes() -> [Pose3; 3] {
-    let flat = Quat::from_rotation_y(PI) * Quat::from_rotation_x(-FRAC_PI_2);
     [
-        Pose3::new(TOP + Vec3::new(0.37, 0.042, 0.0), flat),
-        Pose3::new(
-            TOP + Vec3::new(-0.01, 0.026, -0.03),
-            Quat::from_rotation_y(PI),
-        ),
+        Pose3::new(in_the_shed(HERE + Vec3::new(0.37, 0.042, 0.0)), Quat::from_rotation_x(-FRAC_PI_2)),
+        Pose3::new(in_the_shed(HERE + Vec3::new(-0.01, 0.026, -0.03)), Quat::IDENTITY),
         // Somebody hung it over the headlamp of the wreck, the badge to whoever comes in.
         Pose3::new(
             Vec3::new(TRACKS[0] - 0.045, 1.345, WRECK_Z + tram::HALF_LEN + 0.115),
@@ -275,14 +287,17 @@ pub fn cap_parts(scene: &mut Scene, stuff: &Stuff, brass_of: StandardMaterial, h
 }
 
 /// Where the bulb of the lamp over the shelf is, and what it gives: its colour, how much and how far.
-pub const BULB: Vec3 = Vec3::new(TOP.x - 0.30, TOP.y + 0.335, TOP.z - 0.02);
+const BULB: Vec3 = Vec3::new(-0.30, TOP.y + 0.335, -0.02);
+pub fn bulb() -> Vec3 {
+    in_the_shed(BULB)
+}
 pub const GLOW: (u32, f32, f32) = (0xffc684, 0.55, 2.6);
 /// How bright the bulb itself is.
 pub const BRIGHT: f32 = 3.0;
 
 /// A small lamp on a bent neck, screwed to the end of the shelf: somebody still leaves it on.
 pub fn lamp(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
-    let foot = Vec3::new(TOP.x - HALF.x + 0.05, TOP.y, TOP.z + HALF.y - 0.045);
+    let foot = Vec3::new(HERE.x - HALF.x + 0.05, TOP.y, HERE.z + HALF.y - 0.045);
     let hood = BULB + Vec3::Y * 0.03;
     let mut iron = Parts::new();
     iron.turned(
@@ -330,7 +345,7 @@ pub fn lamp(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     );
     let mut bulb = Parts::new();
     bulb.egg(Vec3::new(0.017, 0.022, 0.017), BULB, Quat::IDENTITY);
-    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let still = stands();
     let warm = kit.stuff.matt(0xffe2b4).with_emissive(BRIGHT);
     [
         iron.spawn(scene, kit.stuff.plastic(0x23302a), "lost-lamp", still),
@@ -350,7 +365,7 @@ pub const BURNS: (u32, f32, f32) = (0xffb870, 13.0, 13.0);
 
 /// The light on the cap: from where, seen from that, its colour, how bright and how far it is.
 pub const BY_THE_CAP: Vec3 = Vec3::new(0.30, 0.42, 0.80);
-pub const SMOULDERS: (u32, f32, f32) = (0xffb060, 1.5, 2.3);
+pub const SMOULDERS: (u32, f32, f32) = (0xffb060, 3.4, 3.0);
 
 /// Those of `bulbs` that are next to [`BURN`].
 pub fn burning(bulbs: &[Vec3]) -> [Vec3; BURN.len()] {
@@ -381,67 +396,75 @@ pub fn lit(scene: &mut Scene, kit: &Kit) -> NodeId {
     )
 }
 
-/// The shelf by the office, and the dust and the tags there are on it today.
+/// The shelf, the board with its name over it, and the dust and the tags there are on it today.
 pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
-    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let still = stands();
     let mut wood = Parts::new();
-    let board = |wood: &mut Parts, y: f32| {
-        wood.block(
-            Vec3::new(HALF.x * 2.0, 0.026, HALF.y * 2.0),
-            0.004,
-            Vec3::new(TOP.x, y - 0.013, TOP.z),
-            Quat::IDENTITY,
-        );
-    };
-    for y in [TOP.y, 0.58, 0.16] {
-        board(&mut wood, y);
+    for y in [HERE.y, 0.58, 0.16] {
+        let size = Vec3::new(HALF.x * 2.0, 0.026, HALF.y * 2.0);
+        board(&mut wood, size, 0.004, HERE.with_y(y - 0.013), Quat::IDENTITY);
     }
     for x in [-1.0_f32, 0.0, 1.0] {
-        wood.block(
-            Vec3::new(0.024, TOP.y - 0.026, HALF.y * 2.0 - 0.02),
+        board(
+            &mut wood,
+            Vec3::new(0.024, HERE.y - 0.026, HALF.y * 2.0 - 0.02),
             0.004,
             Vec3::new(
-                TOP.x + x * (HALF.x - 0.012),
-                (TOP.y - 0.026) * 0.5,
-                TOP.z + 0.005,
+                HERE.x + x * (HALF.x - 0.012),
+                (HERE.y - 0.026) * 0.5,
+                HERE.z + 0.005,
             ),
             Quat::IDENTITY,
         );
     }
     // A back of boards, and a rail that nothing falls over.
     for k in 0..5 {
-        wood.block(
+        board(
+            &mut wood,
             Vec3::new(HALF.x * 2.0 - 0.03, 0.176, 0.012),
             0.003,
-            Vec3::new(TOP.x, 0.1 + 0.18 * k as f32, TOP.z + HALF.y - 0.01),
+            Vec3::new(HERE.x, 0.1 + 0.18 * k as f32, HERE.z + HALF.y - 0.01),
             Quat::IDENTITY,
         );
     }
     wood.rod(
-        Vec3::new(TOP.x - HALF.x + 0.02, TOP.y + 0.05, TOP.z + HALF.y - 0.012),
-        Vec3::new(TOP.x + HALF.x - 0.02, TOP.y + 0.05, TOP.z + HALF.y - 0.012),
+        Vec3::new(HERE.x - HALF.x + 0.02, HERE.y + 0.05, HERE.z + HALF.y - 0.012),
+        Vec3::new(HERE.x + HALF.x - 0.02, HERE.y + 0.05, HERE.z + HALF.y - 0.012),
         0.006,
         8,
     );
     for x in [-1.0_f32, 1.0] {
-        let foot = Vec3::new(TOP.x + x * (HALF.x - 0.02), TOP.y, TOP.z + HALF.y - 0.012);
+        let foot = Vec3::new(HERE.x + x * (HALF.x - 0.02), HERE.y, HERE.z + HALF.y - 0.012);
         wood.rod(foot, foot + Vec3::Y * 0.05, 0.005, 8);
     }
+    // The posts and the frame of the sign over it.
+    for x in [-1.0_f32, 1.0] {
+        let post = Vec3::new(x * 0.655, (HEAD.y + 0.15) * 0.5, HALF.y - 0.02);
+        board(&mut wood, Vec3::new(0.04, HEAD.y + 0.15, 0.045), 0.005, post, Quat::IDENTITY);
+    }
+    board(&mut wood, Vec3::new(1.40, 0.235, 0.03), 0.004, HEAD, Quat::IDENTITY);
     let wood = wood.spawn(scene, kit.wood, "lost-shelf", still);
 
     // Forty years of dust, and where something kept it off.
     let mut dust = Parts::new();
     dust.card(
-        TOP + Vec3::Y * 0.0015,
+        HERE + Vec3::Y * 0.0015,
         Vec3::NEG_X * (HALF.x * 2.0 - 0.01),
         Vec3::Z * (HALF.y * 2.0 - 0.03),
         sheet::DUST,
     );
     // The tags hang over the front edge: two of them are tied to things that are still there.
     for (k, x) in ALONG.into_iter().enumerate() {
-        let knot = Vec3::new(TOP.x + x, TOP.y + 0.003, TOP.z - HALF.y - 0.003);
-        let lean = Quat::from_rotation_z([0.10, -0.07, 0.16][k]) * Quat::from_rotation_y(PI);
+        let knot = Vec3::new(HERE.x + x, HERE.y + 0.003, HERE.z - HALF.y - 0.003);
+        let lean = Quat::from_rotation_z([0.10, -0.07][k.min(1)]) * Quat::from_rotation_y(PI);
         let (right, up) = (lean * Vec3::X * 0.12, lean * Vec3::Y * 0.05);
+        if k == 2 {
+            // Where the cap lay stands a card, for whoever takes the other two: where it hangs, and which way that is.
+            let foot = HERE + Vec3::new(x, 0.004, 0.02);
+            let back = Vec3::new(0.0, 0.27, 0.075);
+            dust.card(foot + back * 0.5, Vec3::NEG_X * 0.27 * 96.0 / 180.0 * 1.04, back, sheet::CAP_CARD);
+            continue;
+        }
         dust.card(
             knot - Vec3::new(0.0, 0.052, 0.002),
             right,
@@ -449,7 +472,7 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
             sheet::TAGS[k],
         );
         dust.rod(knot, knot - right * 0.38 - Vec3::Y * 0.047, 0.0012, 4)
-            .rod(knot, knot + Vec3::Z * [0.12, 0.13, 0.02][k], 0.0012, 4);
+            .rod(knot, knot + Vec3::Z * [0.12, 0.13][k.min(1)], 0.0012, 4);
     }
     let dust = dust.spawn(scene, kit.sheet, "lost-tags", still);
     [wood, dust]
@@ -458,18 +481,22 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
 /// Along the front edge of the shelf, from its middle: where the headphones and the sunglasses lie, and a cap once did.
 const ALONG: [f32; 3] = [0.37, -0.01, -0.43];
 
-/// What says what the shelf is for: an enamel sign that stands at its back, under the lamp, and the labels of 1988,
-/// which wait for somebody to lose something.
+/// Where the board with the name of the shelf is, over it on two posts, and how large.
+const HEAD: Vec3 = Vec3::new(0.0, 1.98, HALF.y - 0.03);
+const NAME: Vec2 = Vec2::new(1.34, 0.187);
+
+/// What says what the shelf is for: an enamel sign over it, to be read from where one comes in and from the queue, and
+/// the labels of 1988, which wait for somebody to lose something.
 pub fn sign(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
-    let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let size = Vec3::new(1.04, 0.0975, 0.006);
-    let mid = TOP + Vec3::new(0.05, 0.004 + size.y * 0.5, HALF.y - 0.034);
+    let still = stands();
     let mut sign = Parts::new();
-    sign.card(mid - Vec3::Z * 0.0036, Vec3::NEG_X * size.x, Vec3::Y * size.y, sheet::SIGN);
+    for side in [-1.0_f32, 1.0] {
+        sign.card(HEAD + Vec3::Z * side * 0.0165, Vec3::X * side * NAME.x, Vec3::Y * NAME.y, sheet::NAME);
+    }
     let mut labels = Parts::new();
     for (k, x) in ALONG.into_iter().enumerate() {
         // Flat on the boards, to be read by whoever stands before them, in the light of the lamp.
-        let at = Vec3::new(TOP.x + x, TOP.y + 0.0025, TOP.z - 0.045);
+        let at = Vec3::new(HERE.x + x, HERE.y + 0.0025, HERE.z - 0.045);
         labels.card(at, Vec3::NEG_X * 0.20, Vec3::Z * 0.0906, sheet::LABELS[k]);
     }
     [

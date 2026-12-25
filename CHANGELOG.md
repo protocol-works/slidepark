@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The depot of the last lap after a second player who knew nothing about it. The first press of the goggles leads to
+  August 1988, where the queue stands, and 1936 comes after it; today's objective says that somebody is waiting there. The
+  shelf with the lost property stands at the end of the queue, under a sign that can be read from the door, with a card
+  that says where the cap hangs and which way that is. The one with the Walkman is the last in the queue, the conductor
+  waits beside it, and the queue slants, so that whoever comes in sees all of them. Whatever is thrown at whose it is gets
+  caught, from straight below up to nine metres away; a throw that nobody catches is answered at once, and the first hint
+  says where the thing lies. Everybody in the queue has something to be said about them, and steps out of the way of
+  whoever walks into it. Old boards lie over both inspection pits. The main switch, the camera and the lamps of the film
+  say that they are not for this, and the empty bracket says nothing until a board is wanted. A strip out of the photo
+  booth is held upright, to be looked at.
+- The goggles' badge names the year their key leads to in every year, also in the picture of 1988, and only where the key
+  does something. No two years go by the same name: 1988, 1989, 1936, today. An arrow between key and name says that it
+  is a way there, and not where one is.
 - The last two visits to Terminus after somebody played them who knew nothing about them. On the third the diamond is
   felt at once: down is somewhere else, and a beach ball before one's feet rolls off to the tower and lies on it. The
   tower's front takes whoever walks at it, the first time and all along that side, the plant can be taken by its leaves
@@ -536,6 +549,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The crates, benches and boards of August 1988 have bevelled edges in place of round ones, and the chains of the tram's
+  step simpler links: the dearest view of the depot is down from 1.85 to under 1.5 million triangles.
+- In the depot, the fuse cupboard beside the main switch hangs flat on the wall, below the window, and has a door; nobody
+  gets caught on the ends of the buffer stops; and the camera and the lamps of 1936 look like a camera and lamps.
 - In the depot of the last lap the board in the gate says that nobody rides incomplete, and the poster in what year the
   film was made. The conductor pats the place for his cap more than he looks at his watch, and stands beside the bracket
   he points at. Playing with the ball, the radio or the booth no longer puts off the help for somebody who is stuck.

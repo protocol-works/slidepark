@@ -2,11 +2,13 @@
 //! four treads that hang from one another by chains, one after the other.
 
 use relic::core::math::hash;
+use relic::core::torus_mesh;
 use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::Kit;
 use super::queue::DOOR_Z;
+use super::sparing::board;
 use super::state::{LIFT, ease};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
@@ -105,7 +107,10 @@ impl Steps {
         let mut chain = Parts::new();
         for i in 0..22 {
             let turn = if i % 2 == 0 { Vec3::X } else { Vec3::Z };
-            chain.ring(Vec3::Y * (i as f32 + 0.5) / 22.0, turn, 0.016, 0.0045);
+            // As round as a link of that size needs to be.
+            let link = torus_mesh(0.016, 0.0045, 5, 12);
+            let turned = Quat::from_rotation_arc(Vec3::Z, turn);
+            chain.add(&link, Mat4::from_rotation_translation(turned, Vec3::Y * (i as f32 + 0.5) / 22.0));
         }
         let glow = plain(0xffc27a, 0.6, 0.0).with_emissive(2.2);
         Self {
@@ -167,7 +172,8 @@ pub fn below(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     for k in 0..PLANKS {
         let own = hash(k as i32, 640);
         let z = (k as f32 + 0.5) / PLANKS as f32 * wide - wide * 0.5;
-        planks.block(
+        board(
+            &mut planks,
             Vec3::new(tram::HALF_WID * 2.0 - 0.10, 0.024, wide / PLANKS as f32 - 0.006),
             0.003,
             at(0.0, under - 0.013 - 0.003 * own, z),
@@ -176,7 +182,7 @@ pub fn below(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     }
     for x in [-0.99_f32, 0.99] {
         // A sill along the planks, and the rod under it.
-        planks.block(Vec3::new(0.09, 0.10, wide), 0.006, at(x, under - 0.075, 0.0), Quat::IDENTITY);
+        board(&mut planks, Vec3::new(0.09, 0.10, wide), 0.006, at(x, under - 0.075, 0.0), Quat::IDENTITY);
         iron.bent(
             &[
                 at(x, under - 0.12, -4.3),

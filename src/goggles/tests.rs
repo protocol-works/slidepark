@@ -71,12 +71,12 @@ fn the_switch_is_a_line_a_burst_and_a_dot() {
     }
 }
 
-/// Through the depot on the last lap: 1936, then 1988, then today, and each of them is a picture
+/// Through the depot on the last lap: 1988, then 1936, then today, and each of them is a picture
 /// of its own.
 #[test]
 fn they_go_round_what_there_is_to_be_seen() {
     let mut goggles = Goggles::worn();
-    let cycle = [View::Film, View::Then];
+    let cycle = [View::Then, View::Film];
     let mut seen = Vec::new();
     for _ in 0..4 {
         assert_eq!(goggles.next(&cycle), {
@@ -97,7 +97,7 @@ fn they_go_round_what_there_is_to_be_seen() {
     }
     assert_eq!(
         seen,
-        [Viewer::Film, Viewer::Then, Viewer::Now, Viewer::Film]
+        [Viewer::Then, Viewer::Film, Viewer::Now, Viewer::Then]
     );
     // Where there is nothing else to be seen they stay off, and a picture from elsewhere goes.
     assert!(goggles.toggle(&[]) && !goggles.on() && !goggles.toggle(&[]));

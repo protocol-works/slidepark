@@ -17,7 +17,7 @@ use crate::hud::model::{HudLive, HudModel};
 use crate::hud::theme::{
     GLIDE, GLIDE_EXIT, MARGIN, body, brass, cream, enamel, ink, label, rule, sign,
 };
-use crate::hud_state::{Chapter, Phase};
+use crate::hud_state::Phase;
 
 /// Size of the pause button, in canvas units (drawn at least a finger wide).
 pub const PAUSE_SIZE: f32 = 52.0;
@@ -235,11 +235,11 @@ pub fn controls<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> E
             TouchButton::Goggles => {
                 let words = match (model.viewer, model.turns_to) {
                     _ if model.leads_to.is_some() => "NEXT",
-                    (Viewer::Then, None) => "NOW",
                     (Viewer::Beside, _) => "BACK",
-                    (_, Some(View::Film)) if model.story.0 != Chapter::Summer => "1936",
+                    (Viewer::Then | Viewer::Film, None) => "TODAY",
+                    (_, Some(View::Film)) => "1936",
                     (_, Some(View::Beside)) => "BESIDE",
-                    _ => "THEN",
+                    _ => super::viewer::year(model.story.0),
                 };
                 (words.to_owned(), false)
             }

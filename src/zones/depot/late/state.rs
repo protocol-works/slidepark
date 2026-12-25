@@ -8,20 +8,22 @@ mod call;
 mod heads;
 pub mod leave;
 mod manners;
+mod remarks;
+mod thrown;
 mod words;
 
 use relic::prelude::*;
 
 use super::path::Tear;
 use super::play::{Ball, Booth, Music, Strip};
-use super::queue::{CAST, CONDUCTOR, LIFEGUARD, LISTENER, Queue};
+use super::queue::{CAST, CONDUCTOR, FIRST, LIFEGUARD, LISTENER, Queue};
 use crate::hud_state::Chapter;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
 use crate::interact::spec::Pose3;
 
 #[cfg(test)]
 pub use call::on_track;
-pub use words::called;
+pub use remarks::called;
 
 /// The room's items that only the last lap knows, after those of the first ([`OLD`] of them).
 pub const OLD: usize = 12;
@@ -70,7 +72,7 @@ pub mod flags {
 }
 
 /// Where the shelf stands, which is what everybody points to.
-pub const SHELF: Vec3 = Vec3::new(6.1, 1.2, 13.05);
+pub const SHELF: Vec3 = Vec3::new(super::lost::TOP.x, 1.2, super::lost::TOP.z);
 /// The bracket on the nose of the car that looks into the shed: over the headlamp, and clear of it.
 pub const NOSE: Vec3 = Vec3::new(3.2, 1.545, -6.80);
 /// That one, and the same on the end that looks out of the gate. The board may hang on either.
@@ -124,6 +126,8 @@ pub enum Head {
     /// Nobody has it.
     #[default]
     Missing,
+    /// It has been flying to `who`, who catches it, for `t` seconds.
+    Flies { who: usize, from: Vec3, t: f32 },
     /// `who` has tried it on for `t` seconds, and it is not theirs.
     Tried { who: usize, t: f32 },
     /// That one holds it out to whose it is, until somebody takes it.
@@ -170,6 +174,8 @@ pub struct Night {
     pub steps: f32,
     /// Where the player's eye is.
     pub eye: Vec3,
+    /// What became of what the player had in the hand.
+    toss: thrown::Toss,
     /// Whether the board hangs on the car, on which of the [`ENDS`], and for how long it has.
     pub named: bool,
     pub end: usize,
@@ -214,6 +220,7 @@ impl Default for Night {
             tears: [0.0; 2],
             steps: 0.0,
             eye: Vec3::ZERO,
+            toss: thrown::Toss::Nothing,
             named: false,
             end: 0,
             hung: 0.0,
@@ -287,6 +294,9 @@ impl Machine for Late {
             acts.decks = Default::default();
             acts.deck(SHUT_GATE as u32, true);
             acts.barrier(DOORWAY, false);
+            for pit in PLANKS {
+                acts.barrier(pit, true);
+            }
             acts.departs = None;
             acts.refuses = None;
             for ball in BALLS {
@@ -350,7 +360,9 @@ pub const OPEN_GROUND: [u32; 3] = [14, 15, 16];
 pub const STAIRS: u32 = 17;
 /// What shuts the doorway of the late tram.
 pub const DOORWAY: u32 = STAIRS + super::steps::TREADS as u32;
-const _: () = assert!(DOORWAY < 32);
+/// The boards over the two pits: so many people about, and nobody is to fall in.
+pub const PLANKS: [u32; 2] = [DOORWAY + 1, DOORWAY + 2];
+const _: () = assert!(PLANKS[1] < 32);
 /// The floors that move: the car, the step one gets in by, and the gate that shuts behind everybody.
 const CAR: [usize; 2] = [0, 1];
 pub(super) const SHUT_GATE: usize = 4;
@@ -372,6 +384,7 @@ impl Night {
         let sought = self.queue.called() && !self.named && !facts.holds(SKY);
         self.sought = if sought { self.sought + dt } else { 0.0 };
         self.refuses = (self.refuses - dt).max(0.0);
+        self.toss(dt, facts, acts);
         if summer {
             self.receive(dt, facts, acts);
             self.play(dt, facts, acts);

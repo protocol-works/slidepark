@@ -4,6 +4,7 @@
 mod aboard;
 mod cut;
 mod dusk;
+mod first;
 mod manners;
 mod newcomer;
 mod words;
@@ -27,6 +28,7 @@ struct Room {
     late: Shared<Late>,
     chapter: Chapter,
     feet: Vec3,
+    look: Vec3,
     /// Whether the player is in the room, and not still on a ride to it.
     here: bool,
     dt: f32,
@@ -70,6 +72,7 @@ impl Room {
             late,
             chapter: Chapter::Late,
             feet: Vec3::new(-0.3, 0.0, 5.0),
+            look: Vec3::NEG_Z,
             here: true,
             dt: 1.0 / 60.0,
         };
@@ -82,7 +85,7 @@ impl Room {
             feet: self.feet,
             velocity: Vec3::ZERO,
         };
-        let eyes = (self.here).then_some((walker, self.feet + Vec3::Y * 1.62, Vec3::NEG_Z));
+        let eyes = (self.here).then_some((walker, self.feet + Vec3::Y * 1.62, self.look));
         let story = Story {
             chapter: self.chapter,
             ..Story::default()
@@ -218,7 +221,7 @@ fn any_order_does_even_the_board_first() {
 #[test]
 fn a_wrong_guest_tries_it_on_and_holds_it_out() {
     let mut room = Room::new();
-    for who in [queue::FIRST, queue::DANCER, CAST - 1, CONDUCTOR] {
+    for who in [queue::FIRST, queue::DANCER, queue::FATHER, CONDUCTOR] {
         room.show(Year::Today);
         if !room.there(PHONES) {
             room.show(Year::Then);
@@ -318,20 +321,16 @@ fn the_shelf_holds_what_is_on_it_for_somebody_who_was_here_before() {
 }
 
 #[test]
-fn a_ball_does_not_stay_in_the_pit() {
+fn nothing_falls_into_a_pit() {
     let mut room = Room::new();
     room.show(Year::Then);
-    room.take(BALL);
-    room.throw(BALL, Vec3::new(3.2, -0.9, 0.0), Vec3::ZERO);
-    room.run(2.0);
-    assert!(room.now.items[BALL].pose.position.y < -0.4);
-    // Not while anybody looks down there.
-    room.run(21.0);
-    assert!(room.now.items[BALL].pose.position.y < -0.4);
-    room.feet = Vec3::new(-0.3, 0.0, -6.0);
-    room.run(1.0);
-    let off = room.now.items[BALL].pose.position.distance(home(BALL));
-    assert!(off < 0.3, "{off} m from where it belongs");
+    for x in TRACKS {
+        room.take(BALL);
+        room.throw(BALL, Vec3::new(x, 1.2, if x < 0.0 { 10.0 } else { 2.0 }), Vec3::ZERO);
+        room.run(3.0);
+        let at = room.now.items[BALL].pose.position;
+        assert!(at.y > 0.1, "it lies at {at}");
+    }
 }
 
 #[test]

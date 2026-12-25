@@ -51,6 +51,10 @@ fn happen(when: When, t: f32, now: &mut Moment) {
     match when {
         When::Arrived(_) | When::Idle(_) => {}
         When::Stuck(step, _) => now.steps = (1 << step) - 1,
+        When::StuckAt(step, _, viewer) => {
+            now.steps = (1 << step) - 1;
+            now.viewer = viewer;
+        }
         // Whichever of the others.
         When::Missing(step, _) => now.steps = 1 << ((step + 1) % 3),
         When::Did(step) if ripe => now.steps |= 1 << step,
@@ -333,6 +337,9 @@ fn the_lines_as_a_page() {
             let when = match line.when {
                 When::Arrived(t) => format!("{t} s after coming in"),
                 When::Stuck(step, t) => format!("{t} s at step {} of the puzzle", step + 1),
+                When::StuckAt(step, t, viewer) => {
+                    format!("{t} s at step {} of the puzzle, with the goggles showing {viewer:?}", step + 1)
+                }
                 When::Missing(step, t) => {
                     format!("{t} s without step {} of the puzzle, others done", step + 1)
                 }

@@ -111,7 +111,7 @@ const TOUCH_CONTROLS: [(&[&str], &str); 8] = [
     (&["THROW"], "Throw"),
     (&["JUMP"], "Jump"),
     (&["TORCH"], "Torch"),
-    (&["THEN"], "Then and now, once found"),
+    (&["1988"], "Then and now, once found"),
 ];
 
 /// Quit, in the window. A browser tab cannot be closed by its page, so the web build has none.

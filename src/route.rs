@@ -320,7 +320,8 @@ impl Route {
     pub fn views(self, zone: usize) -> &'static [View] {
         match self {
             Self::Summer { .. } => &[View::Film],
-            Self::Late { .. } if zone == DEPOT => &[View::Film, View::Then],
+            // First where somebody waits.
+            Self::Late { .. } if zone == DEPOT => &[View::Then, View::Film],
             Self::Late { diamond: true, .. } if zone >= TERMINUS => &[View::Beside],
             // The show is over, and what the goggles are to show next has yet to be found.
             Self::Late { .. } => &[],

@@ -16,6 +16,7 @@ mod booth;
 mod bunting;
 mod dust;
 mod fresh;
+mod gear;
 mod glass;
 mod heard;
 mod lost;
@@ -25,6 +26,7 @@ mod loose;
 mod office;
 mod path;
 mod petals;
+mod planks;
 mod play;
 mod queue;
 mod rails;
@@ -302,7 +304,7 @@ fn add(
     gameplay.marks.push(Mark {
         name: "lifeguard",
         centre: people.all[LIFEGUARD].head(),
-        radius: 0.42,
+        radius: 0.60,
         step: None,
         parts: Vec::new(),
     });
@@ -334,7 +336,7 @@ fn add(
             .chain(stage::solids())
             .map(wall)
             .chain(solids)
-            .chain(open_ground().into_iter().chain(steps::solids()).chain([yard::doorway(TRACKS[1])]).map(wall))
+            .chain(open_ground().into_iter().chain(steps::solids()).chain([yard::doorway(TRACKS[1])]).chain(planks::solids()).map(wall))
             .collect(),
         decks: car.into_iter().chain(air).chain([shut]).map(|solids| Deck { solids }).collect(),
         apart: true,

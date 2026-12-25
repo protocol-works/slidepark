@@ -6,6 +6,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::queue::CHAIR;
+use super::sparing::board;
 use super::{Kit, sheet};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3, Toy};
@@ -104,10 +105,10 @@ pub fn toys(scene: &mut Scene, kit: &Kit, shown: &mut Vec<NodeId>) -> [Toy; 2] {
             "play",
             "Press",
             BOX + Vec3::new(-0.1, 0.02, 0.0),
-            0.26,
+            0.32,
             boombox.to_vec(),
         ),
-        toy("photo booth", "Press", BUTTON, 0.17, vec![button]),
+        toy("photo booth", "Press", BUTTON, 0.24, vec![button]),
     ]
 }
 
@@ -164,7 +165,7 @@ fn boombox(scene: &mut Scene, kit: &Kit) -> [NodeId; 4] {
     let middle = Vec3::new(BOX.x, 0.0, BOX.z);
     let turn = Quat::from_rotation_y(0.16);
     let mut slat = |size: Vec3, at: Vec3| {
-        crate_.block(size, 0.004, middle + turn * at, turn);
+        board(&mut crate_, size, 0.004, middle + turn * at, turn);
     };
     for z in [-0.2_f32, -0.1, 0.0, 0.1, 0.2] {
         slat(Vec3::new(0.36, 0.014, 0.085), Vec3::new(0.0, 0.433, z));
@@ -494,7 +495,8 @@ pub fn high_chair(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
     let mut beam = |a: Vec3, b: Vec3, wide: f32, thick: f32| {
         let along = (b - a).normalize_or(Vec3::Y);
         let turn = Quat::from_rotation_arc(Vec3::Y, along);
-        wood.block(
+        board(
+            &mut wood,
             Vec3::new(wide, a.distance(b), thick),
             0.006,
             (a + b) * 0.5,

@@ -128,7 +128,12 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
             b.rust
                 .beam(v(rx, 0.5, z - 0.68), v(rx, 0.05, z + 0.1), 0.05, 0.08);
         }
-        stage.solid(v(x - 1.1, 0.0, z - 0.2), v(x + 1.1, 1.1, z + 0.2));
+        // Round at its ends, or one would stick on corners that nobody looks down at.
+        stage.solid(v(x - 0.88, 0.0, z - 0.2), v(x + 0.88, 1.1, z + 0.2));
+        for side in [-1.0_f32, 1.0] {
+            let end = x + side * 1.0;
+            stage.solid(v(end - 0.12, 0.0, z - 0.09), v(end + 0.12, 1.1, z + 0.09));
+        }
     }
 
     // A spare wheelset on baulks in the west aisle, under the hoist.
@@ -330,18 +335,19 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
     }
     b.iron
         .bx(v(HALF_W - 0.06, 1.72, -12.58), v(0.04, 0.05, 1.4));
-    b.tin.bx(v(HALF_W - 0.12, 1.55, -6.4), v(0.22, 0.9, 0.6));
-    b.iron.pipe(
-        &[v(HALF_W - 0.12, 2.0, -6.4), v(HALF_W - 0.12, 5.95, -6.4)],
-        0.02,
-        6,
-    );
-    for k in 0..3 {
-        b.iron.bx(
-            v(HALF_W - 0.25, 1.3 + k as f32 * 0.22, -6.4),
-            v(0.04, 0.12, 0.08),
-        );
+    // The cupboard, below the ledge of the window: a board on the wall, a box on that, and a door with two hinges, a
+    // knob and a plate.
+    let cup = v(HALF_W, 1.28, -6.3);
+    b.wood.bx(cup + v(-0.012, 0.0, 0.0), v(0.034, 0.86, 0.64));
+    b.tin.bx(cup + v(-0.095, 0.0, 0.0), v(0.15, 0.70, 0.48));
+    b.tin.bx(cup + v(-0.179, 0.0, 0.0), v(0.014, 0.65, 0.43));
+    for y in [-0.22_f32, 0.22] {
+        b.iron.bx(cup + v(-0.189, y, 0.135), v(0.006, 0.035, 0.16));
+        b.iron.tube(cup + v(-0.187, y - 0.03, 0.222), cup + v(-0.187, y + 0.03, 0.222), 0.011, 0.011, 8, true);
     }
+    b.brass.tube(cup + v(-0.186, 0.0, -0.17), cup + v(-0.215, 0.0, -0.17), 0.017, 0.021, 12, true);
+    b.paper.bx(cup + v(-0.1865, 0.17, 0.0), v(0.002, 0.075, 0.15));
+    b.iron.pipe(&[cup + v(-0.07, -0.34, 0.12), cup + v(-0.07, -1.26, 0.12)], 0.016, 8);
 
     // Stacks: sleepers, a pallet of rail offcuts, crates, a pile of bricks.
     for k in 0..7 {

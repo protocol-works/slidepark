@@ -306,7 +306,7 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
             el().key("call-anchor")
                 .pin(Some(0.0), Some(height * 0.27), Some(0.0), None)
                 .center()
-                .child(viewer::call(model.overlays.device)),
+                .child(viewer::call(model.overlays.device, model.story.0)),
         );
     }
 
@@ -405,7 +405,7 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
         && !model.bare
         && let Some(corner) = viewer::corner(
             model.viewer,
-            (model.turns_to, model.leads_to),
+            (model.phase == Phase::Playing && !model.fixed).then_some((model.turns_to, model.leads_to)),
             model.overlays.device,
             model.story.0,
         )

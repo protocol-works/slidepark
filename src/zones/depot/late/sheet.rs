@@ -17,11 +17,7 @@ pub(crate) const SKY: [f32; 4] = part(0.0, 0.0, 512.0, 160.0);
 pub const LATE_TRAM: [f32; 4] = part(512.0, 0.0, 512.0, 160.0);
 pub const POSTER: [f32; 4] = part(0.0, 160.0, 320.0, 480.0);
 pub const CALENDAR: [f32; 4] = part(320.0, 160.0, 192.0, 256.0);
-pub const TAGS: [[f32; 4]; 3] = [
-    part(320.0, 416.0, 192.0, 80.0),
-    part(320.0, 496.0, 192.0, 80.0),
-    part(320.0, 576.0, 192.0, 80.0),
-];
+pub const TAGS: [[f32; 4]; 2] = [part(320.0, 416.0, 192.0, 80.0), part(320.0, 496.0, 192.0, 80.0)];
 /// Nothing but black enamel.
 pub const DARK: [f32; 4] = part(40.0, 60.0, 16.0, 16.0);
 pub const PAINTED: [f32; 4] = part(608.0, 160.0, 416.0, 480.0);
@@ -35,8 +31,10 @@ pub const CREAM: [f32; 4] = part(512.0, 848.0, 192.0, 176.0);
 pub const TEAL: [f32; 4] = part(704.0, 848.0, 192.0, 176.0);
 /// The sheet beside the curtain, with the bands down it.
 pub const FRONT: [f32; 4] = part(512.0, 160.0, 96.0, 300.0);
-/// The enamel sign on the shelf, and the labels of 1988 for what is not lost yet.
-pub const SIGN: [f32; 4] = part(0.0, 976.0, 512.0, 48.0);
+/// The enamel sign over the shelf, the card that says where the cap is, and the labels of 1988 for what is not lost
+/// yet.
+pub const NAME: [f32; 4] = part(8.0, 981.0, 272.0, 38.0);
+pub const CAP_CARD: [f32; 4] = part(512.0, 460.0, 96.0, 180.0);
 pub const LABELS: [[f32; 4]; 3] = [
     part(896.0, 848.0, 128.0, 58.0),
     part(896.0, 906.0, 128.0, 58.0),
