@@ -101,22 +101,26 @@ pub fn build(set: &mut Set<'_>) {
         );
     }
     mould.ring(front(0.0, HATCH, 0.0), Vec3::Z, 1.0, 0.09);
-    // Between the square shaft and its round rim: a plate with a hole in it.
-    mould.sheet(48, 3, |u, v| {
-        let a = u * std::f32::consts::TAU;
-        let way = Vec2::from_angle(a);
-        let square = (SHAFT + 0.05) / way.x.abs().max(way.y.abs());
-        let r = 0.985 + (square.max(0.99) - 0.985) * v;
-        let at = way * r;
-        (front(at.x, at.y + HATCH, 0.012), [at.x, at.y])
-    });
+    // Between the square shaft and its round rim: a ring of cut stones, as wide as the corners ask for.
+    const STONES: u32 = 18;
+    for k in 0..STONES {
+        let turn = |t: f32| (k as f32 + t) / STONES as f32 * std::f32::consts::TAU;
+        super::set::voussoir(
+            &mut mould,
+            front(0.0, HATCH, 0.0),
+            (Vec3::X, Vec3::Y, Vec3::Z),
+            (0.985, 1.44),
+            (turn(0.012), turn(0.988)),
+            0.045,
+        );
+    }
     roof(&mut stone, &mut mould);
     let (ashlar, dressed) = (set.skins.ashlar, set.skins.stone);
     set.put(stone, ashlar, "terminus-tower", 2);
     set.put(mould, dressed, "terminus-tower-mouldings", 2);
     lived_in(set);
     let mouth = TOWER + Vec3::new(0.0, HATCH, 0.02);
-    super::arches::lining(set, &super::arches::course(mouth, Vec3::Z, 1.0), 2);
+    super::arches::lining(set, &super::arches::course(mouth, Vec3::Z), 2);
 }
 
 /// A steep roof of lead with a ball on it.

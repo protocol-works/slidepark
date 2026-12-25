@@ -32,6 +32,9 @@ const DARKER: [f32; 4] = [1.0, 0.72, 0.60, 0.52];
 /// How deep below its place what a visit brings starts from, and in how many seconds it comes up.
 const DEEP: [f32; 4] = [0.0, 14.0, 21.0, 7.5];
 pub const RISES: f32 = 6.5;
+/// How much more one sees of the first night, once one's eyes are used to it, and when they are.
+const USED: f32 = 0.42;
+const EYES: (f32, f32) = (1.0, 8.0);
 /// Seconds into each visit when that begins: the great clock waits until the roof has closed.
 const COMES: [f32; 4] = [0.0, 0.3, 0.3, 11.6];
 
@@ -70,7 +73,7 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
         2,
     ));
     lamps.push((
-        PointLight::new(plan::CLOCK + Vec3::new(0.0, 3.0, 2.6), 0xffe2b4, 8.0, 14.0),
+        PointLight::new(plan::CLOCK + Vec3::new(0.0, 3.0, 2.6), 0xffe2b4, 5.5, 14.0),
         3,
     ));
     // And one in the slide behind the clock, on whose brass it falls.
@@ -111,10 +114,10 @@ pub fn glows() -> Vec<(PointLight, u8)> {
     [
         (-15.0, 9.0, 0x2fd6b0),
         (-19.0, 3.0, 0xff3a58),
-        (-20.0, 13.0, 0xffb040),
-        (-8.0, 4.0, 0xffb040),
+        (-20.0, 13.0, 0x4a86ff),
+        (-8.0, 4.0, 0x9a6cff),
     ]
-    .map(|(x, z, colour)| (PointLight::new(Vec3::new(x, 5.5, z), colour, 20.0, 17.0), 1))
+    .map(|(x, z, colour)| (PointLight::new(Vec3::new(x, 5.5, z), colour, 18.0, 17.0), 1))
     .to_vec()
 }
 
@@ -207,6 +210,10 @@ impl Show {
                 place.position = Vec3::NEG_Y * below(k, visit, now.here);
             }
         }
+        let used = match visit {
+            0 => 1.0 + USED * ease((now.here - EYES.0) / EYES.1) * burns,
+            _ => 1.0,
+        };
         for (which, bright, from) in &self.lamps {
             if let Some(light) = scene.point_lights_mut().get_mut(*which) {
                 // What stands in the clock comes on when that is there.
@@ -217,12 +224,12 @@ impl Show {
                     std::cmp::Ordering::Equal if *from > 2 => ease((now.here - up(3) + 2.5) / 2.5),
                     _ => 1.0,
                 };
-                light.intensity = bright * burns * there;
+                light.intensity = bright * burns * there * used;
             }
         }
         let (lantern, bright) = self.lantern;
         if let Some(light) = scene.point_lights_mut().get_mut(lantern) {
-            light.intensity = bright * burns;
+            light.intensity = bright * burns * used;
         }
         if let Some(light) = scene.point_lights_mut().get_mut(self.bore) {
             light.intensity = if now.lit == 0 { BORE } else { 0.0 };
@@ -241,8 +248,10 @@ impl Show {
             .show(scene, NIGHTS[visit], 0.15 + 0.10 * visit as f32, time);
         // The more there is to light it, the less of the night's blue is left on the setts.
         if let Some(sky) = &mut scene.hemisphere_light {
-            sky.intensity *= DARKER[visit];
+            sky.intensity *= DARKER[visit] * used;
         }
+        scene.directional_light.intensity *= used;
+        scene.environment_intensity *= used;
         let lamps = 0.35 + 0.35 * visit as f32;
         (self.clouds).show(scene, self.sky.west(), NIGHTS[visit], lamps, time);
         self.quay.show(scene, burns, now.eye);

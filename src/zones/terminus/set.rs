@@ -33,7 +33,7 @@ pub struct Skins {
     pub shell: StandardMaterial,
     /// Leaded glass, which glows as much as the lamps behind it: four pictures in a square.
     pub leaded: StandardMaterial,
-    /// Glass with the lamplight in it, and the enamel of a dial lit from behind.
+    /// Glass, not quite clean, and the enamel of a dial lit from behind.
     pub glass: StandardMaterial,
     pub dial: StandardMaterial,
 }
@@ -82,6 +82,7 @@ impl Skins {
             .texture("links/tube_wall_clean_roughness.jpg", TexKind::Data)?;
         let worn = register(scene, &worn);
         let paint = from(ctx, scene, "links", "tram_paint", 1.4)?;
+        let behind = register(scene, &super::clock::glow());
         Ok(Self {
             leaded,
             setts: StandardMaterial::new([0.44, 0.42, 0.47], 0.0, 0.70)
@@ -91,7 +92,11 @@ impl Skins {
                 .with_rim(0.0),
             stone: from(ctx, scene, "observatory", "dressed", 1.6)?,
             ashlar: from(ctx, scene, "observatory", "ashlar", 2.6)?,
-            kerb: from(ctx, scene, "links", "stone_wall", 3.0)?,
+            kerb: {
+                let mut kerb = from(ctx, scene, "observatory", "dressed", 1.6)?;
+                kerb.color = [1.3; 3];
+                kerb
+            },
             iron: (paint.with_color_hex(0x35584a).with_roughness(0.5)).with_normal_scale(0.45),
             black: (paint.with_color_hex(0x2c3a36).with_roughness(0.62)).with_normal_scale(0.4),
             zinc: (paint.with_color_hex(0xd2dcd8).with_roughness(0.42))
@@ -107,14 +112,15 @@ impl Skins {
                 .with_roughness(0.8)
                 .with_clearcoat(0.35, 0.25)
                 .with_rim(0.0),
-            glass: StandardMaterial::from_hex(0xcfd8cc)
-                .with_roughness(0.55)
+            glass: StandardMaterial::from_hex(0x9fb0a8)
+                .with_roughness(0.22)
                 .with_rim(0.0)
-                .transparent(0.42),
-            dial: StandardMaterial::from_hex(0xffe9c4)
-                .with_roughness(0.4)
+                .transparent(0.11),
+            dial: StandardMaterial::new([1.05, 0.98, 0.86], 0.0, 0.4)
+                .with_albedo_map(behind)
                 .with_rim(0.0)
-                .with_emissive(0.85),
+                .with_emissive_map(behind)
+                .with_emissive(0.70),
         })
     }
 }
@@ -286,6 +292,56 @@ pub fn cut(parts: &mut Parts, size: Vec3, at: Vec3, turn: Quat, own: f32) {
     parts.add(&mesh, Mat4::from_rotation_translation(turn, at));
 }
 
+/// Boards side by side, sawn to a round of radius `r` in the plane of `X` and `Y` round `middle`, from
+/// `deep.0` to `deep.1` along `Z`. The grain runs along each of them, and none is quite like the next.
+pub fn sawn(parts: &mut Parts, count: usize, middle: Vec3, r: f32, deep: (f32, f32)) {
+    /// How often a board is cut across its width, so that its ends follow the round.
+    const CUTS: usize = 4;
+    const GAP: f32 = 0.004;
+    let wide = 2.0 * r / count as f32;
+    for k in 0..count {
+        let own = k as f32 * 0.37;
+        let lift = 0.003 * (k as f32 * 2.3).sin();
+        let from = k as f32 * wide - r + GAP;
+        let edge = |cut: usize| {
+            let x = from + (wide - 2.0 * GAP) * cut as f32 / CUTS as f32;
+            (x, (r * r - x * x).max(0.0).sqrt())
+        };
+        let mut board = Parts::new();
+        for cut in 0..CUTS {
+            let ((a, left), (b, right)) = (edge(cut), edge(cut + 1));
+            let ring = |z: f32| {
+                [(a, -left), (b, -right), (b, right), (a, left)].map(|(x, y)| Vec3::new(x, y, z))
+            };
+            hewn(&mut board, ring(deep.0 + lift), ring(deep.1));
+        }
+        let mut mesh = board.mesh();
+        for vertex in &mut mesh.vertices {
+            let ([x, y, z], [nx, ny, nz]) = (vertex.pos, vertex.normal);
+            // Along the board whichever side of it this is.
+            vertex.uv = if nz.abs() > 0.5 {
+                [x + own, y + own * 2.0]
+            } else if ny.abs() > nx.abs() {
+                [x + own, z]
+            } else {
+                [z + own, y + own * 2.0]
+            };
+        }
+        parts.add(&mesh, Mat4::from_translation(middle));
+    }
+}
+
+/// What [`Parts::turned`] makes of something flat: its picture lies on it from above.
+pub fn plate(parts: &mut Parts, profile: &[(f32, f32)], sides: u32, at: Vec3) {
+    let mut round = Parts::new();
+    round.turned(profile, sides, Vec3::ZERO, Quat::IDENTITY);
+    let mut mesh = round.mesh();
+    for vertex in &mut mesh.vertices {
+        vertex.uv = [vertex.pos[0], vertex.pos[2] + vertex.pos[1]];
+    }
+    parts.add(&mesh, Mat4::from_translation(at));
+}
+
 /// A thin bent bar, straight from point to point: a twentieth of what [`Parts::bent`] costs. Where it goes round
 /// a sharp corner it is made of two.
 pub fn bar(parts: &mut Parts, points: &[Vec3], radius: f32, sides: u32) {
@@ -390,9 +446,12 @@ pub fn voussoir(
 ) {
     let at = |r: f32, a: f32| middle + right * (a.cos() * r) + up * (a.sin() * r);
     let ring = [at(r.0, a.0), at(r.1, a.0), at(r.1, a.1), at(r.0, a.1)];
-    hewn(
+    // Every one of them is cut from another place in the rock.
+    let own = ((a.0 * 7.3 + r.0 * 3.1 + middle.z).sin() * 43_758.547).fract();
+    hewn_at(
         parts,
         ring.map(|p| p - ahead * deep),
         ring.map(|p| p + ahead * deep),
+        own * 1.6,
     );
 }

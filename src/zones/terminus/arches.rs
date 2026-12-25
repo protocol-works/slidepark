@@ -9,26 +9,23 @@ use crate::interact::kit::Parts;
 use crate::zone::yaw_forward;
 
 pub fn build(set: &mut Set<'_>) {
-    let (mut stone, mut mould) = (Parts::new(), Parts::new());
+    let (mut stone, mut mould, mut wedges) = (Parts::new(), Parts::new(), Parts::new());
     for (k, through) in THROUGH.into_iter().enumerate() {
-        raise(&mut stone, &mut mould, arch(k), through);
+        raise([&mut stone, &mut mould, &mut wedges], arch(k), through);
         solids(set, arch(k), through);
     }
     let (ashlar, dressed) = (set.skins.ashlar, set.skins.stone);
     set.put(stone, ashlar, "terminus-arches", 0);
+    let mut pale = dressed;
+    pale.color = [1.25; 3];
+    set.put(wedges, pale, "terminus-wedges", 0);
     set.put(mould, dressed, "terminus-mouldings", 0);
 
     // Out through the first, high up, and out through the second.
     let (mut shell, mut iron) = (Parts::new(), Parts::new());
-    for (k, high) in [(0, HIGH), (1, plan::exits()[1].mouth.y)] {
+    for (k, high) in mouths() {
         let (mouth, ahead) = (arch(k) + Vec3::Y * high, THROUGH[k]);
-        tube(
-            set,
-            &mut shell,
-            &mut iron,
-            (mouth, ahead),
-            if k == 0 { 1.0 } else { -1.0 },
-        );
+        tube(set, &mut shell, &mut iron, &course(mouth, ahead), ahead);
         let across = ahead.cross(Vec3::Y);
         for side in [-1.0, 1.0] {
             let from = mouth + across * side * 0.98;
@@ -55,7 +52,13 @@ pub fn build(set: &mut Set<'_>) {
     let lip = come.position - ahead * 1.2 + Vec3::Y;
     // The hoops of this one are part of what whoever comes down it passes through.
     let mut hoops = Parts::new();
-    tube(set, &mut shell, &mut hoops, (lip, -ahead), 1.0);
+    tube(
+        set,
+        &mut shell,
+        &mut hoops,
+        &laid(lip, -ahead, &COMES),
+        -ahead,
+    );
     let across = ahead.cross(Vec3::Y);
     for side in [-0.75, 0.75] {
         iron.stick(
@@ -73,7 +76,7 @@ pub fn build(set: &mut Set<'_>) {
 }
 
 /// One arch over `foot`, gone through along `ahead`.
-fn raise(stone: &mut Parts, mould: &mut Parts, foot: Vec3, ahead: Vec3) {
+fn raise([stone, mould, wedges]: [&mut Parts; 3], foot: Vec3, ahead: Vec3) {
     let right = ahead.cross(Vec3::Y);
     let turn = Quat::from_rotation_y(crate::zone::yaw_towards(Vec3::ZERO, ahead));
     let half = PIER * 0.5;
@@ -120,7 +123,7 @@ fn raise(stone: &mut Parts, mould: &mut Parts, foot: Vec3, ahead: Vec3) {
         } else {
             (OPENING, OPENING + 0.86, half - 0.04 * (k % 2) as f32)
         };
-        let into = if key { &mut *mould } else { &mut *stone };
+        let into = if key { &mut *mould } else { &mut *wedges };
         voussoir(into, middle, frame, (low, high), (a, b), deep);
         if !key {
             // The moulding round the outside.
@@ -155,21 +158,47 @@ fn solids(set: &mut Set<'_>, foot: Vec3, ahead: Vec3) {
     }
 }
 
-/// The way a slide takes out of sight: from its lip at `mouth` straight on along `ahead` as far as the
-/// rides know of, and then down and aside into the cloud.
-pub fn course(mouth: Vec3, ahead: Vec3, side: f32) -> Vec<Vec3> {
-    let across = ahead.cross(Vec3::Y) * side;
-    let path = [
-        (0.0, 0.0, 0.0),
-        (0.9, 0.0, 0.0),
-        (1.9, 0.02, 0.0),
-        (3.3, 0.35, 0.15),
-        (5.2, 1.3, 0.85),
-        (7.4, 3.3, 2.4),
-        (9.2, 6.5, 4.6),
-        (10.4, 11.0, 7.0),
-    ]
-    .map(|(on, down, aside)| mouth + ahead * on - Vec3::Y * down + across * aside);
+/// The arches a slide goes out through, and how high the middle of its mouth is.
+pub fn mouths() -> [(usize, f32); 2] {
+    [(0, HIGH), (1, plan::exits()[1].mouth.y)]
+}
+
+/// How a slide goes on from its lip: how far on, how far down and how far to the right.
+type Way = [(f32, f32, f32); 8];
+
+/// The one that comes in, seen from its lip.
+const COMES: Way = [
+    (0.0, 0.0, 0.0),
+    (0.9, 0.0, 0.0),
+    (1.9, 0.02, 0.0),
+    (3.3, 0.35, 0.15),
+    (5.2, 1.3, 0.85),
+    (7.4, 3.3, 2.4),
+    (9.2, 6.5, 4.6),
+    (10.4, 11.0, 7.0),
+];
+
+/// Those that go out turn as the rides do (`crate::links::join`) for as long as one can look into them:
+/// a rider would else see the outer wall of this one inside their own. Then it is down into the cloud.
+const GOES: Way = [
+    (0.0, 0.0, 0.0),
+    (1.1, 0.0, 0.0),
+    (2.3, 0.0, 0.0),
+    (3.4, 0.01, 0.13),
+    (4.6, 0.09, 0.66),
+    (6.2, 1.3, 2.0),
+    (8.2, 4.8, 4.2),
+    (9.6, 10.5, 6.8),
+];
+
+/// The way a slide out takes: from its lip at `mouth` straight on along `ahead`, and then out of sight.
+pub fn course(mouth: Vec3, ahead: Vec3) -> Vec<Vec3> {
+    laid(mouth, ahead, &GOES)
+}
+
+fn laid(mouth: Vec3, ahead: Vec3, way: &Way) -> Vec<Vec3> {
+    let across = ahead.cross(Vec3::Y);
+    let path = way.map(|(on, down, aside)| mouth + ahead * on - Vec3::Y * down + across * aside);
     // Rounded off between those.
     let last = path.len() - 1;
     (0..=last * 4)
@@ -187,8 +216,9 @@ pub fn course(mouth: Vec3, ahead: Vec3, side: f32) -> Vec<Vec3> {
         .collect()
 }
 
-/// The wall of a pipe of radius `r` along `path`, seen from `within` or from without.
-pub fn pipe(parts: &mut Parts, path: &[Vec3], r: f32, within: bool) {
+/// The wall of a pipe along `path`, seen from `within` or from without. Its radius goes over from `r.0` at
+/// the one end to `r.1` at the other.
+pub fn pipe(parts: &mut Parts, path: &[Vec3], r: (f32, f32), within: bool) {
     let last = path.len() - 1;
     let along = last as u32;
     let frame = |i: usize| {
@@ -211,23 +241,20 @@ pub fn pipe(parts: &mut Parts, path: &[Vec3], r: f32, within: bool) {
             u0.lerp(u1, t).normalize_or(u0),
         );
         let a = if within { u } else { 1.0 - u } * std::f32::consts::TAU;
-        let at = path[i].lerp(path[i + 1], t) + (right * a.cos() + up * a.sin()) * r;
+        let at = path[i].lerp(path[i + 1], t)
+            + (right * a.cos() + up * a.sin()) * (r.0 + (r.1 - r.0) * v);
         let on = run[i] + (run[i + 1] - run[i]) * t;
         (at, [on / 3.8, if within { u + 0.25 } else { u - 0.25 }])
     });
 }
 
+/// The radius of a slide from outside.
+pub const PIPE: f32 = 0.98;
+
 /// A slide from outside, open at its lip.
-fn tube(
-    set: &mut Set<'_>,
-    shell: &mut Parts,
-    iron: &mut Parts,
-    (mouth, ahead): (Vec3, Vec3),
-    side: f32,
-) {
-    let path = course(mouth, ahead, side);
-    pipe(shell, &path, 0.98, false);
-    shell.ring(mouth, ahead, 0.95, 0.075);
+fn tube(set: &mut Set<'_>, shell: &mut Parts, iron: &mut Parts, path: &[Vec3], ahead: Vec3) {
+    pipe(shell, path, (PIPE, PIPE), false);
+    shell.ring(path[0], ahead, 0.95, 0.075);
     for pair in path.windows(2).step_by(4).skip(1) {
         let way = (pair[1] - pair[0]).normalize_or(ahead);
         // Two flanges, bolted together.
@@ -252,17 +279,22 @@ fn tube(
             iron.stick(at - way * 0.052, at + way * 0.052, 0.013, 6);
         }
     }
-    lining(set, &path, 0);
+    lining(set, path, 0);
 }
 
 /// The inside of a slide: lit at the lip, darker from length to length, and shut where nobody can see any
 /// more, as what is behind it is no part of it.
 pub fn lining(set: &mut Set<'_>, path: &[Vec3], since: usize) {
     let coat = set.skins.shell.with_roughness(0.5);
-    // The first ends where the ride through it begins to be its own.
-    for (from, to, hex) in [(0, 6, 0x6a60b8), (6, 9, 0x352f60), (9, 12, 0x14122a)] {
+    // It narrows to the bore of the rides, or one would see between the two walls.
+    let (wide, bore) = (0.90, 0.815);
+    for (from, to, r, hex) in [
+        (0, 6, (wide, bore), 0x6a60b8),
+        (6, 9, (bore, bore), 0x352f60),
+        (9, 12, (bore, bore), 0x14122a),
+    ] {
         let mut inside = Parts::new();
-        pipe(&mut inside, &path[from..=to], 0.90, true);
+        pipe(&mut inside, &path[from..=to], r, true);
         set.lit(inside, coat.with_color_hex(hex), "terminus-lining", since);
     }
     let mut end = Parts::new();
@@ -273,7 +305,9 @@ pub fn lining(set: &mut Set<'_>, path: &[Vec3], since: usize) {
         path[11],
         Quat::from_rotation_arc(Vec3::Y, way),
     );
+    // As a metal without a colour it does not shine in the lamp before it either.
     let dark = StandardMaterial::from_hex(0x000000)
+        .with_metallic(1.0)
         .with_roughness(1.0)
         .with_rim(0.0);
     set.lit(end, dark, "terminus-lining", since);

@@ -237,7 +237,7 @@ pub fn roles() -> Vec<Role> {
     let wonders = |x: f32, z: f32| (Part::Wonders, v(x, z), MIDDLE);
     let queues = |x: f32, z: f32| (Part::Queues, v(x, z), clock);
     let teal = blouson(0x2aa4ac, 0xd24a92, Bottom::Trousers(0x2aa4ac));
-    let cream = blouson(0xf0ece2, 0xe0683c, Bottom::Trousers(0x86a3bf));
+    let cream = blouson(0xd8c8b0, 0xb8603c, Bottom::Trousers(0x86a3bf));
     let tan = shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72));
     for ((part, at, to), wears, size) in [
         (

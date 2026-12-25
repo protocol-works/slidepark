@@ -8,7 +8,9 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{OPENING, PIER, SPRING, THROUGH, arch};
+use super::apse::{DEEP, apse};
+use super::arches;
+use super::plan::{PIER, THROUGH, arch};
 use super::set::Set;
 use crate::assets::{TexKind, register};
 use crate::interact::kit::Parts;
@@ -16,9 +18,6 @@ use crate::links::whale::shape::{self, Held, Weave};
 use crate::zone::{BuildCtx, BuildResult};
 use crate::zones::whale::body;
 
-/// How deep and how wide they are.
-const DEEP: f32 = 3.3;
-const WIDE: f32 = OPENING + 0.45;
 /// Seconds the galaxy and the film take to go round once.
 const ROUND: [f32; 2] = [76.0, 64.0];
 /// Stars in the galaxy.
@@ -47,37 +46,12 @@ fn frame(k: usize) -> Mat4 {
     Mat4::from_rotation_translation(turn, arch(k) + into * (PIER * 0.5 - 0.02))
 }
 
-/// The wall of a niche: round at the back, with half a dome over it. It is seen from within only, and
-/// `out` metres larger from without.
-fn apse(out: f32) -> Parts {
-    let top = SPRING - 0.1;
-    let mut parts = Parts::new();
-    let on =
-        |a: f32, r: f32| Vec3::new(a.sin() * (WIDE + out) * r, 0.0, -a.cos() * (DEEP + out) * r);
-    let turned = |u: f32| {
-        let u = if out > 0.0 { 1.0 - u } else { u };
-        (u - 0.5) * PI
-    };
-    parts.sheet(28, 1, |u, v| {
-        let at = on(turned(u), 1.0) + Vec3::Y * v * top;
-        (at, [u * 8.0, v * top])
-    });
-    parts.sheet(28, 9, |u, v| {
-        let up = v * FRAC_PI_2;
-        let at = on(turned(u), up.cos()) + Vec3::Y * (top + up.sin() * (WIDE + out));
-        (at, [u * 8.0, top + v * 3.4])
-    });
-    let floor = |u: f32, v: f32| {
-        let u = (u - 0.5) * PI;
-        on(u, v) + Vec3::Y * 0.012
-    };
-    if out <= 0.0 {
-        parts.sheet(20, 3, |u, v| {
-            let at = floor(u, v);
-            (at, [at.x, at.z])
-        });
-    }
-    parts
+/// The slide that goes out through niche `k`, if there is one, as that niche sees it.
+pub(super) fn pipe(k: usize) -> Option<Vec<Vec3>> {
+    let (_, high) = (arches::mouths().into_iter()).find(|(arch, _)| *arch == k)?;
+    let into = frame(k).inverse();
+    let way = arches::course(arch(k) + Vec3::Y * high, THROUGH[k]);
+    Some(way.into_iter().map(|p| into.transform_point3(p)).collect())
 }
 
 /// Somebody's bathrobe, standing up by itself. Its hem is at the origin.
@@ -237,10 +211,10 @@ impl Niches {
             .with_rim(0.0);
         for (k, skin) in [night, velvet, tiles].into_iter().enumerate() {
             let mut wall = Parts::new();
-            wall.add(&apse(0.0).mesh(), frame(k));
+            wall.add(&apse(0.0, pipe(k).as_deref()).mesh(), frame(k));
             set.lit(wall, skin, "terminus-niche", 0);
             let mut back = Parts::new();
-            back.add(&apse(0.12).mesh(), frame(k));
+            back.add(&apse(0.12, pipe(k).as_deref()).mesh(), frame(k));
             let stone = set.skins.ashlar;
             // It keeps the last light out of the room.
             set.put(back, stone, "terminus-apse", 0);
@@ -379,7 +353,7 @@ fn deep_sky(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<(NodeId, N
     Ok((galaxy, whale))
 }
 
-/// The film: a screw of pictures, each lit from behind, leaving room for the slide.
+/// The film: a screw of pictures, each lit from behind.
 fn cutting_room(
     set: &mut Set<'_>,
     ctx: &mut BuildCtx<'_>,
@@ -403,7 +377,17 @@ fn cutting_room(
             a.sin() * (r + out),
         )
     };
-    for k in 0..FRAMES {
+    // None of it is where the slide goes through: it ends under that and begins again over it.
+    let slide = arches::mouths()[1].1;
+    let clear = arches::PIPE + 0.08 + 0.28;
+    let gap = |k: &usize| {
+        let at = |k: usize| on(k as f32, 0.0, 0.0).y - slide;
+        at(k + 1) > -clear && at(*k) < clear
+    };
+    let from = (0..FRAMES).find(gap).unwrap_or(FRAMES);
+    let to = (from..FRAMES).find(|k| !gap(k)).unwrap_or(FRAMES);
+    let shown = || (0..from).chain(to..FRAMES);
+    for k in shown() {
         let (col, row) = ((k % 3) as f32, (k / 3 % 5) as f32);
         let from = k as f32;
         pictures.sheet(4, 1, |u, v| {
@@ -412,21 +396,22 @@ fn cutting_room(
             (at, uv)
         });
     }
-    let last = FRAMES as f32;
-    for (low, high) in [(-0.265, -0.185), (0.185, 0.265)] {
-        for side in [false, true] {
-            strip.sheet(FRAMES as u32 * 4, 1, |u, v| {
-                let u = if side { 1.0 - u } else { u };
-                (
-                    on(u * last, low + (high - low) * v, 0.002),
-                    [u * 80.0, v * 0.1],
-                )
-            });
+    for (from, to) in [(0, from), (to, FRAMES)] {
+        let long = to - from;
+        for (low, high) in [(-0.265, -0.185), (0.185, 0.265)] {
+            for side in [false, true] {
+                strip.sheet(long as u32 * 4, 1, |u, v| {
+                    let k = from as f32 + if side { 1.0 - u } else { u } * long as f32;
+                    let at = on(k, low + (high - low) * v, 0.002);
+                    (at, [k / FRAMES as f32 * 80.0, v * 0.1])
+                });
+            }
         }
     }
     let mut holes: [Parts; RUNS] = std::array::from_fn(|_| Parts::new());
-    for k in 0..FRAMES * 4 {
-        let band = (k * RUNS / (FRAMES * 4)).min(RUNS - 1);
+    let all = (from + FRAMES - to) * 4;
+    for (n, k) in shown().flat_map(|k| k * 4..k * 4 + 4).enumerate() {
+        let band = (n * RUNS / all.max(1)).min(RUNS - 1);
         for y in [-0.225, 0.225] {
             let at = on(k as f32 / 4.0 + 0.125, y, 0.004);
             let out = at.with_y(0.0).normalize_or(Vec3::X);
@@ -475,7 +460,7 @@ fn other_yous(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             .with_normal_map(weave)
             .with_uv_scale(3.4, 3.4)
             .with_roughness(1.0)
-            .with_sheen(0.5, 0.6, 0xffffff)
+            .with_sheen(0.15, 0.7, 0xffffff)
             .with_rim(0.0);
         cloth.double_sided = true;
         cloth
@@ -484,15 +469,15 @@ fn other_yous(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let stands = [
         // Where its hem is, which way is up for it, which way it looks, and its colour.
         (Vec3::new(0.75, 0.0, -1.7), Vec3::Y, Vec3::Z, 0xf4f0e6),
-        (Vec3::new(-2.28, 2.7, -1.0), Vec3::X, Vec3::Z, 0xd23c50),
-        (Vec3::new(2.28, 5.4, -1.0), Vec3::NEG_X, Vec3::Z, 0xf0b428),
+        (Vec3::new(-2.28, 2.7, -1.0), Vec3::X, Vec3::Z, 0x982638),
+        (Vec3::new(2.28, 5.4, -1.0), Vec3::NEG_X, Vec3::Z, 0xc88a20),
         (
             Vec3::new(-0.7, 6.9, -DEEP + 0.25),
             Vec3::Z,
             Vec3::Y,
-            0x2c62c8,
+            0x28509c,
         ),
-        (Vec3::new(0.0, 9.45, -0.9), Vec3::NEG_Y, Vec3::Z, 0x2f9c80),
+        (Vec3::new(0.0, 9.45, -0.9), Vec3::NEG_Y, Vec3::Z, 0x2c7c68),
     ];
     let (mut rugs, mut lamps, mut shades) = (Parts::new(), Parts::new(), Parts::new());
     for (at, up, looks, _) in stands {

@@ -303,6 +303,13 @@ impl Vault {
         }
     }
 
+    /// The hall as a visit finds it, coarser and at rest, for whoever sees it from far off.
+    pub fn distant(set: &mut Set<'_>, group: NodeId, visit: usize) {
+        let meshes = Meshes::new(set, true);
+        let (end, bulbs) = end(set, &meshes, Some(group));
+        end.show(set.scene, bulbs, reach(visit.min(3) as u8, 0.0));
+    }
+
     /// Where the hall has got to `since` seconds after visit `lit` began.
     pub fn show(&self, scene: &mut Scene, lit: u8, since: f32, time: f32) {
         let reach = reach(lit, since);
