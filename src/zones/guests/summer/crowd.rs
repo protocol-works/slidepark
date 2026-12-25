@@ -210,7 +210,8 @@ impl Holiday {
         let [jacket, linen] = shapes::uniform();
         wear(scene, jacket, wardrobe.wool, those(&body, &uniform), true);
         let white = wardrobe.cotton;
-        wear(scene, linen, white, those(&body, &staff), false);
+        let under = |o: &Outfit| uniform(o).map(|_| o.waistcoat.unwrap_or(0xffffff));
+        wear(scene, linen, white, those(&body, &under), false);
         wear(
             scene,
             shapes::glove(1.0, 0.0),
