@@ -99,7 +99,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Yous>)> {
     zone.baked = baked;
     zone.post = crate::vision::without_ghosts(crate::look::with_shafts(
         crate::look::base().with_exposure(1.32),
-        1.1,
+        0.7,
         0.012,
     ));
     zone.shots = shots();

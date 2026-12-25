@@ -73,7 +73,12 @@ impl Rooms {
             // What is thin or small is not to be seen from far off.
             let reach = of.reach().min(DEEP);
             let over = [self.over];
-            for rooms in [&self.ends[0][..reach], &self.ends[1][..reach], &over[..]] {
+            let open = without_near_wall(shape);
+            for (shape, rooms) in [
+                (shape, &self.ends[0][..reach]),
+                (&open, &self.ends[1][..reach]),
+                (shape, &over[..]),
+            ] {
                 for mesh in joined(shape, rooms) {
                     let mut again = twin.clone();
                     again.geometry = Geometry::custom(mesh);
@@ -102,6 +107,22 @@ impl Rooms {
         }
         works.crowd(mesh);
     }
+}
+
+/// `shape` without the wall at its `-Z` end. Of the rooms beyond the other end one only ever sees the back of that,
+/// and the slide one arrives by goes through it.
+fn without_near_wall(shape: &MeshData) -> MeshData {
+    let mut open = shape.clone();
+    let on = |index: &u16| {
+        (shape.vertices.get(usize::from(*index)))
+            .is_some_and(|v| (v.pos[2] + HALF.z).abs() < 1e-3 && v.normal[2] > 0.99)
+    };
+    open.indices = (shape.indices.as_chunks::<3>().0.iter())
+        .filter(|corners| !corners.iter().all(on))
+        .flatten()
+        .copied()
+        .collect();
+    open
 }
 
 /// `shape` once in every one of `rooms`, in as few meshes as there have to be.

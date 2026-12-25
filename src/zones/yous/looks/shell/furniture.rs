@@ -270,6 +270,14 @@ pub(super) fn pipes(s: &mut Shapes) {
         Side::Blue.lies(BRIDGE + 0.3, 0.03, MOAT + 0.6),
     ];
     for (points, side) in [(&pink[..], Side::Pink), (&green[..], Side::Green)] {
+        // It comes up out of the floor, under what works it.
+        s.of(Of::Thin).cone(
+            points[0] + side.down() * 0.03,
+            points[0] - side.down() * 0.005,
+            0.12,
+            0.10,
+            16,
+        );
         for pair in points.windows(2) {
             let (from, to) = (pair[0], pair[1]);
             let long = from.distance(to);
@@ -280,13 +288,13 @@ pub(super) fn pipes(s: &mut Shapes) {
             for k in 0..count {
                 let at = from + way * (long * (k as f32 + 0.5) / count as f32);
                 s.of(Of::Painted(side))
-                    .rod(at - way * 0.14, at + way * 0.14, 0.052, 14);
+                    .rod(at - way * 0.14, at + way * 0.14, 0.052, 12);
                 for end in [-0.15, 0.15] {
                     s.of(Of::Thin).rod(
                         at + way * (end - 0.014),
                         at + way * (end + 0.014),
                         0.058,
-                        14,
+                        12,
                     );
                 }
             }

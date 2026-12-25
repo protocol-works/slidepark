@@ -3,6 +3,7 @@
 use super::*;
 use crate::assets::uv;
 use crate::zones::yous::bath::{COMES, RUNS};
+use crate::zones::yous::looks::mats::PLANK;
 
 /// Slats of green enamel, with two brass handles nobody can lift.
 pub(super) fn shutter(works: &mut Works<'_>, m: &Mats) -> NodeId {
@@ -99,9 +100,12 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
         let z = (k as f32 + 0.5) * long / count as f32;
         let board = Vec3::new(BRIDGE * 2.0, 0.045, long / count as f32 - 0.012);
         let mut mesh = uv::rounded_box_m(board, 0.008, 1);
-        // The grain runs along a board, and no two are of the same piece of it.
+        // The paint is worn off along the middle, where one walks, and each lies within one of the five boards of the
+        // picture, so that no joint of those runs across it.
+        let aside = PLANK * 0.5 - BRIDGE + ((k * 7 % 5) as f32 - 2.0) * 0.035;
+        let within = PLANK / 5.0 * ((k * 2 % 5) as f32 + 0.05 + 0.38 * (k / 5 % 2) as f32);
         for v in &mut mesh.vertices {
-            v.uv = [v.uv[0] + k as f32 * 0.61, v.uv[1] + k as f32 * 0.25];
+            v.uv = [v.uv[0] + aside, v.uv[1] + within];
         }
         boards.add(&mesh, Mat4::from_translation(Vec3::new(0.0, 0.097, z)));
     }
@@ -132,7 +136,6 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
     }
     let foot = Vec3::new(BRIDGE + 0.55, 0.0, MOAT + 0.6);
     posts.rod(at(foot.x, 0.0, foot.z), at(foot.x, 0.95, foot.z), 0.035, 10);
-    works.mover(posts.mesh(), m.brass, "yous-bridge-posts");
     let turn = Side::Blue.turn().inverse() * Quat::from_rotation_x(-0.35);
     let middle = at(foot.x, 1.22, foot.z);
     let mut board = Parts::new();
@@ -148,7 +151,40 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
     back.cuboid(Vec3::new(0.64, 0.64, 0.02), Vec3::ZERO, Quat::IDENTITY);
     let back = works.mover(back.mesh(), m.enamel(), "yous-sign-back");
     put(works.scene, back, middle, turn);
+    sign_frame(
+        &mut posts,
+        0.64,
+        Mat4::from_rotation_translation(turn, middle),
+    );
+    works.mover(posts.mesh(), m.brass, "yous-bridge-posts");
     bridge
+}
+
+/// What holds a sign of `wide` metres behind, with its front along `+Z`: a rim, and two battens that are riveted to it.
+fn sign_frame(parts: &mut Parts, wide: f32, place: Mat4) {
+    let half = wide * 0.5;
+    for end in [-1.0_f32, 1.0] {
+        let long = wide + 0.024;
+        let high = end * wide * 0.28;
+        for (size, off) in [
+            (Vec3::new(long, 0.014, 0.034), Vec3::Y * end * half),
+            (Vec3::new(0.014, long, 0.034), Vec3::X * end * half),
+            (
+                Vec3::new(wide - 0.02, 0.04, 0.012),
+                Vec3::new(0.0, high, -0.015),
+            ),
+        ] {
+            parts.add(&uv::box_m(size), place * Mat4::from_translation(off));
+        }
+        for x in [-0.40, 0.40] {
+            let rivet = Mat4::from_scale_rotation_translation(
+                Vec3::new(0.012, 0.012, 0.007),
+                Quat::IDENTITY,
+                Vec3::new(x * wide, high, -0.021),
+            );
+            parts.add(&sphere_mesh(1.0, 4, 7), place * rivet);
+        }
+    }
 }
 
 /// The bowl on three chains. It has a dent as large as a ball in the middle, with the ball's stripes painted in it.
@@ -212,10 +248,13 @@ pub(super) fn bowl(works: &mut Works<'_>, m: &Mats) -> NodeId {
     board.card(at, right * 1.15, up * 1.15, [0.0, 0.0, 1.0, 1.0]);
     works.mover(board.mesh(), m.sign, "yous-sign");
     let mut back = Parts::new();
-    back.cuboid(
-        Vec3::new(1.17, 1.17, 0.02),
-        at - Vec3::Z * 0.014,
-        Quat::IDENTITY,
+    let behind = at - Vec3::Z * 0.014;
+    back.cuboid(Vec3::new(1.17, 1.17, 0.02), behind, Quat::IDENTITY);
+    let turn = Side::Green.turn().inverse();
+    sign_frame(
+        &mut back,
+        1.17,
+        Mat4::from_rotation_translation(turn, behind),
     );
     works.mover(back.mesh(), m.enamel(), "yous-sign-back");
     node
@@ -320,7 +359,7 @@ pub(super) fn plate(works: &mut Works<'_>, m: &Mats, side: Side) -> NodeId {
         Vec3::ZERO,
         Quat::IDENTITY,
     );
-    let node = works.mover(glass.mesh(), glow(side, false), "yous-plate");
+    let node = works.mover(glass.mesh(), glow(side, false, SHINES), "yous-plate");
     put(works.scene, node, plan::plate(side), side.turn().inverse());
     let mut rim = Parts::new();
     rim.turned(
