@@ -304,6 +304,9 @@ pub struct FilmSet {
     pub reach: Option<f32>,
     /// How much farther beside them than elsewhere one may look and still take them, in metres.
     pub grasp: f32,
+    /// How much larger than it is a ball is held to be here, in metres: farther out and lower, out of the way of
+    /// what one looks at.
+    pub bulky: f32,
     /// What is special about the room.
     pub machine: Option<Shared<dyn Machine + Send + Sync>>,
 }

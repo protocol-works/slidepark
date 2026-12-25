@@ -144,10 +144,13 @@ impl Play {
             Hands::Carrying { item, grip } => {
                 let item = *item;
                 if let Some(def) = gameplay.items.get(item) {
+                    let bulky = (gameplay.film.as_ref())
+                        .filter(|_| def.nature.ball)
+                        .map_or(0.0, |set| set.bulky);
                     grip.step(
                         dt,
                         &view,
-                        carry::sweep_radius(def.half),
+                        carry::sweep_radius(def.half) + bulky,
                         def.hold,
                         runtime.props(),
                     );
