@@ -215,7 +215,7 @@ impl Abroad {
             if let Some(shader) = scene.shader_mut(node) {
                 shader.uniforms[0] = [1.0, self.phase, 1.0, 0.0];
                 shader.uniforms[STROKE][1] = 0.22;
-                shader.uniforms[4] = [time, 0.86, 0.0, 0.0];
+                shader.uniforms[4] = [time, 0.45, 0.0, 0.0];
             }
         }
     }

@@ -70,11 +70,10 @@ pub fn add(
     let mut of = |scene: &mut Scene, dir: &str, name: &str, tile: f32| {
         (ctx.assets.material(scene, dir, name, tile)).map(|look| look.with_rim(0.0))
     };
-    let turf = of(scene, "greenhouse", "grass", 2.2)?.with_color_hex(0x98b4a6);
     let sand = of(scene, "links", "beach_sand", 2.6)?.with_color_hex(0xf2e2c4);
     let tiles = of(scene, "deep-end", "deck", 2.0)?;
     let coat = of(scene, "links", "tram_paint", 1.4)?;
-    let stone = of(scene, "pier", "rock", 3.4)?.with_color_hex(0xfff2e6);
+    let [turf, stone] = turf_and_stone(scene, ctx)?;
     for (index, island) in ISLANDS.iter().enumerate() {
         let ground = land::ground(island, index as u32, hole(index));
         colliders.push(Collider::Mesh {
@@ -100,32 +99,88 @@ pub fn add(
     let far = tufts(scene, ctx)?;
     let hedges = hedges(scene, colliders);
 
-    // Far off, the same three over and over.
-    let models: Vec<[Geometry; 2]> = MODELS
-        .iter()
-        .map(|index| {
-            let whole = land::ground(&ISLANDS[*index], 40 + *index as u32, None);
-            [Geometry::custom(whole.top), Geometry::custom(whole.rock)]
-        })
-        .collect();
     let mut dry = Vec::from(hedges);
     dry.push(far);
-    for (model, pair) in models.iter().enumerate() {
-        let places: Vec<Transform> = (FAR.iter().enumerate())
-            .filter(|(k, _)| k % models.len() == model)
-            .map(|(k, _)| hangs(k))
+    // Far off, the same three over and over.
+    for (model, index) in MODELS.into_iter().enumerate() {
+        let places = (0..FAR.len())
+            .filter(|k| k % MODELS.len() == model)
+            .map(hangs)
             .collect();
-        for (geometry, look) in pair.iter().zip([turf, stone]) {
-            let many = InstancedMesh::from_transforms(geometry.clone(), look, places.clone())
-                .with_name("far-islands")
-                .with_cast_shadow(false)
-                .with_pickable(false)
-                .with_frustum_culled(false);
-            dry.push(scene.add_instanced_mesh(many));
-        }
+        dry.extend(copies(scene, index, places, [turf, stone]));
     }
     dry.extend(relics(scene, coat));
     Ok(dry)
+}
+
+/// The park as one sees it from the slides that lead into it and out of it: six of its islands, far off
+/// round `middle`, which is as high as the top of the cloud. None comes near the `way` of the slide.
+pub fn from_afar(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    middle: Vec3,
+    way: &[Vec3],
+) -> BuildResult<Vec<NodeId>> {
+    /// Which way each is, in degrees, how far, how high, and how large.
+    const ROUND: [(f32, f32, f32, f32); 6] = [
+        (15.0, 78.0, 9.0, 1.6),
+        (72.0, 120.0, 20.0, 2.4),
+        (128.0, 84.0, 8.0, 1.4),
+        (196.0, 135.0, 26.0, 2.6),
+        (251.0, 92.0, 11.0, 1.8),
+        (308.0, 112.0, 17.0, 2.2),
+    ];
+    const CLEAR: f32 = 55.0;
+    let [turf, stone] = turf_and_stone(scene, ctx)?;
+    let places: Vec<Transform> = (ROUND.iter().enumerate())
+        .map(|(k, &(turn, mut far, high, size))| {
+            let out = Vec2::from_angle(turn.to_radians());
+            let at = |far: f32| middle + Vec3::new(out.x * far, high, out.y * far);
+            while far < 240.0 && way.iter().any(|on| on.distance(at(far)) < CLEAR) {
+                far += 10.0;
+            }
+            let roll = |j: u32| hash(k as u32, 880 + j);
+            Transform::from_translation(at(far))
+                .with_rotation(Quat::from_rotation_y(roll(1) * TAU))
+                .with_scale(Vec3::new(1.0 + 0.4 * roll(2), 1.0, 1.0 + 0.3 * roll(3)) * size)
+        })
+        .collect();
+    let mut nodes = Vec::new();
+    for (k, index) in [LAWN, 1].into_iter().enumerate() {
+        let own = places.iter().skip(k).step_by(2).copied().collect();
+        nodes.extend(copies(scene, index, own, [turf, stone]));
+    }
+    Ok(nodes)
+}
+
+fn turf_and_stone(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<[StandardMaterial; 2]> {
+    let mut of = |dir: &str, name: &str, tile: f32, colour: u32| {
+        let look = ctx.assets.material(scene, dir, name, tile)?;
+        BuildResult::Ok(look.with_rim(0.0).with_color_hex(colour))
+    };
+    Ok([
+        of("greenhouse", "grass", 2.2, 0x98b4a6)?,
+        of("pier", "rock", 3.4, 0xfff2e6)?,
+    ])
+}
+
+/// Copies of island `index` at `places`, its top and its rock.
+fn copies(
+    scene: &mut Scene,
+    index: usize,
+    places: Vec<Transform>,
+    looks: [StandardMaterial; 2],
+) -> [NodeId; 2] {
+    let whole = land::ground(&ISLANDS[index], 40 + index as u32, None);
+    let [top, rock] = looks;
+    [(whole.top, top), (whole.rock, rock)].map(|(mesh, look)| {
+        let many = InstancedMesh::from_transforms(Geometry::custom(mesh), look, places.clone())
+            .with_name("far-islands")
+            .with_cast_shadow(false)
+            .with_pickable(false)
+            .with_frustum_culled(false);
+        scene.add_instanced_mesh(many)
+    })
 }
 
 /// Roots and broken pipes that hang out of the rock under the edges.
@@ -184,11 +239,11 @@ fn tufts(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
     let look = StandardMaterial::new([0.50, 0.60, 0.60], 0.0, 0.9)
         .with_albedo_map(picture)
         .with_alpha_cutoff(0.42)
-        .with_double_sided(true)
         .with_rim(0.0);
-    // Two cards across each other, their foot at the origin.
+    // Three cards across each other, their foot at the origin. Each is seen from one side only: on the
+    // back of a card the light would come from below, out of the ground.
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    for turn in [0.0, 1.05, 2.1_f32] {
+    for turn in [0.0, TAU / 3.0, TAU / 1.5] {
         let side = Vec3::new(turn.cos(), 0.0, turn.sin());
         // As the turf they stand in, all of them alike.
         let n = Vec3::Y.to_array();
