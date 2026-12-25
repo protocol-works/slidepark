@@ -16,6 +16,8 @@ const HIGH: f32 = 2.3;
 /// Half of how wide it is, and how far its shoulders are clipped.
 const HALF: f32 = 0.45;
 const SHOULDER: f32 = 0.10;
+/// From where to where along X the slide goes over it.
+const SLIDE: (f32, f32) = (5.0, 7.0);
 /// How much of a hedge a repeat of its leaves shows, in metres.
 const LEAVES: f32 = 0.9;
 
@@ -63,8 +65,8 @@ pub fn build(works: &mut Works<'_>, left: f32, right: f32) {
     for ((a, b), foot, high) in [
         (line(left - 0.75, from), 0.0, HIGH),
         (line(from, to), 0.34, HIGH),
-        (line(to, 5.0), 0.0, HIGH),
-        (line(7.0, right + 0.95), 0.0, HIGH),
+        // Under the slide as well, which goes over it.
+        (line(to, right + 0.95), 0.0, HIGH),
         (
             (
                 Vec3::new(left - 0.3, 0.0, 0.0),
@@ -83,16 +85,26 @@ pub fn build(works: &mut Works<'_>, left: f32, right: f32) {
         ),
     ] {
         own.run(a, b, foot, high);
-        works.solids.push(Collider::aabb(
-            a.min(b) - Vec3::new(0.40, if foot > 0.0 { take::DEEP } else { 0.0 }, 0.40),
-            a.max(b) + Vec3::new(0.40, 9.0, 0.40),
-        ));
+        // Nobody leaps over it either, but where the slide goes over it that is open.
+        let (low, high) = (a.min(b), a.max(b));
+        let under = low.x < SLIDE.0 && high.x > SLIDE.1;
+        let pieces = if under {
+            [
+                Some((low, high.with_x(SLIDE.0 - 0.40), 9.0)),
+                Some((low.with_x(SLIDE.0), high.with_x(SLIDE.1), 4.0)),
+                Some((low.with_x(SLIDE.1 + 0.40), high, 9.0)),
+            ]
+        } else {
+            [Some((low, high, 9.0)), None, None]
+        };
+        let deep = if foot > 0.0 { take::DEEP } else { 0.0 };
+        for (low, high, tall) in pieces.into_iter().flatten() {
+            works.solids.push(Collider::aabb(
+                low - Vec3::new(0.40, deep, 0.40),
+                high + Vec3::new(0.40, tall, 0.40),
+            ));
+        }
     }
-    // The gap that the slide goes through.
-    works.solid(
-        Vec3::new(5.0, 0.0, DEEP - 0.7),
-        Vec3::new(7.0, 4.0, DEEP - 0.3),
-    );
     let m = works.m;
     works.fix(own.body, m.leaves, "cutting-hedge");
     let sprigs = works.trinket(own.sprigs, m.sprigs, "cutting-bushes");

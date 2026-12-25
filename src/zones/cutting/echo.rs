@@ -404,7 +404,7 @@ impl Echo {
         };
 
         // The diver. The fan stands over the water, so that the way up goes on under it.
-        let t = room.t(Bay::Pool);
+        let t = room.shown(Bay::Pool);
         let dive = |slot: usize| {
             let (arm, index) = (slot / DIVES, slot % DIVES);
             if arm > 0 && fan < 0.01 {
@@ -455,7 +455,7 @@ impl Echo {
         });
 
         // What the wind has. It winds up round the middle of the deck, further the higher it is.
-        let t = room.t(Bay::Deck);
+        let t = room.shown(Bay::Deck);
         let gone = room.let_go();
         let wound = |pose: Pose3, k: f32| {
             let high = pose.position.y - LEDGE;
@@ -495,12 +495,12 @@ impl Echo {
             let own = ease(trail * 1.5 - 0.5 * k, 0.0, 1.0) * ease(t - then, 0.05, 0.3);
             // And where it will go, the other way round, for whoever leaves it hanging.
             let own = own.max(ease(ahead * 1.5 - 0.5 * (1.0 - k), 0.0, 1.0));
-            let pose = gust::flyer(gust::CARPET, then);
+            let pose = room.bed_at(then);
             Some((pose, Vec3::splat(own * (0.86 - 0.22 * k)), k))
         });
 
         // The key. Whoever has taken it out of its moment has that moment, and so it stays.
-        let t = room.t(Bay::Tower).max(room.took());
+        let t = room.shown(Bay::Tower).max(room.took());
         let falls = tower::falls();
         put(self.keys, &mut |slot| {
             let (way, index) = (slot / KEYS, slot % KEYS);

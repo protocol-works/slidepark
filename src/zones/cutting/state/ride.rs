@@ -36,21 +36,45 @@ impl Cutting {
         Self::over_nothing(feet) == Some(Bay::Pool) && (-0.10..0.06).contains(&feet.y)
     }
 
-    /// The take that runs back for whoever is here with the diamond on, and how far it does so at most.
-    /// Out of the picture it is all of them, and one watches them go; in the picture it is only the one
-    /// that has hold of somebody. For good it is only for whom it takes along (see [`super::looks`]).
+    /// Whether the take of `bay` runs back for whoever is here with the diamond on: all of them for whoever stands on
+    /// the ground of the picture, and what has come down goes back up without them; for whoever stands on something
+    /// it is only the one that has hold of them. For good it is only for whom it takes along (see [`super::looks`]).
     pub(super) fn runs_back(&self, bay: Bay) -> bool {
         let Some(feet) = self.feet else {
             return true;
         };
         match self.hold {
-            Hold::Rides(_) | Hold::Treads => bay == Bay::Pool,
+            Hold::Rides(_) => bay == Bay::Pool,
+            // The airbed does not stay behind over the water, but what hangs up there waits for them.
+            Hold::Treads => {
+                bay == Bay::Pool
+                    || (bay == Bay::Deck && self.reels[bay as usize].turned() > gust::GUST)
+            }
             Hold::Flies => bay == Bay::Deck,
-            // Whoever stands on something of a take is in that, wherever it hangs.
-            Hold::Firm | Hold::LetDown(..) => (self.stood_on(feet).map(bay_of))
-                .or_else(|| Bay::at(feet))
-                .is_none_or(|own| own == bay),
+            Hold::Boards(..) => false,
+            Hold::Firm | Hold::LetDown(..) => self.held_by(feet).is_none_or(|own| own == bay),
         }
+    }
+
+    /// The take that whoever stands at `feet` is in: whoever stands on something of one is in that, wherever it
+    /// hangs, and whoever is on the ground is in none of them.
+    fn held_by(&self, feet: Vec3) -> Option<Bay> {
+        let over = Self::over_nothing(feet).filter(|_| !Self::on_water(feet));
+        let up = Bay::at(feet).filter(|_| feet.y > LEDGE - 0.3);
+        (self.stood_on(feet).map(bay_of)).or(over).or(up)
+    }
+
+    /// Whether the take of `bay` has somebody now, whom it takes back with it to what takes them on.
+    pub(super) fn takes_along(&self, bay: Bay) -> bool {
+        self.feet.is_some_and(|feet| {
+            let own = match self.hold {
+                Hold::Rides(_) => Some(Bay::Pool),
+                Hold::Flies => Some(Bay::Deck),
+                Hold::Treads | Hold::Boards(..) => None,
+                Hold::Firm | Hold::LetDown(..) => self.held_by(feet),
+            };
+            own == Some(bay) && self.stops(bay, feet) > 0.0
+        })
     }
 
     /// The moment before which the take of `bay` does not run back for whoever stands at `feet`, in
@@ -60,7 +84,10 @@ impl Cutting {
         let on = match bay {
             Bay::Pool => matches!(self.hold, Hold::Rides(_)).then_some(SPRING),
             // What hangs in the wind, for whoever flies there and whoever is on the deck.
-            Bay::Deck => (self.hold == Hold::Flies || high(LEDGE)).then_some(gust::GUST),
+            Bay::Deck => {
+                let there = matches!(self.hold, Hold::Flies | Hold::Treads);
+                (there || high(LEDGE)).then_some(gust::GUST)
+            }
             // The water in the slide. Whoever has the key has no use for anything before that.
             Bay::Tower => {
                 let use_of = high(TOP) || self.unlocked || self.loans.key.is_kept();
@@ -129,31 +156,6 @@ impl Cutting {
             .map(|(index, _)| index)
     }
 
-    /// Whether `feet` are on the airbed that the gust has carried out over the pool.
-    pub(super) fn aboard(&self, feet: Vec3) -> bool {
-        let t = self.t(Bay::Deck);
-        t > gust::GUST + 0.02 && Self::on_bed(feet, t, 0.12) && self.off_bed(feet).y > -0.12
-    }
-
-    /// Whether `feet` are on that airbed or in a leap over it, once it has left the deck.
-    pub(super) fn over_bed(&self, feet: Vec3) -> bool {
-        let t = self.t(Bay::Deck);
-        t > gust::GUST + 0.3 && Self::on_bed(feet, t, 1.2) && self.off_bed(feet).y > -0.25
-    }
-
-    /// Where `feet` are, seen from the middle of that airbed.
-    fn off_bed(&self, feet: Vec3) -> Vec3 {
-        feet - gust::flyer(gust::CARPET, self.t(Bay::Deck)).position
-    }
-
-    /// Whether `feet` are over that airbed at `t` or `high` over it at most.
-    fn on_bed(feet: Vec3, t: f32, high: f32) -> bool {
-        let off = feet - gust::flyer(gust::CARPET, t).position;
-        let own = Quat::from_rotation_y(-gust::heading(gust::CARPET)) * off;
-        let reach = gust::BED + Vec2::splat(RADIUS * 0.7);
-        own.x.abs() < reach.x && own.z.abs() < reach.y && off.y < high
-    }
-
     /// Where the upper side of thing `index` is and how far it reaches, if it bears somebody now.
     pub(super) fn bears(&self, index: usize) -> Option<(Vec3, f32)> {
         let bay = bay_of(index);
@@ -162,8 +164,10 @@ impl Cutting {
             // Already while it is under the water.
             return Some((take::lump(index, t), WIDE.1));
         }
-        if self.hold == Hold::Flies && index == FLYERS + gust::CARPET {
-            return perch(index, t);
+        if index == FLYERS + gust::CARPET {
+            let (_, wide) = perch(index, t)?;
+            let there = self.hold == Hold::Flies || self.stands(bay);
+            return there.then(|| (self.bed().position, wide));
         }
         perch(index, t).filter(|_| self.stands(bay))
     }
@@ -176,17 +180,15 @@ impl Cutting {
         };
         let over = Self::over_nothing(feet);
         self.hold = match self.hold {
+            Hold::Boards(from, since) => Hold::Boards(from, since),
             Hold::Firm | Hold::Treads if self.aboard(feet) && beside => Hold::Flies,
             // The water may do what it likes under that.
             Hold::Firm if self.aboard(feet) && self.stands(Bay::Deck) => Hold::Firm,
-            Hold::Flies => {
-                let on = Self::on_bed(feet, self.t(Bay::Deck), 1.2) && self.off_bed(feet).y > -0.25;
-                match (on, self.stands(Bay::Deck)) {
-                    (true, stands) if beside || !stands => Hold::Flies,
-                    (false, false) if over.is_some() => Hold::LetDown(feet.y, 0.0),
-                    _ => Hold::Firm,
-                }
-            }
+            Hold::Flies => match (self.has(feet), self.stands(Bay::Deck)) {
+                (true, stands) if beside || !stands => Hold::Flies,
+                (false, false) if over.is_some() => Hold::LetDown(feet.y, 0.0),
+                _ => Hold::Firm,
+            },
             Hold::Firm | Hold::Treads => match over {
                 Some(Bay::Pool) if beside && self.lifts(feet).is_some() => {
                     self.lifts(feet).map_or(Hold::Firm, Hold::Rides)

@@ -109,13 +109,16 @@ pub fn chain(works: &mut Works<'_>) -> [NodeId; 2] {
     })
 }
 
+/// Where one looks at the ladder of the lifeguard's chair.
+pub const LADDER: Vec3 = Vec3::new(5.05, 0.75, -2.80);
+
 /// The lifeguard's chair, with the hook for the key.
 pub fn chair(works: &mut Works<'_>) {
     let at = Vec3::new(4.95, 0.0, -3.15);
     let mut chair = Parts::new();
     let corner = |x: f32, z: f32, y: f32| {
-        // The legs lean together.
-        let k = 1.0 - 0.18 * y / 1.7;
+        // The legs lean together, and end under the seat.
+        let k = 1.0 - 0.32 * y / 1.7;
         at + Vec3::new(x * 0.40 * k, y, z * 0.40 * k)
     };
     for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
@@ -123,7 +126,26 @@ pub fn chair(works: &mut Works<'_>) {
     }
     for k in 0..5 {
         let y = 0.28 + 0.29 * k as f32;
-        chair.rod(corner(-1.0, 1.0, y), corner(1.0, 1.0, y), 0.02, 8);
+        let (left, right) = (corner(-1.0, 1.0, y), corner(1.0, 1.0, y));
+        match k {
+            // Its ladder is no way up: one rung has snapped, one hangs by one end, and one is gone.
+            1 => {
+                chair.rod(left, left.lerp(right, 0.30) - Vec3::Y * 0.05, 0.02, 8);
+                chair.rod(right, right.lerp(left, 0.18) - Vec3::Y * 0.02, 0.02, 8);
+            }
+            2 => {
+                let hangs = left + Vec3::new(0.10, -0.50, 0.03);
+                chair.rod(left, hangs, 0.02, 8);
+            }
+            3 => {
+                for (end, other) in [(left, right), (right, left)] {
+                    chair.rod(end, end.lerp(other, 0.06), 0.02, 8);
+                }
+            }
+            _ => {
+                chair.rod(left, right, 0.02, 8);
+            }
+        }
         if k % 2 == 1 {
             for x in [-1.0, 1.0] {
                 chair.rod(corner(x, -1.0, y), corner(x, 1.0, y), 0.018, 8);

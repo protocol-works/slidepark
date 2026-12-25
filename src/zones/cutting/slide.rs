@@ -460,7 +460,7 @@ fn mouth(works: &mut Works<'_>) {
 impl Slide {
     /// Draws the moment that `room` has come to.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
-        let t = room.t(Bay::Tower);
+        let t = room.shown(Bay::Tower);
         let open = room.chain();
         for (node, side) in self.chain.into_iter().zip([-1.0_f32, 1.0]) {
             if let Some(place) = scene.transform_mut(node) {

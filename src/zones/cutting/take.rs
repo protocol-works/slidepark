@@ -43,14 +43,14 @@ pub const WIDE: (f32, f32) = (0.52, 0.52);
 pub const BALL: f32 = 0.42;
 
 /// How far round the crown a lump of it stands, in degrees from the side of the ledge towards who
-/// turns the wheel, and how high. The ledge is far too high to leap to from the last; but it is on that one
-/// that an airbed comes to rest which the gust has carried out over the pool.
+/// turns the wheel, and how high: a rim one steps up on, and nobody takes it for the way to the ledge. It is on the
+/// last that an airbed comes to rest which the gust has carried out over the pool.
 const ROUND: [(f32, f32); RIM] = [
-    (167.0, 0.36),
-    (132.0, 0.68),
-    (97.0, 0.92),
-    (62.0, 1.05),
-    (27.0, 1.12),
+    (167.0, 0.24),
+    (132.0, 0.31),
+    (97.0, 0.37),
+    (62.0, 0.42),
+    (27.0, 0.46),
 ];
 /// How far from the middle it leaves the water, and how far it is at its highest.
 const OUT: (f32, f32) = (1.25, 2.0);
@@ -118,6 +118,13 @@ pub fn lump(index: usize, t: f32) -> Vec3 {
     thrown(index).at(t).0
 }
 
+/// How high the crown holds up at `t` what lies on it, or on the water where there is none of it.
+pub fn holds(t: f32) -> f32 {
+    /// How thick that is.
+    const THICK: f32 = 0.12;
+    lump(RIM - 1, t).y.max(0.0) + THICK
+}
+
 /// When lump `index` is back at the height of the water.
 pub fn lands(index: usize) -> f32 {
     let throw = thrown(index);
@@ -159,22 +166,22 @@ pub fn stem(index: usize, t: f32) -> Option<(Vec3, Vec3, f32)> {
 /// wheel, where one climbs, and higher than anybody behind that.
 fn stands(round: f32) -> f32 {
     const HIGH: [(f32, f32); 12] = [
-        (15.0, 0.84),
-        (50.0, 0.74),
-        (85.0, 0.66),
-        (120.0, 0.56),
-        (155.0, 0.62),
-        (185.0, 1.30),
+        (15.0, 0.38),
+        (50.0, 0.34),
+        (85.0, 0.32),
+        (120.0, 0.28),
+        (155.0, 0.34),
+        (185.0, 1.10),
         (212.0, 1.95),
         (240.0, 2.75),
         (270.0, 3.05),
         (300.0, 2.45),
         (330.0, 1.35),
-        (375.0, 0.84),
+        (375.0, 0.38),
     ];
     let round = (round - 15.0).rem_euclid(360.0) + 15.0;
     let high = HIGH.windows(2).find(|pair| round <= pair[1].0);
-    high.map_or(0.84, |pair| {
+    high.map_or(0.38, |pair| {
         let k = (round - pair[0].0) / (pair[1].0 - pair[0].0);
         let k = k * k * (3.0 - 2.0 * k);
         pair[0].1 + (pair[1].1 - pair[0].1) * k
@@ -352,12 +359,13 @@ pub fn ball(t: f32) -> Pose3 {
     const FLOATS: f32 = 0.62 * BALL;
     const LIES: [Vec3; 3] = [
         Vec3::new(-3.75, FLOATS, -4.95),
-        Vec3::new(-1.92, FLOATS, -3.3),
+        // Clear of the airbed that comes down next to it.
+        Vec3::new(-1.92, FLOATS, -3.50),
         Vec3::new(-0.98, FLOATS, -2.7),
     ];
     const FIRST: (f32, f32) = (5.4, 7.6);
     /// Its middle at its highest the second time: its top is one step of the way up.
-    const TOP: f32 = 1.86 - BALL;
+    const TOP: f32 = 1.98 - BALL;
     let throw = |from: Vec3, to: Vec3, top: f32, when: f32| Throw {
         top: from.midpoint(to).with_y(top),
         when,

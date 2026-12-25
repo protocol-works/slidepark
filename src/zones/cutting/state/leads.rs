@@ -14,12 +14,11 @@ pub const HANGS: f32 = 15.0;
 /// anything is said of that; and after how long, or how many leaps, there it is said more plainly.
 pub const TRIES: f32 = 4.0;
 pub const WAITS: f32 = 4.0;
-pub const LONGER: f32 = 15.0;
 pub const LEAPS: u8 = 2;
 /// How many of the lumps of the crown count as its end.
 const LAST: usize = 3;
 /// How near to a moment the take stands there.
-const NEAR: f32 = 0.3;
+pub const NEAR: f32 = 0.3;
 
 /// What somebody knows of the splash as a way up.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,11 +50,9 @@ pub struct Leads {
     pub leaps: u8,
     /// Whether they stand on it now.
     aboard: bool,
-    /// How much of the way it took shows, how much of the way it will take, and how much of the splash that it would
-    /// have to lie on.
+    /// How much of the way it took shows, and how much of the way it will take.
     trail: f32,
     ahead: f32,
-    missed: f32,
 }
 
 impl Cutting {
@@ -67,7 +64,7 @@ impl Cutting {
     /// Moves on what the room knows of whoever is here, and what it shows them.
     pub(super) fn lead(&mut self, dt: f32) {
         let t = self.t(Bay::Deck);
-        let down = self.stands_at(Bay::Deck, gust::DOWN);
+        let down = self.bed_is_down();
         if let Some(feet) = self.feet {
             self.climbs(feet, dt);
         }
@@ -75,21 +72,18 @@ impl Cutting {
         if self.feet.is_some() && !up && self.stands_at(Bay::Deck, gust::GUST) {
             self.leads.hung += dt;
         }
-        let crown = self.stands_at(Bay::Pool, take::CROWN);
 
         let shows = t > gust::GUST + 0.6 && self.used[Bay::Deck as usize];
         let trail = down || (shows && self.leads.trail > 0.0);
         // From where it hangs until it is there.
         let goes = (gust::GUST - NEAR..gust::DOWN - NEAR).contains(&t);
         let ahead = goes && !up && self.leads.hung > HANGS;
-        let missed = down && !crown && !self.beside;
         let eased = |now: f32, there: bool| {
             let to = if there { 1.0 } else { 0.0 };
             now + (to - now).clamp(-1.2 * dt, 0.45 * dt)
         };
         self.leads.trail = eased(self.leads.trail, trail);
         self.leads.ahead = eased(self.leads.ahead, ahead);
-        self.leads.missed = eased(self.leads.missed, missed);
     }
 
     /// Goes by what somebody at `feet` does about the splash and the airbed.
@@ -132,10 +126,5 @@ impl Cutting {
     /// How much of the way that it will take does, for whoever has let the gust hang there for long.
     pub fn ahead(&self) -> f32 {
         self.leads.ahead
-    }
-
-    /// How much of the splash shows that the airbed would have to lie on.
-    pub fn missed(&self) -> f32 {
-        self.leads.missed
     }
 }

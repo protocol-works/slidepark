@@ -23,7 +23,7 @@ const CUP: Vec3 = Vec3::new(TABLE.x - 1.05, HIGH, TABLE.z + 0.42);
 /// Pieces it breaks into.
 const SHARDS: usize = 9;
 /// The small dial in the middle of a wheel.
-const DIAL: f32 = 0.125;
+const DIAL: f32 = 0.150;
 
 /// The nodes that move.
 #[derive(Clone, Debug)]
@@ -56,8 +56,8 @@ pub fn build(works: &mut Works<'_>) -> Desk {
             &[
                 (0.0, -0.05),
                 (0.07, -0.05),
-                (0.15, 0.0),
-                (0.15, 0.022),
+                (0.17, 0.0),
+                (0.17, 0.022),
                 (0.0, 0.03),
             ],
             40,
@@ -67,7 +67,7 @@ pub fn build(works: &mut Works<'_>) -> Desk {
         for k in 0..6 {
             let (s, c) = (TAU * k as f32 / 6.0).sin_cos();
             let way = Vec3::new(s, c, 0.0);
-            rim.cone(way * 0.13, way * (RIM - 0.01), 0.018, 0.012, 12);
+            rim.cone(way * 0.15, way * (RIM - 0.01), 0.018, 0.012, 12);
             rim.bead(0.027, way * RIM, LEVEL);
         }
         // One handle, of dark wood, so that one sees it go round.
@@ -117,7 +117,19 @@ pub fn build(works: &mut Works<'_>) -> Desk {
                 turn,
             );
         }
+        // A pin at either end, against which the hand knocks.
+        for t in [0.0, LONG] {
+            let turn = Quat::from_rotation_z(-on_dial(t) - 0.09 * (t - 1.0).signum());
+            let foot = face + turn * Vec3::Y * (DIAL - 0.040);
+            strokes.rod(foot, foot + Vec3::Z * 0.020, 0.0045, 10);
+        }
         works.trinket(strokes, m.iron.with_color_hex(0x14110e), "cutting-strokes");
+        let print = plain(PRINT, 0.6, 0.0);
+        works.trinket(
+            picture(bay, face + Vec3::Z * 0.0065),
+            print,
+            "cutting-picture",
+        );
         let mut drops = Parts::new();
         for at in bay.moments() {
             let turn = Quat::from_rotation_z(-on_dial(*at));
@@ -153,6 +165,91 @@ pub fn build(works: &mut Works<'_>) -> Desk {
         plates,
         shards,
     }
+}
+
+/// The colour of the pictures on the dials.
+const PRINT: u32 = 0x1f7f8c;
+
+/// The small picture on the dial of `bay`, whose middle is at `face`: what its wheel winds. Somebody dives, the wind
+/// blows, and water falls.
+fn picture(bay: Bay, face: Vec3) -> Parts {
+    const FLAT: f32 = 0.0016;
+    let mut parts = Parts::new();
+    let at = |x: f32, y: f32| face + Vec3::new(x, y, 0.0);
+    // A line of ink through `points`, each with where it goes along X and along Y.
+    let line = |parts: &mut Parts, points: &[(f32, f32)], wide: f32| {
+        let on = |k: f32| {
+            let last = points.len() - 1;
+            let low = ((k * last as f32) as usize).min(last.saturating_sub(1));
+            let part = k * last as f32 - low as f32;
+            let get = |n: usize| points.get(n).copied().unwrap_or_default();
+            let ((a, b), (c, d)) = (get(low), get(low + 1));
+            Vec2::new(a + (c - a) * part, b + (d - b) * part)
+        };
+        let cells = (points.len() as u32 - 1) * 2;
+        parts.sheet(cells, 1, |u, v| {
+            let along = (on((u + 0.02).min(1.0)) - on((u - 0.02).max(0.0))).normalize_or(Vec2::X);
+            let side = Vec2::new(-along.y, along.x) * (wide * (v - 0.5));
+            let spot = on(u) + side;
+            (at(spot.x, spot.y) + Vec3::Z * 0.0006, [u, v])
+        });
+    };
+    let waves = |parts: &mut Parts, y: f32, half: f32| {
+        let points: Vec<(f32, f32)> = (0..=24)
+            .map(|k| {
+                let x = half * (k as f32 / 12.0 - 1.0);
+                (x, y + 0.0055 * (x * TAU / 0.036).sin())
+            })
+            .collect();
+        line(parts, &points, 0.0055);
+    };
+    match bay {
+        Bay::Pool => {
+            // Head down, arms first.
+            line(&mut parts, &[(-0.034, 0.062), (-0.012, 0.030)], 0.011);
+            line(&mut parts, &[(-0.012, 0.032), (0.012, -0.004)], 0.021);
+            line(&mut parts, &[(0.010, -0.002), (0.030, -0.030)], 0.008);
+            parts.egg(Vec3::new(0.0105, 0.0105, FLAT), at(0.024, -0.008), LEVEL);
+            waves(&mut parts, -0.046, 0.050);
+            waves(&mut parts, -0.062, 0.034);
+        }
+        Bay::Deck => {
+            // Three gusts, two of which curl over at their end.
+            for (y, from, to, curl) in [
+                (0.026, -0.058, 0.026, 0.017),
+                (0.0, -0.068, 0.054, 0.0),
+                (-0.026, -0.050, 0.022, -0.017),
+            ] {
+                let mut points = vec![(from, y), (to, y)];
+                if curl != 0.0 {
+                    points.extend((1..=14).map(|k| {
+                        let a = k as f32 / 14.0 * 1.45 * PI;
+                        let r = curl * (1.0 - 0.25 * k as f32 / 14.0);
+                        (to + r.abs() * a.sin(), y + curl - r * a.cos())
+                    }));
+                }
+                line(&mut parts, &points, 0.0075);
+            }
+        }
+        Bay::Tower => {
+            // A drop, over what it falls into.
+            parts.sheet(28, 6, |u, v| {
+                let a = u * TAU;
+                let (s, c) = a.sin_cos();
+                let narrow = if c > 0.0 {
+                    1.0 - 0.72 * c.powf(1.4)
+                } else {
+                    1.0
+                };
+                let tall = if c > 0.0 { 0.056 } else { 0.026 };
+                let spot = at(s * 0.026 * narrow * v, 0.004 + c * tall * v);
+                (spot + Vec3::Z * 0.0006, [u, v])
+            });
+            waves(&mut parts, -0.040, 0.046);
+            waves(&mut parts, -0.056, 0.036);
+        }
+    }
+    parts
 }
 
 /// A film spool about Z: two flanges with holes, and the film between them.
@@ -526,7 +623,8 @@ impl Desk {
                 self.wheels[index],
                 Pose3::new(hub, Quat::from_rotation_z(-turned)),
             );
-            let hand = Quat::from_rotation_z(-on_dial(room.t(bay)));
+            let (at, springs) = room.needle(bay);
+            let hand = Quat::from_rotation_z(-on_dial(at) - springs);
             place(
                 scene,
                 self.hands[index],

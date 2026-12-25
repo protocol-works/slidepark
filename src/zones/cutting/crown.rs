@@ -1,15 +1,10 @@
-//! The wall of water that stands up round where the diver went in: its sheet, the white of it, and the
-//! pale picture of both that shows where there is none for the airbed to lie on.
+//! The wall of water that stands up round where the diver went in: its sheet, and the white of it.
 
 use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::mats::Works;
-use super::plan::ease;
-use super::splash::bead;
-use super::state::Cutting;
-use super::take::{self, ENTRY};
+use super::take;
 use crate::interact::kit::Parts;
 use crate::zones::cinema::hash;
 
@@ -103,63 +98,4 @@ pub fn foam_of_it() -> Parts {
         });
     }
     foam
-}
-
-/// The splash that is missed: the shape of the real one at its highest, sheet and foam, as pale as breath on
-/// glass.
-#[derive(Clone, Copy, Debug)]
-pub struct Missed([NodeId; 2]);
-
-/// Builds it, out of sight.
-pub fn missed(works: &mut Works<'_>) -> Missed {
-    // It has the colour of neither the hedge nor the pool behind it, and shines a little by itself.
-    let mut sheet = StandardMaterial::from_hex(0xd8f4f6)
-        .with_roughness(0.12)
-        .with_emissive(0.26)
-        .with_rim(0.55)
-        .with_double_sided(true)
-        .transparent(0.26);
-    // One sees the front of it and not all of it at once.
-    sheet.depth_write = true;
-    let foam = StandardMaterial::from_hex(0xffffff)
-        .with_roughness(0.5)
-        .with_emissive(0.55)
-        .with_double_sided(true)
-        .transparent(0.80);
-    // Drops over its tongues, or it would be ice.
-    let mut white = foam_of_it();
-    for k in 0..90 {
-        let a = TAU * (k as f32 + hash(k, 51)) / 90.0;
-        let over = 0.03 + 0.34 * hash(k, 52).powi(2);
-        let out = take::leans(1.0) + 0.05 + 0.5 * over + 0.05 * hash(k, 53);
-        let at = Vec3::new(a.cos() * out, take::wall(a) + over, a.sin() * out);
-        bead(&mut white, at, 0.008 + 0.020 * hash(k, 54).powi(2), 1.2);
-    }
-    let nodes = [
-        (sheet_of_it(414, 26), sheet, "cutting-missed"),
-        (white, foam, "cutting-missed-foam"),
-    ]
-    .map(|(parts, look, name)| {
-        let node = works.mover(parts, look, name, ENTRY);
-        works.unshaded(node);
-        works.scene.set_visible(node, false);
-        node
-    });
-    Missed(nodes)
-}
-
-impl Missed {
-    /// Draws it as `room` has it.
-    pub fn draw(self, scene: &mut Scene, room: &Cutting) {
-        let much = room.missed();
-        // It comes up out of the pool, and nobody has any of it in the face.
-        let near = ease(room.apart(ENTRY) - 1.9, 0.0, 0.6);
-        let (wide, high) = ((0.55 + 0.45 * much) * near, much * near);
-        for node in self.0 {
-            scene.set_visible(node, high > 0.02);
-            if let Some(place) = scene.transform_mut(node) {
-                place.scale = Vec3::new(wide, high, wide).max(Vec3::splat(1e-3));
-            }
-        }
-    }
 }

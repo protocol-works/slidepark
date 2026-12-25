@@ -1,6 +1,8 @@
 //! What the hands on the three wheels do to the three takes, and what the takes do to whoever climbs
 //! about in them: time that stands still bears them, and lets them down gently when it goes on.
 
+mod bed;
+mod feels;
 mod hints;
 mod leads;
 mod loans;
@@ -21,6 +23,9 @@ use crate::interact::film::{Acts, Facts, Machine, Story, Year};
 use crate::interact::runtime::ToyState;
 use crate::player::Footing;
 use crate::zones::guests::Manner;
+pub use bed::AIRBED;
+use bed::SAGS;
+use feels::Feel;
 use hints::Next;
 use leads::Leads;
 use loans::{Loan, Loans};
@@ -66,7 +71,9 @@ enum Hold {
     LetDown(f32, f32),
     /// They walk on the water while time runs back in it, and it goes on bearing them.
     Treads,
-    /// The airbed that came down on the pool flies back up with them.
+    /// They climb onto the airbed that came down on the pool, from there, for so many seconds now.
+    Boards(Vec3, f32),
+    /// It flies back up with them.
     Flies,
     /// The water un-falls with them on this lump of it, which lifts them.
     Rides(usize),
@@ -129,8 +136,14 @@ pub struct Cutting {
     next: Next,
     /// How far the valve has been turned, when last seen.
     valve: Option<f32>,
-    /// Whether the goggles let time run back now.
+    /// Whether the goggles are on, and whether they let time run back now: only for whoever is in the picture.
+    looks_beside: bool,
     beside: bool,
+    /// For how long whoever stands on the airbed has gone on walking at its edge.
+    pushes: f32,
+    /// Where the needles of the wheels are, in seconds of these, and what they answer to a hand.
+    needles: [f32; 3],
+    feels: [Feel; 3],
     /// What that has done to each of the takes.
     glances: [Glance; 3],
     /// Seconds since there was a hand on each of the wheels.
@@ -160,7 +173,11 @@ impl Default for Cutting {
             leads: Leads::default(),
             next: Next::default(),
             valve: None,
+            looks_beside: false,
             beside: false,
+            pushes: 0.0,
+            needles: Bay::ALL.map(Bay::start),
+            feels: [Feel::default(); 3],
             glances: [Glance::None; 3],
             rests: [f32::INFINITY; 3],
         }
@@ -200,9 +217,9 @@ impl Cutting {
         self.reels[bay as usize].t(bay.moments())
     }
 
-    /// How far round the wheel of `bay` is, clockwise, in radians.
+    /// How far round the wheel of `bay` is, clockwise, in radians: where a hand has left it.
     pub fn wheel(&self, bay: Bay) -> f32 {
-        self.reels[bay as usize].turned() / ROUND * TAU
+        self.needles[bay as usize] / ROUND * TAU
     }
 
     /// Whether time stands still in `bay`.
@@ -318,7 +335,7 @@ impl Cutting {
     }
 
     /// Moves the time of all three on. Returns how fast each went.
-    fn turn(&mut self, dt: f32, facts: &Facts<'_>) -> [f32; 3] {
+    fn turn(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) -> [f32; 3] {
         let beside = self.beside;
         let mut hands = [0.0; 3];
         for (index, hand) in hands.iter_mut().enumerate() {
@@ -358,7 +375,8 @@ impl Cutting {
             }
         };
         let back = self.looks(dt, hands);
-        std::array::from_fn(|index| {
+        let stood = Bay::ALL.map(|bay| self.reels[bay as usize].turned());
+        let speeds = std::array::from_fn(|index| {
             let bay = Bay::ALL[index];
             let own = if beside && self.let_go_of(bay) {
                 self.unwinds(bay, dt)
@@ -367,12 +385,21 @@ impl Cutting {
             } else {
                 back[index]
             };
-            self.reels[index].step(dt, hands[index], own, bay)
-        })
+            let speed = self.reels[index].step(dt, hands[index], own, bay);
+            self.feel(index, dt, hands[index], speed, acts);
+            speed
+        });
+        let moved = std::array::from_fn(|index| self.reels[index].turned() - stood[index]);
+        self.point(dt, moved, hands);
+        speeds
     }
 
     /// What somebody at `feet` stands on of all that hangs there.
     fn stood_on(&self, feet: Vec3) -> Option<usize> {
+        // It is longer than it is wide, and out there one stands on it all the way to its ends.
+        if self.aboard(feet) {
+            return Some(FLYERS + gust::CARPET);
+        }
         let over = |index: usize| {
             let (top, wide) = self.bears(index)?;
             let apart = (feet - top).with_y(0.0).length();
@@ -389,11 +416,16 @@ impl Cutting {
     fn give(&mut self, dt: f32, acts: &mut Acts) {
         self.rung.1 += dt;
         let on = self.feet.and_then(|feet| self.stood_on(feet));
+        let out = self.t(Bay::Deck) > gust::GUST + 0.3;
         for index in 0..PERCHES {
             let laden = on == Some(index);
             if laden && !self.springs[index].laden {
                 let t = self.t(bay_of(index));
-                let at = perch(index, t).map_or(Vec3::ZERO, |(top, _)| top);
+                let at = if index == FLYERS + gust::CARPET {
+                    self.bed().position
+                } else {
+                    perch(index, t).map_or(Vec3::ZERO, |(top, _)| top)
+                };
                 self.rung = (at, 0.0);
                 // Higher from one to the next.
                 let note = match index {
@@ -408,7 +440,13 @@ impl Cutting {
             let spring = &mut self.springs[index];
             spring.laden = laden;
             // It gives without swinging back, so that nobody is shaken.
-            let gives = if index < FLYERS { GIVES } else { GIVES_IN_WIND };
+            let gives = if index < FLYERS {
+                GIVES
+            } else if index == FLYERS + gust::CARPET && out {
+                SAGS
+            } else {
+                GIVES_IN_WIND
+            };
             let to = if laden { gives } else { 0.0 };
             let pull = SOFT * SOFT * (to - spring.low) - 2.0 * SOFT * spring.speed;
             spring.speed += pull * dt;
@@ -427,15 +465,16 @@ impl Machine for Cutting {
     }
 
     fn goggles(&mut self, year: Year) {
-        self.beside = year == Year::Beside;
+        self.looks_beside = year == Year::Beside;
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.feet = facts.feet;
+        self.beside = self.looks_beside && self.is_in_it();
         let there = facts.feet.is_some();
         let stood = Bay::ALL.map(|bay| self.stands(bay));
         let was = Bay::ALL.map(|bay| self.t(bay));
-        let speeds = self.turn(dt, facts);
+        let speeds = self.turn(dt, facts, acts);
         self.run += speeds.iter().sum::<f32>() * dt;
         for (index, bay) in Bay::ALL.into_iter().enumerate() {
             // What one hears of a wheel: a click at every moment that is worth it.
@@ -478,10 +517,13 @@ impl Machine for Cutting {
         let turned = self.wheel(Bay::Pool);
         super::cast::direct(&mut self.cutter, away, turned, open, dt);
 
+        self.board(dt, facts, acts);
         self.let_down(dt, self.beside);
         self.lead(dt);
         acts.footing = match self.hold {
-            Hold::Firm | Hold::Treads | Hold::Flies | Hold::Rides(_) => Footing::default(),
+            Hold::Firm | Hold::Treads | Hold::Boards(..) | Hold::Flies | Hold::Rides(_) => {
+                Footing::default()
+            }
             Hold::LetDown(..) => Footing::air(FLOATS),
         };
         self.give(dt, acts);

@@ -93,7 +93,7 @@ pub fn build(works: &mut Works<'_>) -> Cone {
 impl Cone {
     /// Draws it as `room` has it.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
-        let t = room.t(Bay::Tower);
+        let t = room.shown(Bay::Tower);
         place(scene, self.wafer, wafer(t));
         for (index, node) in self.scoops.into_iter().enumerate() {
             let (at, flat) = scoop(index, t);

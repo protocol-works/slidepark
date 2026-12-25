@@ -129,7 +129,7 @@ fn time_runs_back_under_whoever_walks_on_the_water_and_the_water_bears_them() {
 #[test]
 fn the_airbed_flies_back_up_with_whoever_stands_on_it() {
     let mut game = game();
-    let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
+    let bed = lies(CROWN);
     play(&mut game, until("climb-6"));
     play(&mut game, vec![Step::Wait(0.4)]);
     let there = game.player().feet;
@@ -292,7 +292,7 @@ fn whoever_rides_flies_or_climbs_finds_the_other_takes_as_they_were() {
 
     // With the airbed, from the water up to where it hangs as a step.
     let mut all = set_to([CROWN, gust::DOWN, tower::WATER]);
-    let bed = |room: &Cutting| gust::flyer(gust::CARPET, room.t(Bay::Deck)).position;
+    let bed = |room: &Cutting| room.bed().position;
     let now = look_back(&mut all, 9.0, bed);
     assert!(same(now[0], CROWN) && same(now[1], gust::GUST), "{now:?}");
     assert!(same(now[2], tower::WATER), "{now:?}");
@@ -306,10 +306,14 @@ fn whoever_rides_flies_or_climbs_finds_the_other_takes_as_they_were() {
 }
 
 #[test]
-fn from_the_floor_of_the_drum_all_three_go_back_and_up_there_only_to_what_takes_one_on() {
+fn on_the_ground_of_the_picture_all_three_go_back_and_up_there_only_to_what_takes_one_on() {
     let mut all = set_to([12.0, 14.0, 12.0]);
-    let now = look_back(&mut all, 24.0, |_| Vec3::new(0.0, 0.0, 4.0));
+    let now = look_back(&mut all, 24.0, |_| Vec3::new(1.5, 0.0, -0.3));
     assert!(now.iter().all(|t| *t < 0.1), "{now:?}");
+    // And from the floor of the drum nothing runs at all.
+    let mut all = set_to([12.0, 14.0, 12.0]);
+    let now = look_back(&mut all, 6.0, |_| Vec3::new(0.0, 0.0, 4.0));
+    assert!(now.iter().all(|t| *t > 11.9), "{now:?}");
     // A gust that has gone by hangs again for whoever looks back on the deck.
     let mut all = set_to([12.0, 13.0, 12.0]);
     let now = look_back(&mut all, 12.0, |_| Vec3::new(0.15, LEDGE, -2.5));
@@ -365,12 +369,12 @@ fn both_ways_up_go_all_the_way_from_the_floor_to_the_slide() {
 #[test]
 fn whoever_only_looks_back_finds_everything_as_it_was() {
     let mut all = set_to([CROWN, gust::GUST, tower::WATER]);
-    let outside = Vec3::new(0.0, 0.0, 4.0);
-    let now = look_back(&mut all, 3.0, |_| outside);
+    let before = Vec3::new(1.5, 0.0, -0.3);
+    let now = look_back(&mut all, 3.0, |_| before);
     assert!(now[1] < gust::GUST - 1.0 && now[0] < CROWN - 1.0, "{now:?}");
     let (room, acts, turns) = &mut all;
     for _ in 0..(2.0 / DT) as u32 {
-        turn(room, acts, *turns, Some(outside), Year::Today);
+        turn(room, acts, *turns, Some(before), Year::Today);
     }
     let now = Bay::ALL.map(|bay| room.t(bay));
     for (now, then) in now.into_iter().zip([CROWN, gust::GUST, tower::WATER]) {
@@ -426,7 +430,7 @@ fn what_was_made_ready_is_there_again_after_a_look_from_wherever_that_was() {
 #[test]
 fn what_is_wound_with_the_goggles_on_stays_wound() {
     let mut all = set_to([CROWN, gust::GUST, tower::WATER]);
-    let behind = super::super::plan::stand(Bay::Deck);
+    let behind = Vec3::new(1.5, 0.0, -0.3);
     look_back(&mut all, 2.0, |_| behind);
     let (room, acts, turns) = &mut all;
     // From wherever it has run back to, as far on as it is to the airbed.

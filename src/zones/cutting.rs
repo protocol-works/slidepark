@@ -56,7 +56,7 @@ use crate::zone::{
 
 use mats::{Mats, Works};
 use plan::{ARRIVAL, Bay, GATE, HIGH, HUBS, LEDGE, MIDDLE, RIM, SEAMS, TOP, WAY_OUT, WIDE, stand};
-use state::{Cutting, KEY, PERCHES};
+use state::{AIRBED, Cutting, KEY, PERCHES};
 
 /// Where the sun of the last afternoon stands: 22 degrees high, behind the pool and to the left.
 const SUN: Vec3 = Vec3::new(-18.0, 13.8, -29.0);
@@ -81,7 +81,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let deck = deck::build(&mut works, ctx, heads)?;
     let slide = slide::build(&mut works);
     let echo = echo::build(&mut works, deck.paper);
-    let missed = crown::missed(&mut works);
     let boat = boat::build(&mut works, deck.paper);
     let tunnel = tunnel::build(&mut works, ctx)?;
     let cone = cone::build(&mut works);
@@ -133,9 +132,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.post = without_ghosts(post);
 
     let by = machine.clone();
-    let (wheels, valve) = (desk.wheels, slide.valve);
+    let (wheels, valve, bed) = (desk.wheels, slide.valve, deck.airbed());
     zone.puzzle = Some(Box::new(move |_: &mut Scene| {
-        gameplay(wheels, valve, vec![key.clone(), toy.clone()], &by)
+        let items = vec![key.clone(), toy.clone()];
+        gameplay(wheels, valve, bed.clone(), items, &by)
     }));
     zone.animate = Some(Box::new(move |scene, time| {
         let room = machine.borrow();
@@ -143,7 +143,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         deck.draw(scene, &room, &heads);
         slide.draw(scene, &room);
         echo.draw(scene, &room);
-        missed.draw(scene, &room);
         boat::draw(boat, scene, &room);
         tunnel::draw(tunnel, scene, &room);
         cone.draw(scene, &room);
@@ -262,6 +261,7 @@ fn shots(arrival: Pose) -> Vec<Shot> {
 fn gameplay(
     wheels: [NodeId; 3],
     valve: NodeId,
+    bed: Vec<NodeId>,
     items: Vec<Item>,
     machine: &Shared<Cutting>,
 ) -> Gameplay {
@@ -291,6 +291,18 @@ fn gameplay(
         states: 1,
         start: 0,
         wheel: Some(Wheel::pawled(-TAU, 8)),
+    });
+    // The airbed that has come down, for whoever is next to it.
+    debug_assert_eq!(toys.len(), AIRBED);
+    toys.push(Toy {
+        name: "airbed",
+        verb: "Climb on",
+        focus: gust::AFLOAT + Vec3::Y * 0.2,
+        radius: 1.0,
+        parts: bed,
+        states: 1,
+        start: 0,
+        wheel: None,
     });
     let chain = Collider::aabb(
         WAY_OUT + Vec3::new(-0.95, 0.0, 0.26),

@@ -102,10 +102,10 @@ const FLIGHTS: [Flight; FLYERS] = [
     },
 ];
 
-/// The airbed that the gust carries out over the pool, and lays down on what stands up there when the diver has
-/// gone in: over the last lump of the crown, a step up from the one before.
+/// The airbed that the gust carries out over the pool and lays down on the water there, a step from its edge and
+/// before the wall it has come over. If the crown of the splash stands there, it lies on that ([`bed`]).
 pub const CARPET: usize = 0;
-pub const AFLOAT: Vec3 = Vec3::new(-1.68, 1.24, -1.78);
+pub const AFLOAT: Vec3 = Vec3::new(-1.75, 0.12, -1.95);
 /// When it is there. It is turned the same way all the time, as what bears people is.
 pub const DOWN: f32 = 15.0;
 /// The way it takes, from where it hangs: out through the gap in the rail and once round over the low side of
@@ -136,6 +136,15 @@ fn round(k: f32) -> Vec3 {
     let s = at - low as f32;
     b + ((c - a) + ((a * 2.0 - b * 5.0 + c * 4.0 - d) + (b * 3.0 - a - c * 3.0 + d) * s) * s)
         * (0.5 * s)
+}
+
+/// The airbed at `t` over a pool that holds up `high` what lies on it ([`super::take::holds`]).
+pub fn bed(t: f32, high: f32) -> Pose3 {
+    /// How long before it is down it goes by that, in seconds.
+    const NEARS: f32 = 2.2;
+    let mut pose = flyer(CARPET, t);
+    pose.position.y += (high - AFLOAT.y).max(0.0) * ease(t, DOWN - NEARS, DOWN);
+    pose
 }
 
 /// The way something thrown up goes that is `high` over where it lies, `s` seconds from its highest

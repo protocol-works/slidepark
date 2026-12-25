@@ -78,7 +78,7 @@ fn splash(room: &Cutting, speed: f32, acts: &mut Acts) {
 /// The airbed comes down on that; and time that runs back takes it up again, with whoever lies on it.
 fn airbed(room: &Cutting, was: f32, acts: &mut Acts) {
     let now = room.t(Bay::Deck);
-    let at = gust::flyer(gust::CARPET, now).position;
+    let at = room.bed().position;
     if was < gust::DOWN && gust::DOWN <= now {
         acts.note("late-ball", at, 0.35, 0.6);
         acts.note("late-slosh", at, 0.25, 0.9);

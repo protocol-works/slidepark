@@ -2,22 +2,99 @@
 
 use relic::prelude::*;
 
-use super::super::plan::{Bay, LEDGE, WAY_OUT};
-use super::super::{slide, tower};
+use super::super::fittings::LADDER;
+use super::super::plan::{Bay, LEDGE, TOP, WAY_OUT};
+use super::super::{gust, slide, take, tower};
 use super::leads::Climb;
 use super::loans::Whose;
-use super::{CHAIN, Cutting, KEY, TOY};
+use super::{CHAIN, Cutting, FLYERS, KEY, TOY};
 use crate::interact::film::{Acts, Drive, Facts, Remark};
 
 /// How much water there has to be in the slide.
 const ENOUGH: f32 = 0.5;
 /// For how long the slide holds its breath for that.
 const HOLDS: f32 = 4.0;
+/// For how long one is told where the airbed comes from, before one is told how it gets back there.
+const FIRST: f32 = 2.0;
 
-/// The edge of the deck, for whoever stands before it.
+/// The edge of the deck for whoever stands before it, and its green wall for whoever is in the pool.
 const EDGE: Vec3 = Vec3::new(1.6, LEDGE - 0.3, -0.5);
+const WALL: Vec3 = Vec3::new(-0.45, LEDGE - 0.6, -2.4);
+
+/// What hangs over the deck in the gust is the stair to the slide: what each of them is, and what is said to whoever
+/// stands on it.
+const STEPS: [(&str, &str); gust::FLYERS] = [
+    ("airbed", "It bears us. The towel is a step higher"),
+    ("towel", "It bears us. The ring is a step higher"),
+    ("ring", "It bears us. The other airbed is a step higher"),
+    ("airbed", "It bears us. The chair is a step higher"),
+    ("chair", "It bears us. The next towel is a step higher"),
+    ("towel", "It bears us. The parasol is a step higher"),
+    (
+        "parasol",
+        "It bears us. It is a jump from here to the slide",
+    ),
+];
 
 impl Cutting {
+    /// What is said of the things that hang over the deck to whoever is up there and looks at one of them.
+    fn stair(&self, feet: Vec3, acts: &mut Acts) {
+        if feet.y < LEDGE - 0.3 || feet.y > TOP - 0.3 || !self.stands_at(Bay::Deck, gust::GUST) {
+            return;
+        }
+        for (index, (of, _)) in STEPS.into_iter().enumerate() {
+            let says = if index == gust::CARPET {
+                "It hangs still, and is the first step up"
+            } else {
+                "It hangs still, like a step"
+            };
+            acts.remarks.push(Remark {
+                of,
+                says,
+                at: gust::flyer(index, self.t(Bay::Deck)).position,
+                radius: 0.4,
+                reach: 6.0,
+            });
+        }
+    }
+
+    /// What is said right before the eyes of whoever stands on something, wherever they look: what it is, and what
+    /// it does when time runs back.
+    fn answer(&self, facts: &Facts<'_>, acts: &mut Acts) {
+        let Some(feet) = self.feet else {
+            return;
+        };
+        self.stair(feet, acts);
+        let on = self.stood_on(feet);
+        let step = on.and_then(|on| on.checked_sub(FLYERS));
+        let hangs = self.stands_at(Bay::Deck, gust::GUST);
+        let on = on.filter(|index| *index < take::RIM);
+        let (of, says) = if let Some(step) = step.filter(|_| hangs) {
+            STEPS[step.min(STEPS.len() - 1)]
+        } else if self.over_bed(feet) {
+            match (self.beside, self.leads.waits > FIRST) {
+                (true, _) => return,
+                (_, false) => ("airbed", "This came from up there"),
+                _ => ("airbed", "Press V to ride it back up"),
+            }
+        } else if on.is_some() {
+            match (self.beside, self.bed_is_down()) {
+                (true, _) => ("splash", "It holds still while we stand on it"),
+                (_, false) => ("splash", "This came out of the water, and goes no higher"),
+                _ => return,
+            }
+        } else {
+            return;
+        };
+        acts.remarks.push(Remark {
+            of,
+            says,
+            at: facts.eye + facts.look,
+            radius: 0.3,
+            reach: 2.0,
+        });
+    }
+
     /// Whether there is water in the slide.
     pub(super) fn runs(&self) -> bool {
         tower::water(self.t(Bay::Tower)) > ENOUGH
@@ -60,9 +137,15 @@ impl Cutting {
         self.next = self.next(hold);
         acts.objective = Some(self.says(hold));
         acts.hints = self.feet.is_some().then(|| self.next.hints());
-        // In the picture the goggles lead to no other place, but back.
-        let inside = self.feet.is_some_and(|feet| Bay::at(feet).is_some());
-        acts.leads_to = (inside && !self.beside).then_some("BEFORE");
+        // In the picture the goggles lead to no other place, but back; and whoever stands on what has come down from
+        // there goes with it.
+        let rides = self.feet.is_some_and(|feet| self.over_bed(feet));
+        acts.leads_to = match (self.is_in_it(), rides) {
+            _ if self.beside => None,
+            (_, true) => Some("RIDE IT BACK"),
+            (inside, false) => inside.then_some("BEFORE"),
+        };
+        self.answer(facts, acts);
         if !open {
             acts.remarks.push(Remark {
                 of: "chain",
@@ -95,15 +178,30 @@ impl Cutting {
                 reach: 3.0,
             });
         }
-        if self.leads.climb != Climb::Done {
-            acts.remarks.push(Remark {
-                of: "deck",
-                says: "No steps on this side",
-                at: EDGE,
-                radius: 0.45,
-                reach: 3.5,
-            });
+        let below = self.feet.is_some_and(|feet| feet.y < 1.0);
+        if self.leads.climb != Climb::Done && below && !rides {
+            let says = if self.bed_is_down() {
+                "Too high to jump, but that airbed came down from it"
+            } else {
+                "No steps on this side, and too high to jump"
+            };
+            for (at, radius) in [(EDGE, 0.45), (WALL, 0.9)] {
+                acts.remarks.push(Remark {
+                    of: "deck",
+                    says,
+                    at,
+                    radius,
+                    reach: 3.5,
+                });
+            }
         }
+        acts.remarks.push(Remark {
+            of: "ladder",
+            says: "Half its rungs are gone, and it only goes up to a chair",
+            at: LADDER,
+            radius: 0.45,
+            reach: 3.0,
+        });
         acts.remarks.push(Remark {
             of: "steps",
             says: "The rest of them is off the picture",
