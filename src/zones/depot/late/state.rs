@@ -21,6 +21,7 @@ use crate::interact::spec::Pose3;
 
 #[cfg(test)]
 pub use call::on_track;
+pub use words::called;
 
 /// The room's items that only the last lap knows, after those of the first ([`OLD`] of them).
 pub const OLD: usize = 12;
@@ -38,7 +39,7 @@ pub const NEW: [usize; 6] = [PHONES, SHADES, CAP, SKY, STRIP, BALL];
 /// What the queue bats about.
 pub const BALLS: [usize; 2] = [BALL, OLD_BALL];
 
-/// The cradle of the bracket. Those before it are the hands of the guests: see [`hands_of`].
+/// The cradles of the brackets, by [`ENDS`]. Those before them are the hands of the guests: see [`hands_of`].
 pub const BRACKET: usize = HANDS;
 /// How many of them have hands in reach.
 pub const HANDS: usize = CAST - 1;
@@ -70,8 +71,10 @@ pub mod flags {
 
 /// Where the shelf stands, which is what everybody points to.
 pub const SHELF: Vec3 = Vec3::new(6.1, 1.2, 13.05);
-/// The bracket on the nose of the car, and how the board hangs in it.
-pub const NOSE: Vec3 = Vec3::new(3.2, 1.50, -6.80);
+/// The bracket on the nose of the car that looks into the shed: over the headlamp, and clear of it.
+pub const NOSE: Vec3 = Vec3::new(3.2, 1.545, -6.80);
+/// That one, and the same on the end that looks out of the gate. The board may hang on either.
+pub const ENDS: [Vec3; 2] = [NOSE, Vec3::new(NOSE.x, NOSE.y, 2.0 * super::super::TRAM_Z - NOSE.z)];
 /// How high the car comes off the ground, in metres.
 pub const LIFT: f32 = 1.10;
 /// Seconds it holds on to the rails when it is to rise, and those the rise takes.
@@ -167,8 +170,9 @@ pub struct Night {
     pub steps: f32,
     /// Where the player's eye is.
     pub eye: Vec3,
-    /// Whether the board hangs on the nose, and for how long it has.
+    /// Whether the board hangs on the car, on which of the [`ENDS`], and for how long it has.
     pub named: bool,
+    pub end: usize,
     hung: f32,
     /// Seconds the lifeguard still has his arms up, who has batted something back.
     bats: f32,
@@ -211,6 +215,7 @@ impl Default for Night {
             steps: 0.0,
             eye: Vec3::ZERO,
             named: false,
+            end: 0,
             hung: 0.0,
             bats: 0.0,
             ball: Ball::default(),

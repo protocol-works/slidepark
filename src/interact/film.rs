@@ -302,6 +302,8 @@ pub struct FilmSet {
     pub lens: Option<usize>,
     /// How far from the eye things can be taken here, in metres, if not as far as everywhere else.
     pub reach: Option<f32>,
+    /// How much farther beside them than elsewhere one may look and still take them, in metres.
+    pub grasp: f32,
     /// What is special about the room.
     pub machine: Option<Shared<dyn Machine + Send + Sync>>,
 }

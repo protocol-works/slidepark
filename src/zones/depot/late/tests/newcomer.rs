@@ -153,6 +153,8 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     assert_eq!(player.could(), ("Hand to", "guest"));
     player.does(&[Step::Interact, Step::Wait(5.0)]);
     assert_eq!(player.night().heads[0], Head::Offered { who: wrong });
+    player.does(&[Step::LookAt(chest(wrong) + Vec3::Y * 0.25), Step::Wait(0.1)]);
+    assert_eq!(player.reads(), "Wrong collar. They want to go to somebody else");
     assert!(player.asks().contains("take the headphones back"));
     player.does(&[
         Step::LookAtItem(PHONES),
@@ -260,14 +262,21 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     player.turns_to(Year::Then);
     player.does(&[
         Step::WalkTo(Vec3::new(-1.5, 0.0, -11.6)),
-        Step::WalkTo(Vec3::new(-0.2, 0.0, -6.0)),
-        Step::WalkTo(Vec3::new(1.9, 0.0, -5.3)),
-        Step::LookAt(state::NOSE),
+        // To the end that looks out of the gate, which is a nose as well, and to nowhere in particular on it.
+        Step::WalkTo(Vec3::new(0.6, 0.0, -15.5)),
+        Step::WalkTo(Vec3::new(1.4, 0.0, -19.3)),
+        Step::WalkTo(Vec3::new(2.9, 0.0, -19.9)),
+        Step::LookAt(state::ENDS[1] + Vec3::new(0.6, 0.7, 0.0)),
         Step::Wait(0.1),
     ]);
-    assert_eq!(player.could(), ("Hang on", "bracket"));
-    player.does(&[Step::Interact, Step::Wait(0.5)]);
-    assert!(player.night().named);
+    assert_eq!(player.could(), ("Hang on", "bracket"), "{}", player.reads());
+    assert!(player.asks().starts_with("Stand before either end"));
+    // Thrown at it, it hangs there as well.
+    player.does(&[Step::LookAt(state::ENDS[1] + Vec3::Y * 0.5), Step::Throw, Step::Wait(1.5)]);
+    assert!(player.night().named && player.night().end == 1);
+    let hangs = player.game.item_at(SKY).expect("a board");
+    assert!(hangs.distance(state::ENDS[1]) < 0.02, "it hangs at {hangs}");
+    player.does(&[Step::WalkTo(Vec3::new(1.4, 0.0, -19.3)), Step::WalkTo(Vec3::new(0.6, 0.0, -15.5))]);
 
     // Under the door, where the step comes down, until they are told to stand back.
     player.does(&[Step::WalkTo(Vec3::new(0.6, 0.0, -6.4)), Step::Wait(14.0)]);

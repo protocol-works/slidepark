@@ -240,7 +240,10 @@ def livery():
     save("liveryrun88_roughness.jpg", fold(rough)[::2, ::2])
     number = gold[655:762, 1075:1225]
     end = np.zeros((1024, 1024), np.float32)
-    end[672:672 + 107, 437:437 + 150] = number
+    # On either side of the headlamp, which would hide it in the middle, as high as that and clear of the bracket.
+    small = np.clip(np.asarray(Image.fromarray(number).resize((120, 86), Image.LANCZOS)), 0, 1)
+    for middle in (512 - 150, 512 + 150):
+        end[775 - 43:775 + 43, middle - 60:middle + 60] = small
     a, relief, rough = panels(1024, [], 15, CRIMSON, end, 0.45)
     save("liveryrunend88_albedo.jpg", frames(np.float32(a), 1), 93)
     save("liveryrunend88_height.jpg", relief, 94)

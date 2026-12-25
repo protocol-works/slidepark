@@ -93,6 +93,7 @@ pub fn aim(
     let carried = hands.item();
     let arm = (gameplay.film.as_ref()).and_then(|set| set.reach);
     let arm = arm.unwrap_or(REACH);
+    let grasp = gameplay.film.as_ref().map_or(0.0, |set| set.grasp);
     let mut best = (f32::INFINITY, Target::None);
     let mut consider = |target: Target, centre: Vec3, radius: f32, reach: f32| {
         let to = centre - view.eye;
@@ -122,7 +123,7 @@ pub fn aim(
     if carried.is_none() {
         for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
             if state.lies() && !runtime.flies(index) {
-                let radius = (item.half.length() * 0.9).max(0.2);
+                let radius = (item.half.length() * 0.9).max(0.2) + grasp;
                 consider(Target::Item(index), state.pose.position, radius, arm);
             }
         }

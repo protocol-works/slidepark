@@ -60,9 +60,6 @@ impl Coats {
             .material_with(scene, "boards88", 2.0, BOARDS)?
             .with_roughness(0.62)
             .with_rim(0.0);
-        let mut plaster = floor(ctx, scene)?.with_uv_scale(0.4, 0.4).with_wetness(0.0);
-        // The same grain, distempered.
-        plaster.color = [2.75, 2.5, 2.0];
         let damp = ctx
             .material(scene, "puddles88", 1.0)?
             .with_blend_mode(BlendMode::Alpha)
@@ -84,7 +81,8 @@ impl Coats {
             (scrubbed(mats.brickw, 1.5), painted),
             (repainted(mats.floor, 0x9c968a, 0.75), floor(ctx, scene)?),
             (scrubbed(mats.boards, 1.5), boards),
-            (repainted(mats.plaster, 0xdcd2ba, 0.8), plaster),
+            // The back walls of the office are the same whitewashed brick as those beside them.
+            (repainted(mats.plaster, 0xdcd2ba, 0.8), painted),
             (repainted(mats.livery_wreck, 0x6f9a86, 0.35), green),
             (mats.livery_run, side),
             (mats.livery_run_end, end),

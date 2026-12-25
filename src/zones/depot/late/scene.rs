@@ -103,7 +103,7 @@ pub struct Show {
 }
 
 /// Builds all of it, and says which of it is there when.
-pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId, [NodeId; 2]), items: &[NodeId], effects: &mut Vec<Effect>) -> Show {
+pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId, [NodeId; 3]), items: &[NodeId], effects: &mut Vec<Effect>) -> Show {
     // The chair, the canvas and what stands before it cast shadows; the rest is too small to be missed.
     let wreck = of_the_wreck(scene);
     let side = (scene.meshes().iter()).find(|mesh| then.lid[0].contains(&mesh.node)).map(|mesh| mesh.material);
@@ -456,12 +456,8 @@ impl Show {
         }
         let was = self.moved.replace(moved);
         if was != moved {
-            for node in &self.car {
+            for node in self.car.iter().chain(&self.bracket) {
                 put(scene, *node, lift, Quat::IDENTITY);
-            }
-            let nose = super::state::NOSE - Vec3::Z * 0.018 + lift;
-            for node in &self.bracket {
-                put(scene, *node, nose, Quat::IDENTITY);
             }
         }
         // At the very end, once everything has said how bright it is.

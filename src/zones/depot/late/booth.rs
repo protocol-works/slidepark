@@ -85,6 +85,7 @@ pub fn before_the_eye(scene: &mut Scene, kit: &Kit) -> NodeId {
 /// What can be pressed: the boombox and the booth.
 pub fn toys(scene: &mut Scene, kit: &Kit, shown: &mut Vec<NodeId>) -> [Toy; 2] {
     let boombox = boombox(scene, kit);
+    let [body, face, crate_, _] = boombox;
     let (booth, button) = booth(scene, kit);
     let toy = |name, verb, focus, radius, parts| Toy {
         name,
@@ -96,7 +97,7 @@ pub fn toys(scene: &mut Scene, kit: &Kit, shown: &mut Vec<NodeId>) -> [Toy; 2] {
         start: 0,
         wheel: None,
     };
-    shown.extend(boombox.iter().chain(&booth));
+    shown.extend([body, face, crate_].iter().chain(&booth));
     shown.push(button);
     [
         toy(
@@ -104,14 +105,14 @@ pub fn toys(scene: &mut Scene, kit: &Kit, shown: &mut Vec<NodeId>) -> [Toy; 2] {
             "Press",
             BOX + Vec3::new(-0.1, 0.02, 0.0),
             0.26,
-            boombox,
+            boombox.to_vec(),
         ),
         toy("photo booth", "Press", BUTTON, 0.17, vec![button]),
     ]
 }
 
-/// A radio with two loudspeakers, on an upturned crate.
-fn boombox(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
+/// A radio with two loudspeakers, on an upturned crate, and at last what lights up on it while it plays.
+fn boombox(scene: &mut Scene, kit: &Kit) -> [NodeId; 4] {
     let at = Pose3::new(BOX, Quat::from_rotation_y(BOX_YAW));
     let (w, h, d) = (0.46, 0.23, 0.13);
     let mut body = Parts::new();
@@ -153,6 +154,12 @@ fn boombox(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
         Vec3::Y * (h - 0.016),
         sheet::BOOMBOX,
     );
+    // The dial, and a rim of light round either loudspeaker.
+    let mut lights = Parts::new();
+    lights.block(Vec3::new(0.40, 0.017, 0.002), 0.0008, on(0.0, 0.082), Quat::IDENTITY);
+    for side in [-1.0_f32, 1.0] {
+        lights.ring(on(side * 0.1355, -0.026) + Vec3::Z * 0.002, Vec3::Z, 0.057, 0.003);
+    }
     let mut crate_ = Parts::new();
     let middle = Vec3::new(BOX.x, 0.0, BOX.z);
     let turn = Quat::from_rotation_y(0.16);
@@ -177,10 +184,12 @@ fn boombox(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
         );
     }
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    vec![
+    let lit = kit.stuff.matt(0xffa040).with_emissive(2.2);
+    [
         body.spawn(scene, kit.stuff.plastic(0xb4b6ba), "boombox", at),
         face.spawn(scene, kit.sheet, "boombox-face", at),
         crate_.spawn(scene, kit.wood, "boombox-crate", still),
+        lights.spawn(scene, lit, "boombox-lights", at),
     ]
 }
 

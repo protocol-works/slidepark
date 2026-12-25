@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The depot of the last lap after somebody played it who knew nothing about it. The late tram has a bracket at either end,
+  over the headlamp: two brass hooks and the pale mark of a board, which can be seen from across the shed. Whoever has
+  the board in hand can hang it from a few steps away, wherever on the front they look, or throw it there, and it leaves
+  with the tram on the end it hangs on. The hint key speaks of the board one holds and not of the one that is missing, and
+  of the one that was let go of somewhere, which now falls to the floor instead of drifting. One look at any of the three
+  who miss something says what is wrong with them, and whoever was handed the wrong thing says so. The conductor feels for
+  his cap with both gloves and no longer seems to shade his eyes. Caps, headphones and sunglasses can be taken from farther
+  away, and out of a guest's hand they lie on the glove. The radio lights up while it plays.
 - The hint key (H, or up on the D-pad) answers in words where the labels on things are of no use: in a room of the last
   lap it says something about just the state that room is in, and with every press something plainer, up to exactly what
   to do. Somebody who has been there for a minute and has never used the key is told of it, quietly. In every other room

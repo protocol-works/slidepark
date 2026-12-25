@@ -1,13 +1,15 @@
 //! What everybody does with the hands they do not have: they wait, try things on, hold them out, and
 //! show whoever is stuck what is still wanted.
 
+use std::f32::consts::PI;
+
 use relic::prelude::*;
 
 use super::super::{board, lost, stage, worn};
 use super::super::queue::{self, CAST, CONDUCTOR, DOOR_Z, FIRST, LIFEGUARD, LISTENER};
 use super::super::play::Paper;
 use super::call::under_step;
-use super::{CAP, Call, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, POINTS, SHADES, SHELF, SHOWS, SKY, STRIP, TRIES, WAVES};
+use super::{CAP, Call, ENDS, HEADS, HELPS, HINTS, HOLDS, Head, NOSE, Night, POINTS, SHADES, SHELF, SHOWS, SKY, STRIP, TRIES, WAVES};
 use crate::interact::film::Facts;
 use crate::zones::guests::Act;
 
@@ -88,6 +90,10 @@ impl Night {
         }
         let spins = self.music.spins() && self.queue.waits(queue::DANCER);
         self.queue.all[queue::DANCER].topple(spins);
+        if spins {
+            // Nobody stands on their head with their hands at their sides.
+            self.queue.all[queue::DANCER].act(Act::Dance);
+        }
     }
 
     /// Somebody in the queue: they look about, and in the end the nearest shows where to look.
@@ -163,6 +169,14 @@ impl Night {
         })
     }
 
+    /// The conductor feels for the cap over his collar, with a glove at either side of where it would sit: twice, and
+    /// then they stay there, as if it might come back.
+    fn feels(&self) -> Act {
+        let k = (self.time / 2.8).fract();
+        let pats = if k < 0.6 { (k / 0.3 * PI).sin().abs() } else { 0.35 };
+        Act::Raise(self.queue.all[CONDUCTOR].head() + Vec3::Y * (0.10 + 0.09 * pats))
+    }
+
     /// The conductor, who says without a word what is still wanted.
     fn staff(&self, facts: &Facts<'_>, missing: Option<usize>) -> (Act, Option<Vec3>) {
         let staff = &self.queue.all[CONDUCTOR];
@@ -173,8 +187,9 @@ impl Night {
         }
         // The board hangs: that is worth a greeting.
         if self.named && self.hung < 0.4 && matches!(self.call, Call::Waits | Call::Boards(_)) {
-            let act = if self.capped() { Act::Tip(0.0) } else { Act::Point(NOSE) };
-            return (act, Some(NOSE));
+            let there = ENDS[self.end];
+            let act = if self.capped() { Act::Tip(0.0) } else { Act::Point(there) };
+            return (act, Some(there));
         }
         // Whoever brings the right thing is shown at once where it goes.
         let waits = matches!(self.call, Call::Waits | Call::Boards(_));
@@ -188,7 +203,7 @@ impl Night {
         if self.refuses > 0.0 && !self.capped() {
             // The ticket is good. No: it is him that is not complete.
             let side = Quat::from_rotation_y(staff.facing() + 0.5 * (self.refuses * 5.0).sin());
-            return (Act::Pat, Some(staff.head() + side * Vec3::NEG_Z * 3.0));
+            return (self.feels(), Some(staff.head() + side * Vec3::NEG_Z * 3.0));
         }
         match self.call {
             Call::Waits => match missing {
@@ -206,7 +221,7 @@ impl Night {
                         let act = if self.idle > HELPS { Act::Point(lamp) } else { Act::Hang };
                         return (act, Some(lamp));
                     }
-                    let act = if k < 0.64 { Act::Pat } else { Act::Watch };
+                    let act = if k < 0.64 { self.feels() } else { Act::Watch };
                     let look = facts.feet.map(|feet| feet + Vec3::Y * 1.5);
                     let near = look.filter(|at| at.distance(staff.head()) < 5.0);
                     (act, near)
@@ -235,7 +250,7 @@ impl Night {
                     (Act::Hang, look)
                 }
             }
-            Call::Boards(_) => (Act::Hang, Some(NOSE)),
+            Call::Boards(_) => (Act::Hang, Some(ENDS[self.end])),
             // After you.
             Call::Invites(t) => {
                 let door = Vec3::new(3.0, 1.3, DOOR_Z);

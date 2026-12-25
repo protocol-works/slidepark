@@ -185,7 +185,7 @@ impl Night {
         }
         if matches!(self.call, Call::Invites(_)) || self.up() {
             // Now it stays where it is.
-            let mut at = super::super::board::hung(0.0);
+            let mut at = super::super::board::hung(self.end, 0.0);
             at.position += self.moved();
             if facts.items.get(SKY).is_some_and(|state| !state.is_held()) {
                 acts.drives.push((SKY, Drive::To(at)));
