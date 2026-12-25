@@ -335,6 +335,8 @@ impl Webs {
             last * galaxy * 0.85 * (1.0 - sky.show.gape()),
         ]) {
             webs.run(scene, time, share);
+            // Until they wake they would only cost what they are made of.
+            webs.show(scene, webs.lit() > 0.0);
         }
         for (stars, group) in &self.dew {
             let much = self.far[*group].lit();

@@ -54,15 +54,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let side = normalize(cross(smoothed, vec3<f32>(0.31, 0.90, 0.29)));
     var n = normalize(smoothed + (side * slope.x + cross(smoothed, side) * slope.y) * 0.25 * close);
     // For a swimmer right before one: what it is made of.
-    let nigh = smoothstep(11.0, 2.5, far);
+    let nigh = smoothstep(8.0, 2.5, far);
     var old = vec3<f32>(0.0);
     if (nigh > 0.0) {
-        let near = smoothstep(6.0, 1.5, far);
         let m = vec2<f32>(in.uv.y, in.uv.x) * 3.9 + vec2<f32>(0.0, smoothed.y * 0.13 + smoothed.x * 0.11);
-        old = aged(m, near);
-        let d = 0.006;
-        let lies = vec2<f32>(aged(m + vec2<f32>(d, 0.0), near).x, aged(m + vec2<f32>(0.0, d), near).x) - old.x;
-        n = normalize(n - (side * lies.y + cross(smoothed, side) * lies.x) * 1.1 * nigh);
+        old = aged(m, smoothstep(6.0, 1.5, far));
+        // What is high leans one way and what is low the other: as good as its real slope at this size.
+        n = normalize(n + side * (old.x - 0.25) * 0.45 * nigh);
         old *= nigh;
     }
     let wet = model.custom[5].x;
