@@ -95,6 +95,7 @@ pub struct FilmState {
     stuck: (f32, u8),
     struck: Option<usize>,
     used: Option<usize>,
+    working: Option<usize>,
     waves: bool,
     held: bool,
 }
@@ -168,6 +169,7 @@ impl FilmState {
             stuck: (0.0, 0),
             struck: None,
             used: None,
+            working: None,
             waves: false,
             held: false,
         };
@@ -452,6 +454,11 @@ impl FilmState {
         self.waves = true;
     }
 
+    /// Makes a note for the machine of the fixture the player has a hand on now.
+    pub fn work(&mut self, fixture: Option<usize>) {
+        self.working = fixture;
+    }
+
     /// Makes a note for the machine that the switch of the goggles has been held down for a second.
     pub fn hold(&mut self) {
         self.held = true;
@@ -618,6 +625,7 @@ impl FilmState {
             lit: story.lit,
             struck: self.struck.take(),
             used: self.used.take(),
+            working: self.working,
             waves: std::mem::take(&mut self.waves),
             held: std::mem::take(&mut self.held),
             stuck: self.stuck.0,

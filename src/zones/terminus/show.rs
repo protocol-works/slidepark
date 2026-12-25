@@ -9,6 +9,7 @@ use super::clouds::Clouds;
 use super::crane::{self, Crane};
 use super::depths::Depths;
 use super::double::{Double, Hangs};
+use super::ghosts::Ghosts;
 use super::leans::Bunting;
 use super::niches::Niches;
 use super::props::Twins;
@@ -29,6 +30,9 @@ use crate::zone::Animator;
 const NIGHTS: [f32; 4] = [1.0, 0.92, 0.80, 0.64];
 /// How much of the light from the sky is left on each.
 const DARKER: [f32; 4] = [1.0, 0.72, 0.60, 0.52];
+/// How much of the last light from over the cloud: beside so many lamps it would only be a hard white streak on the
+/// setts, between two of the arches.
+const PALER: [f32; 4] = [1.0, 0.55, 0.38, 0.28];
 /// How deep below its place what a visit brings starts from, and in how many seconds it comes up.
 const DEEP: [f32; 4] = [0.0, 14.0, 21.0, 7.5];
 pub const RISES: f32 = 6.5;
@@ -175,6 +179,7 @@ pub struct Show {
     pub water: Water,
     pub other: Double,
     pub cast: Cast,
+    pub ghosts: Ghosts,
     pub crane: Crane,
     pub shut: Shut,
     pub clock: Clock,
@@ -250,7 +255,7 @@ impl Show {
         if let Some(sky) = &mut scene.hemisphere_light {
             sky.intensity *= DARKER[visit] * used;
         }
-        scene.directional_light.intensity *= used;
+        scene.directional_light.intensity *= used * PALER[visit];
         scene.environment_intensity *= used;
         let lamps = 0.35 + 0.35 * visit as f32;
         (self.clouds).show(scene, self.sky.west(), NIGHTS[visit], lamps, time);
@@ -287,6 +292,7 @@ impl Show {
         self.cast.show(scene, now, nobody, hangs, below, time);
         (self.stills).show(scene, now, self.cast.juggler(), self.cast.cone());
         rig.show(scene, now);
+        self.ghosts.show(scene, now);
         self.crane.show(scene, now);
         self.shut.show(scene, now);
         self.clock.show(scene, now);
@@ -298,7 +304,11 @@ impl Show {
         }
         // What was hung up somewhere is part of what it hangs on, in whatever year is on show.
         let pot = (now.lit == 2 && now.hatch != Leaf::Shut).then(|| crane::pot(now));
-        for (nodes, hung) in [(&twins.ring, rig::hung(now)), (&twins.pot, pot)] {
+        for (nodes, hung) in [
+            (&twins.ring, rig::hung(now, false)),
+            (&twins.ball, rig::hung(now, true)),
+            (&twins.pot, pot),
+        ] {
             for node in nodes {
                 scene.set_visible(*node, hung.is_some());
                 if let (Some(place), Some(at)) = (scene.transform_mut(*node), hung) {

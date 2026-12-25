@@ -3,7 +3,9 @@
 
 use relic::prelude::*;
 
-use super::state::{FALLS, GIVES, LIFTED, LIFTS, Leaf, Pole, RING, ROPE, Terminus, ease, sway};
+use super::state::{
+    BALL, FALLS, GIVES, LIFTED, LIFTS, Leaf, PULL, Pole, RING, ROPE, Terminus, ease, sway,
+};
 use super::{jelly, plan};
 use crate::interact::film::{Acts, Drive, Facts};
 
@@ -20,10 +22,10 @@ impl Terminus {
     /// Which way the tip of the pole is from its foot, and how far.
     pub fn tip(&self) -> Vec3 {
         let (up, down) = (plan::CAUGHT - plan::POLE, plan::DOWN - plan::POLE);
-        let t = match self.pole {
-            Pole::Up => return plan::CAUGHT + sway(self.time) * 0.05,
-            Pole::Falls(t) => t,
-            Pole::Gives(_) | Pole::Bare => FALLS + 9.0,
+        let (t, blows) = match self.pole {
+            Pole::Up => (0.0, 1.0),
+            Pole::Falls(t) => (t, 1.0 - ease(t * 2.0)),
+            Pole::Gives(_) | Pole::Bare => (FALLS + 9.0, 0.0),
         };
         // It drops, catches on its spring and dies down.
         let k = if t < 0.9 {
@@ -31,11 +33,13 @@ impl Terminus {
         } else {
             1.0 - 0.13 * (-(t - 0.9) * 2.6).exp() * ((t - 0.9) * 7.0).sin()
         };
+        // It gives to whoever pulls at its rope.
+        let k = k.max(self.tug.gives());
         let turn = Quat::from_rotation_arc(up.normalize(), down.normalize());
         let way = Quat::IDENTITY.slerp(turn, k.min(1.0)) * up.normalize();
         let over = if k > 1.0 { (k - 1.0) * 2.0 } else { 0.0 };
         let long = up.length() + (down.length() - up.length()) * k.min(1.0);
-        plan::POLE + way * long - Vec3::Y * over
+        plan::POLE + way * long - Vec3::Y * over + sway(self.time) * (0.05 * blows)
     }
 
     /// Where the diamond is, if it is not in the goggles yet.
@@ -102,9 +106,18 @@ impl Terminus {
 
     /// The first visit: up there something glints, and the way on is as high.
     pub fn first(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
+        let hand = facts.working == Some(PULL) && self.pole == Pole::Up;
+        if self.tug.step(dt, hand) {
+            // The star jerks, and something up there rattles.
+            acts.cue("terminus-knock", plan::KNOT, 1.0);
+            acts.cue("terminus-strain", plan::POLE, 0.5);
+        }
         match &mut self.pole {
             Pole::Up => {
-                if facts.is_done(ROPE) {
+                if self.tug.done() {
+                    acts.step(ROPE);
+                }
+                if facts.is_done(ROPE) || self.tug.done() {
                     self.pole = Pole::Falls(0.0);
                     acts.cue("terminus-pole", plan::POLE, 0.9);
                 } else if self.time % KNOCKS < dt {
@@ -148,14 +161,35 @@ impl Terminus {
                 acts.cue(note, jelly::at(k, self.time).0, 0.7);
             }
         }
-        if self.basket == Leaf::Shut && !self.dry && self.catches(facts) {
+        self.lends(dt, facts, acts);
+        self.floats(dt, facts, acts);
+        self.lofts(dt, acts);
+        self.pulled |= self.held[RING] && self.pulls();
+        if let (Leaf::Shut, Some(lifts)) = (self.basket, self.catches(facts)) {
             self.basket = Leaf::Opens(0.0);
-            acts.drives.push((RING, Drive::Away));
+            self.by_ball = lifts == BALL;
+            acts.drives.push((lifts, Drive::Away));
             acts.cue("terminus-basket", plan::hook(), 0.8);
         }
         self.basket.step(dt, LIFTS);
         if self.basket == Leaf::Open {
             acts.step(LIFTED);
         }
+    }
+
+    /// Whoever has floated up off the setts for the first time is told how to get down again.
+    fn lofts(&mut self, dt: f32, acts: &mut Acts) {
+        const HIGH: f32 = 1.3;
+        const TELLS: f32 = 1.6;
+        let up = self.beside && self.feet.is_some_and(|feet| feet.y > HIGH);
+        self.aloft = match self.aloft {
+            Some(t) if up && t > TELLS => {
+                acts.toast = Some("You are afloat. Do nothing, and you sink");
+                None
+            }
+            Some(t) if up => Some(t + dt),
+            Some(_) => Some(0.0),
+            None => None,
+        };
     }
 }

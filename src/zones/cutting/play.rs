@@ -129,7 +129,7 @@ pub fn script() -> Vec<Step> {
     ]);
     // On until one of the airbeds lies on the pool, and back up with it.
     steps.extend(wind(Bay::Deck, gust::GUST, gust::DOWN));
-    let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
+    let bed = gust::bed(gust::DOWN, take::holds(take::CROWN)).position;
     steps.extend([
         Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
         Step::WalkTo(Vec3::new(-0.75, 0.0, 0.0)),

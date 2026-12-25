@@ -244,13 +244,21 @@ impl Player {
         self.settle_eye(dt);
     }
 
-    /// One tick in water: one goes where one looks, and comes to rest.
+    /// One tick in water: one goes where one looks, backs off on the level, and comes to rest or sinks.
     fn swim(&mut self, dt: f32, input: &Input, ground: Ground<'_>) {
         let flat = yaw_forward(self.yaw);
-        let ahead = flat * self.pitch.cos() + Vec3::Y * self.pitch.sin();
+        let ahead = if input.forward < 0.0 {
+            // Whoever steps back from something they look down at does not want to go up.
+            flat
+        } else {
+            flat * self.pitch.cos() + Vec3::Y * self.pitch.sin()
+        };
         let right = Vec3::new(-flat.z, 0.0, flat.x);
         let speed = if input.sprint { DASH_SPEED } else { SWIM_SPEED };
-        let wish = (ahead * input.forward + right * input.strafe).clamp_length_max(1.0) * speed;
+        let mut wish = (ahead * input.forward + right * input.strafe).clamp_length_max(1.0) * speed;
+        if input.forward == 0.0 && input.strafe == 0.0 && !input.jump {
+            wish.y = -self.footing.sinks;
+        }
         let mut velocity = wish + (self.velocity - wish) * (-WATER_GRIP * dt).exp();
         if input.jump {
             velocity.y = (velocity.y + KICK).min(KICK + SWIM_SPEED);

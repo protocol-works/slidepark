@@ -42,6 +42,10 @@ const BEDS: usize = 9;
 /// how long they take past them, into the mouth of the slide and out again over their head.
 const FIRST: (u32, usize) = (15, 4);
 const PAST: f32 = 4.6;
+/// How long after the keys the pages come, and how long after each other: closer than that they flicker past the
+/// edge of the eye.
+const LATE: f32 = 0.5;
+const APART: f32 = 0.20;
 /// What the pages turn round.
 const EYE: Vec3 = Vec3::new(1.9, 0.0, -4.3);
 
@@ -264,10 +268,12 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
 fn led_round(own: u32, k: f32) -> Vec3 {
     let side = if own.is_multiple_of(2) { -1.0 } else { 1.0 };
     let off = 0.12 * shash(own, 77);
+    // Nor do they all come past at one height.
+    let high = 0.5 * shash(own, 78);
     let way = [
-        Vec3::new(side * (1.5 + off), 1.0 + off, 3.4),
-        Vec3::new(side * (0.95 + off), 1.35 + off, 1.6),
-        Vec3::new(side * (0.55 + 0.5 * off), 1.45, 0.2),
+        Vec3::new(side * (1.5 + off), 1.1 + high, 3.4),
+        Vec3::new(side * (0.95 + off), 1.35 + high, 1.6),
+        Vec3::new(side * (0.55 + 0.5 * off), 1.45 + 0.7 * high, 0.2),
         Vec3::new(side * 0.32, 1.20 + off, -0.70),
         Vec3::new(side * 0.10, 1.60, -1.20),
         Vec3::new(side * -0.12, 1.95, -0.55),
@@ -338,11 +344,11 @@ pub fn let_go(own: u32, from: (Pose3, f32), since: f32) -> (Pose3, f32) {
     }
     // One after the other, those that hang highest in the list last.
     let k = ease(since - 1.6 * hash(own, 71), 0.0, 4.2);
-    let far = (own as f32 * 0.618_034 + 0.026 * (since - 2.0).max(0.0)).fract();
+    let far = (own as f32 * 0.618_034 + 0.020 * (since - 2.0).max(0.0)).fract();
     let whole = ease(far, 0.0, 0.05) * (1.0 - ease(far, 0.93, 1.0));
     // Two threads of them, one across from the other.
     let thread = PI * (own % 2) as f32 + 0.16 * shash(own, 73);
-    let at = screw(far, TAU * 0.05 * since + thread);
+    let at = screw(far, TAU * 0.038 * since + thread);
     let turn = Quat::from_axis_angle(
         Vec3::new(shash(own, 74), 0.6, shash(own, 75)).normalize_or(Vec3::Y),
         0.5 * since + TAU * hash(own, 76),
@@ -350,7 +356,7 @@ pub fn let_go(own: u32, from: (Pose3, f32), since: f32) -> (Pose3, f32) {
     let (pose, size) = from;
     if own < FIRST.0 {
         // They are off at once, one after the other, and join the rest later.
-        let late = 0.09 * own as f32;
+        let late = LATE + APART * own as f32;
         let goes = (since - late) / PAST;
         let k = ease(since - late, 0.0, 0.9);
         let near = led_round(own, (goes - 0.09).max(0.0) / 0.91);
@@ -404,7 +410,7 @@ impl Echo {
         };
 
         // The diver. The fan stands over the water, so that the way up goes on under it.
-        let t = room.t(Bay::Pool);
+        let t = room.shown(Bay::Pool);
         let dive = |slot: usize| {
             let (arm, index) = (slot / DIVES, slot % DIVES);
             if arm > 0 && fan < 0.01 {
@@ -455,7 +461,7 @@ impl Echo {
         });
 
         // What the wind has. It winds up round the middle of the deck, further the higher it is.
-        let t = room.t(Bay::Deck);
+        let t = room.shown(Bay::Deck);
         let gone = room.let_go();
         let wound = |pose: Pose3, k: f32| {
             let high = pose.position.y - LEDGE;
@@ -495,12 +501,12 @@ impl Echo {
             let own = ease(trail * 1.5 - 0.5 * k, 0.0, 1.0) * ease(t - then, 0.05, 0.3);
             // And where it will go, the other way round, for whoever leaves it hanging.
             let own = own.max(ease(ahead * 1.5 - 0.5 * (1.0 - k), 0.0, 1.0));
-            let pose = gust::flyer(gust::CARPET, then);
+            let pose = room.bed_at(then);
             Some((pose, Vec3::splat(own * (0.86 - 0.22 * k)), k))
         });
 
         // The key. Whoever has taken it out of its moment has that moment, and so it stays.
-        let t = room.t(Bay::Tower).max(room.took());
+        let t = room.shown(Bay::Tower).max(room.took());
         let falls = tower::falls();
         put(self.keys, &mut |slot| {
             let (way, index) = (slot / KEYS, slot % KEYS);

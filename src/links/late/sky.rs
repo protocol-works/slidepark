@@ -287,7 +287,8 @@ pub(super) fn sheet() -> MeshData {
         let k = f32::from(ring) / f32::from(RINGS);
         let r = REACH * (0.12 * k + 0.88 * k * k * k);
         for turn in 0..=ROUND {
-            let a = f32::from(turn) / f32::from(ROUND) * std::f32::consts::TAU;
+            // The last corner is the first again, to the bit: the night shows through the finest crack.
+            let a = f32::from(turn % ROUND) / f32::from(ROUND) * std::f32::consts::TAU;
             mesh.vertices.push(Vertex::new(
                 [a.cos() * r, 0.0, a.sin() * r],
                 [0.0, 1.0, 0.0],

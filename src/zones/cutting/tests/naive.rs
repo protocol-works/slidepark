@@ -48,23 +48,26 @@ fn told(game: &Game, words: &str) {
 
 #[test]
 fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
-    let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
+    let bed = lies(CROWN);
     let last = take::RIM - 1;
     let mut game = game();
     let game = &mut game;
     told(game, "up in the picture");
 
-    // The goggles first, in the middle of the room, and into the picture with them on.
+    // The goggles first, in the middle of the room, where they do nothing, and into the picture with them on.
     // Round the table.
     play(game, walks_to(&[Vec3::new(-1.9, 0.0, 14.5), CLEAR]));
     play(game, vec![Step::Goggles, Step::Wait(2.0)]);
-    told(game, "while we look");
-    play(game, walks_to(&[TILES[0], TILES[1], TILES[0]]));
+    told(game, "only runs back with us in the picture");
+    play(game, walks_to(&[TILES[0], TILES[1]]));
+    play(game, vec![Step::Wait(1.5)]);
+    told(game, "It all goes back");
+    play(game, walks_to(&[TILES[0]]));
     play(game, vec![Step::Goggles, Step::Wait(2.5)]);
 
     // The right wheel to its end, and the key off the chair: now it is about getting up, and not about the slide.
     play(game, turns(Bay::Tower, tower::WATER, LONG));
-    told(game, "There it hangs");
+    told(game, "There hangs the key");
     play(
         game,
         vec![
@@ -76,7 +79,7 @@ fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
             Step::Wait(0.4),
         ],
     );
-    told(game, "no steps up");
+    told(game, "by way of the sun deck");
     play(
         game,
         walks_to(&[Vec3::new(6.4, 0.0, -0.3), Vec3::new(6.6, 0.0, 2.4)]),
@@ -104,37 +107,36 @@ fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
     let out = [ROUND_IT[2], ROUND_IT[1], ROUND_IT[0]];
     play(game, walks_to(&out));
 
-    // The airbed comes down on it. Then the goggles for ten seconds before the pool: all of it is gone, and there again.
+    // The airbed comes down on it. Then the goggles beside it for ten seconds: it is gone, and there again.
     play(game, turns(Bay::Deck, gust::GUST, gust::DOWN));
-    told(game, "lies on the splash");
+    told(game, "came down from the sun deck");
     play(game, walks_to(&TILES));
     play(
         game,
         vec![Step::LookAt(bed), Step::Goggles, Step::Wait(10.0)],
     );
-    told(game, "while we look");
+    told(game, "without us on it");
     play(game, vec![Step::Goggles, Step::Wait(3.0)]);
-    told(game, "lies on the splash");
+    told(game, "came down from the sun deck");
+
+    // Onto it with a hand, and at the wall from there.
     play(
         game,
-        walks_to(&[TILES[0], ROUND_IT[0], ROUND_IT[1], ROUND_IT[2]]),
+        vec![Step::LookAt(bed), Step::Interact, Step::Wait(1.0)],
     );
-
-    // Onto it, and at the wall from there.
-    play(game, climbs(last - 1));
-    play(game, vec![Step::Jump, Step::WalkTo(bed), Step::Wait(0.4)]);
+    told(game, "This came from up there");
     for _ in 0..3 {
-        play(game, vec![Step::Jump, Step::Wait(1.0)]);
+        play(game, vec![Step::Jump, Step::Wait(1.5)]);
     }
-    told(game, "if the afternoon did");
+    told(game, "when time runs back");
 
     // The goggles come off too early. It hangs there, and flies on when they are on again.
     play(game, vec![Step::Goggles, Step::Wait(2.5)]);
-    told(game, "goes back up");
+    told(game, "where it came from");
     play(game, vec![Step::Goggles, Step::Wait(1.0)]);
-    told(game, "if the afternoon did");
+    told(game, "when time runs back");
     play(game, vec![Step::Goggles, Step::Wait(8.0)]);
-    told(game, "one floor up");
+    told(game, "goes up to the chain");
     let ledge = Vec3::new(0.15, LEDGE, -2.5);
     play(
         game,
@@ -181,14 +183,13 @@ fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
 
 #[test]
 fn whoever_lets_go_of_the_airbed_on_its_way_can_fetch_it_again() {
-    let bed = gust::flyer(gust::CARPET, gust::DOWN).position;
     let mut game = game();
     play(&mut game, until("climb-6"));
     play(
         &mut game,
         vec![
             Step::Goggles,
-            Step::Wait(2.5),
+            Step::Wait(3.5),
             Step::Goggles,
             Step::Wait(0.6),
             // Off it, down to the edge of the pool.
@@ -197,13 +198,14 @@ fn whoever_lets_go_of_the_airbed_on_its_way_can_fetch_it_again() {
         ],
     );
     assert!(game.player().feet.y.abs() < 0.03, "{}", game.player().feet);
-    told(&game, "no steps up");
+    told(&game, "by way of the sun deck");
     let mut steps = walks_to(&[ROUND_IT[0]]);
-    steps.extend(turns(Bay::Deck, 13.0, gust::DOWN));
-    steps.extend(walks_to(&ROUND_IT));
-    steps.extend(climbs(take::RIM - 2));
-    steps.extend([Step::Jump, Step::WalkTo(bed), Step::Wait(0.4)]);
+    // It has run back for three seconds and a half, at four fifths of the pace.
+    steps.extend(turns(Bay::Deck, gust::DOWN - 2.8, gust::DOWN));
+    steps.extend(walks_to(&TILES));
+    let bed = lies(CROWN);
+    steps.extend([Step::LookAt(bed), Step::Interact, Step::Wait(1.0)]);
     play(&mut game, steps);
     let feet = game.player().feet;
-    assert!((feet - bed).length() < 0.4, "{feet} {bed}");
+    assert!((feet.y - bed.y).abs() < 0.08, "{feet} {bed}");
 }

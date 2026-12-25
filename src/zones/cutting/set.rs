@@ -203,11 +203,12 @@ pub fn build(works: &mut Works<'_>) -> Set {
         let foot = Vec3::new(x, 0.0, -0.28);
         rails.bent(
             &[
+                // Down again close to the edge, clear of what lies on the water there.
                 foot,
-                foot + Vec3::new(0.0, 0.72, 0.0),
-                foot + Vec3::new(0.0, 0.86, -0.18),
-                foot + Vec3::new(0.0, 0.70, -0.75),
-                foot + Vec3::new(0.0, -0.75, -1.25),
+                foot + Vec3::new(0.0, 0.70, 0.0),
+                foot + Vec3::new(0.0, 0.84, -0.12),
+                foot + Vec3::new(0.0, 0.76, -0.38),
+                foot + Vec3::new(0.0, -0.75, -0.50),
             ],
             0.021,
             10,
@@ -333,7 +334,7 @@ fn ball(works: &mut Works<'_>) -> [NodeId; 2] {
 impl Set {
     /// Draws the moment that `room` has come to.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
-        let t = room.t(Bay::Pool);
+        let t = room.shown(Bay::Pool);
         let mut ball = take::ball(t);
         ball.position.y -= room.low(BALL);
         for node in self.ball {

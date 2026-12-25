@@ -61,5 +61,5 @@ pub fn boat(t: f32) -> Pose3 {
 
 /// Draws it as `room` has it.
 pub fn draw(node: NodeId, scene: &mut Scene, room: &Cutting) {
-    place(scene, node, boat(room.t(Bay::Pool)));
+    place(scene, node, boat(room.shown(Bay::Pool)));
 }

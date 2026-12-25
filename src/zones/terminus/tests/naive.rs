@@ -13,29 +13,29 @@ use crate::script::Step;
 use crate::world::{LoadOptions, World};
 use crate::zones::TERMINUS;
 
-fn leaves(night: &Night) -> bool {
+pub(super) fn leaves(night: &Night) -> bool {
     matches!(night.0.mode(), Mode::Enter { .. })
 }
 
 impl Night {
-    fn says(&self) -> &str {
+    pub(super) fn says(&self) -> &str {
         self.0.hud().objective
     }
 
-    fn at(&self, item: usize) -> Vec3 {
+    pub(super) fn at(&self, item: usize) -> Vec3 {
         self.0.item_at(item).expect("it is there")
     }
 }
 
 /// `all` up to the picture `name`, and from there on.
-fn split(all: Vec<Step>, name: &str) -> (Vec<Step>, Vec<Step>) {
+pub(super) fn split(all: Vec<Step>, name: &str) -> (Vec<Step>, Vec<Step>) {
     let k = (all.iter())
         .position(|step| matches!(step, Step::Shot(shot) if *shot == name))
         .expect("there is such a picture");
     (all[..k].to_vec(), all[k..].to_vec())
 }
 
-fn takes(item: usize) -> [Step; 4] {
+pub(super) fn takes(item: usize) -> [Step; 4] {
     [
         Step::WalkToItem(item),
         Step::LookAtItem(item),
@@ -126,7 +126,7 @@ fn whoever_tries_everything_on_the_first_night_gets_out() {
     assert!(night.says().starts_with("A basket"), "{}", night.says());
     // Off with the diamond in the middle of the sea, and on again.
     night.walk([Step::Goggles, Step::Wait(2.0)]);
-    assert_eq!(night.says(), "That is rather high up for a slide");
+    assert!(night.says().starts_with("A basket"), "{}", night.says());
     night.walk([Step::Goggles, Step::Wait(1.0)]);
     assert!(
         night.play(wet, leaves),
@@ -365,7 +365,10 @@ fn the_clock_lets_nobody_through_before_it_has_heard_enough() {
         Step::Interact,
         Step::Wait(1.0),
     ]);
-    assert_eq!(night.says(), "A third of the clock is open");
+    assert_eq!(
+        night.says(),
+        "One third is open. It still listens for a bell and a hand"
+    );
     let palm = super::super::people::PALMS[1];
     night.walk([
         Step::WalkTo(palm.with_y(0.0) + Vec3::new(0.5, 0.0, -1.3)),
@@ -374,7 +377,10 @@ fn the_clock_lets_nobody_through_before_it_has_heard_enough() {
         Step::Interact,
         Step::Wait(2.0),
     ]);
-    assert_eq!(night.says(), "Two thirds of the clock are open");
+    assert_eq!(
+        night.says(),
+        "It is nearly open. It still listens for a bell"
+    );
     let goes = vec![
         Step::WalkTo(Vec3::new(-3.2, 0.0, 3.4)),
         Step::WalkTo(Vec3::new(-2.0, 0.0, 4.6)),
@@ -415,7 +421,10 @@ fn a_hand_is_not_clapped_before_its_night() {
     night.walk([Step::Wait(20.0)]);
     assert_eq!(night.says(), "Everybody is here. The clock is shut");
     claps(&mut night, 1, Vec3::new(0.5, 0.0, -1.3));
-    assert_eq!(night.says(), "A third of the clock is open");
+    assert_eq!(
+        night.says(),
+        "One third is open. It still listens for a bell and a board"
+    );
 }
 
 /// Nothing stays on a roof, where nobody gets to. The ball rolls off by itself, and the ring does not.

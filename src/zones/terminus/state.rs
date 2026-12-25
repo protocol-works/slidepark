@@ -6,11 +6,14 @@
 
 use relic::prelude::*;
 
+use super::ball::Afloat;
 use super::double::Hangs;
 use super::jelly::JELLIES;
+use super::lent::{Lies, Slab};
 use super::plan::{self, STEPS};
+use super::rope::Tug;
 use super::show;
-use super::stair::{self, Slab, Stair};
+use super::stair::{self, Stair};
 use super::stills::Scoop;
 use super::thirds::Thirds;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
@@ -44,8 +47,12 @@ pub const HOLDER: usize = 1;
 /// The hands somebody holds up, by fixture, and the visit each is there on.
 pub const HANDS: [(u32, u8); 2] = [(1, 2), (2, 3)];
 
-/// What can be used.
-pub const CORD: usize = 0;
+/// The rope of the pole, by fixture.
+pub const PULL: usize = 0;
+
+/// What rings the bell: the cord comes first, and then the rope of the pole at two places, which only does it on the last
+/// visit.
+const ROPES: u32 = 0b110;
 
 /// What can be hit: the flap board, in three parts from one end to the other.
 pub const FLAPS: std::ops::Range<usize> = 0..3;
@@ -130,8 +137,9 @@ pub const FALLS: f32 = 2.4;
 pub const GIVES: f32 = 0.9;
 pub const LIFTS: f32 = 3.9;
 pub const SWINGS: f32 = 1.4;
-/// How heavy one is while time stands still.
+/// How heavy one is while time stands still, and how fast one sinks in the sea who does nothing.
 const THICK: f32 = 1.7;
+const SINKS: f32 = 0.32;
 
 /// Terminus.
 #[derive(Clone, Debug)]
@@ -148,6 +156,8 @@ pub struct Terminus {
     pub eye: Vec3,
     pub feet: Option<Vec3>,
     pub pole: Pole,
+    /// How the rope gives to whoever pulls at it.
+    pub tug: Tug,
     pub basket: Leaf,
     /// Seconds since somebody came near each of the jellyfish.
     pub touched: [f32; JELLIES],
@@ -159,13 +169,29 @@ pub struct Terminus {
     pub carried: Option<Vec3>,
     /// The ring is on the hook.
     pub hooked: bool,
+    /// The basket was lifted by the ball, and not by the ring.
+    pub by_ball: bool,
+    /// Somebody has felt the ring pull upwards.
+    pub pulled: bool,
+    pub afloat: Afloat,
+    /// Seconds somebody has been off the setts in the sea, or none once they were told how to get down.
+    pub aloft: Option<f32>,
     /// Somebody has seen from close by what is over the first slide.
     pub saw: bool,
     pub stair: Stair,
     /// The two steps that are lent to somebody.
     pub slabs: [Slab; 2],
+    pub(super) lies: [Lies; 2],
+    /// The gap that would take the one in somebody's hands now.
+    pub gap: Option<usize>,
+    /// What was said once: that somewhere is not a gap, that nothing stays in one while time goes on, and that
+    /// down is elsewhere.
+    pub(super) told: [bool; 3],
     /// Whether the stair has been whole before somebody's eyes, and how often it was missed.
     pub leapt: bool,
+    /// Seconds somebody has seen it whole for, this time, and whether they have stopped it in its moment before.
+    pub(super) watched: f32,
+    pub stood: bool,
     pub misses: u8,
     /// The stair can be walked up from one end to the other, or was.
     pub mended: bool,
@@ -216,16 +242,26 @@ impl Default for Terminus {
             eye: Vec3::ZERO,
             feet: None,
             pole: Pole::Up,
+            tug: Tug::default(),
             basket: Leaf::Shut,
             touched: [99.0; JELLIES],
             dry: false,
             buoy: None,
             carried: None,
             hooked: false,
+            by_ball: false,
+            pulled: false,
+            afloat: Afloat::default(),
+            aloft: Some(0.0),
             saw: false,
             stair: Stair::Lies,
             slabs: [Slab::Loose; 2],
+            lies: Lies::at_home(),
+            gap: None,
+            told: [false; 3],
             leapt: false,
+            watched: 0.0,
+            stood: false,
             misses: 0,
             mended: false,
             clapped: NEVER,
@@ -353,6 +389,11 @@ impl Terminus {
         }
     }
 
+    /// Whether somebody has item `index` in their hands.
+    pub fn holds(&self, index: usize) -> bool {
+        self.held.get(index).copied().unwrap_or(false)
+    }
+
     /// Whether anybody has had item `index` on this visit.
     pub fn taken(&self, index: usize) -> bool {
         self.touched_once.get(index).copied().unwrap_or(false)
@@ -369,15 +410,6 @@ pub fn sway(time: f32) -> Vec3 {
     Vec3::new((time * 0.71).sin(), 0.0, (time * 0.53 + 1.0).sin())
 }
 
-/// Whether an empty hand that somebody at `eye` puts out along `look` gets to the flaps of the board.
-fn reaches(eye: Vec3, look: Vec3) -> bool {
-    let to = super::shelter::BOARD - eye;
-    let along = to.dot(look);
-    let off = to - look * along;
-    let half = super::shelter::BOARD_HALF;
-    (0.0..3.2).contains(&along) && off.x.abs() < half.x + 0.1 && off.y.abs() < half.y + 0.15
-}
-
 impl Machine for Terminus {
     fn reset(&mut self) {
         *self = Self::default();
@@ -389,7 +421,7 @@ impl Machine for Terminus {
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let struck = facts.struck.is_some_and(|mark| FLAPS.contains(&mark))
-            || facts.waves && !self.alone() && reaches(facts.eye, facts.look);
+            || facts.waves && !self.alone() && super::shelter::reaches(facts.eye, facts.look);
         if struck {
             self.struck = 0.0;
             acts.cue("terminus-flaps", super::shelter::BOARD, 0.9);
@@ -429,7 +461,7 @@ impl Machine for Terminus {
         self.ball = facts.items.get(BALL).map(|ball| ball.pose.position);
         self.feet = facts.feet;
         let alone = self.alone();
-        self.hooked = (facts.cradled.get(HOOK)).is_some_and(Option::is_some) && self.lit == 0;
+        self.hooked = self.lit == 0 && self.caught(facts, RING);
         self.saw |= self.lit == 0
             && self.feet.is_some()
             && (self.eye.y > 4.0 || self.eye.distance(plan::hinge() - Vec3::Y) < 4.0);
@@ -444,9 +476,11 @@ impl Machine for Terminus {
         let hands = (HANDS.into_iter())
             .filter(|(_, night)| *night != self.lit)
             .fold(0, |mask, (hand, _)| mask | 1 << hand);
-        (acts.early, acts.absent_toys, acts.absent_fixtures) = (absent, absent, absent | hands);
+        let ropes = if self.lit < 3 { ROPES } else { 0 };
+        (acts.early, acts.absent_toys, acts.absent_fixtures) =
+            (absent, absent | ropes, absent | hands);
         acts.footing = match (self.lit, self.beside, self.wall) {
-            (0, true, _) => Footing::water(),
+            (0, true, _) => Footing::water().sinking(SINKS),
             // Air that stands still is thick: nobody jumps over the gap a missing step leaves.
             (1, true, _) => Footing::air(THICK),
             (2, true, true) => Footing::air(1.0).on(Vec3::NEG_Z),
@@ -487,14 +521,14 @@ impl Machine for Terminus {
             // Nobody holds up that hand any more.
             acts.step(CLAPPED);
         }
-        let released = self.hands(facts, acts);
+        self.hands(facts, acts);
         if self.lit != 2 && facts.items.get(POT).is_some_and(|pot| !pot.gone()) {
             acts.drives.push((POT, Drive::Away));
         }
         match self.lit {
             0 => self.first(dt, facts, acts),
             1 => {
-                self.second(dt, facts, released, acts);
+                self.second(dt, facts, acts);
                 self.airs(dt, acts);
             }
             2 => {
@@ -509,7 +543,7 @@ impl Machine for Terminus {
                 }
             }
             _ => {
-                self.offers(facts, acts);
+                self.offers(dt, facts, acts);
                 if !alone {
                     self.last(dt, facts, struck, acts);
                 }
@@ -518,7 +552,7 @@ impl Machine for Terminus {
                 }
             }
         }
-        if facts.used == Some(CORD) {
+        if facts.used.is_some() {
             self.bell = 0.0;
             acts.cue("terminus-bell", plan::CORD, 0.9);
             let over = Hangs::on(self.lit, self.here).over(plan::CORD);

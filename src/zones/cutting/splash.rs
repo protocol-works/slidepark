@@ -360,7 +360,7 @@ fn column() -> Parts {
 impl Splash {
     /// Draws the moment that `room` has come to.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
-        let t = room.t(Bay::Pool);
+        let t = room.shown(Bay::Pool);
         for (index, node) in self.clots.iter().enumerate() {
             let at = take::clot(index, t);
             scene.set_visible(*node, at.is_some());
@@ -390,7 +390,7 @@ impl Splash {
                     let head = head
                         - Vec3::Y
                             * if index < CLOTS {
-                                0.27 + room.low(index)
+                                0.27_f32.min(0.6 * head.y) + room.low(index)
                             } else {
                                 0.0
                             };
