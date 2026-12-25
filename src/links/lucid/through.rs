@@ -232,7 +232,7 @@ pub fn dress(
         scene,
         [
             (Vec3::X * -14.0, Vec3::X * 7.0, 3.6, 4.5),
-            (last - on * 13.0, last + on * 14.0, 7.6, 5.4),
+            (last - on * 13.0, last + on * 14.0, 4.5, 7.5),
         ],
     );
     clear_the_mouth(scene, rail);

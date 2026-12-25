@@ -323,21 +323,35 @@ fn far_shoals(scene: &mut Scene, school: &School, middle: Vec3) -> Vec<NodeId> {
         .collect()
 }
 
-/// The rings of the trough are lit by a shader that knows of no vapour: seen through it they stood in
-/// the air alone.
-fn veil_the_rings(scene: &mut Scene) {
+/// The rings of the trough and the water in it are lit by shaders that know of no vapour: seen through it they
+/// stood in the air alone, and the wet edges of the stream as black teeth.
+///
+/// In the last tube, from `mouth` on, the strips over its seams keep to the wall as well: [`quiet_rings`] makes the
+/// fittings paler so that none is a blink as it goes past, but these run along with the rider and never do.
+fn veil_the_rings(scene: &mut Scene, mouth: f32) {
+    const LIT: &str = "    let color = albedo * lit";
+    let strips = format!(
+        "    if (part == 0.0 && around > -0.01 && around < 0.09 && in.uv.x > {mouth:.2}) {{ albedo *= 1.0 - 0.36 * beside; }}\n{LIT}"
+    );
     let rings = find_all(scene, |name| {
         matches!(
             name,
-            "tube-ribs" | "tube-trim" | "tube-heads" | "tube-couplings"
+            "tube-ribs" | "tube-trim" | "tube-heads" | "tube-couplings" | "tube-water"
         )
     });
     for node in rings {
         if let Some(shader) = scene.shader_mut(node) {
-            let veiled = shader.wgsl.replace(
-                "return vec4<f32>(color, 1.0);",
-                "return vec4<f32>(veiled(color, distance(scene.camera_pos.xyz, in.world_pos)), 1.0);",
-            );
+            const FAR: &str = "distance(scene.camera_pos.xyz, in.world_pos)";
+            let veiled = (shader.wgsl)
+                .replace(
+                    "return vec4<f32>(color, 1.0);",
+                    &format!("return vec4<f32>(veiled(color, {FAR}), 1.0);"),
+                )
+                .replace(
+                    "return vec4<f32>(out_color, ",
+                    &format!("return vec4<f32>(veiled(out_color, {FAR}), "),
+                )
+                .replace(LIT, &strips);
             shader.wgsl = format!("{VEIL_WGSL}{veiled}").into();
         }
     }
@@ -352,9 +366,9 @@ pub fn dress(
     let length = rail.length();
     let (from, to) = (OPEN.0 * length + 0.6, OPEN.1 * length - 0.6);
     quiet_rings(scene, (from, to + 9.0), from);
-    veil_the_rings(scene);
-    let lit = lattice(scene, ctx, rail, (from, to))?;
     let dives = Dives::new(rail);
+    veil_the_rings(scene, dives.mouth);
+    let lit = lattice(scene, ctx, rail, (from, to))?;
 
     // The night over the cloud, and the sea under it. The cloud lies a little lower than the sea
     // begins.

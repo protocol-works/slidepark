@@ -711,6 +711,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without streaks, and the far ones have grass on them. The bulbs of the hoops are small and burn, their poles fade into
   the cloud, the cloud has no rim on the horizon, and the whale no longer has panes standing inside her. From the slides
   that lead there and away one sees the islands of the park.
+- On the two slides of the Deep Sky the water fades into the fog with the trough, the fish go round the trough and no
+  longer through it, the shooting stars are fine, the whale's ribs are round and the bank of cloud is soft.
 - Terminus looks like one place from near by as well. Behind its arches the wall no longer stands across the slides, and
   the film leaves room for the second one instead of running through it. The panes of the waiting room are glass and let
   the night in, the star in the setts is stone and brass on the first night too, and once one's eyes are used to that

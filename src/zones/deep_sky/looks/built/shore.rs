@@ -378,7 +378,7 @@ pub fn jetty(pile: &mut Pile, colliders: &mut Vec<Collider>) {
                 pile.rope.bent(&[head + y, low + y, next + y], 0.016, 8);
             }
             if k == posts - 1 {
-                pile.iron.rod(head, head + Vec3::Y * 0.75, 0.018, 8);
+                pile.iron.rod(head, head + Vec3::Y * 0.80, 0.018, 8);
                 let bulb = head + Vec3::Y * 0.86;
                 pile.bulbs.bead(0.075, bulb, UP);
                 pile.brass
