@@ -1,5 +1,5 @@
-//! What becomes of the loose things of Terminus when somebody takes them and lets go of them: they fall the
-//! way things fell where they were last picked up.
+//! What becomes of the loose things of Terminus when somebody takes them, lets go of them or switches the goggles:
+//! they fall the way things fall on that side of the diamond, and one feels it in the hand.
 
 use relic::prelude::*;
 
@@ -10,8 +10,9 @@ use crate::interact::spec::Pose3;
 
 /// How slowly things rise and sink in the water.
 const AFLOAT: f32 = 0.32;
-/// How near its place a thing still is there.
+/// How near its place a thing still is there, and how far it goes in one tick if it is put back.
 const THERE: f32 = 0.35;
+const BACK: f32 = 1.5;
 
 /// Puts item `index` back to `pose`, whichever year is on show, and lets it be there.
 pub(super) fn put(index: usize, pose: Pose3, acts: &mut Acts) {
@@ -20,7 +21,7 @@ pub(super) fn put(index: usize, pose: Pose3, acts: &mut Acts) {
 }
 
 impl Terminus {
-    /// How things fall for whoever picks `index` up now.
+    /// How `index` falls now.
     fn falls(&self, index: usize) -> Fall {
         if self.wall || self.lit == 2 && self.beside {
             // Down is towards the tower. The ball is light, and one sees it go there.
@@ -35,6 +36,43 @@ impl Terminus {
         }
     }
 
+    /// Whether `index` falls another way as soon as the goggles are switched: everything does that is in a hand or was,
+    /// but for the plant, which belongs to the wall. What becomes of a step out of the hand is in [`super::lent`].
+    fn turns(&self, index: usize) -> bool {
+        if self.held[index] {
+            return index != POT;
+        }
+        match SLABS.iter().position(|slab| *slab == index) {
+            Some(_) => false,
+            None => index != POT && self.touched_once[index],
+        }
+    }
+
+    /// Says so when something somebody has had is back where it was: nobody sees it go there.
+    fn says_where(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
+        let [doorstep, footstool] = super::props::lent();
+        for (index, home, says) in [
+            (
+                RING,
+                super::props::buoy(),
+                "The lifebuoy is back at its post",
+            ),
+            (BALL, super::props::rolls(), "The ball is back where it lay"),
+            (SLABS[0], doorstep, "The step is back at the tram"),
+            (SLABS[1], footstool, "The step is back in the shelter"),
+        ] {
+            let Some(item) = facts.items.get(index).filter(|item| !item.gone()) else {
+                continue;
+            };
+            let (at, was) = (item.pose.position, self.last[index]);
+            self.last[index] = at;
+            let jumped = at.distance(home.position) < THERE && at.distance(was) > BACK;
+            if jumped && !self.fresh && self.touched_once[index] && !self.held[index] {
+                acts.toast = Some(says);
+            }
+        }
+    }
+
     /// Notes what was taken and what was let go of.
     pub(super) fn hands(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
         let had = self.held;
@@ -43,15 +81,13 @@ impl Terminus {
             if held && !self.held[index] {
                 self.touched_once[index] = true;
                 acts.fall(index, self.falls(index));
-                if index == RING {
-                    self.dry = !(self.beside && self.lit == 0);
-                }
-                if let Some(n) = SLABS.iter().position(|slab| *slab == index) {
-                    self.still[n] = self.stopped();
-                }
             }
             self.held[index] = held;
+            if self.since == 0.0 && self.turns(index) {
+                acts.fall(index, self.falls(index));
+            }
         }
+        self.says_where(facts, acts);
         let at = |index: usize| facts.items.get(index).map(|item| item.pose.position);
         self.carried = at(RING).filter(|_| self.lit == 0 && self.held[RING]);
         self.potted = !self.held[POT]
@@ -92,13 +128,13 @@ impl Terminus {
             | u32::from(self.lit == 0 || !self.touched_once[RING]) << RING
             | u32::from(loose(0)) << SLABS[0]
             | u32::from(loose(1)) << SLABS[1];
-        let waits = !self.held[RING] && !self.hooked && !self.basket.is_open();
+        let waits = !self.held[RING] && !self.basket.is_open();
         if wet && self.since == 0.0 && self.touched_once[RING] && waits {
             // Wherever somebody has put it down, the sea takes it back to its post, where it shows what it
             // wants.
             self.touched_once[RING] = false;
-            self.dry = false;
             put(RING, super::props::buoy(), acts);
+            acts.toast = Some("The lifebuoy is back at its post");
         }
         for index in [RING, BALL] {
             // Two throw it to each other, a child holds it out, and the ring stands out from its post by itself.

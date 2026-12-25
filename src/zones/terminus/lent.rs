@@ -33,8 +33,10 @@ pub enum Slab {
     Loose,
     /// It was let go of while time stood still, and comes to rest: from where, to where, for so long.
     Glides(Pose3, Pose3, f32),
-    /// It hangs in the air with its middle there.
+    /// It hangs in the air with its middle there, for as long as time stands still.
     Hangs(Vec3),
+    /// It is part of the stair again, in that gap, and goes where the stair goes. Nobody takes it out.
+    Set(usize),
     /// It had come to lie where nobody gets to it, or on its edge, and lies down where it can be taken.
     Settles(Pose3, Pose3, f32),
 }
@@ -46,12 +48,13 @@ impl Slab {
             Self::Loose | Self::Settles(..) => None,
             Self::Glides(_, to, _) => Some(to.position),
             Self::Hangs(at) => Some(at),
+            Self::Set(gap) => gaps().get(gap).copied(),
         }
     }
 
-    /// Whether it hangs in one of the gaps of the stair.
+    /// Whether it is part of the stair again.
     pub fn mends(self) -> bool {
-        matches!(self, Self::Hangs(_)) && self.fills().is_some()
+        matches!(self, Self::Set(_))
     }
 
     /// The gap it is in, or on its way to.
@@ -131,6 +134,23 @@ fn reached(at: Vec3) -> bool {
     (round || strip) && (0.0..highest() + 0.1).contains(&at.y)
 }
 
+/// Whether a step that lies at `at` is where the stair is or where its steps leap: one would not see it there, or see
+/// them go through it.
+fn in_its_way(at: Vec3) -> bool {
+    let (first, size) = plan::stair(0);
+    let off = at - first;
+    // As far as they fly to either side, and half a step.
+    off.x < size.x + SLAB.z * 0.5 && off.z.abs() < 2.0 + SLAB.z
+}
+
+/// Where step `n` lies before the stair instead: beside the other, where whoever comes to the stair sees both.
+pub(super) fn before_it(n: usize) -> Pose3 {
+    let first = plan::stair(0).0;
+    let side = if n == 0 { -0.85 } else { 0.85 };
+    let at = Vec3::new(first.x + 1.45, SLAB.y * 0.5 + 0.004, first.z + side);
+    Pose3::new(at, Quat::IDENTITY)
+}
+
 /// Where a step is laid down that leans on something at `at`, turned as `turned`: flat, a little nearer to the
 /// middle of the round.
 fn laid(at: Vec3, turned: Quat) -> Pose3 {
@@ -161,8 +181,17 @@ impl Terminus {
             .flatten()
     }
 
-    /// Lets go of step `n`. While time stands still it goes into a gap or, if it was picked up in such time, hangs
-    /// where it is.
+    /// Whether a step that somebody has had waits near the stair to be set.
+    pub(super) fn ready(&self) -> bool {
+        const NEAR: f32 = 7.0;
+        (0..2).any(|n| {
+            let (index, at) = (SLABS[n], self.last[SLABS[n]]);
+            let waits = self.slabs[n].fills().is_none() && !self.held[index];
+            self.lit == 1 && waits && self.taken(index) && gaps()[0].distance(at) < NEAR
+        })
+    }
+
+    /// Lets go of step `n`. While time stands still it goes into a gap, or hangs where it is.
     pub(super) fn lets_go_of(&mut self, n: usize, facts: &Facts<'_>, acts: &mut Acts) {
         let index = SLABS[n];
         let Some(step) = facts.items.get(index) else {
@@ -182,16 +211,12 @@ impl Terminus {
         if gap.is_none() && !self.told[0] {
             self.told[0] = true;
             acts.toast = Some("Not a gap");
-        } else if gap.is_none() && !self.still[n] {
-            acts.toast = Some("It still remembers falling");
         }
         let to = match gap {
             Some(gap) => gaps()[gap],
-            None if self.still[n] && reached(step.pose.position) => hangs(step.pose.position),
+            None if reached(step.pose.position) => hangs(step.pose.position),
             None => return,
         };
-        // What it remembers would have it down again as soon as nothing holds it.
-        self.still[n] = true;
         acts.fall(index, Fall::nowhere());
         self.slabs[n] = Slab::Glides(step.pose, Pose3::new(to, Quat::IDENTITY), 0.0);
         acts.cue("terminus-rises", step.pose.position, 0.6);
@@ -214,9 +239,17 @@ impl Terminus {
                     acts.drives
                         .push((item, Drive::To(between(*from, to, *since / GLIDES))));
                     if there {
-                        acts.drives.push((item, Drive::Free(Vec3::ZERO)));
                         acts.cue("terminus-step", to.position, 0.6);
-                        self.slabs[n] = Slab::Hangs(to.position);
+                        let gap = self.slabs[n].fills();
+                        self.slabs[n] = if let Some(gap) = gap {
+                            // From now on the stair has it, and there is nothing left to take.
+                            acts.drives.push((item, Drive::Away));
+                            Slab::Set(gap)
+                        } else {
+                            acts.drives.push((item, Drive::Free(Vec3::ZERO)));
+                            acts.fall(item, Fall::nowhere());
+                            Slab::Hangs(to.position)
+                        };
                     }
                 }
                 Slab::Settles(from, to, since) => {
@@ -234,11 +267,19 @@ impl Terminus {
                 Slab::Loose if !state.is_held() && !state.gone() => {
                     self.settles(n, dt, state.pose, acts);
                 }
-                Slab::Loose | Slab::Hangs(_) => {}
+                Slab::Hangs(_) if facts.year != Year::Beside => {
+                    acts.fall(item, Fall::down(1.0));
+                    self.slabs[n] = Slab::Loose;
+                }
+                Slab::Loose | Slab::Hangs(_) | Slab::Set(_) => {}
             }
             let deck = LEAP.len() + n;
+            let still = facts.year == Year::Beside;
             let floor = match self.slabs[n] {
-                Slab::Hangs(at) if facts.year == Year::Beside => Some(at),
+                Slab::Hangs(at) => still.then_some(at),
+                Slab::Set(gap) if still || self.stair.lies() => {
+                    Some(self.leans().step_at(LENT[gap], self.time).position)
+                }
                 _ => None,
             };
             acts.decks[deck] = floor.unwrap_or(GONE);
@@ -261,13 +302,16 @@ impl Terminus {
             return;
         }
         let flat = (pose.rotation * Vec3::Y).y.abs() > LEVEL;
-        if flat && reached(pose.position) {
+        let way = in_its_way(pose.position);
+        if flat && reached(pose.position) && !way {
             lies.from = pose;
             return;
         }
         lies.still = 0.0;
         let beside = laid(pose.position, pose.rotation);
-        let to = if flat || !reached(beside.position) {
+        let to = if way || in_its_way(beside.position) {
+            before_it(n)
+        } else if flat || !reached(beside.position) {
             lies.from
         } else {
             beside
@@ -300,9 +344,10 @@ mod tests {
             assert_eq!(takes(aside, eye, look, Slab::Loose), Some(n));
         }
         // Two steps never come to hang in the same one.
-        assert_eq!(takes(aside, aside, Vec3::Z, Slab::Hangs(low)), Some(1));
-        assert_eq!(takes(aside, aside, Vec3::Z, Slab::Hangs(high)), Some(0));
-        assert!(Slab::Hangs(high).mends() && !Slab::Hangs(low.lerp(high, 0.4)).mends());
+        assert_eq!(takes(aside, aside, Vec3::Z, Slab::Set(0)), Some(1));
+        assert_eq!(takes(aside, aside, Vec3::Z, Slab::Set(1)), Some(0));
+        assert_eq!(Slab::Set(1).fills(), Some(1));
+        assert!(Slab::Set(1).mends() && !Slab::Hangs(low.lerp(high, 0.4)).mends());
     }
 
     #[test]
@@ -324,6 +369,14 @@ mod tests {
             let laid = laid(pier, Quat::from_rotation_x(0.7));
             assert!(reached(laid.position), "{}", laid.position);
             assert!((laid.rotation * Vec3::Y).y > 0.9999);
+        }
+        for n in 0..2 {
+            let at = before_it(n).position;
+            assert!(reached(at) && !in_its_way(at), "{at}");
+            assert!(!in_its_way(super::super::props::lent()[n].position));
+        }
+        for gap in gaps() {
+            assert!(in_its_way(gap.with_y(0.1) + Vec3::Z * 1.5));
         }
         assert!(!reached(plan::MIDDLE + Vec3::X * 13.0 + Vec3::Z * 9.0));
     }

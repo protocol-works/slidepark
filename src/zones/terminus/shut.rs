@@ -6,7 +6,7 @@ use std::f32::consts::PI;
 
 use relic::prelude::*;
 
-use super::plan::{self, OPENING, PIER, THROUGH, arch};
+use super::plan::{self, THROUGH};
 use super::rig::place;
 use super::set::{Set, Stick};
 use super::state::Terminus;
@@ -24,8 +24,6 @@ pub const FALLS: f32 = 0.95;
 /// lip. What is behind that is taken away when the rides are joined on, and one would see it all go.
 const TIN: f32 = 1.06;
 const BEFORE: (f32, f32) = (0.02, 0.150);
-/// How far it leans over when it stands beside its mouth.
-const LEANS: f32 = 0.30;
 
 /// What of it moves.
 pub struct Shut {
@@ -34,24 +32,25 @@ pub struct Shut {
     strips: [NodeId; 3],
 }
 
-/// Where the lid of the film can is on visit `lit`, and which way it looks: on the mouth, or on its own night on the
-/// ground, against the pier.
-fn tin(lit: u8) -> (Vec3, Vec3) {
+/// Where the lid of the film can is, and which way it looks.
+fn tin() -> (Vec3, Vec3) {
     let out = -THROUGH[1];
-    if lit != 1 {
-        return (plan::exits()[1].mouth + out * BEFORE.0, out);
-    }
-    let pier = arch(1) + THROUGH[1].cross(Vec3::Y) * (OPENING + PIER * 0.5);
-    let off = PIER * 0.5 + 0.10 + TIN * LEANS.sin();
-    (
-        pier + out * off + Vec3::Y * TIN * LEANS.cos(),
-        out * LEANS.cos() + Vec3::Y * LEANS.sin(),
-    )
+    (plan::exits()[1].mouth + out * BEFORE.0, out)
 }
 
-/// How far from the mouth it is on visit `lit`: what keeps everybody off it goes with it.
+/// Whether it is on its mouth on visit `lit`. On its own night it is nowhere: left beside the stair it would be taken
+/// for a part of that.
+fn shuts(lit: u8) -> bool {
+    lit != 1
+}
+
+/// How far from the mouth what keeps everybody off it is on visit `lit`.
 pub fn aside(lit: u8) -> Vec3 {
-    tin(lit).0 - tin(0).0
+    if shuts(lit) {
+        Vec3::ZERO
+    } else {
+        Vec3::NEG_Y * 40.0
+    }
 }
 
 /// The hinge of the lid, over the lip of the slide, and which way that looks.
@@ -140,11 +139,11 @@ impl Shut {
         for node in self.lid {
             place(scene, node, at, turn, Vec3::ONE);
         }
-        let (at, out) = tin(now.lit);
+        let (at, out) = tin();
         let turn = Quat::from_rotation_arc(Vec3::Y, out);
         place(scene, self.tin, at, turn, Vec3::ONE);
-        for node in self.strips {
-            scene.set_visible(node, now.lit != 1);
+        for node in self.strips.into_iter().chain([self.tin]) {
+            scene.set_visible(node, shuts(now.lit));
         }
     }
 }
@@ -279,14 +278,14 @@ mod tests {
         let first = Terminus::default();
         assert!(lid(first.capped) < 1e-3, "nobody has come by slide yet");
         let mouth = plan::exits()[1].mouth;
-        for lit in [0, 2, 3] {
-            let (at, out) = tin(lit);
-            let off = at - mouth;
-            // All of it is on this side of the mouth, and the rays the rides are joined by go the other way.
-            assert!(off.dot(THROUGH[1]) < 0.0, "visit {lit}: {off}");
-            assert!(off.length() < 0.1 && out.dot(THROUGH[1]) < -0.99);
+        let (at, out) = tin();
+        let off = at - mouth;
+        // All of it is on this side of the mouth, and the rays the rides are joined by go the other way.
+        assert!(off.dot(THROUGH[1]) < 0.0, "{off}");
+        assert!(off.length() < 0.1 && out.dot(THROUGH[1]) < -0.99);
+        for lit in 0..4 {
+            assert_eq!(shuts(lit), lit != 1);
+            assert_eq!(aside(lit) == Vec3::ZERO, lit != 1);
         }
-        let (at, _) = tin(1);
-        assert!(at.y < 1.1 && at.distance(mouth) > 2.6, "{at}");
     }
 }

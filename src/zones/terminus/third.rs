@@ -17,6 +17,8 @@ const TOUCHES: f32 = 0.62;
 const ASIDE: f32 = 1.85;
 /// How far to the side one can walk at it: past its corners one does not get, but nearly.
 const CORNERS: f32 = plan::TOWER_HALF + 0.25;
+/// How far down whoever has just stepped on to it looks: at the street and along it.
+const AHEAD: f32 = -0.28;
 /// How near the middle of the lid somebody stands on it.
 const ON_LID: f32 = plan::SHAFT + 0.12;
 
@@ -137,19 +139,20 @@ impl Terminus {
         }
     }
 
-    /// The eyes stay where they are and look where they looked: only down is elsewhere now. Whoever is nearer to
-    /// the wall than they are tall is on it at once, and anybody else falls the rest of the way.
+    /// The eyes stay where they are, and the wall is a street before them: whichever way somebody looked, they look along
+    /// it now, or it would seem to stop half way. Whoever is nearer to the wall than they are tall is on it at once, and
+    /// anybody else falls the rest of the way.
     fn steps_on(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
         self.wall = true;
         self.pushed = 0.0;
         let up = Vec3::NEG_Z;
         acts.footing = Footing::air(1.0).on(up);
-        let (yaw, pitch) = heading(facts.look, up, Vec3::Y);
+        let (yaw, _) = heading(Vec3::Y, up, Vec3::Y);
         let feet = facts.eye - up * EYE_HEIGHT;
         // Whoever comes at a corner is taken as far in as one can stand.
         let x = (feet.x).clamp(TOWER.x - ASIDE, TOWER.x + ASIDE);
         let at = Vec3::new(x, feet.y, feet.z.min(TOWER.z));
-        acts.put = Some((at, yaw, pitch));
+        acts.put = Some((at, yaw, AHEAD));
     }
 }
 

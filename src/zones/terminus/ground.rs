@@ -480,16 +480,21 @@ fn peg(set: &mut Set<'_>) {
     );
     for (y, up) in [(1.560, 0.05), (REST, 0.02)] {
         let at = |x: f32, y: f32| BUOY + Vec3::new(x, y, 0.0);
-        let tip = [at(0.0, y), at(0.16, y), at(0.185, y + 0.012 + up)];
+        let out = super::props::OUT;
+        let tip = [
+            at(0.0, y),
+            at(out + 0.06, y),
+            at(out + 0.085, y + 0.012 + up),
+        ];
         super::set::bar(&mut parts, &tip, 0.011, 8);
         parts.ring(at(0.0, y), Vec3::Y, 0.030, 0.010);
     }
     super::set::bar(
         &mut parts,
         &[
-            BUOY + Vec3::new(0.05, 0.92, -0.10),
+            BUOY + Vec3::new(0.06, 0.92, -0.10),
             BUOY + Vec3::new(0.035, 0.90, 0.0),
-            BUOY + Vec3::new(0.05, 0.92, 0.10),
+            BUOY + Vec3::new(0.06, 0.92, 0.10),
         ],
         0.009,
         8,
@@ -499,7 +504,7 @@ fn peg(set: &mut Set<'_>) {
     set.solid(BUOY + Vec3::Y * 0.95, Vec3::new(0.07, 1.9, 0.07), 0.0);
     // What the ring stands on, a little wider than the rest looks.
     set.solid(
-        BUOY + Vec3::new(0.10, REST - 0.02, 0.0),
+        BUOY + Vec3::new(super::props::OUT, REST - 0.02, 0.0),
         Vec3::new(0.20, 0.06, 0.34),
         0.0,
     );

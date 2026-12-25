@@ -9,6 +9,7 @@ use super::clouds::Clouds;
 use super::crane::{self, Crane};
 use super::depths::Depths;
 use super::double::{Double, Hangs};
+use super::drips::Drips;
 use super::ghosts::Ghosts;
 use super::leans::Bunting;
 use super::niches::Niches;
@@ -101,8 +102,8 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
     lamps
 }
 
-/// How much of its light the film throws on the setts before it is its turn.
-const FILM: f32 = 0.35;
+/// How much of its light the film throws on the setts before it is its turn, and once it has run.
+const FILM: (f32, f32) = (0.35, 0.0);
 /// How bright the light is that is left on in the slide behind the basket, for as long as that is the way out.
 const BORE: f32 = 16.0;
 
@@ -186,6 +187,7 @@ pub struct Show {
     pub bunting: Bunting,
     pub tunnel: Tunnel,
     pub stills: Stills,
+    pub drips: Drips,
     /// The time of the last picture, and how much of it has gone by while it stood still here.
     pub then: f32,
     pub lost: f32,
@@ -224,7 +226,8 @@ impl Show {
                 // What stands in the clock comes on when that is there.
                 let there = match now.lit.cmp(from) {
                     // Nothing is on behind a shut lid.
-                    _ if now.lit == 0 && *which == self.film => FILM,
+                    _ if now.lit == 0 && *which == self.film => FILM.0,
+                    _ if now.lit > 1 && *which == self.film => FILM.1,
                     std::cmp::Ordering::Less => 0.0,
                     std::cmp::Ordering::Equal if *from > 2 => ease((now.here - up(3) + 2.5) / 2.5),
                     _ => 1.0,
@@ -262,8 +265,12 @@ impl Show {
         self.quay.show(scene, burns, now.eye);
         (self.tram)(scene, time);
         self.bunting.show(scene, now);
-        // The film is dark until it is its turn.
-        let rests = if now.lit == 0 { 0.4 } else { 1.2 };
+        // The film is dark until it is its turn, and out once it has run.
+        let rests = match now.lit {
+            0 => 0.4,
+            1 => 1.2,
+            _ => 0.03,
+        };
         self.niches.show(scene, now.runs().ok_or(rests), time);
         self.other.show(scene, now.lit, hangs);
         self.sky.cloud(scene, sea <= 0.0);
@@ -291,6 +298,7 @@ impl Show {
         let below = Vec3::NEG_Y * below(2, visit, now.here);
         self.cast.show(scene, now, nobody, hangs, below, time);
         (self.stills).show(scene, now, self.cast.juggler(), self.cast.cone());
+        self.drips.show(scene, now);
         rig.show(scene, now);
         self.ghosts.show(scene, now);
         self.crane.show(scene, now);

@@ -1,6 +1,6 @@
 //! The great clock, there on the last visit: an enamelled face under glass in a bezel with bolts, two
-//! hands that ride on a ring round the hole in its middle, and in the hole an iris of brass. Its lowest
-//! hours do not stop at the floor before it: they go on over it, let into the stone.
+//! hands that ride on a ring round the hole in its middle, and in the hole an iris of brass. It stands in the
+//! stone of its dais as far as its lowest hours, which are not to be seen: nothing of the face lies on the floor.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -38,20 +38,12 @@ pub struct Clock {
     lamps: [NodeId; SOUNDS],
 }
 
-/// Where a point of the face is that is `out` from its middle at `turn`, clockwise from twelve, and
-/// `lift` over the enamel. What would be under the floor lies on it instead.
-fn on(out: f32, turn: f32, lift: f32) -> Vec3 {
-    let (x, y) = (out * turn.sin(), out * turn.cos());
-    folded(x, y, lift)
-}
+/// Where the floor of the dais cuts the face, from its middle.
+const FLOOR: f32 = DAIS - HEART;
 
-fn folded(x: f32, y: f32, lift: f32) -> Vec3 {
-    let floor = DAIS - HEART;
-    if y >= floor {
-        CLOCK + Vec3::new(x, HEART + y, FACE + lift)
-    } else {
-        CLOCK + Vec3::new(x, DAIS + 0.006 + lift, FACE + floor - y)
-    }
+/// Where point `p` of the face is, `lift` over the enamel.
+fn on(p: Vec2, lift: f32) -> Vec3 {
+    CLOCK + Vec3::new(p.x, HEART + p.y, FACE + lift)
 }
 
 /// The strokes of the numeral of `hour`, from their foot to their head, each `x` aside and `y` up, in
@@ -97,7 +89,7 @@ fn strokes(hour: usize) -> Vec<(Vec2, Vec2, bool)> {
 /// Everything black on the face: numerals, minutes and two rings.
 fn marks() -> Parts {
     let mut marks = Parts::new();
-    // A flat bar on the face, in pieces, so that it can go over the edge of the floor.
+    // A flat bar on the face, in pieces, so that it ends where the floor cuts it.
     let mut bar = |a: Vec2, b: Vec2, wide: f32| {
         let side = (b - a).normalize_or(Vec2::Y).perp() * wide * 0.5;
         let count = (a.distance(b) / 0.09).ceil().max(1.0) as u32;
@@ -109,10 +101,13 @@ fn marks() -> Parts {
                 at(1.0) + side,
                 at(0.0) + side,
             ];
+            if ring.iter().any(|p| p.y < FLOOR) {
+                continue;
+            }
             hewn(
                 &mut marks,
-                ring.map(|p| folded(p.x, p.y, 0.006)),
-                ring.map(|p| folded(p.x, p.y, 0.001)),
+                ring.map(|p| on(p, 0.006)),
+                ring.map(|p| on(p, 0.001)),
             );
         }
     };
@@ -267,11 +262,10 @@ impl Clock {
         };
         let mut face = Parts::new();
         // The enamel, a little hollow, as far down as the floor.
-        let floor = DAIS - HEART;
         let reach = |turn: f32, whole: f32| {
             let down = -turn.cos();
-            if down * whole > -floor {
-                -floor / down
+            if down * whole > -FLOOR {
+                -FLOOR / down
             } else {
                 whole
             }
@@ -286,14 +280,6 @@ impl Clock {
             let hollow = 0.009 * (1.0 - v) * v * 4.0;
             let p = Vec2::new(turn.sin(), turn.cos()) * r;
             (at + Vec3::new(p.x, p.y, FACE - hollow), picture(p))
-        });
-        // And what of it lies on that.
-        face.sheet(48, 8, |u, v| {
-            let half = (CLOCK_RADIUS * CLOCK_RADIUS - floor * floor).sqrt();
-            let x = half * (u * 2.0 - 1.0);
-            let far = -(CLOCK_RADIUS * CLOCK_RADIUS - x * x).max(0.0).sqrt();
-            let p = Vec2::new(x, far + (floor - far) * v);
-            (folded(p.x, p.y.min(floor - 1e-4), 0.002), picture(p))
         });
         let enamel = (set.skins.dial)
             .with_roughness(0.28)
@@ -509,28 +495,6 @@ fn dais(set: &mut Set<'_>) {
     }
     let dressed = set.skins.stone;
     set.lit(stone, dressed, "terminus-dais", 3);
-    // The rest of the bezel, let into it.
-    let mut brass = Parts::new();
-    let low = ((HEART - DAIS) / (CLOCK_RADIUS + 0.09)).acos();
-    const PIECES: u32 = 28;
-    for k in 0..PIECES {
-        let turn = |k: f32| PI - low + 2.0 * low * k / PIECES as f32;
-        let (a, b) = (turn(k as f32), turn(k as f32 + 1.0));
-        let (r0, r1) = (CLOCK_RADIUS - 0.02, CLOCK_RADIUS + 0.17);
-        let ring = [
-            on(r0, a, 0.0),
-            on(r1, a, 0.0),
-            on(r1, b, 0.0),
-            on(r0, b, 0.0),
-        ];
-        hewn(
-            &mut brass,
-            ring.map(|p| p + Vec3::Y * 0.003),
-            ring.map(|p| p - Vec3::Y * 0.03),
-        );
-    }
-    let worn = set.skins.brass.with_roughness(0.5);
-    set.lit(brass, worn, "terminus-dais-brass", 3);
 }
 
 /// What of it is in the way, once it is there: four steps, and the wall round its iris.

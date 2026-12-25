@@ -1,6 +1,6 @@
-//! Where the two steps go that the stair is short of: while somebody carries one of them, the edges of both gaps
-//! stand in the air as thin lines of light, and the gap that would take it now is the brighter one. So does a pot in
-//! the empty holder on the tower while somebody carries the plant.
+//! Where the two steps go that the stair is short of: while somebody carries one of them or has laid one down near by,
+//! the edges of both gaps stand in the air as thin lines of light, whether time does or not, and the gap that would take
+//! it now is the brighter one. So does a pot in the empty holder on the tower while somebody carries the plant.
 
 use relic::prelude::*;
 
@@ -23,10 +23,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// How bright a gap is, and the one that takes the step now; how bright they are while time goes on, at the stair's
-/// own moment, and for how long round that.
+/// How bright a gap is, and the one that takes the step now; how bright they are while time goes on, and by how much
+/// more in the stair's own moment and for how long round that.
 const BRIGHT: (f32, f32) = (0.55, 1.5);
-const PASSES: (f32, f32) = (0.8, 0.75);
+const PASSES: (f32, f32, f32) = (0.6, 0.4, 0.75);
 /// Seconds the light takes to come.
 const COMES: f32 = 0.25;
 
@@ -97,16 +97,17 @@ fn outline() -> Parts {
 /// How bright each of the two is now.
 pub fn glows(now: &Terminus) -> [f32; 2] {
     let carries = now.lit == 1 && SLABS.iter().any(|slab| now.holds(*slab));
-    if !carries {
+    if !carries && !now.ready() {
         return [0.0; 2];
     }
     let there = if now.stopped() {
         0.35 + 0.65 * ease(now.since / COMES)
     } else {
-        match now.stair {
-            Stair::Leaps(since, _) => PASSES.0 * (1.0 - ease((since - APEX).abs() / PASSES.1)),
+        let near = match now.stair {
+            Stair::Leaps(since, _) => 1.0 - ease((since - APEX).abs() / PASSES.2),
             _ => 0.0,
-        }
+        };
+        PASSES.0 + PASSES.1 * near
     };
     std::array::from_fn(|n| {
         if now.slabs.iter().any(|slab| slab.fills() == Some(n)) {
@@ -183,13 +184,21 @@ mod tests {
         now.gap = Some(1);
         let [low, high] = glows(&now);
         assert!(high > low * 1.5);
-        now.slabs[1] = Slab::Hangs(lent::gaps()[1]);
+        now.slabs[1] = Slab::Set(1);
         let [low, high] = glows(&now);
         assert!(low > 0.3 && high == 0.0);
-        // While time goes on they are there with the stair, and gone with it.
+        // They are there while time goes on, too, whatever the stair does.
         (now.beside, now.slabs[1]) = (false, Slab::Loose);
-        assert!(glows(&now)[0] > 0.3);
-        now.stair = Stair::Leaps(APEX - 1.0, true);
+        for since in [0.0, APEX - 1.0, APEX] {
+            now.stair = Stair::Leaps(since, true);
+            assert!(glows(&now).iter().all(|glow| *glow > 0.25), "{since}");
+        }
+        // And for whoever has laid one down before the stair, but not at the tram.
+        let slab = SLABS[0];
+        (now.held[slab], now.touched_once[slab]) = (false, true);
+        now.last[slab] = lent::before_it(0).position;
+        assert!(glows(&now)[0] > 0.25);
+        now.last[slab] = crate::zones::terminus::props::lent()[0].position;
         assert_eq!(glows(&now), [0.0; 2]);
     }
 }

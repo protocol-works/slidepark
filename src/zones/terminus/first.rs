@@ -71,7 +71,7 @@ impl Terminus {
 
     /// Whether the ring in somebody's hands wants to go up.
     pub fn pulls(&self) -> bool {
-        self.carried.is_some() && self.beside && !self.dry
+        self.carried.is_some() && self.beside
     }
 
     /// How far the swell lifts the shut basket now.

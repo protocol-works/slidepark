@@ -9,7 +9,7 @@
 //! `tower.rs`, `room.rs`, `hall.rs` and `clouds.rs` build what stands still, `vault.rs`, `signs.rs`,
 //! `tunnel.rs`, `board.rs`, `crane.rs`, `clock.rs` and `rig.rs` what moves, `ghosts.rs` the places of the steps that are missing, `depths.rs`, `water.rs` and `jelly.rs` the
 //! sea it is with the diamond on, `thrown.rs` the pictures that light throws, `double.rs` the one overhead,
-//! `people.rs` and `cast.rs` the guests, `stills.rs` what they have in the air when time stands still, `leans.rs` what hangs
+//! `people.rs` and `cast.rs` the guests, `stills.rs` what they have in the air when time stands still, `drips.rs` the water round about, `leans.rs` what hangs
 //! towards the tower, and `props.rs` what can be taken and used. `third.rs` and `thirds.rs` are the rules
 //! of the last two visits, `hands.rs`, `lent.rs`, `ball.rs` and `rope.rs` say what becomes of what somebody takes, and `tells.rs` has every word that is said
 //! about any of it. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
@@ -25,6 +25,7 @@ mod crane;
 mod depths;
 mod distant;
 mod double;
+mod drips;
 mod first;
 mod ghosts;
 mod ground;
@@ -89,6 +90,7 @@ const MOVES: &[&str] = &[
     "terminus-diamond",
     "terminus-basket",
     "terminus-chain",
+    "terminus-hook",
     "terminus-step",
     "terminus-hatch",
     "terminus-cord",
@@ -132,7 +134,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     tram::solids(&mut set);
     ground::build(&mut set);
     arches::build(&mut set);
-    shelter::build(&mut set);
+    let flaps = shelter::build(&mut set);
     tower::build(&mut set);
     room::build(&mut set, ctx)?;
     hall::build(&mut set);
@@ -191,6 +193,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     );
     let cast = cast::Cast::new(&mut scene, overhead);
     let stills = stills::Stills::new(&mut scene);
+    let drips = drips::Drips::new(&mut scene);
 
     let [first, ..] = plan::exits();
     let mut zone = Zone::new(scene, plan::arrival(), first);
@@ -240,6 +243,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         bunting,
         tunnel,
         stills,
+        drips,
         then: 0.0,
         lost: 0.0,
     };
@@ -248,7 +252,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         show.show(scene, &now.borrow(), &moves.borrow(), &twins.borrow(), time);
     }));
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
-        let (gameplay, twins) = props::furnish(scene, &stuff, &skins, &rig.borrow(), &played);
+        let (gameplay, twins) =
+            props::furnish(scene, &stuff, &skins, &rig.borrow(), flaps, &played);
         doubles.replace(twins);
         gameplay
     }));

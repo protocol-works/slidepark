@@ -17,10 +17,13 @@ use crate::puzzle::{PuzzleDef, StepDef};
 use crate::shared::Shared;
 use crate::zone::Collider;
 
+/// How far before its post the lifebuoy hangs: clear of it, on two pegs.
+pub const OUT: f32 = 0.18;
+
 /// Where the lifebuoy hangs on its post, and how it is turned there.
 pub fn buoy() -> Pose3 {
     Pose3::new(
-        BUOY + Vec3::new(0.10, 1.36, 0.0),
+        BUOY + Vec3::new(OUT, 1.36, 0.0),
         Quat::from_rotation_arc(Vec3::Y, Vec3::X),
     )
 }
@@ -32,7 +35,7 @@ pub fn lent() -> [Pose3; 2] {
     [
         Pose3::new(Vec3::new(-1.86, half + 0.002, 4.62), Quat::IDENTITY),
         Pose3::new(
-            plan::SHELTER + Vec3::new(0.27, half + 0.002, 0.34),
+            plan::SHELTER + Vec3::new(0.27, half + 0.002, 0.30),
             Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
         ),
     ]
@@ -152,12 +155,13 @@ pub struct Twins {
     pub stands: Option<NodeId>,
 }
 
-/// Everything. `rig` moves by itself.
+/// Everything. `rig` moves by itself, and `board` is the case of the flap board.
 pub fn furnish(
     scene: &mut Scene,
     stuff: &Stuff,
     skins: &Skins,
     rig: &Rig,
+    board: NodeId,
     played: &Shared<Terminus>,
 ) -> (Gameplay, Twins) {
     let ring = things::lifebuoy(scene, stuff, buoy());
@@ -195,7 +199,7 @@ pub fn furnish(
         wrong: "",
         rest: hook,
         focus: plan::hook(),
-        radius: 0.55,
+        radius: 0.8,
     };
     // Out of the wall is up for it: it hangs beside the lid on the crane.
     let at = third::holder(0.0);
@@ -225,8 +229,7 @@ pub fn furnish(
                 name: "rope",
                 verb: "Pull",
                 focus: KNOT + Vec3::Y * 0.12,
-                // One pulls at it from as far off as one sees that it is one.
-                radius: 0.75,
+                radius: 0.55,
                 step: ROPE,
                 hold: 0.9,
                 wheel: None,
@@ -253,16 +256,23 @@ pub fn furnish(
                 parts: Vec::new(),
             },
         ],
-        // The cord under the roof, and the rope of the pole, which rings the same bell on the last visit: at its knot
-        // and where it hangs lowest.
+        // The cord under the roof, the rope of the pole, which rings the same bell on the last visit, at its knot and
+        // where it hangs lowest, and the board, which an empty hand turns as well as a ball.
         toys: [
-            ("bell cord", CORD, 0.5, cord),
-            ("bell rope", KNOT + Vec3::Y * 0.12, 0.75, knot),
-            ("bell rope", plan::SLACK, 0.7, knot),
+            ("bell cord", "Pull", CORD, 0.4, cord),
+            ("bell rope", "Pull", KNOT + Vec3::Y * 0.12, 0.45, knot),
+            ("bell rope", "Pull", plan::SLACK, 0.32, knot),
+            (
+                "flap board",
+                "Turn",
+                super::shelter::BOARD - Vec3::Y * 0.25,
+                0.95,
+                board,
+            ),
         ]
-        .map(|(name, focus, radius, part)| Toy {
+        .map(|(name, verb, focus, radius, part)| Toy {
             name,
-            verb: "Pull",
+            verb,
             focus,
             radius,
             parts: vec![part],
@@ -323,11 +333,11 @@ fn puzzle() -> PuzzleDef {
     let steps = vec![
         StepDef::new("The tram has caught something"),
         StepDef::new("That is rather high up for a slide"),
-        StepDef::new("For a moment that was a stair"),
+        StepDef::new("The stones before the middle arch leap, again and again"),
         StepDef::new("Somebody up there waters the plants"),
-        StepDef::new("Everybody is here. The clock is shut"),
+        StepDef::new("The clock is shut. It listens for a bell, a board and a hand to clap"),
         StepDef::new("Somebody holds up a hand"),
-        StepDef::new("Everybody is here. The clock is shut"),
+        StepDef::new("The clock is shut. It listens for a bell, a board and a hand to clap"),
     ];
     PuzzleDef {
         steps,
@@ -403,7 +413,7 @@ fn barriers() -> Vec<Collider> {
     // As far as the line lets the ring go up.
     debug_assert_eq!(walls.len(), state::LINE as usize);
     walls.push(Collider::cuboid(
-        BUOY + Vec3::new(0.10, 2.32, 0.0),
+        BUOY + Vec3::new(OUT, 2.32, 0.0),
         Vec3::new(1.2, 0.3, 1.2),
     ));
     walls

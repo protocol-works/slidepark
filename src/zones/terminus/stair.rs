@@ -24,7 +24,7 @@ const BEAT: f32 = 0.24;
 const CALLS: f32 = 11.0;
 /// How straight somebody has to look at the stair, and for how many seconds round its moment, to have seen it, and how
 /// long round that is.
-const LOOKS: (f32, f32) = (0.80, 0.45);
+const LOOKS: (f32, f32) = (0.90, 0.80);
 const ROUND: f32 = 0.55;
 
 /// The last step that takes along whoever stands on it when it leaps: from there on up one has to walk.
@@ -88,6 +88,11 @@ impl Stair {
             }
         }
         pose
+    }
+
+    /// Whether its steps are on the ground, where one can stand on any of them.
+    pub fn lies(self) -> bool {
+        matches!(self, Self::Lies | Self::Leaps(..=0.0, _))
     }
 
     /// Whether it was stopped too early to come to rest in its moment, which it does from as far off as `near`, or
@@ -221,6 +226,11 @@ impl Terminus {
             acts.cue(note, plan::stair(beat).0, 0.7);
         }
         self.watches(dt, facts);
+        if stopped && self.since == 0.0 && !self.told[2] {
+            // On the visit before the same key made water of the air.
+            self.told[2] = true;
+            acts.toast = Some("Time stands still");
+        }
         if stopped && self.since == 0.0 {
             // One hears by how much it was missed.
             if let Some(early) = self.missed() {

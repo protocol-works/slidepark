@@ -17,7 +17,7 @@ const TURNS: f32 = 2.6;
 /// Seconds from one answer to the next, however fast the sounds come.
 const APART: f32 = 1.5;
 /// Seconds before anybody shows the way to the first of them.
-const SHOWS: f32 = 26.0;
+const SHOWS: f32 = 20.0;
 
 /// What the clock has heard: seconds since each of the three, in the order [`SOUNDS`] says, and the third
 /// that each has opened.
@@ -142,8 +142,8 @@ impl Terminus {
         self.clock.next().filter(|_| late)
     }
 
-    /// `struck` says whether something has just hit the flap board.
-    pub fn last(&mut self, dt: f32, facts: &Facts<'_>, struck: bool, acts: &mut Acts) {
+    /// `sounds` says whether the bell has just been rung, and whether something has just turned the flap board.
+    pub fn last(&mut self, dt: f32, facts: &Facts<'_>, sounds: [bool; 2], acts: &mut Acts) {
         let heart = plan::CLOCK + Vec3::Y * super::clock::HEART;
         match &mut self.capped {
             Some(since) => *since += dt,
@@ -162,10 +162,8 @@ impl Terminus {
             acts.cue("terminus-stroke", heart, 0.9);
             acts.cue("terminus-iris", heart, 0.9);
         }
-        for (k, heard) in [facts.used.is_some(), struck, facts.is_done(SHOOK)]
-            .into_iter()
-            .enumerate()
-        {
+        let [rung, struck] = sounds;
+        for (k, heard) in [rung, struck, facts.is_done(SHOOK)].into_iter().enumerate() {
             if heard && self.clock.hears(k) && k == 2 {
                 self.clapped = 0.0;
                 acts.cue("terminus-clap", super::people::PALMS[1], 1.0);

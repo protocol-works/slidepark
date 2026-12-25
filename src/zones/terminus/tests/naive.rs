@@ -13,6 +13,13 @@ use crate::script::Step;
 use crate::world::{LoadOptions, World};
 use crate::zones::TERMINUS;
 
+/// Whether the step is part of the stair: then it is no thing of its own any more.
+pub(super) fn filled(night: &Night, slab: usize) -> bool {
+    let zone = &night.0.world.zone(TERMINUS).expect("loaded").zone;
+    let node = zone.gameplay.items[slab].parts[0];
+    !zone.scene.graph().world_visible(node)
+}
+
 pub(super) fn leaves(night: &Night) -> bool {
     matches!(night.0.mode(), Mode::Enter { .. })
 }
@@ -196,9 +203,8 @@ fn a_step_hangs_in_its_gap_however_it_was_fetched() {
     night.walk(script::stops(None));
     assert_eq!(night.says(), "It is a stair now, but for two steps");
     night.walk(script::hangs(0));
-    let (top, size) = plan::stair(LENT[0]);
-    let at = night.at(SLABS[0]) + Vec3::Y * size.y * 0.5;
-    assert!(at.distance(top) < 0.05, "it is at {at}");
+    let (top, _) = plan::stair(LENT[0]);
+    assert!(filled(&night, SLABS[0]));
     assert_eq!(night.says(), "It is a stair now, but for one step");
     night.walk([Step::WalkTo(top), Step::Wait(0.5)]);
     assert!((night.feet().y - top.y).abs() < 0.05, "{}", night.feet());
@@ -224,7 +230,7 @@ fn a_stair_that_was_missed_twice_waits_a_little() {
         lines.push(night.says().to_owned());
         night.walk([Step::Goggles, Step::Wait(2.3)]);
     }
-    let missed = |line: &String| line.starts_with("It was ");
+    let missed = |line: &String| line.starts_with("It was ") || line.starts_with("Time stands");
     assert!(lines.iter().any(missed), "{lines:?}");
     assert!(
         lines.iter().any(|line| line.starts_with("It is a stair")),
@@ -367,7 +373,7 @@ fn the_clock_lets_nobody_through_before_it_has_heard_enough() {
     ]);
     assert_eq!(
         night.says(),
-        "One third is open. It still listens for a bell and a hand"
+        "One third is open. It still listens for a bell and a hand to clap"
     );
     let palm = super::super::people::PALMS[1];
     night.walk([
@@ -419,7 +425,7 @@ fn a_hand_is_not_clapped_before_its_night() {
     claps(&mut night, 0, Vec3::new(0.0, 0.0, -1.3));
     let mut night = Night(night.0.at_later(Later::Late(3)));
     night.walk([Step::Wait(20.0)]);
-    assert_eq!(night.says(), "Everybody is here. The clock is shut");
+    assert!(night.says().ends_with("a bell, a board and a hand to clap"));
     claps(&mut night, 1, Vec3::new(0.5, 0.0, -1.3));
     assert_eq!(
         night.says(),

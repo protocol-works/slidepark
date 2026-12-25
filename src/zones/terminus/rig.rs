@@ -108,6 +108,8 @@ pub struct Rig {
     glint: NodeId,
     basket: NodeId,
     chain: NodeId,
+    /// The hook at its end, which one is to see from afar: polished, while everything round it is dull.
+    hook: NodeId,
     stair: [NodeId; STEPS],
     cord: NodeId,
 }
@@ -265,6 +267,13 @@ impl Rig {
         let node = basket().spawn(set.scene, zinc, "terminus-basket", still(Vec3::ZERO));
         let basket = set.join(node, 0);
         let chain = set.put(links(), zinc, "terminus-chain", 0);
+        // Hardly a lamp reaches it, and what metal there mirrors is dark: so it is half lacquer, and glows a little.
+        let shines = brass
+            .with_color_hex(0xf2b24a)
+            .with_metallic(0.45)
+            .with_roughness(0.30)
+            .with_emissive(0.13);
+        let hook = set.put(hook(), shines, "terminus-hook", 0);
         let stair = std::array::from_fn(|k| {
             let (_, size) = plan::stair(k);
             let stone = set.skins.stone;
@@ -289,6 +298,7 @@ impl Rig {
             glint,
             basket,
             chain,
+            hook,
             stair,
             cord,
         }
@@ -328,7 +338,7 @@ impl Rig {
         } else if let Some(ring) = now.buoy {
             // From the cleat on the post, tight as a string.
             let (from, to) = (
-                plan::BUOY + Vec3::new(0.05, 0.92, 0.0),
+                plan::BUOY + Vec3::new(0.06, 0.92, 0.0),
                 ring - Vec3::Y * 0.34,
             );
             place(
@@ -348,13 +358,10 @@ impl Rig {
             Vec3::ONE,
         );
         let (edge, way) = now.chain();
-        place(
-            scene,
-            self.chain,
-            edge,
-            Quat::from_rotation_arc(Vec3::NEG_Y, way),
-            Vec3::ONE,
-        );
+        let turn = Quat::from_rotation_arc(Vec3::NEG_Y, way);
+        for node in [self.chain, self.hook] {
+            place(scene, node, edge, turn, Vec3::ONE);
+        }
         for (k, node) in self.stair.iter().enumerate() {
             let pose = now.piece(k);
             scene.set_visible(*node, pose.is_some());
@@ -551,7 +558,7 @@ fn basket() -> Parts {
     parts
 }
 
-/// A chain that hangs down from its first link, with a hook at its end.
+/// A chain that hangs down from its first link.
 fn links() -> Parts {
     let mut parts = Parts::new();
     const LINK: f32 = 0.075;
@@ -569,17 +576,27 @@ fn links() -> Parts {
             parts.stick(pair[0], pair[1], 0.0065, 4);
         }
     }
+    parts
+}
+
+/// The hook at its end, from the same origin: a swivel, and a bow as thick as a thumb.
+fn hook() -> Parts {
+    let mut parts = Parts::new();
     let end = -(CHAIN - 0.05);
-    let curl: Vec<Vec3> = [
-        (0.0, 0.05),
-        (0.0, -0.06),
-        (0.05, -0.12),
-        (0.0, -0.19),
-        (-0.055, -0.14),
-        (-0.06, -0.09),
+    let at = |x: f32, y: f32| Vec3::new(x, end + y, 0.0);
+    parts.cone(at(0.0, 0.03), at(0.0, -0.05), 0.026, 0.034, 14);
+    parts.egg(Vec3::splat(0.030), at(0.0, 0.035), Quat::IDENTITY);
+    let curl = [
+        (0.0, -0.04),
+        (0.005, -0.10),
+        (0.075, -0.17),
+        (0.055, -0.26),
+        (-0.02, -0.285),
+        (-0.085, -0.225),
+        (-0.095, -0.155),
     ]
-    .map(|(x, y)| Vec3::new(x, end + y, 0.0))
-    .to_vec();
-    parts.bent(&curl, 0.012, 8);
+    .map(|(x, y)| at(x, y));
+    parts.bent(&curl, 0.019, 12);
+    parts.egg(Vec3::splat(0.026), at(-0.095, -0.150), Quat::IDENTITY);
     parts
 }
