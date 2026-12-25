@@ -119,7 +119,7 @@ pub fn bracket(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
     };
     vec![
         both(iron, kit.brass, "nose-bracket"),
-        both(ghost, kit.stuff.matt(0xcdb09c), "nose-ghost"),
+        both(ghost, kit.stuff.matt(0x9a7768), "nose-ghost"),
     ]
 }
 

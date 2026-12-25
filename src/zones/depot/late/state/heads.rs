@@ -53,8 +53,7 @@ impl Night {
             acts.cue("depot-takes", seat, 0.8);
         }
         self.bat_back(dt, seat, facts, acts);
-        for index in 0..HEADS.len() {
-            let item = HEADS[index].0;
+        for (index, (item, _)) in HEADS.into_iter().enumerate() {
             self.heads[index] = match self.heads[index] {
                 Head::Missing => Head::Missing,
                 Head::Worn(t) => Head::Worn(t + dt),

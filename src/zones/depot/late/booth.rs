@@ -184,7 +184,7 @@ fn boombox(scene: &mut Scene, kit: &Kit) -> [NodeId; 4] {
         );
     }
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
-    let lit = kit.stuff.matt(0xffa040).with_emissive(2.2);
+    let lit = kit.stuff.matt(0x58f0b0).with_emissive(2.2);
     [
         body.spawn(scene, kit.stuff.plastic(0xb4b6ba), "boombox", at),
         face.spawn(scene, kit.sheet, "boombox-face", at),

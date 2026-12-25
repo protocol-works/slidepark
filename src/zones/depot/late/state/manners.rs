@@ -174,7 +174,7 @@ impl Night {
     fn feels(&self) -> Act {
         let k = (self.time / 2.8).fract();
         let pats = if k < 0.6 { (k / 0.3 * PI).sin().abs() } else { 0.35 };
-        Act::Raise(self.queue.all[CONDUCTOR].head() + Vec3::Y * (0.10 + 0.09 * pats))
+        Act::Raise(self.queue.all[CONDUCTOR].head() + Vec3::Y * (0.05 + 0.08 * pats))
     }
 
     /// The conductor, who says without a word what is still wanted.
