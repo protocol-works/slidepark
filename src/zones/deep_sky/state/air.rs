@@ -36,6 +36,8 @@ const DIVES: f32 = 2.4;
 
 /// How low, and how high, a star bears whoever holds it: over the great cloud, and before her flank.
 pub const BORNE: (f32, f32) = (CLOUD + 4.0, 12.0);
+/// Up to here it takes them quickly, whichever way they look: lower down there is nothing but cloud to see.
+const SEES: f32 = 0.5;
 /// How fast it takes them up from deep down, up towards her, and down again if they look there; and how fast
 /// out from under what is over them.
 const BEARS: (f32, f32, f32, f32) = (2.6, 0.75, 1.3, 2.2);
@@ -439,13 +441,13 @@ fn borne(dt: f32, walks: &Walks) -> Option<Vec3> {
     if velocity.y == 0.0 && over.is_none() {
         return None;
     }
-    let (low, high) = BORNE;
-    let wish = if feet.y < low {
-        BEARS.0
+    let high = BORNE.1;
+    let wish = if feet.y < SEES {
+        BEARS.0 * ((SEES + 0.6 - feet.y) / 1.5).min(1.0)
     } else {
         let up = BEARS.1 * ((high - feet.y) / 3.0).clamp(-1.0, 1.0);
         let down = ((-walks.look.y - 0.42) / 0.3).clamp(0.0, 1.0);
-        let down = down * ((feet.y - low) / 2.0).clamp(0.0, 1.0);
+        let down = down * ((feet.y - SEES) / 2.0).clamp(0.0, 1.0);
         up + (-BEARS.2 - up) * down
     };
     let mut speed = velocity;

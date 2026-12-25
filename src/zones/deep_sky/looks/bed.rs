@@ -326,9 +326,10 @@ fn corals() -> [MeshData; 4] {
 fn antler(into: &mut Parts, from: Vec3, way: Vec3, long: f32, wide: f32, more: u32, seed: u32) {
     let to = from + way * long;
     // A little into the next one, and round at its tips.
-    into.cone(from - way * wide * 0.4, to, wide, wide * 0.74, 5);
+    let sides = if more > 1 { 5 } else { 3 };
+    into.cone(from - way * wide * 0.4, to, wide, wide * 0.74, sides);
     if more == 0 {
-        into.cone(to, to + way * wide * 0.6, wide * 0.74, wide * 0.2, 5);
+        into.cone(to, to + way * wide * 0.6, wide * 0.74, wide * 0.2, sides);
         return;
     }
     let side = way.any_orthonormal_vector();

@@ -126,16 +126,27 @@ pub struct Puffs {
 }
 
 /// As far as a pole that stands in the vapour, and not to the far side of the round.
-fn sleeve(puff: &Puff, index: u32, pole: Vec3, wide: f32) -> Mesh {
+fn sleeve(puff: &Puff, index: u32, pole: Vec3, lamp: [f32; 4]) -> Mesh {
     const FAR_SIDE: &str = "if (dot(in.world_normal, d) < 0.0) { discard; }";
     const END: &str = "let end = (-b + sqrt(root)) / a;";
-    let mut look = vapour(puff, index).with_double_sided(false);
+    let mut look = vapour(puff, index)
+        .with_uniform(3, lamp)
+        .with_double_sided(false);
     look.wgsl = (look.wgsl.replace(FAR_SIDE, ""))
         .replace(END, "let end = min((-b + sqrt(root)) / a, far / wide);")
         .into();
     let mut round = Parts::new();
     let [low, high] = [-1.45, 0.65].map(|up| pole.with_y(puff.at.y + up * puff.radius));
-    round.rod(low, high.with_y(high.y.min(pole.y)), wide, 10);
+    round.rod(
+        low,
+        high.with_y(high.y.min(pole.y)),
+        hoops::POLE + 0.012,
+        10,
+    );
+    if high.y > pole.y {
+        // Round the collar that holds the hoop.
+        round.rod(pole - Vec3::Y * 0.44, pole + Vec3::Y * 0.05, 0.13, 10);
+    }
     unseen(Geometry::custom(round.mesh()), look, "puff-sleeve")
 }
 
@@ -197,7 +208,7 @@ impl Puffs {
             .flat_map(|(k, puff)| poles.map(|pole| (k, puff, pole)))
             .filter(|(_, puff, pole)| (*pole - puff.at).with_y(0.0).length() < puff.radius * 1.55)
             .map(|(k, puff, pole)| {
-                let sleeve = sleeve(puff, k as u32, pole, hoops::POLE + 0.012);
+                let sleeve = sleeve(puff, k as u32, pole, lamp.0.extend(lamp.1).to_array());
                 (k, scene.add(sleeve))
             })
             .collect();

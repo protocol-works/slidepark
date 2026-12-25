@@ -114,6 +114,7 @@ fn nobody_falls_with_a_star_in_the_hand() {
                 let (feet, speed) = (faller.walks.feet, faller.walks.velocity);
                 assert!(feet.y > CLOUD + 2.2, "{from}: down to {feet}");
                 assert!(speed.y < 4.0, "{from}: torn up at {speed}");
+                assert!(tick < 60 * 5 || feet.y > -0.2, "{from}: hung low at {feet}");
                 if tick > 60 * 15 && look != Vec3::new(0.0, -0.95, 0.3) {
                     last = feet.y;
                 }
