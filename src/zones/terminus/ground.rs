@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::plan::{BRINK, BUOY, KERB, LID, MIDDLE, ROUND, STRIP};
+use super::plan::{BRINK, BUOY, END, KERB, LID, MIDDLE, ROUND, STRIP};
 use super::set::Set;
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
@@ -151,7 +151,9 @@ fn rim(set: &mut Set<'_>) {
         let at = MIDDLE + Vec3::new(a.cos() * r, -0.3 - 5.0 * v, a.sin() * r);
         (at, [u * TAU * ROUND, v * 5.0])
     });
-    set.lit(wall, kerb, "terminus-wall", 0);
+    // Nobody has washed it, and what falls through the panes does not show on it.
+    let grimy = kerb.with_color_hex(0x4a4a52);
+    set.lit(wall, grimy, "terminus-wall", 0);
 }
 
 /// A course of dressed stones where the setts of the round meet those of the landing, which are laid the
@@ -312,7 +314,7 @@ fn fences(set: &mut Set<'_>) {
     let tall = |set: &mut Set<'_>, at: Vec3, size: Vec3, yaw: f32| {
         set.solid(at + Vec3::Y * (HIGH * 0.5 - 1.0), size.with_y(HIGH), yaw);
     };
-    let (west, north, south) = STRIP;
+    let (west, _, south) = STRIP;
     const SIDES: u32 = 48;
     for k in 0..SIDES {
         let a = (k as f32 + 0.5) / SIDES as f32 * TAU;
@@ -334,14 +336,14 @@ fn fences(set: &mut Set<'_>) {
     let end = MIDDLE.z - (BRINK * BRINK - (west - MIDDLE.x).powi(2)).max(0.0).sqrt();
     tall(
         set,
-        Vec3::new(west + 0.05, 0.0, (north + end) * 0.5 - 0.2),
-        Vec3::new(0.4, 0.0, end - north),
+        Vec3::new(west + 0.05, 0.0, (END + end) * 0.5 - 0.2),
+        Vec3::new(0.4, 0.0, end - END),
         0.0,
     );
     let middle = (west + KERB) * 0.5;
     tall(
         set,
-        Vec3::new(middle, 0.0, north + 0.1),
+        Vec3::new(middle, 0.0, END - 0.1),
         Vec3::new(7.4, 0.0, 0.4),
         0.0,
     );
@@ -351,7 +353,7 @@ fn fences(set: &mut Set<'_>) {
         Vec3::new(2.6, 0.0, 0.4),
         0.0,
     );
-    for (from, to) in [(north, -5.35), (5.42, south)] {
+    for (from, to) in [(END, -5.35), (5.42, south)] {
         tall(
             set,
             Vec3::new(KERB + 0.35, 0.0, (from + to) * 0.5),
@@ -426,6 +428,24 @@ fn railing(set: &mut Set<'_>) {
         let (a, b) = (foot(k), foot(k + 1));
         if stands(a) {
             line(a, stands(b).then_some(b));
+        }
+    }
+    // And round the end of the landing behind the tram, from the rim of the round to the kerb.
+    let meets = MIDDLE.z - ((ROUND - 0.2).powi(2) - (west - MIDDLE.x).powi(2)).sqrt();
+    let ends = [
+        Vec3::new(west + 0.16, 0.0, meets + 0.1),
+        Vec3::new(west + 0.16, 0.0, END),
+        Vec3::new(KERB - 0.26, 0.0, END),
+        Vec3::new(KERB - 0.26, 0.0, -5.9),
+    ];
+    for (k, pair) in ends.windows(2).enumerate() {
+        let count = (pair[0].distance(pair[1]) / 1.3).round().max(1.0);
+        let at = |n: f32| pair[0].lerp(pair[1], n / count);
+        for n in 0..count as u32 {
+            line(at(n as f32), Some(at(n as f32 + 1.0)));
+        }
+        if k + 2 == ends.len() {
+            line(pair[1], None);
         }
     }
     let black = set.skins.black;

@@ -30,6 +30,9 @@ use crate::zone::Animator;
 const NIGHTS: [f32; 4] = [1.0, 0.92, 0.80, 0.64];
 /// How much of the light from the sky is left on each.
 const DARKER: [f32; 4] = [1.0, 0.72, 0.60, 0.52];
+/// How much of the last light from over the cloud: beside so many lamps it would only be a hard white streak on the
+/// setts, between two of the arches.
+const PALER: [f32; 4] = [1.0, 0.55, 0.38, 0.28];
 /// How deep below its place what a visit brings starts from, and in how many seconds it comes up.
 const DEEP: [f32; 4] = [0.0, 14.0, 21.0, 7.5];
 pub const RISES: f32 = 6.5;
@@ -252,7 +255,7 @@ impl Show {
         if let Some(sky) = &mut scene.hemisphere_light {
             sky.intensity *= DARKER[visit] * used;
         }
-        scene.directional_light.intensity *= used;
+        scene.directional_light.intensity *= used * PALER[visit];
         scene.environment_intensity *= used;
         let lamps = 0.35 + 0.35 * visit as f32;
         (self.clouds).show(scene, self.sky.west(), NIGHTS[visit], lamps, time);

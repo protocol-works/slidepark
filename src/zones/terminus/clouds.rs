@@ -298,7 +298,9 @@ fn wisps() -> MeshData {
                 let turn = 0.92 + (TAU - 1.84) * f32::from(side) / f32::from(SIDES);
                 let r = ROUND - within + (within + out) * k;
                 let at = MIDDLE + Vec3::new(turn.cos() * r, high, turn.sin() * r);
-                let uv = [k, layer as f32];
+                // At either end, by the kerb, it is gone before it stops.
+                let end = f32::from(side.min(SIDES - side)) / f32::from(SIDES);
+                let uv = [k.max(1.0 - (end / 0.07).min(1.0)), layer as f32];
                 mesh.vertices
                     .push(Vertex::new(at.to_array(), [0.0, 1.0, 0.0], uv));
             }
@@ -312,7 +314,7 @@ fn wisps() -> MeshData {
             }
         }
     }
-    // The landing goes on to the north where nobody goes. The cloud has come up over it.
+    // Where the landing ends in the north the cloud has come up over it.
     const ALONG: u16 = 12;
     const ACROSS: u16 = 10;
     for (n, (high, from)) in [(0.10, -7.4), (0.26, -8.3), (0.52, -9.4)]
@@ -327,9 +329,9 @@ fn wisps() -> MeshData {
                     f32::from(j) / f32::from(ACROSS),
                 );
                 let at = Vec3::new(3.0 - 15.5 * u, high + 0.35 * v * v, from - 15.0 * v);
-                // As the rings are it is thin where it begins and gone at its sides.
+                // As the rings are it is thin where it begins, and gone at its sides and far out.
                 let side = ((u - 0.5).abs() * 2.0).powi(2);
-                let k = (v * 0.62).max(side).min(1.0);
+                let k = (v * 1.2).min(0.4 + 0.6 * v * v).max(side).min(1.0) * (v / 0.16).min(1.0);
                 let uv = [k, 4.0 + n as f32];
                 mesh.vertices
                     .push(Vertex::new(at.to_array(), [0.0, 1.0, 0.0], uv));
@@ -373,7 +375,7 @@ fn banks() -> MeshData {
             // What is under the top of the cloud nobody sees.
             let polar = f32::from(ring) / f32::from(RINGS) * PI * 0.5;
             for side in 0..=SIDES {
-                let a = f32::from(side) / f32::from(SIDES) * TAU;
+                let a = f32::from(side % SIDES) / f32::from(SIDES) * TAU;
                 let p = place(polar, a);
                 let e = 0.05;
                 let round = place(polar.max(0.05), a + e) - place(polar.max(0.05), a - e);

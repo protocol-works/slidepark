@@ -17,8 +17,11 @@ const BURNS: [(f32, f32); 3] = [(88.0, 0.0), (92.0, 0.6), (96.5, 1.0)];
 /// And the lamps of the station behind it, which come out of the dark after it.
 const LAMPS: [(f32, f32); 2] = [(92.5, 0.0), (98.0, 1.0)];
 
-/// How long and how wide the platform is, how high over the rails, and how far from their middle.
-const LONG: f32 = 30.0;
+/// How far the platform goes on before and behind the middle of the car where it stops, how wide it is, how high over the
+/// rails, and how far from their middle. Terminus has a railing where it ends.
+const AHEAD: f32 = 8.95;
+const BEHIND: f32 = 12.6;
+const LONG: f32 = AHEAD + BEHIND;
 const WIDE: f32 = 6.5;
 pub(super) const HIGH: f32 = 0.36;
 const OFF: f32 = 1.42;
@@ -71,7 +74,7 @@ impl Stage {
         let all = scene.add_group("late-platform", place);
         let (mut top, mut edge, mut iron) = (Batch::new(), Batch::new(), Batch::new());
         // Setts, a little uneven, with a kerb of dressed stone along the rails.
-        const CELLS: (u32, u32) = (16, 60);
+        const CELLS: (u32, u32) = (16, 43);
         let height = |x: f32, z: f32| {
             HIGH + 0.018 * (crate::links::meshkit::noise(x * 0.9, z * 0.9, 77) - 0.5)
                 - 0.02 * smooth(0.0, 3.0, x.abs() - OFF)
@@ -79,16 +82,16 @@ impl Stage {
         for i in 0..CELLS.0 {
             for k in 0..CELLS.1 {
                 let x = |i: u32| -(OFF + 0.34) - (WIDE - 0.34) * i as f32 / CELLS.0 as f32;
-                let z = |k: u32| LONG * (0.42 - k as f32 / CELLS.1 as f32);
+                let z = |k: u32| BEHIND - LONG * k as f32 / CELLS.1 as f32;
                 let p = |i: u32, k: u32| Vec3::new(x(i), height(x(i), z(k)), z(k));
                 let uv = |p: Vec3| [p.x / 1.9, p.z / 1.9];
                 let corners = [p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)];
                 top.quad(corners, corners.map(uv), Vec3::Y);
             }
         }
-        let stones = 25;
+        let stones = 18;
         for k in 0..stones {
-            let z = LONG * (0.42 - (k as f32 + 0.5) / stones as f32);
+            let z = BEHIND - LONG * (k as f32 + 0.5) / stones as f32;
             edge.cuboid(
                 Vec3::new(-(OFF + 0.17), HIGH - 0.22, z),
                 Vec3::new(0.17, 0.225, LONG / stones as f32 * 0.5 - 0.006),
@@ -96,17 +99,13 @@ impl Stage {
             );
         }
         for (x, z, half) in [
-            (OFF + WIDE, LONG * -0.08, Vec3::new(0.12, 0.24, LONG * 0.5)),
             (
-                OFF + WIDE * 0.5,
-                LONG * 0.42,
-                Vec3::new(WIDE * 0.5, 0.24, 0.12),
+                OFF + WIDE,
+                (BEHIND - AHEAD) * 0.5,
+                Vec3::new(0.12, 0.24, LONG * 0.5),
             ),
-            (
-                OFF + WIDE * 0.5,
-                LONG * -0.58,
-                Vec3::new(WIDE * 0.5, 0.24, 0.12),
-            ),
+            (OFF + WIDE * 0.5, BEHIND, Vec3::new(WIDE * 0.5, 0.24, 0.12)),
+            (OFF + WIDE * 0.5, -AHEAD, Vec3::new(WIDE * 0.5, 0.24, 0.12)),
         ] {
             edge.cuboid(Vec3::new(-x, HIGH - 0.26, z), half, Quat::IDENTITY);
         }
