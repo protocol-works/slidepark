@@ -65,13 +65,51 @@ const ROOTS: f32 = 1.6;
 fn stand(blades: f32) -> MeshData {
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for stalk in 0..12_u32 {
-        let roll = |k: u32| hash(stalk, 300 + k);
-        let a = stalk as f32 * 2.399;
-        let far = 4.6 * ((stalk as f32 + 0.5) / 12.0).sqrt();
-        // The sand is not level: every one of them comes up out of it.
-        let foot = Vec3::new(a.cos() * far, -ROOTS, a.sin() * far);
-        let tall = 17.0 + 13.0 * roll(1) + ROOTS;
-        grow(&mut mesh, stalk, foot, tall, 1.0, blades);
+        grow(&mut mesh, &Stem::of_a_stand(stalk), ROOTS + 0.9, blades);
+    }
+    mesh
+}
+
+/// The holdfasts: what every stalk of the wood grips the sand with, right where it comes out.
+fn holds() -> MeshData {
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    for (index, (x, z, turn, tall)) in STANDS.into_iter().enumerate() {
+        let stands = Transform::from_translation(Vec3::new(x, sand(x, z), z))
+            .with_rotation(Quat::from_rotation_y(turn))
+            .with_scale(Vec3::new(1.0, tall, 1.0))
+            .local_matrix();
+        for stalk in 0..12_u32 {
+            let stem = Stem::of_a_stand(stalk);
+            let out = |y: f32| stands.transform_point3(stem.at(y));
+            let near = out(ROOTS);
+            let up = sand(near.x, near.z);
+            let foot = out(ROOTS + (up - near.y) / tall).with_y(up);
+            let own = hash(stalk + 12 * index as u32, 390);
+            let base = mesh.vertices.len() as u16;
+            const SIDES: u16 = 5;
+            for (ring, (wide, high)) in [(0.24, -0.10), (0.09, 0.05), (0.03, 0.26)]
+                .into_iter()
+                .enumerate()
+            {
+                for side in 0..=SIDES {
+                    let b = f32::from(side % SIDES) / f32::from(SIDES) * TAU + own * 6.0;
+                    let n = Vec3::new(b.cos(), 0.6, b.sin()).normalize();
+                    // Its fingers are not all of one length.
+                    let lobe = 0.75 + 0.6 * hash(stalk * 7 + u32::from(side % SIDES), 391);
+                    let wide = wide * if ring == 0 { lobe } else { 1.0 } * (0.8 + 0.5 * own);
+                    let p = foot + Vec3::new(b.cos() * wide, high, b.sin() * wide);
+                    let uv = [-1.0 + 0.1 * f32::from(side), ring as f32 * 0.4];
+                    (mesh.vertices).push(Vertex::new(p.to_array(), n.to_array(), uv));
+                }
+            }
+            for ring in 0..2 {
+                for side in 0..SIDES {
+                    let a = base + ring * (SIDES + 1) + side;
+                    let b = a + SIDES + 1;
+                    mesh.indices.extend([a, b, a + 1, a + 1, b, b + 1]);
+                }
+            }
+        }
     }
     mesh
 }
@@ -88,32 +126,62 @@ fn hedges() -> MeshData {
             let a = (from + (to - from) * (k as f32 + roll(1)) / many as f32).to_radians();
             let r = island.radius - 0.85 + (roll(2) - 0.5) * 0.7;
             let foot = Vec3::new(a.cos() * r, -0.05, a.sin() * r);
-            grow(
-                &mut mesh,
-                stalk,
-                foot,
-                1.3 + 2.6 * roll(3) * roll(4),
-                0.42,
-                1.0,
-            );
+            let stem = Stem::new(stalk, foot, 1.3 + 2.6 * roll(3) * roll(4), 0.42);
+            grow(&mut mesh, &stem, 0.21, 1.0);
             stalk += 1;
         }
     }
     mesh
 }
 
-/// One stalk with its blades, `tall` metres, everything on it `large` times as large as in the wood
-/// and `many` times as many blades.
-fn grow(mesh: &mut MeshData, stalk: u32, foot: Vec3, tall: f32, large: f32, many: f32) {
-    let roll = |k: u32| hash(stalk, 300 + k);
-    let a = stalk as f32 * 2.399;
-    let lean = Vec3::new(roll(2) - 0.5, 0.0, roll(3) - 0.5) * 2.4 * large;
-    let at = |y: f32| {
-        let k = y / tall;
-        foot + lean * k * k
+/// How one stalk stands: `tall` metres from its `foot`, everything on it `large` times as large as
+/// in the wood.
+struct Stem {
+    stalk: u32,
+    foot: Vec3,
+    tall: f32,
+    large: f32,
+    lean: Vec3,
+}
+
+impl Stem {
+    fn new(stalk: u32, foot: Vec3, tall: f32, large: f32) -> Self {
+        let roll = |k: u32| hash(stalk, 300 + k);
+        let lean = Vec3::new(roll(2) - 0.5, 0.0, roll(3) - 0.5) * 2.4 * large;
+        Self {
+            stalk,
+            foot,
+            tall,
+            large,
+            lean,
+        }
+    }
+
+    /// One of the dozen of a stand. The sand is not level: every one of them comes up out of it.
+    fn of_a_stand(stalk: u32) -> Self {
+        let a = stalk as f32 * 2.399;
+        let far = 4.6 * ((stalk as f32 + 0.5) / 12.0).sqrt();
+        let foot = Vec3::new(a.cos() * far, -ROOTS, a.sin() * far);
+        Self::new(stalk, foot, 17.0 + 13.0 * hash(stalk, 301) + ROOTS, 1.0)
+    }
+
+    /// Its middle, `y` metres up from its foot.
+    fn at(&self, y: f32) -> Vec3 {
+        let k = y / self.tall;
+        let a = self.stalk as f32 * 2.399;
+        self.foot
+            + self.lean * k * k
             + Vec3::new((y * 0.7 + a).sin(), 0.0, (y * 0.6).cos()) * 0.10
             + Vec3::Y * y
-    };
+    }
+}
+
+/// One stalk with its blades from `low` metres up, `many` times as many as in the wood.
+fn grow(mesh: &mut MeshData, stem: &Stem, low: f32, many: f32) {
+    let &Stem {
+        stalk, tall, large, ..
+    } = stem;
+    let at = |y: f32| stem.at(y);
     let base = mesh.vertices.len() as u16;
     const RINGS: u16 = 11;
     for ring in 0..=RINGS {
@@ -137,7 +205,7 @@ fn grow(mesh: &mut MeshData, stalk: u32, foot: Vec3, tall: f32, large: f32, many
     for blade in 0..blades {
         let seed = stalk * 131 + blade;
         let roll = |k: u32| hash(seed, 340 + k);
-        let y = 1.2 * large * large + (tall - large) * (blade as f32 / blades as f32).powf(0.85);
+        let y = low + (tall - low) * (blade as f32 / blades as f32).powf(0.85);
         let size = (0.75 + 0.75 * roll(1)) * large;
         let wide = size * (0.085 + 0.04 * roll(2));
         let turn = blade as f32 * 2.2 + roll(3);
@@ -215,6 +283,11 @@ pub fn add(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Vec<NodeId>
         scene.add(mesh)
     };
     let mut nodes: Vec<NodeId> = STANDS.into_iter().map(plant).collect();
+    nodes.push(scene.add(unseen(
+        Geometry::custom(holds()),
+        kelp.clone(),
+        "kelp-holds",
+    )));
     let mut low = unseen(Geometry::custom(hedges()), kelp, "kelp-hedge");
     low.transform = Transform::from_translation(ISLANDS[LAWN].at);
     nodes.push(scene.add(low));
