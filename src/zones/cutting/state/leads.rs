@@ -42,7 +42,7 @@ impl Default for Climb {
 pub struct Leads {
     /// What they have made of the splash.
     pub climb: Climb,
-    /// Seconds for which the gust has hung there with nobody up on the deck yet.
+    /// Seconds for which the airbed has hung in the air with nobody up on the deck yet.
     pub hung: f32,
     /// Seconds they have been on the airbed out there, or in a leap over it.
     pub waits: f32,
@@ -61,6 +61,16 @@ impl Cutting {
         self.stands(bay) && (self.t(bay) - at).abs() < NEAR
     }
 
+    /// Whether the airbed is in the air, from where the gust has it at its highest until it is down.
+    fn bed_flies(&self) -> bool {
+        (gust::GUST - NEAR..gust::DOWN - NEAR).contains(&self.t(Bay::Deck))
+    }
+
+    /// Whether it stands still there.
+    pub(super) fn bed_hangs(&self) -> bool {
+        self.stands(Bay::Deck) && self.bed_flies()
+    }
+
     /// Moves on what the room knows of whoever is here, and what it shows them.
     pub(super) fn lead(&mut self, dt: f32) {
         let t = self.t(Bay::Deck);
@@ -69,15 +79,13 @@ impl Cutting {
             self.climbs(feet, dt);
         }
         let up = self.leads.climb == Climb::Done;
-        if self.feet.is_some() && !up && self.stands_at(Bay::Deck, gust::GUST) {
+        if self.feet.is_some() && !up && self.bed_hangs() {
             self.leads.hung += dt;
         }
 
         let shows = t > gust::GUST + 0.6 && self.used[Bay::Deck as usize];
         let trail = down || (shows && self.leads.trail > 0.0);
-        // From where it hangs until it is there.
-        let goes = (gust::GUST - NEAR..gust::DOWN - NEAR).contains(&t);
-        let ahead = goes && !up && self.leads.hung > HANGS;
+        let ahead = self.bed_flies() && !up && self.leads.hung > HANGS;
         let eased = |now: f32, there: bool| {
             let to = if there { 1.0 } else { 0.0 };
             now + (to - now).clamp(-1.2 * dt, 0.45 * dt)

@@ -103,6 +103,11 @@ const OUTFITS: [(Bay, Outfit); PEOPLE] = [
     ),
 ];
 
+/// Where the lifeguard calls for the key, and gets it.
+const CALLS: Vec3 = Vec3::new(5.55, 0.0, -2.0);
+/// And where they stand in the end.
+const DONE: Vec3 = Vec3::new(6.90, 0.0, -3.3);
+
 /// Those that have a straw hat in the second take, until the gust.
 const HATTED: [usize; HATS] = [3, 4, 5];
 
@@ -119,7 +124,8 @@ fn enter(index: usize) -> Casual {
         3 => Casual::on_foot(Vec3::new(0.35, LEDGE, -7.1), faces - 0.4),
         4 => Casual::on_foot(Vec3::new(3.3, LEDGE, -2.2), faces + 0.5),
         5 => Casual::on_foot(Vec3::new(0.35, LEDGE, -5.5), faces).sized(0.70),
-        6 => Casual::on_foot(VALVE.with_y(TOP) + Vec3::new(0.06, 0.0, 0.52), 0.0),
+        // By the railing, and not where whoever turns the valve stands.
+        6 => Casual::on_foot(VALVE.with_y(TOP) + Vec3::new(0.37, 0.0, 0.33), 0.85),
         7 => Casual::on_foot(Vec3::new(6.4, 0.0, -2.6), faces - 0.2),
         _ => Casual::on_foot(Vec3::new(2.95, 0.0, -1.95), faces).sized(0.68),
     }
@@ -203,23 +209,39 @@ fn act(index: usize, guest: &mut Casual, t: f32, just: impl Fn(f32) -> bool) {
             });
         }
         7 => {
-            if just(11.0) {
-                guest.go(Vec3::new(5.55, 0.0, -2.0), 1.1, 0.35);
+            // All of this in the first turn of the wheel, and large enough to be seen past it: a start, a step back
+            // from the ice cream, and over to under the tower with both arms up to whoever is on it.
+            if just(cone::LET_GO) {
+                guest.go(Vec3::new(6.95, 0.0, -3.1), 1.9, 0.6);
+            }
+            if just(7.0) {
+                guest.go(CALLS, 1.9, 0.35);
+            }
+            guest.manner.hop((7.9..10.4).contains(&t));
+            // And away from the key, once it hangs, so that one sees it.
+            if just(17.9) {
+                guest.go(DONE, 1.9, PI);
             }
             let key = tower::key(t).map(|key| key.position);
-            let ice = (t < 10.0).then_some(if t < cone::TIPS {
+            let ice = if t < cone::TIPS {
                 cone::HELD
             } else {
                 cone::HELD.with_y(0.0) + Vec3::Z * 0.2
-            });
-            guest.watch(key.filter(|_| t > 13.0).or(ice));
+            };
+            let up = Vec3::new(5.35, TOP + 1.0, -5.15);
+            guest.watch(
+                key.filter(|_| t > 13.0)
+                    .or(Some(if t < 7.0 { ice } else { up })),
+            );
             guest.act(match (t, key) {
                 // It was a good one.
                 (t, _) if t < cone::LET_GO => Act::Offer(cone::HELD - Vec3::Y * 0.07),
+                (t, _) if t < 7.0 => Act::Raise(cone::HELD + Vec3::new(0.7, 1.1, -0.6)),
+                (t, _) if t < 10.4 => Act::Raise(CALLS + Vec3::new(0.0, 2.1, -0.3)),
                 // Both arms up to it, from when it leaves the hand up there until they have it.
                 (t, Some(key)) if t > 13.7 && t < 16.4 => Act::Raise(key),
                 (t, Some(key)) if (16.4..17.3).contains(&t) => Act::Offer(key),
-                (t, _) if (17.3..18.2).contains(&t) => Act::Offer(HOOK),
+                (t, _) if (17.3..17.9).contains(&t) => Act::Offer(HOOK),
                 (t, _) if t > 12.5 && t <= 13.7 => Act::Shade,
                 _ => Act::Hang,
             });
@@ -352,5 +374,31 @@ impl Cast {
         });
         let manner = *room.cutter();
         self.cutter.draw(scene, |_| Some(manner));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::take::LONG;
+    use super::*;
+
+    #[test]
+    fn the_first_turn_of_the_right_wheel_moves_the_lifeguard() {
+        const LIFEGUARD: usize = 7;
+        let film = shoot();
+        let at = |t: f32| film[(t * RATE) as usize][LIFEGUARD].manner.feet();
+        let start = at(tower::WATER);
+        let far = (0..240)
+            .map(|k| at(tower::WATER + k as f32 / RATE))
+            .fold((f32::MAX, f32::MIN), |(low, high), feet| {
+                (low.min(feet.x), high.max(feet.x))
+            });
+        assert!(far.1 - far.0 > 1.2, "{far:?}");
+        // Not a step before anybody turns it, and there in time for the key.
+        assert!(start.distance(at(0.0)) < 0.01);
+        for t in [9.5, 13.6, 17.8] {
+            assert!(at(t).with_y(0.0).distance(CALLS) < 0.05, "{t}: {}", at(t));
+        }
+        assert!(at(LONG - 0.1).distance(DONE) < 0.05, "{}", at(LONG - 0.1));
     }
 }

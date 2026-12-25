@@ -25,8 +25,9 @@ const THROWN: f32 = 13.6;
 const HAND: Vec3 = Vec3::new(5.2, TOP + 1.35, -4.75);
 const UP: f32 = 0.3;
 const CATCHES: Vec3 = Vec3::new(5.55, 1.25, -2.25);
-/// The hook on the lifeguard's chair, and when it hangs there.
-pub const HOOK: Vec3 = Vec3::new(4.62, 1.52, -2.62);
+/// The hook on an arm off the corner of the lifeguard's chair, clear of its legs and before the hedge for whoever
+/// comes from the wheels, and when it hangs there.
+pub const HOOK: Vec3 = Vec3::new(5.52, 1.52, -2.40);
 const HANGS: f32 = 17.4;
 
 /// The padlock, in the middle of the chain across the mouth.

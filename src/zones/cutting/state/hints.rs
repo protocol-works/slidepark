@@ -70,12 +70,12 @@ impl Next {
         match self {
             Self::Wheels => [
                 "Each of the three wheels winds a part of it.",
-                "What a wheel winds is on its dial: the diver, the wind, or the water of the slide.",
-                "Stand at a wheel, hold E and circle the mouse. The right one runs the slide, and somebody there has a key.",
+                "What a wheel winds is on its dial: the diver, the wind, or the lifeguard and the key.",
+                "Stand at a wheel, hold E and circle the mouse. With the right one the lifeguard gets a key.",
             ],
             Self::Key => [
-                "The right wheel winds whoever had it.",
-                "They throw the key down from the tower. In the end it hangs on the lifeguard's chair.",
+                "The right wheel winds the lifeguard.",
+                "Somebody throws the key down to them from the tower. In the end it hangs on the lifeguard's chair.",
                 "Hold E on the right wheel and circle the mouse clockwise to its end. Take the key off the chair with E, with empty hands.",
             ],
             Self::Hangs => [
@@ -99,7 +99,7 @@ impl Next {
                 "Press V to take the goggles off. Walk into the picture, climb onto the airbed on the pool, and press V there.",
             ],
             Self::Neither => [
-                "Something from up there can come down for us.",
+                "The wind of the middle wheel brings something down.",
                 "The wind blows an airbed off the sun deck and onto the pool. Stood on, it goes back up when V is pressed.",
                 "Hold E on the middle wheel and circle the mouse clockwise until an airbed lies on the pool. Climb onto it and press V.",
             ],
@@ -273,7 +273,7 @@ impl Cutting {
         let leads = &self.leads;
         match self.next {
             Next::Wheels => "The way out is up in the picture.",
-            Next::Key => "Somebody had a key to that chain.",
+            Next::Key => "The slide is chained up. The lifeguard gets the key.",
             Next::Hangs => "There hangs the key, for whoever takes it.",
             Next::Left => "The key is still where we put it down.",
             Next::Looks if self.bed_has_gone() => {
@@ -282,7 +282,7 @@ impl Cutting {
             Next::Looks => "It all goes back where it came from.",
             Next::Outside => "It only runs back with us in the picture.",
             Next::Neither | Next::Splash if self.hangs_long() => {
-                "It hangs well up there. One of them comes down again."
+                "Turn the middle wheel on, and the airbed up there comes down."
             }
             Next::Splash if matches!(leads.climb, Climb::Tries(since) if since > TRIES) => {
                 "It ends a long way under the deck."
@@ -325,11 +325,9 @@ impl Cutting {
         matches!(self.glances[Bay::Deck as usize], Glance::From(to) if Self::lies_at(to))
     }
 
-    /// Whether the gust has hung over the deck for long, and does so now, and nobody has got up there.
+    /// Whether the airbed has hung in the air for long, and does so now, and nobody has got up on the deck.
     fn hangs_long(&self) -> bool {
-        self.leads.hung > HANGS
-            && self.leads.climb != Climb::Done
-            && self.stands_at(Bay::Deck, gust::GUST)
+        self.leads.hung > HANGS && self.leads.climb != Climb::Done && self.bed_hangs()
     }
 }
 

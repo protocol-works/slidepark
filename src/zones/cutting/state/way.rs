@@ -3,7 +3,7 @@
 use relic::prelude::*;
 
 use super::super::fittings::LADDER;
-use super::super::plan::{Bay, LEDGE, TOP, WAY_OUT};
+use super::super::plan::{Bay, LEDGE, TABLE, TOP, WAY_OUT};
 use super::super::{gust, slide, take, tower};
 use super::leads::Climb;
 use super::loans::Whose;
@@ -122,10 +122,13 @@ impl Cutting {
         } else {
             "Dry. It ran earlier"
         };
-        acts.barrier(CHAIN, open);
         // First there is something to be seen.
         let holds = self.unlocked && self.lets_go < HOLDS;
-        acts.way = Some(open && wet && !holds);
+        let goes = open && wet && !holds;
+        acts.way = Some(goes);
+        // Nobody stands in the mouth of the slide when it begins to run: until then one gets no further than to where
+        // the chain hangs, so that it takes a step to go.
+        acts.barrier(CHAIN, goes);
         acts.shut = Some(match (open, wet) {
             (true, true) => "The water holds its breath",
             (false, true) => "There is a chain across it",
@@ -138,12 +141,13 @@ impl Cutting {
         acts.objective = Some(self.says(hold));
         acts.hints = self.feet.is_some().then(|| self.next.hints());
         // In the picture the goggles lead to no other place, but back; and whoever stands on what has come down from
-        // there goes with it.
+        // there goes with it. Before it they do nothing yet.
         let rides = self.feet.is_some_and(|feet| self.over_bed(feet));
         acts.leads_to = match (self.is_in_it(), rides) {
-            _ if self.beside => None,
+            _ if self.looks_beside => None,
             (_, true) => Some("RIDE IT BACK"),
-            (inside, false) => inside.then_some("BEFORE"),
+            (true, false) => Some("BEFORE"),
+            (false, false) => Some("ONLY IN THE PICTURE"),
         };
         self.answer(facts, acts);
         if !open {
@@ -195,6 +199,13 @@ impl Cutting {
                 });
             }
         }
+        acts.remarks.push(Remark {
+            of: "cutting table",
+            says: "Nothing for us here. The wheels stand before the picture",
+            at: TABLE + Vec3::Y * 0.95,
+            radius: 1.0,
+            reach: 2.4,
+        });
         acts.remarks.push(Remark {
             of: "ladder",
             says: "Half its rungs are gone, and it only goes up to a chair",
