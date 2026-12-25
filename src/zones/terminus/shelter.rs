@@ -26,6 +26,16 @@ const CLOCK_RADIUS: f32 = 0.36;
 /// The middle of the flap board, which looks along `-Z`, and half its size.
 pub const BOARD: Vec3 = Vec3::new(-5.15, 2.60, 7.02);
 pub const BOARD_HALF: Vec2 = Vec2::new(0.95, 0.34);
+
+/// Whether an empty hand that somebody at `eye` puts out along `look` gets to the flaps of the board.
+pub fn reaches(eye: Vec3, look: Vec3) -> bool {
+    let to = BOARD - eye;
+    let along = to.dot(look);
+    let off = to - look * along;
+    let half = BOARD_HALF;
+    (0.0..3.2).contains(&along) && off.x.abs() < half.x + 0.1 && off.y.abs() < half.y + 0.15
+}
+
 /// The lamp inside.
 pub const LAMP: Vec3 = Vec3::new(-5.3, 2.95, 9.5);
 /// The ticket machine, which looks along `-Z`: the middle of its foot.

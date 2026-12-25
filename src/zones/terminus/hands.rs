@@ -3,8 +3,6 @@
 
 use relic::prelude::*;
 
-use super::plan;
-use super::stair::{self, Slab};
 use super::state::{BALL, POT, RING, SLABS, THINGS, Terminus};
 use crate::interact::fall::Fall;
 use crate::interact::film::{Acts, Drive, Facts, Year};
@@ -37,9 +35,8 @@ impl Terminus {
         }
     }
 
-    /// Notes what was taken and what was let go of. Returns which of the two lent steps come to rest in the
-    /// air where they were let go of.
-    pub(super) fn hands(&mut self, facts: &Facts<'_>, acts: &mut Acts) -> [bool; 2] {
+    /// Notes what was taken and what was let go of.
+    pub(super) fn hands(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
         let had = self.held;
         for index in 0..THINGS {
             let held = facts.holds(index);
@@ -65,34 +62,21 @@ impl Terminus {
                 acts.fall(index, Fall::down(1.0));
                 put(index, home, acts);
             }
+            self.lies = super::lent::Lies::at_home();
+        }
+        if self.fresh && self.lit == 2 {
+            // It may have gone up with the basket.
+            acts.fall(BALL, Fall::down(1.0));
+            put(BALL, super::props::ball(), acts);
         }
         self.untouched(facts, acts);
-        self.lets_go(had, facts, acts)
-    }
-
-    /// A lent step hangs in the air if it was picked up while time stood still, and in a gap of the stair in
-    /// any case.
-    fn lets_go(&mut self, had: [bool; THINGS], facts: &Facts<'_>, acts: &mut Acts) -> [bool; 2] {
-        let mut rests = [false; 2];
         for (n, index) in SLABS.into_iter().enumerate() {
-            let Some(step) = facts.items.get(index) else {
-                continue;
-            };
-            if !had[index] || self.held[index] || !self.stopped() {
-                continue;
+            if had[index] && !self.held[index] {
+                self.lets_go_of(n, facts, acts);
             }
-            if !self.still[n] {
-                if stair::gap(step.pose.position, self.slabs[1 - n]).is_none() {
-                    acts.toast = Some("It still remembers falling");
-                    continue;
-                }
-                // What it remembers would have it down again as soon as nothing holds it.
-                self.still[n] = true;
-                acts.fall(index, Fall::nowhere());
-            }
-            rests[n] = true;
         }
-        rests
+        self.gap = self.offers_gap(facts);
+        acts.sets = self.gap.map(|_| "Set");
     }
 
     /// The ring and the ball are part of the place until somebody takes them: in the water they want to go
@@ -100,7 +84,7 @@ impl Terminus {
     fn untouched(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
         let wet = self.beside && self.lit == 0;
         // So do the lent steps, for as long as they do not hang anywhere.
-        let loose = |n: usize| self.lit < 2 && self.slabs[n] == Slab::Loose;
+        let loose = |n: usize| self.lit < 2 && self.slabs[n].lies();
         acts.follows = 1 << BALL
             | u32::from(self.lit == 0 || !self.touched_once[RING]) << RING
             | u32::from(loose(0)) << SLABS[0]
@@ -132,18 +116,6 @@ impl Terminus {
         let home = super::props::lent()[1].position;
         self.stool = (facts.items.get(SLABS[1]))
             .is_some_and(|slab| !slab.gone() && slab.pose.position.distance(home) < 0.3);
-    }
-
-    /// Whether the ring is on the hook now: hung there, or let go of in the sea so near it that it is caught
-    /// on its way up.
-    pub(super) fn catches(&self, facts: &Facts<'_>) -> bool {
-        const CATCHES: f32 = 1.0;
-        let floats = self.beside && self.touched_once[RING] && !self.held[RING] && !self.dry;
-        self.hooked
-            || floats
-                && facts.items.get(RING).is_some_and(|ring| {
-                    !ring.gone() && ring.pose.position.distance(plan::hook()) < CATCHES
-                })
     }
 
     /// The plant belongs to the wall: let go of today it would lie up there where nobody gets to.

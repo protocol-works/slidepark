@@ -9,6 +9,7 @@ use super::clouds::Clouds;
 use super::crane::{self, Crane};
 use super::depths::Depths;
 use super::double::{Double, Hangs};
+use super::ghosts::Ghosts;
 use super::leans::Bunting;
 use super::niches::Niches;
 use super::props::Twins;
@@ -175,6 +176,7 @@ pub struct Show {
     pub water: Water,
     pub other: Double,
     pub cast: Cast,
+    pub ghosts: Ghosts,
     pub crane: Crane,
     pub shut: Shut,
     pub clock: Clock,
@@ -287,6 +289,7 @@ impl Show {
         self.cast.show(scene, now, nobody, hangs, below, time);
         (self.stills).show(scene, now, self.cast.juggler(), self.cast.cone());
         rig.show(scene, now);
+        self.ghosts.show(scene, now);
         self.crane.show(scene, now);
         self.shut.show(scene, now);
         self.clock.show(scene, now);
@@ -298,7 +301,11 @@ impl Show {
         }
         // What was hung up somewhere is part of what it hangs on, in whatever year is on show.
         let pot = (now.lit == 2 && now.hatch != Leaf::Shut).then(|| crane::pot(now));
-        for (nodes, hung) in [(&twins.ring, rig::hung(now)), (&twins.pot, pot)] {
+        for (nodes, hung) in [
+            (&twins.ring, rig::hung(now, false)),
+            (&twins.ball, rig::hung(now, true)),
+            (&twins.pot, pot),
+        ] {
             for node in nodes {
                 scene.set_visible(*node, hung.is_some());
                 if let (Some(place), Some(at)) = (scene.transform_mut(*node), hung) {

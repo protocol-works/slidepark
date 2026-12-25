@@ -7,15 +7,16 @@
 //! One gets here by the tram's door the first time, and by slide after that. `plan.rs` says where
 //! everything is and `state.rs` what happens; `ground.rs`, `arches.rs`, `niches.rs`, `shelter.rs`,
 //! `tower.rs`, `room.rs`, `hall.rs` and `clouds.rs` build what stands still, `vault.rs`, `signs.rs`,
-//! `tunnel.rs`, `board.rs`, `crane.rs`, `clock.rs` and `rig.rs` what moves, `depths.rs`, `water.rs` and `jelly.rs` the
+//! `tunnel.rs`, `board.rs`, `crane.rs`, `clock.rs` and `rig.rs` what moves, `ghosts.rs` the places of the steps that are missing, `depths.rs`, `water.rs` and `jelly.rs` the
 //! sea it is with the diamond on, `thrown.rs` the pictures that light throws, `double.rs` the one overhead,
 //! `people.rs` and `cast.rs` the guests, `stills.rs` what they have in the air when time stands still, `leans.rs` what hangs
 //! towards the tower, and `props.rs` what can be taken and used. `third.rs` and `thirds.rs` are the rules
-//! of the last two visits, `hands.rs` says what becomes of what somebody takes, and `tells.rs` has every word that is said
+//! of the last two visits, `hands.rs`, `lent.rs`, `ball.rs` and `rope.rs` say what becomes of what somebody takes, and `tells.rs` has every word that is said
 //! about any of it. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
 
 mod apse;
 mod arches;
+mod ball;
 mod board;
 mod cast;
 mod clock;
@@ -25,18 +26,21 @@ mod depths;
 mod distant;
 mod double;
 mod first;
+mod ghosts;
 mod ground;
 mod hall;
 mod hands;
 mod heard;
 mod jelly;
 mod leans;
+mod lent;
 mod niches;
 mod people;
 mod plan;
 mod props;
 mod rig;
 mod room;
+mod rope;
 mod script;
 mod set;
 mod shelter;
@@ -138,6 +142,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let water = water::Water::new(&mut set, quay.flame());
     let board = board::Board::new(&mut set, ctx)?;
     let rig = rig::Rig::new(&mut set);
+    let ghosts = ghosts::Ghosts::new(&mut set);
     let crane = crane::Crane::new(&mut set);
     let shut = shut::Shut::new(&mut set, ctx)?;
     let clock = clock::Clock::new(&mut set);
@@ -228,6 +233,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         water,
         other,
         cast,
+        ghosts,
         crane,
         shut,
         clock,

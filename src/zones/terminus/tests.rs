@@ -1,6 +1,7 @@
 //! Terminus played in the game itself, by the script and off it.
 
 mod naive;
+mod players;
 
 use relic::prelude::*;
 

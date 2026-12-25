@@ -395,7 +395,8 @@ impl Rig {
             now.hung_over()
                 * Quat::from_rotation_x(-knocks)
                 * Quat::from_rotation_z(0.05 * (now.time * 1.1).sin()),
-            Vec3::ONE,
+            // It comes down with the hand that pulls at it.
+            Vec3::new(1.0, 1.0 + 0.55 * now.tug.gives(), 1.0),
         );
     }
 
@@ -432,12 +433,18 @@ impl Rig {
     }
 }
 
-/// Whether the ring on the chain is the one that was hung there, and where it is.
-pub fn hung(now: &Terminus) -> Option<Pose3> {
-    if now.basket == Leaf::Shut || now.lit > 0 {
+/// Where the ring is on the chain, or the ball if that is what was hung there, once it has lifted the basket.
+pub fn hung(now: &Terminus, ball: bool) -> Option<Pose3> {
+    if now.basket == Leaf::Shut || now.lit > 0 || now.by_ball != ball {
         return None;
     }
     let (edge, way) = now.chain();
+    if ball {
+        return Some(Pose3::new(
+            edge + way * (CHAIN + 0.24),
+            Quat::from_rotation_arc(Vec3::NEG_Y, way),
+        ));
+    }
     let out = THROUGH[0];
     let face = Quat::from_rotation_arc(Vec3::Y, out);
     let lean = Quat::from_rotation_arc(Vec3::NEG_Y, way);

@@ -29,6 +29,8 @@ const RISE: f32 = 13.0;
 /// How many of them come from the ring while it pulls at somebody's hands, and how high those get.
 const TRAIL: usize = 16;
 const TRAILS: f32 = 1.5;
+/// How many come up past whoever swims off the setts.
+const SWIMMER: usize = 18;
 /// Seconds in which it all comes and goes with the diamond.
 const COMES: f32 = 1.2;
 
@@ -333,8 +335,28 @@ impl Water {
             });
         }
         if let Some(bubbles) = scene.instanced_mesh_mut(self.bubbles) {
+            let swims = now.feet.map_or(0.0, |feet| ease((feet.y - 0.25) / 0.5));
             bubbles.refit_matrices(|index, matrix| {
                 let roll = |salt: u32| hash(index as u32, 760 + salt);
+                if let (true, true, Some(feet)) = (
+                    (TRAIL..TRAIL + SWIMMER).contains(&index),
+                    swims > 0.0,
+                    now.feet,
+                ) {
+                    // Whoever is off the setts sees by what comes up past them that they are.
+                    let up = (time * (0.20 + 0.10 * roll(1)) + roll(2)).fract();
+                    let off = Vec2::from_angle(roll(3) * TAU + time * 0.3)
+                        * (0.45 + 0.75 * roll(5) + 0.15 * up);
+                    let at = feet + Vec3::new(off.x, -0.5 + up * 3.4, off.y);
+                    let size =
+                        (0.005 + 0.013 * roll(4)) * ease(up * 8.0) * ease((1.0 - up) * 5.0) * swims;
+                    *matrix = Mat4::from_scale_rotation_translation(
+                        Vec3::splat((size * there).max(1e-4)),
+                        Quat::IDENTITY,
+                        at,
+                    );
+                    return;
+                }
                 if let (true, Some(ring)) = (index < TRAIL && now.pulls(), now.carried) {
                     let up = (time * (0.55 + 0.25 * roll(1)) + roll(2)).fract();
                     let off = Vec2::from_angle(roll(3) * TAU + time * 0.4) * (0.30 + 0.12 * up);
