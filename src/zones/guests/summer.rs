@@ -59,6 +59,8 @@ pub struct Outfit {
     pub gloves: Option<u32>,
     /// A swimming ring round the waist.
     pub ring: Option<u32>,
+    /// What is under the jacket of a uniform; a white shirt if nothing is said.
+    pub waistcoat: Option<u32>,
     /// What their shoes are of.
     pub shoes: u32,
     /// What they have with them, and its colour.
@@ -105,6 +107,7 @@ impl Outfit {
             bands: None,
             gloves: None,
             ring: None,
+            waistcoat: None,
             shoes: 0xf4f1ea,
             holds: None,
         }
@@ -143,6 +146,12 @@ impl Outfit {
     /// The same with something of this colour in their hands.
     pub const fn holds(mut self, what: Held, hex: u32) -> Self {
         self.holds = Some((what, hex));
+        self
+    }
+
+    /// The same in a waistcoat of this colour under the jacket of a uniform.
+    pub const fn waistcoat(mut self, hex: u32) -> Self {
+        self.waistcoat = Some(hex);
         self
     }
 

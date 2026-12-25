@@ -1,8 +1,5 @@
-//! The rope of the trolley pole: the first tug already brings the pole down a little, with what it has caught, and it
-//! springs back. The second brings it down for good, and so does holding on.
+//! The rope of the trolley pole: it gives at the first touch, and one tug brings the pole down with what it has caught.
 
-/// How many tugs it takes.
-const TUGS: u8 = 2;
 /// How fast a tug sets it off, how far down somebody gets it who holds on, and the spring that has it back: how
 /// stiff it is and how soon it is still.
 const JERK: f32 = 2.5;
@@ -12,8 +9,8 @@ const SPRING: (f32, f32) = (70.0, 5.5);
 /// How the rope gives.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Tug {
-    /// How often it was pulled at.
-    count: u8,
+    /// Whether it was pulled at.
+    pulled: bool,
     /// Whether a hand is on it.
     held: bool,
     /// How much of the way down the pole is, and how fast it goes.
@@ -29,7 +26,7 @@ impl Tug {
 
     /// Whether that is enough for it to come down.
     pub fn done(self) -> bool {
-        self.count >= TUGS
+        self.pulled
     }
 
     /// Moves on, with a hand on the rope or not. Returns whether it has just been pulled at.
@@ -37,7 +34,7 @@ impl Tug {
         let tugs = held && !self.held;
         self.held = held;
         if tugs {
-            self.count = self.count.saturating_add(1);
+            self.pulled = true;
             self.speed += JERK;
         }
         let to = if held { HELD } else { 0.0 };
@@ -53,11 +50,12 @@ mod tests {
 
     const DT: f32 = 1.0 / 60.0;
 
-    /// One tap is seen at once and dies down, the second is enough, and so is none without a hand.
+    /// One tap is enough, is seen at once and dies down, and without a hand nothing comes of it.
     #[test]
     fn the_rope_gives_at_the_first_touch() {
         let mut tug = Tug::default();
-        assert!(tug.step(DT, true));
+        assert!(!tug.step(DT, false) && !tug.done());
+        assert!(tug.step(DT, true) && tug.done());
         let mut most = 0.0_f32;
         for _ in 0..12 {
             assert!(!tug.step(DT, false));
@@ -67,7 +65,6 @@ mod tests {
         for _ in 0..180 {
             tug.step(DT, false);
         }
-        assert!(tug.gives().abs() < 0.005 && !tug.done());
-        assert!(tug.step(DT, true) && tug.done());
+        assert!(tug.gives().abs() < 0.005 && tug.done());
     }
 }

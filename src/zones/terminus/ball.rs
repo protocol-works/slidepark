@@ -205,8 +205,7 @@ impl Terminus {
     }
 
     /// What pulls at the hook now, if anything does: hung there, or let go of in the sea so near it that it is caught
-    /// on its way up. The ring only does if it was taken in the water, and the ball only if it was let go of there and
-    /// not thrown past.
+    /// on its way up. The ball only is if it was let go of and not thrown past.
     pub(super) fn catches(&self, facts: &Facts<'_>) -> Option<usize> {
         const CATCHES: f32 = 1.0;
         let near = |index: usize| {
@@ -217,14 +216,12 @@ impl Terminus {
         let gently = LEAVES * 2.0 < self.afloat.since
             && self.afloat.since < LINGERS
             && self.afloat.speed < SLOW;
-        [(RING, !self.dry), (BALL, true)]
-            .into_iter()
-            .filter(|(index, wet)| self.beside && *wet && !self.held[*index])
-            .find(|(index, _)| {
-                self.caught(facts, *index)
-                    || self.touched_once[*index] && near(*index) && (*index != BALL || gently)
-            })
-            .map(|(index, _)| index)
+        [RING, BALL].into_iter().find(|index| {
+            self.beside
+                && !self.held[*index]
+                && (self.caught(facts, *index)
+                    || self.touched_once[*index] && near(*index) && (*index != BALL || gently))
+        })
     }
 }
 

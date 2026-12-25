@@ -1,6 +1,7 @@
 //! What the hint key says in a room that has something to say about the state it is in
 //! ([`super::film::Acts::hints`]): three lines, each plainer than the one before, and one more of them
-//! with every press. A room that has none keeps its labels on the things that wait for the player.
+//! with every press. What somebody has read already is passed over: after a step forward the first line is one that
+//! says something new. A room that has none keeps its labels on the things that wait for the player.
 
 use super::Play;
 use crate::hud_state::HintLine;
@@ -15,6 +16,9 @@ const STAYS: f32 = 14.0;
 const OFFERS: f32 = 60.0;
 const OFFERED: f32 = 12.0;
 const AGAIN: f32 = 90.0;
+
+/// The lines somebody has read, the latest [`READ`] of them.
+const READ: usize = 24;
 
 /// The line that was last asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -37,6 +41,9 @@ pub(super) struct Hints {
     without: Option<f32>,
     /// Whether nobody is told of the key where the player is now ([`super::film::Acts::unoffered`]).
     unoffered: bool,
+    /// What they have read, and how much that is.
+    read: [&'static str; READ],
+    count: usize,
 }
 
 impl Hints {
@@ -50,10 +57,16 @@ impl Hints {
         let Some(of) = self.has else {
             return false;
         };
-        let level = match self.hint {
-            Hint::Asked { of: last, level, .. } if last == of => (level + 1).min(of.len() - 1),
+        let from = match self.hint {
+            Hint::Asked { of: last, level, .. } if last == of => level + 1,
             _ => 0,
         };
+        // The plainest is always there to be read again.
+        let level = (from..of.len()).find(|k| !self.read.contains(&of[*k])).unwrap_or(of.len() - 1);
+        if !self.read.contains(&of[level]) {
+            self.read[self.count % READ] = of[level];
+            self.count += 1;
+        }
         self.hint = Hint::Asked { of, level, left: STAYS };
         self.without = None;
         true
@@ -158,6 +171,23 @@ mod tests {
         hints.hush();
         assert_eq!(hints.line(), None);
         assert!(!hints.ask(), "there is nothing to ask on a ride");
+    }
+
+    /// After a step forward the first line is the first that says something new, and whoever has read them all gets the
+    /// plainest.
+    #[test]
+    fn nobody_reads_a_line_twice_before_a_new_one() {
+        const NEXT: Set = [FIRST[1], THEN[1], THEN[2]];
+        let mut hints = Hints::new();
+        let mut press = |of: Set| {
+            hints.step(0.1, Some(of), false);
+            assert!(hints.ask());
+            says(&hints).expect("a line")
+        };
+        assert_eq!([press(FIRST), press(FIRST)], [FIRST[0], FIRST[1]]);
+        assert_eq!([press(NEXT), press(NEXT)], [THEN[1], THEN[2]]);
+        assert_eq!(press(FIRST), FIRST[2]);
+        assert_eq!([press(NEXT), press(FIRST)], [THEN[2], FIRST[2]]);
     }
 
     #[test]

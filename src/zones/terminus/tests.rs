@@ -99,9 +99,10 @@ fn every_visit_leads_to_its_mouth() {
     }
 }
 
-/// The ring only rises if it was taken in the water, and it can always be taken again.
+/// A ring that was taken in dry air pulls upwards in the hand as soon as the goggles are switched, hangs down again when
+/// they are switched back, and lifts the basket all the same.
 #[test]
-fn a_dry_ring_does_not_lift_the_basket() {
+fn a_ring_turns_in_the_hand_with_the_goggles() {
     let mut night = Night::new(0);
     let hook = plan::hook();
     let all = script::first();
@@ -118,21 +119,23 @@ fn a_dry_ring_does_not_lift_the_basket() {
         Step::LookAtItem(RING),
         Step::Interact,
         Step::Wait(0.5),
-        Step::Goggles,
-        Step::Wait(1.0),
     ]);
+    let says = |night: &Night| night.0.hud().objective;
+    for _ in 0..2 {
+        assert!(says(&night).contains("only hangs down"), "{}", says(&night));
+        night.walk([Step::Goggles, Step::Wait(0.2)]);
+        assert!(says(&night).starts_with("It pulls"), "{}", says(&night));
+        night.walk([Step::Wait(1.0), Step::Goggles, Step::Wait(1.0)]);
+    }
+    night.walk([Step::Goggles, Step::Wait(1.0)]);
     let before = night.done();
-    let hangs = [
+    night.walk([
         Step::SwimTo(hook - plan::THROUGH[0] * 1.5),
         Step::LookAt(hook),
         Step::Wait(0.5),
         Step::Interact,
         Step::Wait(5.0),
-    ];
-    night.walk(hangs);
-    assert_eq!(night.done(), before, "it hangs there and no more");
-    night.walk([Step::LookAtItem(RING), Step::Interact, Step::Wait(0.5)]);
-    night.walk(hangs);
+    ]);
     assert_eq!(night.done(), before + 1, "{}", night.0.hud().objective);
 }
 
@@ -158,7 +161,8 @@ fn the_wall_lets_go_gently() {
     assert!(night.feet().y > 2.5, "one can go up again");
 }
 
-/// Whichever way one gets on to the wall and off it, one sees the same as before: only down is elsewhere.
+/// Whichever way one gets on to the wall and off it, one's eyes are where they were. On it one looks along the street,
+/// whatever one looked at before, and off it at the same as before.
 #[test]
 fn the_eyes_stay_where_they_are() {
     let mut night = Night::new(2);
@@ -184,7 +188,12 @@ fn the_eyes_stay_where_they_are() {
                     (moved - Vec3::Z * out).length() < 0.05,
                     "the eyes went by {moved}"
                 );
-                assert!(looks > 0.9995, "the view turned: {looks}");
+                if up.y > 0.5 {
+                    let look = now.look_dir();
+                    assert!(look.y > 0.9 && look.x.abs() < 1e-3, "it looks along {look}");
+                } else {
+                    assert!(looks > 0.9995, "the view turned: {looks}");
+                }
             }
         }
         turned

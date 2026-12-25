@@ -8,7 +8,7 @@ use super::plan;
 use super::state::{BALL, Leaf, POT, Pole, RING, SLABS, Terminus};
 use crate::interact::film::{Acts, Remark};
 
-/// Seconds without getting any further after which the line on the last two visits says a little more.
+/// Seconds without getting any further after which the line on the third visit says a little more.
 const PATIENCE: f32 = 60.0;
 
 /// The line with what there is to do, and the three things the hint key says about it: a nudge, what it is
@@ -44,7 +44,7 @@ impl Terminus {
                     [
                         "Something up on the pole keeps knocking.",
                         "A rope comes down from it to the tram's rear corner.",
-                        "Empty hands. Aim at the knot on that rope and pull twice with E, or hold it.",
+                        "Empty hands. Aim at the knot on that rope and press E.",
                     ],
                 );
             }
@@ -82,33 +82,16 @@ impl Terminus {
                 )
             };
         }
-        match (self.held[RING], self.dry, sea) {
-            // This comes before the rows that ask what is in the hands: there it is not.
-            (false, true, _) if self.hooked => (
-                "The ring still hangs as if it were dry",
+        match (self.held[RING], sea) {
+            (true, false) => (
+                "A lifebuoy. In dry air it only hangs down",
                 [
-                    "It was hung up dry.",
-                    "Taken off in the water, it is wet.",
-                    "Diamond on. Take it off the hook and hang it on again.",
+                    "In water it wants to go up.",
+                    "The water is on the other side of the diamond.",
+                    "Keep it in your hand and press V. Then take it to the hook under the whale's slide.",
                 ],
             ),
-            (true, true, _) => (
-                "The ring hangs as if it were dry",
-                [
-                    "It was picked up in dry air.",
-                    "It only floats when it is taken in the water.",
-                    "Diamond on. Put it down with Q and pick it up again.",
-                ],
-            ),
-            (true, false, false) => (
-                "In dry air it only hangs down",
-                [
-                    "It pulled a moment ago.",
-                    "It pulls in the water.",
-                    "Press V, then take it to the hook under the whale's slide.",
-                ],
-            ),
-            (true, false, true) => (
+            (true, true) => (
                 "It pulls. Something up there wants pulling",
                 [
                     "It wants to go up, and the basket only opens upwards.",
@@ -116,7 +99,7 @@ impl Terminus {
                     "Swim to that hook, aim at it, press E.",
                 ],
             ),
-            (false, _, _) if self.holds(BALL) => (
+            (false, _) if self.holds(BALL) => (
                 "A ball. In the water it wants to go up",
                 [
                     "Everything here that floats wants to go up.",
@@ -128,7 +111,7 @@ impl Terminus {
                     },
                 ],
             ),
-            (false, _, false) if self.saw || self.pulled => (
+            (false, false) if self.saw || self.pulled => (
                 self.basket_line(),
                 [
                     "In dry air nothing here goes up.",
@@ -136,7 +119,7 @@ impl Terminus {
                     "Press V. Then take the lifebuoy to the hook under the whale's slide.",
                 ],
             ),
-            (false, _, false) => (
+            (false, false) => (
                 "That is rather high up for a slide",
                 [
                     "The night stop has another side now.",
@@ -144,7 +127,7 @@ impl Terminus {
                     "Press V.",
                 ],
             ),
-            (false, _, true) if self.saw || self.pulled => (
+            (false, true) if self.saw || self.pulled => (
                 self.basket_line(),
                 [
                     "Everything here that floats wants to go up.",
@@ -152,7 +135,7 @@ impl Terminus {
                     "Take the lifebuoy off its post, swim to the hook under the whale's slide, press E.",
                 ],
             ),
-            (false, _, true) => (
+            (false, true) => (
                 "That is rather high up for a slide",
                 [
                     "Everything here that floats wants to go up.",
@@ -194,15 +177,18 @@ impl Terminus {
         if self.stopped() {
             return match (self.missed(), holds) {
                 (Some(early), _) => (
-                    if early {
-                        "It was not a stair yet"
-                    } else {
-                        "It was a stair a moment ago"
+                    // Nobody is told what became of a stair they have never seen.
+                    match (self.leapt, early) {
+                        (false, _) => {
+                            "Time stands still, for the stones before the middle arch too"
+                        }
+                        (true, true) => "It was not a stair yet",
+                        (true, false) => "It was a stair a moment ago",
                     },
                     [
                         "Time stands still, and the stair in the middle of its leap.",
                         "The lights of the film in the arch run up to the moment it is whole.",
-                        "Press V. When all the steps are up, press V again.",
+                        "Press V and look at the middle arch. When all the steps are up, press V again.",
                     ],
                 ),
                 (None, _) if hangs == 2 => (
@@ -214,6 +200,7 @@ impl Terminus {
                     ],
                 ),
                 (None, true) => (gaps(hangs), into_a_gap(hangs)),
+                (None, false) if self.ready() => (READY, self.steps_left()),
                 (None, false) => (gaps(hangs), self.steps_left()),
             };
         }
@@ -229,20 +216,27 @@ impl Terminus {
         }
         // Whoever has stopped it once knows what it is short of, and does not hear the first line again.
         let line = match (hangs, self.stood, self.leapt) {
+            _ if self.ready() && !holds => READY,
             (1, ..) => "The stair is short of one step",
             (_, true, _) => "The stair is short of two steps",
             (_, _, true) => "For a moment that was a stair",
-            _ => "There is a way up there, and no stair",
+            _ => "The stones before the middle arch leap, again and again",
         };
         let hints = if holds {
             [
-                "This is a step. While the stair is up, light shows where it goes.",
+                "This is a step. Light in the air shows where it goes.",
                 "The diamond stops time. What is whole then stays whole.",
                 "Press V while the stair is whole. Then go up to one of the two outlines and press E.",
             ]
         } else {
             let [first, second, last] = self.steps_left();
-            if self.stood {
+            if self.ready() {
+                [
+                    first,
+                    "Light in the air shows where it goes. Nothing stays up there while time goes on.",
+                    "Press V while the stair is whole. Then pick it up, go up to an outline and press E.",
+                ]
+            } else if self.stood {
                 [first, second, last]
             } else {
                 [
@@ -372,36 +366,40 @@ impl Terminus {
         let knows = self.clock.knows();
         // It counts, and names what is left: whatever it has heard already is out.
         let line = match (self.clock.answered(), knows) {
-            (0, _) if self.here > PATIENCE => "It listens for a bell, a board and a hand",
-            (0, _) => "Everybody is here. The clock is shut",
-            (1, [_, false, false]) => "One third is open. It still listens for a board and a hand",
-            (1, [false, _, false]) => "One third is open. It still listens for a bell and a hand",
+            (0, _) => "The clock is shut. It listens for a bell, a board and a hand to clap",
+            (1, [_, false, false]) => {
+                "One third is open. It still listens for a board and a hand to clap"
+            }
+            (1, [false, _, false]) => {
+                "One third is open. It still listens for a bell and a hand to clap"
+            }
             (1, [false, false, _]) => "One third is open. It still listens for a bell and a board",
             (_, [false, true, true]) => "It is nearly open. It still listens for a bell",
             (_, [true, false, true]) => "It is nearly open. It still listens for a board",
-            (_, [true, true, false]) => "It is nearly open. It still listens for a hand",
+            (_, [true, true, false]) => "It is nearly open. It still listens for a hand to clap",
             _ => "The clock opens",
         };
         let last = match knows {
             [false, false, false] => {
-                "Pull the thick rope at the tram's end next to the shelter, throw the child's ball at the flap board, \
-                 press E at the raised yellow glove."
+                "Pull the thick rope at the tram's end next to the shelter. Press E at the flap board on the shelter. \
+                 Press E at the girl's raised yellow glove."
             }
             [true, false, false] => {
-                "Take the ball from the child with E and throw it at the flap board on the shelter. Press E at the \
+                "Press E at the flap board on the shelter, or throw the child's ball at it. Press E at the girl's \
                  raised yellow glove."
             }
             [false, true, false] => {
-                "Pull the thick rope at the tram's end next to the shelter. Press E at the raised yellow glove."
+                "Pull the thick rope at the tram's end next to the shelter. Press E at the girl's raised yellow \
+                 glove."
             }
             [false, false, true] => {
-                "Pull the thick rope at the tram's end next to the shelter. Throw the child's ball at the flap board."
+                "Pull the thick rope at the tram's end next to the shelter. Press E at the flap board on the shelter."
             }
             [true, true, false] => {
-                "Walk up to the girl by the arches and press E at her raised yellow glove."
+                "Walk up to the girl with the swimming ring and press E at her raised yellow glove."
             }
             [true, false, true] => {
-                "Take the ball from the child with E and throw it at the flap board on the shelter."
+                "Press E at the flap board on the shelter, or throw the child's ball at it."
             }
             [false, true, true] => "Pull the thick rope at the tram's end next to the shelter.",
             [true, true, true] => "Wait until the clock has struck, and walk in.",
@@ -409,15 +407,11 @@ impl Terminus {
         (
             line,
             [
-                if self.clock.count() == 0 {
-                    "Three people here show it what it waits for."
-                } else {
-                    "Somebody here points at what it still waits for."
-                },
+                "The bathers point at what it still waits for.",
                 if knows[2] {
                     "The tram has a bell, and the shelter a board of flaps."
                 } else {
-                    "The tram has a bell, the shelter a board of flaps, and one of the bathers holds a hand up."
+                    "The tram has a bell, the shelter a board of flaps, and a girl holds a hand up."
                 },
                 last,
             ],
@@ -452,7 +446,12 @@ impl Terminus {
         }
         if self.lit > 2 && !first && !self.clock.done() {
             let iris = plan::exits()[3].mouth;
-            say("clock", "It is shut, and listening.", iris, 1.0, 3.6);
+            let says = match self.clock.answered() {
+                0 => "It is shut, and listening.",
+                1 => "One third of it is open. It is still listening.",
+                _ => "Two thirds of it are open. It is still listening.",
+            };
+            say("clock", says, iris, 1.0, 3.6);
         }
         let step = SLABS.iter().any(|slab| self.held[*slab]);
         if first && step {
@@ -475,11 +474,10 @@ impl Terminus {
             } else if step {
                 Some("That would only hang there.")
             } else {
-                (!self.hooked)
-                    .then_some("A hook on a chain. It wants something that pulls upwards.")
+                Some("A hook on a chain. It wants something that pulls upwards.")
             };
             if let Some(says) = says {
-                say("hook", says, plan::hook(), 0.55, 2.2);
+                say("hook", says, plan::hook(), 0.75, 3.8);
             }
         }
         let empty = !self.held.contains(&true);
@@ -495,6 +493,9 @@ impl Terminus {
         }
     }
 }
+
+/// The line for whoever has laid down a step near the stair: that is done, and the rest is not.
+const READY: &str = "A step lies ready. Light shows where it goes";
 
 /// The hints for whoever has a step in their hands while time stands still and `hang` of the two gaps are filled.
 fn into_a_gap(hang: usize) -> [&'static str; 3] {

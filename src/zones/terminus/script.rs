@@ -191,14 +191,6 @@ fn second() -> Vec<Step> {
         Step::Shot("footstool"),
     ]);
     steps.extend(stops(None));
-    steps.extend([
-        // It has to be let go of and taken again: now nothing is down for it.
-        Step::Drop,
-        Step::Wait(1.0),
-        Step::LookAtItem(footstool),
-        Step::Interact,
-        Step::Wait(0.5),
-    ]);
     steps.extend(hangs(1));
     let mouth = plan::exits()[1];
     steps.extend([

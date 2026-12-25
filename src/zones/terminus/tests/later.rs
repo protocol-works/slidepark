@@ -61,29 +61,64 @@ fn the_plant_goes_by_its_leaves_and_into_the_holder_from_beside_the_lid() {
     }
 }
 
-/// The wall takes whoever walks at it, the first time, all along the front and at a slant.
+/// Whoever has just come on to the wall stands on it upright, looks up the street, and walks on.
+fn stands_on_the_wall(night: &mut Night, from: &str) {
+    let (up, look) = (night.0.player().up(), night.0.player().look_dir());
+    assert!(up.dot(Vec3::NEG_Z) > 0.999, "from {from}: up is {up}");
+    assert!(look.y > 0.9, "from {from}: they look along {look}");
+    let at = night.feet().y;
+    night.walk([Step::Stride(1.0)]);
+    assert!(night.feet().y > at + 1.0, "from {from}: {}", night.feet());
+    assert!(night.0.player().up().dot(Vec3::NEG_Z) > 0.999, "{from}");
+}
+
+/// The wall takes whoever walks at it, the first time, from every place along its foot and at a slant, and all the way.
 #[test]
 fn the_wall_takes_everybody_the_first_time() {
-    for (x, slant) in [
-        (0.0, 0.0),
-        (-1.0, 0.0),
-        (2.0, 0.0),
-        (-2.0, 0.0),
-        (2.4, -1.4),
-        (-2.6, 1.6),
-    ] {
-        let mut night = Night::new(2);
-        let foot = plan::TOWER + Vec3::new(x, 0.0, -3.2);
-        night.walk([
-            Step::Wait(9.0),
-            Step::Goggles,
-            Step::Wait(1.0),
-            Step::WalkTo(foot),
-            Step::LookAt(plan::TOWER + Vec3::new(x + slant, 1.5, 0.0)),
-            Step::Stride(3.4),
-        ]);
-        let up = night.0.player().up();
-        assert!(up.y < 0.5, "from {x}: {}", night.feet());
+    let mut night = Night::new(2);
+    night.walk([Step::Wait(9.0)]);
+    for k in -5..=5 {
+        for slant in [-1.6, 0.0, 1.6] {
+            let x = k as f32 * 0.46;
+            night.walk([
+                Step::WalkTo(plan::TOWER + Vec3::new(x, 0.0, -3.2)),
+                Step::Goggles,
+                Step::Wait(1.0),
+            ]);
+            if night.0.player().up().y > 0.5 {
+                night.walk([
+                    Step::LookAt(plan::TOWER + Vec3::new(x + slant, 1.5, 0.0)),
+                    Step::Stride(3.4),
+                ]);
+            }
+            stands_on_the_wall(&mut night, &format!("{x} to {slant}"));
+            night.walk([Step::Goggles, Step::Wait(2.0)]);
+        }
+    }
+}
+
+/// So does the key, wherever along the foot somebody stands and whatever they look at, with the ball beside them, too.
+#[test]
+fn the_key_puts_everybody_on_the_wall_all_the_way() {
+    let mut night = Night::new(2);
+    night.walk([Step::Wait(9.0)]);
+    for x in [-2.4, -1.2, 0.0, 1.2, 2.4] {
+        for z in [0.4, 1.2, 2.4, 3.8] {
+            for look in [
+                Vec3::Z,
+                Vec3::new(1.0, 0.0, 1.0),
+                Vec3::new(-1.0, 0.4, 0.2),
+                Vec3::new(0.7, -0.9, 0.4),
+                Vec3::NEG_Z,
+            ] {
+                let foot = plan::TOWER + Vec3::new(x, 0.0, -z);
+                night.walk([Step::WalkTo(foot)]);
+                let eye = night.0.player().eye();
+                night.walk([Step::LookAt(eye + look), Step::Goggles, Step::Wait(1.2)]);
+                stands_on_the_wall(&mut night, &format!("{x}, {z} with {look}"));
+                night.walk([Step::Goggles, Step::Wait(2.0)]);
+            }
+        }
     }
 }
 
@@ -128,9 +163,65 @@ fn the_thick_rope_rings_the_bell() {
         ]);
         assert_eq!(
             night.says(),
-            "One third is open. It still listens for a board and a hand",
+            "One third is open. It still listens for a board and a hand to clap",
             "from {from}"
         );
+    }
+}
+
+/// The board has a prompt and an outline like everything else, and one hears of the rope only near the rope.
+#[test]
+fn the_board_is_offered_and_the_rope_only_where_it_is() {
+    let mut night = everybody_is_here();
+    let offered = |night: &Night| night.0.hud().prompt.map(|p| (p.verb, p.object));
+    let board = shelter::BOARD;
+    for x in [-0.7, 0.0, 0.7] {
+        night.walk([
+            Step::WalkTo(Vec3::new(-7.4, 0.0, 3.8)),
+            Step::WalkTo(board.with_y(0.0) + Vec3::new(x, 0.0, -1.1)),
+            Step::LookAt(board + Vec3::new(x, 0.0, 0.0)),
+            Step::Wait(0.3),
+        ]);
+        assert_eq!(offered(&night), Some(("Turn", "flap board")), "{x}");
+    }
+    night.walk([Step::Interact, Step::Wait(1.5)]);
+    assert!(
+        night.says().ends_with("a bell and a hand to clap"),
+        "{}",
+        night.says()
+    );
+    // At the middle of the tram from the platform, and into it.
+    for (from, at) in [
+        (Vec3::new(-3.0, 0.0, 4.2), Vec3::new(0.0, 1.5, 3.0)),
+        (Vec3::new(-2.4, 0.0, 3.0), Vec3::new(0.0, 1.5, 3.0)),
+        (Vec3::new(-3.4, 0.0, 5.4), Vec3::new(0.0, 1.3, 4.2)),
+    ] {
+        night.walk([Step::WalkTo(from), Step::LookAt(at), Step::Wait(0.3)]);
+        assert_eq!(offered(&night), None, "from {from}");
+    }
+}
+
+/// Down is down on every visit but the third, with the diamond and without it, wherever one walks at the clock.
+#[test]
+fn no_floor_is_turned_on_the_other_visits() {
+    for lit in [0, 1, 3] {
+        let mut night = Night::new(lit);
+        night.walk([Step::Wait(20.0)]);
+        for beside in [false, true] {
+            for x in [-1.6, 0.0, 1.6] {
+                night.walk([
+                    Step::WalkTo(Vec3::new(-9.8, 0.0, 6.0)),
+                    Step::WalkTo(plan::CLOCK + Vec3::new(x, 0.0, 4.2)),
+                    Step::LookAt(plan::CLOCK + Vec3::new(x, 2.0, 0.0)),
+                    Step::Stride(1.4),
+                ]);
+                let up = night.0.player().up();
+                assert!(up.y > 0.999, "visit {lit}, {beside}, {x}: {up}");
+            }
+            if lit > 0 {
+                night.walk([Step::Goggles, Step::Wait(1.0)]);
+            }
+        }
     }
 }
 

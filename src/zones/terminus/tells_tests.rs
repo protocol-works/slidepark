@@ -36,12 +36,8 @@ fn answered(lit: u8, set: impl FnOnce(&mut Terminus)) -> Vec<(&'static str, &'st
 #[test]
 fn every_state_of_the_first_night_has_its_hints() {
     type Set = fn(&mut Terminus);
-    let rows: [(Set, &str, &str); 12] = [
-        (
-            |t| t.pole = Pole::Up,
-            "The tram has caught",
-            "pull twice with E",
-        ),
+    let rows: [(Set, &str, &str); 9] = [
+        (|t| t.pole = Pole::Up, "The tram has caught", "press E"),
         (
             |t| t.pole = Pole::Falls(1.0),
             "It has come down",
@@ -54,26 +50,11 @@ fn every_state_of_the_first_night_has_its_hints() {
             "A basket over the slide",
             "Take the lifebuoy off its post",
         ),
-        (
-            |t| (t.held[RING], t.dry) = (true, true),
-            "The ring hangs as if it were dry",
-            "Put it down with Q",
-        ),
-        (
-            |t| (t.held[RING], t.dry, t.beside) = (true, true, true),
-            "The ring hangs as if it were dry",
-            "Put it down with Q",
-        ),
-        (|t| t.held[RING] = true, "In dry air", "Press V"),
+        (|t| t.held[RING] = true, "A lifebuoy", "press V"),
         (
             |t| (t.held[RING], t.beside) = (true, true),
             "It pulls",
             "Swim to that hook",
-        ),
-        (
-            |t| (t.hooked, t.dry, t.beside) = (true, true, true),
-            "The ring still hangs",
-            "Take it off the hook",
         ),
         (
             |t| t.basket = Leaf::Opens(0.5),
@@ -95,17 +76,24 @@ fn every_state_of_the_first_night_has_its_hints() {
 
 #[test]
 fn the_stair_says_what_it_is_short_of() {
-    let gap = |k: usize| Slab::Hangs(plan::stair(k).0 - Vec3::Y * plan::SLAB.y * 0.5);
     let whole = Stair::Leaps(super::super::stair::APEX, true);
     let stops = |slabs| move |t: &mut Terminus| (t.stair, t.beside, t.slabs) = (whole, true, slabs);
-    assert_eq!(said(1, |_| {}).0, "There is a way up there, and no stair");
+    assert!(
+        said(1, |_| {})
+            .0
+            .starts_with("The stones before the middle")
+    );
     assert_eq!(
         said(1, |t| t.leapt = true).0,
         "For a moment that was a stair"
     );
     assert!(said(1, stops([Slab::Loose; 2])).0.contains("two steps"));
-    assert!(said(1, stops([gap(3), Slab::Loose])).0.contains("one step"));
-    let (line, hints) = said(1, stops([gap(4), gap(3)]));
+    assert!(
+        said(1, stops([Slab::Set(0), Slab::Loose]))
+            .0
+            .contains("one step")
+    );
+    let (line, hints) = said(1, stops([Slab::Set(1), Slab::Set(0)]));
     assert!(line.starts_with("It is a stair, for as long"), "{line}");
     assert!(hints[2].contains("into the slide"));
     for (since, line) in [
@@ -113,10 +101,15 @@ fn the_stair_says_what_it_is_short_of() {
         (1.0, "not a stair yet"),
         (5.0, "a moment ago"),
     ] {
-        let (says, _) = said(1, |t| {
-            (t.stair, t.beside) = (Stair::Leaps(since, true), true);
-        });
-        assert!(says.contains(line), "{since}: {says}");
+        let stopped = |leapt: bool| {
+            said(1, |t| {
+                (t.stair, t.beside, t.leapt) = (Stair::Leaps(since, true), true, leapt);
+            })
+            .0
+        };
+        assert!(stopped(true).contains(line), "{since}: {}", stopped(true));
+        // Whoever has never seen it whole is not told what it was.
+        assert!(stopped(false).starts_with("Time stands still"));
     }
 }
 
@@ -134,7 +127,7 @@ fn the_line_does_not_go_back_when_the_view_changes() {
         }
     }
     // Nor on the second, once the stair was stopped in its moment.
-    let gap = |n: usize| Slab::Hangs(super::super::lent::gaps()[n]);
+    let gap = Slab::Set;
     for (slabs, line) in [
         ([Slab::Loose; 2], "short of two steps"),
         ([Slab::Loose, gap(0)], "short of one step"),
@@ -150,7 +143,7 @@ fn the_line_does_not_go_back_when_the_view_changes() {
 #[test]
 fn the_hints_of_the_stair_follow_what_was_done() {
     let whole = Stair::Leaps(super::super::stair::APEX, true);
-    let gap = |n: usize| Slab::Hangs(super::super::lent::gaps()[n]);
+    let gap = Slab::Set;
     let hints = |set: fn(&mut Terminus), slabs: [Slab; 2]| {
         said(1, |t| {
             (t.stair, t.beside, t.slabs) = (whole, true, slabs);
@@ -174,6 +167,24 @@ fn the_hints_of_the_stair_follow_what_was_done() {
     assert!(dropped[0].contains("where you let go of it"));
 }
 
+/// Laying a step down before the stair is a part of it that is done, and the line says so on both sides of the diamond.
+#[test]
+fn a_step_before_the_stair_changes_the_line() {
+    let whole = Stair::Leaps(super::super::stair::APEX, true);
+    for beside in [false, true] {
+        let says = |place: Vec3| {
+            said(1, |t| {
+                (t.stair, t.beside) = (whole, beside);
+                (t.touched_once[SLABS[0]], t.last[SLABS[0]]) = (true, place);
+            })
+            .0
+        };
+        let before = super::super::lent::before_it(0).position;
+        assert_eq!(says(before), READY);
+        assert_ne!(says(Vec3::new(-5.0, 0.1, 4.6)), READY);
+    }
+}
+
 #[test]
 fn the_wall_and_the_clock_say_more_to_whoever_is_stuck() {
     let (soon, late) = (said(2, |_| {}).0, said(2, |t| t.here = 61.0).0);
@@ -182,15 +193,13 @@ fn the_wall_and_the_clock_say_more_to_whoever_is_stuck() {
     assert!(said(2, |t| t.held[POT] = true).1[2].contains("holder"));
     assert!(said(2, |t| t.strains = 1.0).1[2].starts_with("Step off the lid"));
     let (line, hints) = said(3, |_| {});
-    assert_eq!(line, "Everybody is here. The clock is shut");
-    for thing in ["thick rope", "ball", "glove"] {
+    assert!(
+        line.ends_with("a bell, a board and a hand to clap"),
+        "{line}"
+    );
+    for thing in ["thick rope", "flap board", "glove"] {
         assert!(hints[2].contains(thing), "{}", hints[2]);
     }
-    assert!(
-        said(3, |t| t.here = 61.0)
-            .0
-            .starts_with("It listens for a bell")
-    );
     let (line, hints) = said(3, |t| t.beside = true);
     assert!(line.ends_with("nothing to do on this side"), "{line}");
     assert!(hints[2].starts_with("Press V"));
@@ -200,7 +209,7 @@ fn the_wall_and_the_clock_say_more_to_whoever_is_stuck() {
 #[test]
 fn the_clock_names_what_it_still_listens_for() {
     let names = ["bell", "board", "hand"];
-    let does = ["rope", "ball", "glove"];
+    let does = ["rope", "flap board", "glove"];
     for heard in 1..7_u32 {
         let has = |k: usize| heard & (1 << k) != 0;
         let (line, hints) = said(3, |t| {

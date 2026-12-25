@@ -2,6 +2,8 @@
 //! every visit. One of them only ever walks upside down, in the other Terminus, where the player walks
 //! in this one.
 
+mod gardener;
+
 use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
@@ -181,11 +183,13 @@ impl Cast {
         self.double.go(feet, 3.4, yaw);
         self.double
             .watch((self.still > 1.2).then(|| hangs.back(now.eye)));
-        self.double.act(if self.still > 4.0 && self.still < 8.0 {
-            Act::Wave
-        } else {
-            Act::Rest
-        });
+        // On the last visit there is one hand up, and that is not theirs.
+        self.double
+            .act(if self.still > 4.0 && self.still < 8.0 && now.lit < 3 {
+                Act::Wave
+            } else {
+                Act::Rest
+            });
         self.double.step(dt, 0.0);
     }
 }
@@ -222,81 +226,6 @@ impl Cast {
         let k = self.roles.iter().position(|role| role.part == part);
         &self.here[k.unwrap_or(0)]
     }
-
-    /// They pour, look, and step back to see whether it has grown. When somebody takes the plant they show
-    /// them where it goes.
-    fn gardens(&mut self, dt: f32, now: &Terminus) {
-        let on = |at: Vec3| {
-            let off = at - plan::TOWER;
-            Vec3::new(off.x, -off.z, off.y)
-        };
-        let hangs = now.hatch != Leaf::Shut;
-        let pot = if hangs {
-            on(super::third::holder(now.lid()))
-        } else {
-            on(super::props::pot().position)
-        };
-        let beat = (now.time * 0.11).fract();
-        let taken = now.taken(super::state::POT) || hangs;
-        let mut stands = by_the_lid(taken, beat);
-        // Whoever comes up is made room for, on the same side of the lid and never over it.
-        let feet = (now.feet).filter(|_| now.wall).map(on);
-        self.room = match feet {
-            Some(feet) if feet.distance(stands) < 1.25 => true,
-            Some(feet) => self.room && feet.distance(stands) < 1.7,
-            None => false,
-        };
-        if self.room {
-            stands = ASIDE;
-        }
-        // Somebody who comes up is looked at for a moment.
-        let near = now.wall && on(now.eye).distance(stands) < 2.6;
-        let pace = if self.room { 1.5 } else { 0.8 };
-        self.gardener
-            .go(stands, pace, crate::zone::yaw_towards(stands, pot));
-        self.gardener.watch(Some(if near && beat > 0.62 {
-            on(now.eye)
-        } else {
-            pot
-        }));
-        self.gardener.act(if taken && !hangs {
-            Act::Point(on(super::third::holder(0.0)))
-        } else if beat < 0.62 {
-            Act::Offer(pot + Vec3::Y * 0.5)
-        } else {
-            Act::Rest
-        });
-        self.gardener.step(dt, 0.0);
-    }
-}
-
-/// Where they go when somebody wants to stand where they do.
-const ASIDE: Vec3 = Vec3::new(-1.90, 0.0, plan::HATCH + 0.30);
-
-/// Where the gardener stands on the wall, never on the lid: they know what it is.
-fn by_the_lid(taken: bool, beat: f32) -> Vec3 {
-    let (x, up) = match taken {
-        // Out of the way, with a finger for where it goes.
-        true => (-1.36, -0.92),
-        false if beat < 0.7 => (-1.12, -0.86),
-        false => (-1.36, -0.48),
-    };
-    Vec3::new(x, 0.0, plan::HATCH + up)
-}
-
-/// The gardener is not in the way of whoever goes down it either, wherever they go from where.
-#[test]
-fn the_gardener_keeps_off_the_lid() {
-    let [a, b, c] = [(true, 0.0), (false, 0.0), (false, 0.9)].map(|(t, b)| by_the_lid(t, b));
-    let places = [a, b, c, ASIDE];
-    for from in places {
-        for to in places {
-            for k in 0..=10 {
-                let at = from.lerp(to, k as f32 / 10.0) - Vec3::Z * plan::HATCH;
-                assert!(at.length() > plan::SHAFT + 0.40, "{at}");
-            }
-        }
-    }
 }
 
 /// When what somebody has in the air is at its best, if they have.
@@ -328,19 +257,16 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
         {
             let up = MIDDLE + Vec3::Y * (9.0 + now.here);
             let shades = !matches!(role.part, Part::Sits | Part::Rests) && whim > 0.55;
-            (Some(up), if shades { Act::Shade } else { Act::Hang })
+            let up_there = shades && now.lit < 3;
+            (Some(up), if up_there { Act::Shade } else { Act::Hang })
         }
-        // And then something comes up over there, and everybody shows it to everybody.
+        // And then something comes up over there, and everybody turns to it.
         Part::Wonders | Part::Queues | Part::Chats(_)
             if now.lit > 2 && (10.5..19.5).contains(&now.here) =>
         {
             let clock = plan::CLOCK + Vec3::Y * super::clock::HEART;
             guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, clock));
-            let points = long_sleeves(&role.wears) && now.here > 11.5 + whim;
-            (
-                Some(clock),
-                if points { Act::Point(clock) } else { Act::Hang },
-            )
+            (Some(clock), Act::Hang)
         }
         Part::Rests => (
             Some(if looks(0.17) {
@@ -348,30 +274,20 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             } else {
                 now.eye
             }),
-            if (time * 0.08).fract() < 0.3 {
-                Act::Watch
-            } else {
-                Act::Rest
-            },
+            Act::Rest,
         ),
-        // The one talks with both hands, and then the other.
+        // They keep their hands to themselves: tonight a hand that is up means something.
         Part::Chats(with) => {
             guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, with));
-            let mine = ((now.time * 0.16).fract() < 0.5) == (role.at.x < with.x);
-            let to = with + Vec3::Y * 1.2;
-            let does = match (now.time * 0.37 + whim).fract() {
-                _ if !mine => Act::Hang,
-                beat if beat < 0.4 => Act::Want(to),
-                beat if beat < 0.7 => Act::Offer(to),
-                _ => Act::Rest,
-            };
-            (Some(to), does)
+            let listens = (now.time * 0.13 + whim).fract() < 0.5;
+            let does = if listens { Act::Hang } else { Act::Rest };
+            (Some(with + Vec3::Y * 1.2), does)
         }
         // The ball lies on both hands, and somebody might like to throw it at that board.
         Part::Offers => {
             let ball = now.ball.unwrap_or(now.eye);
             if now.taken(BALL) {
-                (Some(super::shelter::BOARD), Act::Clap)
+                (Some(super::shelter::BOARD), Act::Hang)
             } else {
                 // To whoever comes, and to where it is wanted.
                 let sees = if looks(0.8) {
@@ -459,8 +375,12 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             let shown = now.lit > 2;
             if now.clapped < 2.4 {
                 (Some(now.eye), Act::Dance)
+            } else if now.clapped < 90.0 && shown {
+                // Hers has been clapped, and she looks where everybody points.
+                let clock = plan::CLOCK + Vec3::Y * super::clock::HEART;
+                (Some(now.shows().unwrap_or(clock)), Act::Rest)
             } else if now.clapped < 90.0 {
-                let up = now.shows().unwrap_or(plan::TOWER + Vec3::Y * plan::HATCH);
+                let up = plan::TOWER + Vec3::Y * plan::HATCH;
                 (Some(up), Act::Point(up))
             } else if near || shown {
                 // An open hand, up and close to its sleeve. It moves, as one does that is waiting.
@@ -476,23 +396,14 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             }
         }
         Part::Rings => {
-            let beat = (time * 0.10).fract();
+            // At the rope as long as that has not been pulled, and then at what is left.
+            let next = now.clock.next();
+            let to = next.unwrap_or(plan::CLOCK + Vec3::Y * 3.0);
             if now.clock.knows()[0] {
-                let to = now.shows().unwrap_or(plan::CLOCK + Vec3::Y * 3.0);
                 guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, to));
-                (
-                    Some(to),
-                    if beat < 0.6 {
-                        Act::Point(to)
-                    } else {
-                        Act::Rest
-                    },
-                )
-            } else if beat < 0.75 {
-                (Some(plan::KNOT), Act::Point(plan::KNOT))
-            } else {
-                (Some(now.eye), Act::Offer(plan::KNOT))
             }
+            let points = next.is_some() && (now.shows().is_some() || to == plan::KNOT);
+            (Some(to), if points { Act::Point(to) } else { Act::Rest })
         }
         Part::Conducts => {
             let beat = (time * 0.12).fract();
@@ -549,8 +460,7 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             if turned {
                 guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, at));
             }
-            let points = long_sleeves(&role.wears) && (time * 0.11).fract() < 0.6;
-            let does = if turned && points {
+            let does = if turned && long_sleeves(&role.wears) {
                 Act::Point(at)
             } else {
                 Act::Rest
@@ -559,7 +469,11 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
         }
         Part::Wonders => (
             Some(aloft(role.at)),
-            if looks(0.23) { Act::Shade } else { Act::Rest },
+            if looks(0.23) && long_sleeves(&role.wears) {
+                Act::Shade
+            } else {
+                Act::Rest
+            },
         ),
         Part::Queues => (
             Some(if looks(0.31) {
@@ -567,12 +481,12 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             } else {
                 aloft(role.at)
             }),
-            match (time * 0.09).fract() {
-                _ if now.clock.done() => Act::Dance,
-                beat if beat < 0.2 => Act::Watch,
-                beat if beat < 0.5 && whim > 0.6 => Act::Shade,
-                _ if whim < 0.5 => Act::Hang,
-                _ => Act::Rest,
+            if now.clock.done() {
+                Act::Dance
+            } else if whim < 0.5 {
+                Act::Hang
+            } else {
+                Act::Rest
             },
         ),
     };

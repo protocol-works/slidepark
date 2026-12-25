@@ -5,7 +5,7 @@ use relic::prelude::*;
 use super::super::lent::gaps;
 use super::super::state::{BALL, RING, SLABS};
 use super::super::{plan, script};
-use super::naive::{leaves, split, takes};
+use super::naive::{filled, leaves, split, takes};
 use super::{DT, Night, visit};
 use crate::input::Input;
 use crate::script::Step;
@@ -28,12 +28,6 @@ fn fetches(night: &mut Night, slab: usize) {
     night.walk([Step::WalkTo(Vec3::new(-9.0, 0.0, 6.6)), Step::WalkTo(way)]);
     night.walk(takes(slab));
     night.walk([Step::WalkTo(Vec3::new(-9.0, 0.0, 6.6))]);
-}
-
-fn filled(night: &Night, slab: usize) -> Option<usize> {
-    gaps()
-        .iter()
-        .position(|gap| gap.distance(night.at(slab)) < 0.05)
 }
 
 /// From beside the stair, from below the gap and from in front of it, with either key or thrown: there is a prompt, and
@@ -63,11 +57,10 @@ fn a_step_goes_into_its_gap_from_anywhere_near() {
         let prompt = night.0.hud().prompt.expect("something is offered");
         assert_eq!((prompt.verb, prompt.object), ("Set", "step"), "{off}");
         night.walk([lets_go, Step::Wait(1.2)]);
-        assert!(
-            filled(&night, SLABS[1]).is_some(),
-            "{off}: {}",
-            night.says()
-        );
+        assert!(filled(&night, SLABS[1]), "{off}: {}", night.says());
+        // And nobody takes it out again.
+        night.walk([Step::Interact, Step::Wait(0.3)]);
+        assert!(night.0.hud().carrying.is_none(), "{off}");
         assert!(night.says().contains("one step"), "{}", night.says());
         // Nobody is stuck where it came to be.
         let was = night.feet();
@@ -96,13 +89,13 @@ fn both_steps_can_be_set_from_the_setts() {
         ]
     };
     night.walk(sets(1));
-    assert_eq!(filled(&night, SLABS[0]), Some(1));
+    assert!(filled(&night, SLABS[0]));
     night.walk([Step::Goggles, Step::Wait(1.0)]);
     assert_eq!(night.says(), "The stair is short of one step");
     fetches(&mut night, SLABS[1]);
     night.walk(script::stops(None));
     night.walk(sets(0));
-    assert_eq!(filled(&night, SLABS[1]), Some(0));
+    assert!(filled(&night, SLABS[1]));
     assert!(night.says().starts_with("It is a stair, for as long"));
     night.walk([Step::Goggles, Step::Wait(1.0)]);
     assert_eq!(night.says(), "The stair has all its steps");
@@ -153,9 +146,36 @@ fn a_step_that_is_let_go_of_elsewhere_can_be_taken_again() {
     }
 }
 
-/// One tap at the rope moves the pole, two bring it down, and so does one long pull.
+/// Dropped among the stones the steps come to lie before the stair, one beside the other, and the line knows of it.
 #[test]
-fn two_taps_at_the_rope_are_enough() {
+fn no_step_stays_under_the_stair() {
+    let mut night = Night::new(1);
+    night.walk([Step::Wait(8.0)]);
+    for (slab, x) in [(SLABS[1], -19.6), (SLABS[0], -21.0)] {
+        fetches(&mut night, slab);
+        night.walk([
+            Step::WalkTo(Vec3::new(-16.0, 0.0, 10.6)),
+            Step::WalkTo(Vec3::new(x, 0.0, 10.6)),
+            Step::LookAt(Vec3::new(x, 0.3, 8.6)),
+            Step::Drop,
+            Step::Wait(4.0),
+        ]);
+        let at = night.at(slab);
+        assert!(
+            at.x > plan::stair(0).0.x + 1.0 && at.y < 0.1,
+            "it is at {at}"
+        );
+        assert!(night.says().starts_with("A step lies ready"));
+    }
+    let [one, other] = SLABS.map(|slab| night.at(slab));
+    assert!(one.distance(other) > 1.4, "{one} and {other}");
+    night.walk(takes(SLABS[0]));
+    assert!(night.0.hud().carrying.is_some());
+}
+
+/// One tap at the rope brings the pole down, and so does one long pull.
+#[test]
+fn one_tap_at_the_rope_is_enough() {
     let goes = || {
         let mut night = Night::new(0);
         night.walk([
@@ -167,8 +187,6 @@ fn two_taps_at_the_rope_are_enough() {
     };
     let mut night = goes();
     let before = night.done();
-    night.walk([Step::Interact, Step::Wait(1.0)]);
-    assert_eq!(night.done(), before);
     night.walk([Step::Interact, Step::Wait(0.3)]);
     assert_eq!(night.done(), before + 1);
     assert!(night.says().starts_with("It has come down"));

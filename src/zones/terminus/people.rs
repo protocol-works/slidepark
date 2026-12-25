@@ -12,7 +12,7 @@ use crate::zones::guests::summer::{Bottom, Outfit, Top};
 /// Where the one in pink holds up a hand, on the third visit and on the last.
 pub const PALMS: [Vec3; 2] = [
     Vec3::new(-15.40, 1.64, 11.83),
-    Vec3::new(-20.20, 1.64, 14.09),
+    Vec3::new(-14.18, 1.64, 14.04),
 ];
 
 const WHITE: u32 = 0xf2eee4;
@@ -37,15 +37,23 @@ pub fn long_sleeves(outfit: &Outfit) -> bool {
     matches!(outfit.top, Top::Blouson { .. } | Top::Uniform(_))
 }
 
-/// What the player wears, as the lap before showed them, and in the pink of the wash.
-pub const YOU: Outfit = shirt(0xf0dc86, None, Bottom::Trousers(0x86a3bf))
-    .bands(0xf0a83c)
+/// What the player wears, in the colours the lap before showed them in, and in the pink of the wash. Whoever has gloves
+/// has long sleeves: a hand that has no arm to be on hangs in the air beside them.
+pub const YOU: Outfit = blouson(0xf0dc86, 0xf0a83c, Bottom::Trousers(0x86a3bf))
     .gloves(YELLOW)
     .ring(0xf2c62e);
-const PINK: Outfit = shirt(0xf2a8b4, None, Bottom::Trousers(0xd89aa8))
-    .bands(0xf0a83c)
+const PINK: Outfit = blouson(0xf2a8b4, 0xe58fa0, Bottom::Trousers(0xd89aa8))
     .gloves(YELLOW)
     .ring(0xf2c62e);
+
+/// The conductor: the jacket closed over a waistcoat, or by lamplight the shirt under it looks like bare skin.
+const CONDUCTOR: Outfit =
+    Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)).waistcoat(0x47597f);
+/// Whoever came in the print of that summer has bare arms, and shows nobody anything.
+const PRINTED: Outfit = Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e));
+
+/// How far to the front of a bench people sit.
+const FORWARD: f32 = 0.05;
 
 /// What somebody is there for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -115,7 +123,7 @@ pub fn roles() -> Vec<Role> {
             v(-1.72, 5.95),
             plan::KNOT,
             (0, 0),
-            Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
+            CONDUCTOR,
             1.02,
         ),
         role(
@@ -123,14 +131,14 @@ pub fn roles() -> Vec<Role> {
             arch(0) - THROUGH[0] * 2.7 + THROUGH[0].cross(Vec3::Y) * 1.7,
             arch(0),
             (0, 0),
-            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4))
+            blouson(0x6cbcd6, WHITE, Bottom::Shorts(0x2f6fb4))
                 .stockings(0x2f6fb4)
                 .gloves(WHITE),
             0.98,
         ),
         role(
             Part::Sits,
-            bench + Vec3::X * 0.27,
+            bench + Vec3::new(0.27, 0.0, -FORWARD),
             bench + Vec3::new(0.27, 0.0, -9.0),
             (0, 2),
             shirt(0xe6dcc4, Some(0xa8583c), Bottom::Trousers(0xb09a72)),
@@ -165,9 +173,7 @@ pub fn roles() -> Vec<Role> {
             v(-12.0, 1.0),
             v(-14.0, 19.0),
             (2, 2),
-            Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e))
-                .bands(WHITE)
-                .gloves(WHITE),
+            PRINTED,
             0.98,
         ),
     ];
@@ -179,9 +185,7 @@ pub fn roles() -> Vec<Role> {
             Part::Throws(0),
             one,
             other,
-            shirt(0xe0683c, Some(WHITE), DENIM)
-                .bands(WHITE)
-                .gloves(WHITE),
+            blouson(0xe0683c, WHITE, DENIM).gloves(WHITE),
             1.01,
         ),
         (
@@ -202,7 +206,7 @@ pub fn roles() -> Vec<Role> {
             Part::Jumps,
             stills::JUMPS,
             v(-14.0, 7.0),
-            shirt(0xf0c040, Some(0xd8483a), Bottom::Shorts(0x2f6fb4))
+            blouson(0xf0c040, 0xd8483a, Bottom::Shorts(0x2f6fb4))
                 .stockings(0x2f6fb4)
                 .gloves(WHITE),
             0.70,
@@ -211,7 +215,7 @@ pub fn roles() -> Vec<Role> {
             Part::Licks,
             stills::LICKS,
             v(-10.4, 5.2),
-            holds(shirt(0x8fd0bd, Some(WHITE), Bottom::Shorts(0xc4b48e)).stockings(0x3c7a6a))
+            holds(blouson(0x8fd0bd, WHITE, Bottom::Shorts(0xc4b48e)).stockings(0x3c7a6a))
                 .gloves(WHITE),
             0.98,
         ),
@@ -220,21 +224,21 @@ pub fn roles() -> Vec<Role> {
     }
     all.push(role(
         Part::Again,
-        v(-20.6, 14.2),
+        v(-14.4, 14.4),
         MIDDLE,
         (3, 3),
         PINK,
         0.97,
     ));
     // On the last night everybody is there: some in a queue, some past it.
-    let print = Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e))
-        .bands(WHITE)
-        .gloves(WHITE);
     let pairs = [
         (v(-18.5, 10.2), v(-17.75, 11.1)),
-        (v(-10.1, 11.3), v(-9.5, 12.2)),
+        (v(-20.9, 13.2), v(-20.3, 14.1)),
     ];
-    let bench = |x: f32| (bench + Vec3::X * x, bench + Vec3::new(x, 0.0, -9.0));
+    let bench = |x: f32| {
+        let at = bench + Vec3::X * x;
+        (at - Vec3::Z * FORWARD, at - Vec3::Z * 9.0)
+    };
     let chats = |k: usize| (Part::Chats(pairs[k].1), pairs[k].0, pairs[k].1);
     let back = |k: usize| (Part::Chats(pairs[k].0), pairs[k].1, pairs[k].0);
     let wonders = |x: f32, z: f32| (Part::Wonders, v(x, z), MIDDLE);
@@ -250,27 +254,21 @@ pub fn roles() -> Vec<Role> {
         ),
         (
             queues(-15.3, 4.9),
-            shirt(0x9ad0a0, Some(0x3c7a6a), Bottom::Trousers(0x6c7c8c))
-                .bands(WHITE)
-                .gloves(WHITE),
+            blouson(0x9ad0a0, 0x3c7a6a, Bottom::Trousers(0x6c7c8c)).gloves(WHITE),
             1.04,
         ),
         (queues(-15.5, 5.7), cream, 0.95),
         (
             (Part::Offers, OFFERS, super::shelter::BOARD),
-            shirt(0x6cbcd6, Some(WHITE), Bottom::Shorts(0x2f6fb4))
+            blouson(0x6cbcd6, WHITE, Bottom::Shorts(0x2f6fb4))
                 .stockings(0x2f6fb4)
                 .gloves(WHITE),
             0.72,
         ),
-        (queues(-17.7, 8.5), print, 0.98),
+        (queues(-17.7, 8.5), PRINTED, 0.98),
         (chats(0), blouson(0xeab0bc, 0x8fd0bd, DENIM), 1.0),
         (back(0), teal, 1.03),
-        (
-            chats(1),
-            shirt(0xf0c8a0, Some(WHITE), DENIM).gloves(WHITE),
-            0.96,
-        ),
+        (chats(1), shirt(0xf0c8a0, Some(WHITE), DENIM), 0.96),
         (back(1), blouson(0xe0683c, WHITE, DENIM), 1.02),
         ((Part::Rests, bench(0.34).0, bench(0.34).1), tan, 1.03),
         (
@@ -283,11 +281,7 @@ pub fn roles() -> Vec<Role> {
             shirt(0xd8b0c8, Some(WHITE), Bottom::Shorts(0xc4b48e)).stockings(0x3c7a6a),
             1.0,
         ),
-        (
-            (Part::Rings, v(-2.75, 6.2), v(-9.0, 5.4)),
-            Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
-            1.0,
-        ),
+        ((Part::Rings, v(-2.75, 6.2), v(-9.0, 5.4)), CONDUCTOR, 1.0),
     ] {
         all.push(role(part, at, to, (3, 3), wears, size));
     }

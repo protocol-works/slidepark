@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The goggles' badge names the year their key leads to in every year, also in the picture of 1988, and only where the key
   does something. No two years go by the same name: 1988, 1989, 1936, today. An arrow between key and name says that it
   is a way there, and not where one is.
+- Terminus after four more players who knew nothing about it. A thing in one's hand turns with the goggles: the lifebuoy
+  hangs in dry air, pulls upwards as soon as the diamond is on, and hangs again when it is off, and there is no dry or
+  wet ring any more. One tap at the rope brings the star down, the hook on its chain is brass, and what goes back to its
+  place says so. On the second visit water drips from the hall and hangs in the air in beads when time stands still, the
+  outlines of the two gaps show on both sides of the diamond as long as a step is in hand or lies near, a step that is
+  set belongs to the stair, and one let go of among the stones lies down before it. On the wall of the tower everybody
+  looks along the street, wherever they stepped on to it, and nobody stands inside the gardener. The flap board has a
+  prompt and an outline, the bell rope only offers itself near the rope, and the line says from the start what the clock
+  listens for. There one hand is raised, the girl's, and everybody else with a sleeve points at what is still missing.
+  Whoever has gloves has long sleeves to them, and the conductor wears a waistcoat.
+- After a step forward the hint key begins with the first line that says something new, never with one already read.
 - The last two visits to Terminus after somebody played them who knew nothing about them. On the third the diamond is
   felt at once: down is somewhere else, and a beach ball before one's feet rolls off to the tower and lies on it. The
   tower's front takes whoever walks at it, the first time and all along that side, the plant can be taken by its leaves

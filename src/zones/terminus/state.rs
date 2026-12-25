@@ -1,8 +1,8 @@
 //! What goes on at Terminus, visit by visit. Everything that comes along with a visit is one enum, and
 //! what a thing does is worked out from it, so that the pictures only have to read it.
 //!
-//! The rule of the last lap holds for every loose thing: it falls the way things fell where it was last
-//! picked up.
+//! A thing falls the way things fall on whichever side of the diamond one is, in a hand or out of it: what hangs in
+//! dry air pulls upwards as soon as the goggles are switched, and hangs again when they are switched back.
 
 use relic::prelude::*;
 
@@ -50,9 +50,10 @@ pub const HANDS: [(u32, u8); 2] = [(1, 2), (2, 3)];
 /// The rope of the pole, by fixture.
 pub const PULL: usize = 0;
 
-/// What rings the bell: the cord comes first, and then the rope of the pole at two places, which only does it on the last
-/// visit.
+/// What can be used: the cord of the bell comes first, then the rope of the pole at two places, which only rings it on the
+/// last visit, and last the flap board.
 const ROPES: u32 = 0b110;
+const FLAP_BOARD: usize = 3;
 
 /// What can be hit: the flap board, in three parts from one end to the other.
 pub const FLAPS: std::ops::Range<usize> = 0..3;
@@ -161,14 +162,10 @@ pub struct Terminus {
     pub basket: Leaf,
     /// Seconds since somebody came near each of the jellyfish.
     pub touched: [f32; JELLIES],
-    /// The ring on the hook does not lift it.
-    pub dry: bool,
     /// Where the ring tugs at its line, while nobody has taken it off its post and it is in the water.
     pub buoy: Option<Vec3>,
     /// Where the ring is while somebody has it in their hands on the first visit.
     pub carried: Option<Vec3>,
-    /// The ring is on the hook.
-    pub hooked: bool,
     /// The basket was lifted by the ball, and not by the ring.
     pub by_ball: bool,
     /// Somebody has felt the ring pull upwards.
@@ -184,8 +181,8 @@ pub struct Terminus {
     pub(super) lies: [Lies; 2],
     /// The gap that would take the one in somebody's hands now.
     pub gap: Option<usize>,
-    /// What was said once: that somewhere is not a gap, that nothing stays in one while time goes on, and that
-    /// down is elsewhere.
+    /// What was said once: that somewhere is not a gap, that nothing stays in one while time goes on, and what the
+    /// goggles do on this visit.
     pub(super) told: [bool; 3],
     /// Whether the stair has been whole before somebody's eyes, and how often it was missed.
     pub leapt: bool,
@@ -225,8 +222,8 @@ pub struct Terminus {
     pub(super) held: [bool; THINGS],
     /// Whether anybody has had each of them on this visit.
     pub(super) touched_once: [bool; THINGS],
-    /// Whether each lent step was last picked up while time stood still.
-    pub(super) still: [bool; 2],
+    /// Where each of them was a tick ago.
+    pub(super) last: [Vec3; THINGS],
     /// Nothing has been done about this visit yet.
     pub(super) fresh: bool,
 }
@@ -245,10 +242,8 @@ impl Default for Terminus {
             tug: Tug::default(),
             basket: Leaf::Shut,
             touched: [99.0; JELLIES],
-            dry: false,
             buoy: None,
             carried: None,
-            hooked: false,
             by_ball: false,
             pulled: false,
             afloat: Afloat::default(),
@@ -281,7 +276,7 @@ impl Default for Terminus {
             scoop: Scoop::Sits,
             held: [false; THINGS],
             touched_once: [false; THINGS],
-            still: [false; 2],
+            last: [Vec3::ZERO; THINGS],
             fresh: true,
         }
     }
@@ -322,8 +317,9 @@ impl Terminus {
 
     /// Where step `k` of the stair is now, if it is there at all.
     pub fn piece(&self, k: usize) -> Option<Pose3> {
-        let lent = LENT.contains(&k) && self.stair != Stair::Mended;
-        (!lent).then(|| self.leans().step_at(k, self.time))
+        let gap = LENT.iter().position(|lent| *lent == k);
+        let lacks = gap.is_some_and(|gap| !self.slabs.contains(&Slab::Set(gap)));
+        (!lacks || self.stair == Stair::Mended).then(|| self.leans().step_at(k, self.time))
     }
 
     /// The stair as it is to be seen: stopped too early or too late its steps strain towards their places,
@@ -421,7 +417,7 @@ impl Machine for Terminus {
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         let struck = facts.struck.is_some_and(|mark| FLAPS.contains(&mark))
-            || facts.waves && !self.alone() && super::shelter::reaches(facts.eye, facts.look);
+            || facts.used == Some(FLAP_BOARD);
         if struck {
             self.struck = 0.0;
             acts.cue("terminus-flaps", super::shelter::BOARD, 0.9);
@@ -461,14 +457,13 @@ impl Machine for Terminus {
         self.ball = facts.items.get(BALL).map(|ball| ball.pose.position);
         self.feet = facts.feet;
         let alone = self.alone();
-        self.hooked = self.lit == 0 && self.caught(facts, RING);
         self.saw |= self.lit == 0
             && self.feet.is_some()
             && (self.eye.y > 4.0 || self.eye.distance(plan::hinge() - Vec3::Y) < 4.0);
         self.mended |= self.lit == 1 && facts.is_done(MENDED);
         // Whoever has got as far as a mouth gets in. The clock alone does not shut by being out of reach.
         acts.way = Some(!alone && (self.lit < 3 || self.clock.done()));
-        // The lid of the second mouth is on it, or stands beside it on its own night.
+        // The lid of the second mouth is on it, or gone on its own night.
         acts.decks[SHUTS] = super::shut::aside(self.lit);
         // Of the last night there is nothing to be used on the first, and each hand is held up on its own night
         // only. What is done stays done from one visit to the next, so none of them may be done before that.
@@ -545,14 +540,16 @@ impl Machine for Terminus {
             _ => {
                 self.offers(dt, facts, acts);
                 if !alone {
-                    self.last(dt, facts, struck, acts);
+                    let rung = facts.used.is_some_and(|toy| toy != FLAP_BOARD);
+                    self.last(dt, facts, [rung, struck], acts);
                 }
                 if self.clock.done() {
                     acts.step(RUNG);
                 }
             }
         }
-        if facts.used.is_some() {
+        let rung = facts.used.is_some_and(|toy| toy != FLAP_BOARD);
+        if rung {
             self.bell = 0.0;
             acts.cue("terminus-bell", plan::CORD, 0.9);
             let over = Hangs::on(self.lit, self.here).over(plan::CORD);

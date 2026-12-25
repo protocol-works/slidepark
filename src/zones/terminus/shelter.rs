@@ -27,15 +27,6 @@ const CLOCK_RADIUS: f32 = 0.36;
 pub const BOARD: Vec3 = Vec3::new(-5.15, 2.60, 7.02);
 pub const BOARD_HALF: Vec2 = Vec2::new(0.95, 0.34);
 
-/// Whether an empty hand that somebody at `eye` puts out along `look` gets to the flaps of the board.
-pub fn reaches(eye: Vec3, look: Vec3) -> bool {
-    let to = BOARD - eye;
-    let along = to.dot(look);
-    let off = to - look * along;
-    let half = BOARD_HALF;
-    (0.0..3.2).contains(&along) && off.x.abs() < half.x + 0.1 && off.y.abs() < half.y + 0.15
-}
-
 /// The lamp inside.
 pub const LAMP: Vec3 = Vec3::new(-5.3, 2.95, 9.5);
 /// The ticket machine, which looks along `-Z`: the middle of its foot.
@@ -57,7 +48,8 @@ fn posts() -> [Vec3; 8] {
     .map(|(x, z)| SHELTER + Vec3::new(x, 0.0, z))
 }
 
-pub fn build(set: &mut Set<'_>) {
+/// Builds it. Returns the case of the flap board.
+pub fn build(set: &mut Set<'_>) -> NodeId {
     // What holds it up, and what one only makes out from near by.
     let (mut iron, mut small) = (Parts::new(), Parts::new());
     for post in posts() {
@@ -81,7 +73,7 @@ pub fn build(set: &mut Set<'_>) {
     }
     roof(set, &mut iron, &mut glass);
     clock(set, &mut small);
-    board(set, &mut small);
+    let case = board(set, &mut small);
     furniture(set, &mut small);
     machine(set);
     let (green, pane) = (set.skins.iron, set.skins.glass);
@@ -89,6 +81,7 @@ pub fn build(set: &mut Set<'_>) {
     set.put(small, green, "terminus-mullions", 0);
     set.lit(glass, pane, "terminus-panes", 0);
     lanterns(set);
+    case
 }
 
 /// A cast column with a foot, a ring at half its height and a capital.
@@ -346,7 +339,7 @@ pub fn dial(face: &mut Parts, marks: &mut Parts, at: Vec3, out: Vec3, radius: f3
 }
 
 /// The case of the flap board; what is on it is in `board.rs`.
-fn board(set: &mut Set<'_>, iron: &mut Parts) {
+fn board(set: &mut Set<'_>, iron: &mut Parts) -> NodeId {
     for side in [-0.7, 0.7] {
         iron.stick(
             BOARD + Vec3::new(side, BOARD_HALF.y, 0.06),
@@ -379,7 +372,7 @@ fn board(set: &mut Set<'_>, iron: &mut Parts) {
         Quat::IDENTITY,
     );
     let black = set.skins.black;
-    set.put(case, black, "terminus-board", 0);
+    set.put(case, black, "terminus-board", 0)
 }
 
 /// A bench along the back, and the lamp.
@@ -418,7 +411,7 @@ pub fn bench(slats: &mut Parts, iron: &mut Parts, at: Vec3, out: Vec3, long: f32
     let place = |x: f32, y: f32, z: f32| at + turn * Vec3::new(x, y, z);
     for k in 0..5 {
         let z = -0.2 + 0.095 * k as f32;
-        let y = 0.445 + 0.012 * ((k as f32 - 2.0) * 0.5).powi(2);
+        let y = 0.413 + 0.012 * ((k as f32 - 2.0) * 0.5).powi(2);
         super::set::block(
             slats,
             Vec3::new(long, 0.026, 0.078),
@@ -447,7 +440,7 @@ pub fn bench(slats: &mut Parts, iron: &mut Parts, at: Vec3, out: Vec3, long: f32
             iron.strap(&curve, turn * Vec3::X, 0.045, thick);
         };
         leg(
-            &[(-0.24, 0.0), (-0.2, 0.16), (-0.23, 0.3), (-0.2, 0.43)],
+            &[(-0.24, 0.0), (-0.2, 0.16), (-0.23, 0.3), (-0.2, 0.40)],
             0.014,
         );
         leg(
@@ -460,10 +453,10 @@ pub fn bench(slats: &mut Parts, iron: &mut Parts, at: Vec3, out: Vec3, long: f32
             ],
             0.014,
         );
-        leg(&[(-0.2, 0.425), (0.21, 0.425)], 0.012);
+        leg(&[(-0.2, 0.393), (0.21, 0.393)], 0.012);
         leg(
             &[
-                (-0.24, 0.43),
+                (-0.24, 0.40),
                 (-0.27, 0.6),
                 (-0.2, 0.67),
                 (0.0, 0.66),
