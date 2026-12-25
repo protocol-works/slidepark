@@ -51,14 +51,23 @@ fn along_at(id: f32, more: f32) -> vec4<f32> {
     let up = cross(right, on);
     // Into the mouth of the tube they all have to go close together.
     let mouth = smoothstep(gates.w - 9.0, gates.w - 0.6, s);
-    let out = mix(look.x + (h.x + g.x - 1.0) * look.y, 0.16 + 0.40 * h.y, mouth);
-    let turn = h.y * 6.28 + head.w * s + 0.22 * sin(t * 0.5 + id);
-    var over = sin(turn) * out + 0.75 * (1.0 - mouth) + 0.12 * mouth;
+    let out = mix(look.x + (h.x + g.x - 1.0) * look.y, 0.16 + 0.40 * h.x, mouth);
+    // Before they leap, and before they go in at the mouth, those under the trough come up round it to either
+    // side: straight up they would go through its floor. Meanwhile they do not wind, or they would jump from one
+    // side to the other.
+    let leap = vec2<f32>(gates.y - 8.0, gates.z + 8.0);
+    let last = gates.w - 17.0;
+    let wound = s - clamp(s - leap.x, 0.0, leap.y - leap.x) - max(s - last, 0.0);
+    let calm = max(smoothstep(leap.x - 4.0, leap.x, s) * smoothstep(leap.y + 4.0, leap.y, s), smoothstep(last - 4.0, last, s));
+    let part = max(smoothstep(leap.x, leap.x + 6.5, s) * smoothstep(leap.y, leap.y - 6.5, s), smoothstep(last, last + 7.0, s));
+    let turn = h.y * 6.28 + head.w * wound + 0.22 * sin(t * 0.5 + id) * (1.0 - calm);
+    let from_up = atan2(cos(turn), sin(turn)) * (1.0 - 0.5 * part);
+    var over = cos(from_up) * out + 0.75 * (1.0 - mouth);
     // Over the cloud each flies its own bow, and none of them through it.
     let u = clamp((s - gates.y + 1.5) / (gates.z - gates.y + 3.0), 0.0, 1.0);
     let bow = 4.0 * u * (1.0 - u);
-    over = mix(over, 0.5 + 0.55 * abs(over), smoothstep(0.0, 0.6, bow)) + bow * (0.4 + 3.4 * g.y * g.y);
-    let at = way[0] + right * cos(turn) * out * (1.0 + 0.5 * bow * h.x) + up * over;
+    over = mix(over, 0.5 + 0.55 * over, smoothstep(0.0, 0.6, bow)) + bow * (0.4 + 3.4 * g.y * g.y);
+    let at = way[0] + right * sin(from_up) * out * (1.0 + 0.5 * bow * h.x) + up * over;
     return vec4<f32>(at, s);
 }
 fn way_of(id: f32) -> Way {
@@ -101,7 +110,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (model.custom[3].w > 0.5) { return vec4<f32>(veiled(drowned(scaly(in), in.world_pos) * model.custom[7].x, far), 1.0); }
     // In the air it is dark against the night, and takes light from the head on.
     let hot = alight(in.world_pos.y - model.custom[2].x);
-    let c = scaly(in) * vec3<f32>(0.20, 0.22, 0.32) + vec3<f32>(1.0, 0.56, 0.20) * (0.25 + 2.4 * hot) * (1.2 - in.uv.x);
+    let c = scaly(in) * vec3<f32>(0.20, 0.22, 0.32) + vec3<f32>(1.0, 0.56, 0.20) * (0.03 + 2.4 * hot) * (1.2 - in.uv.x);
     return vec4<f32>(veiled(c, far), 1.0);
 }
 "#;
@@ -125,7 +134,7 @@ fn vs_main(v: VertIn) -> Streak {
     let look = p - scene.camera_pos.xyz;
     let far = length(look);
     let side = normalize(cross(way.on, look));
-    let wide = max(0.075 * (0.7 + 0.6 * h.y), far * 0.0022);
+    let wide = max(0.040 * (0.7 + 0.6 * h.y), far * 0.0022);
     var out: Streak;
     out.clip_pos = scene.view_proj * vec4<f32>(p + side * v.uv.x * wide, 1.0);
     out.at = vec2<f32>(v.uv.x, back);
@@ -137,7 +146,7 @@ fn fs_main(in: Streak) -> @location(0) vec4<f32> {
     let across = exp(-in.at.x * in.at.x * 9.0);
     let along = in.at.y;
     let tail = pow(clamp(1.0 - along, 0.0, 1.0), 2.8) * smoothstep(0.02, 0.09, along);
-    let head = exp(-pow((along - 0.09) * 28.0, 2.0)) * exp(-in.at.x * in.at.x * 7.0) * 3.6;
+    let head = exp(-pow((along - 0.09) * 28.0, 2.0)) * exp(-in.at.x * in.at.x * 7.0) * 1.8;
     let c = mix(vec3<f32>(1.0, 0.46, 0.14), vec3<f32>(1.0, 0.86, 0.60), tail);
     return vec4<f32>((c * across * tail * 0.75 + vec3<f32>(1.0, 0.90, 0.72) * head) * in.much, 1.0);
 }

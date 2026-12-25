@@ -178,7 +178,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     if (since > 0.0 && own < 29.0) {
         rung += smoothstep(0.0, 1.2, since) * (answer.z + answer.w * exp(-since * 0.11));
     }
-    c += mix(vec3<f32>(1.0, 0.30, 0.05), vec3<f32>(1.0, 0.66, 0.26), pow(max(dot(n, view), 0.0), 2.0)) * rung * (0.55 + 0.45 * down) * 0.80;
+    c += mix(vec3<f32>(1.0, 0.30, 0.05), vec3<f32>(1.0, 0.66, 0.26), pow(max(dot(n, view), 0.0), 2.0)) * rung * (0.55 + 0.45 * down) * (0.36 + 0.50 * max(dot(n, view), 0.0));
     return vec4<f32>(c, 1.0);
 }
 "#;

@@ -162,7 +162,7 @@ impl Her {
             .collect()
     }
 
-    /// Rib number `k`, on both sides: broad and flat, thick where it hangs from her spine and thin where
+    /// Rib number `k`, on both sides: round, thick where it hangs from her spine and thin where
     /// it ends, no two of them quite the same. `feet` get a bead of light.
     pub fn rib(&self, gilt: &mut Batch, feet: &mut Parts, k: u32) {
         const PIECES: u16 = 44;
@@ -198,7 +198,7 @@ impl Her {
                     * (1.0 + 0.30 * smooth(0.93, 0.985, t) - 0.95 * smooth(0.985, 1.0, t))
                     // Beside the hole they begin in a point, not in a cut.
                     * (1.0 - 0.96 * by * smooth(0.16, 0.0, t));
-                let (w, d) = (thick * 1.28, thick * 0.78);
+                let (w, d) = (thick * 1.05, thick * 0.95);
                 for j in 0..=SIDES {
                     let turn = f32::from(j) / f32::from(SIDES);
                     let (sin, cos) = (turn * TAU).sin_cos();
