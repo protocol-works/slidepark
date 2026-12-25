@@ -297,7 +297,9 @@ fn pipe(scene: &mut Scene, rail: &Rail, dives: &Dives) {
     });
     let look = sunken(false, &[PIPE_WGSL])
         .with_uniform(0, [dives.surface, 0.0, 0.0, 0.0])
-        .with_uniform_color_hex(1, 0x8f92b8, 1.0);
+        .with_uniform_color_hex(1, 0x8f92b8, 1.0)
+        // The lid over the far end is seen from its back.
+        .with_double_sided(true);
     scene.add(unseen(Geometry::custom(parts.mesh()), look, "sea-casing"));
 }
 

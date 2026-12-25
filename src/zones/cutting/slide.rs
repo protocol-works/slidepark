@@ -323,7 +323,7 @@ fn rebounds() -> Parts {
 }
 
 /// How long the slide is, about, to where it goes into the hill.
-pub const LONG: f32 = 31.0;
+pub const LONG: f32 = 30.0;
 /// How many lengths there are between the points of [`COURSE`], and how many of them the rider goes along before
 /// the way leads on into the ride.
 const LENGTHS: usize = COURSE.len() - 1;
@@ -331,7 +331,7 @@ const RIDDEN: usize = 6;
 /// Where its middle goes, seen from the mouth, a point every metre and a half: away from it, to the right, and
 /// round to the left. From the end of what is ridden here it lies round the hidden bend that every ride begins
 /// with, or that would stand beside it in the park.
-const COURSE: [Vec3; 22] = [
+const COURSE: [Vec3; 21] = [
     Vec3::new(0.00, 0.00, 0.00),
     Vec3::new(-0.07, -0.03, -1.50),
     Vec3::new(0.09, -0.10, -2.98),
@@ -339,21 +339,20 @@ const COURSE: [Vec3; 22] = [
     Vec3::new(1.31, -0.39, -5.69),
     Vec3::new(2.34, -0.57, -6.77),
     Vec3::new(3.63, -0.77, -7.50),
-    Vec3::new(4.96, -0.97, -8.16),
-    Vec3::new(6.04, -1.17, -9.17),
-    Vec3::new(6.68, -1.36, -10.50),
-    Vec3::new(6.80, -1.54, -11.98),
-    Vec3::new(6.37, -1.72, -13.40),
-    Vec3::new(5.45, -1.88, -14.56),
-    Vec3::new(4.31, -2.04, -15.52),
-    Vec3::new(3.17, -2.20, -16.48),
-    Vec3::new(2.02, -2.35, -17.44),
-    Vec3::new(0.97, -2.75, -18.32),
-    Vec3::new(-0.06, -3.27, -19.16),
-    Vec3::new(-0.96, -4.09, -19.90),
-    Vec3::new(-1.77, -5.06, -20.57),
-    Vec3::new(-2.51, -6.11, -21.20),
-    Vec3::new(-3.20, -7.20, -21.80),
+    Vec3::new(4.90, -0.96, -8.26),
+    Vec3::new(5.91, -1.16, -9.35),
+    Vec3::new(6.45, -1.34, -10.73),
+    Vec3::new(6.45, -1.52, -12.21),
+    Vec3::new(5.91, -1.70, -13.59),
+    Vec3::new(4.91, -1.86, -14.68),
+    Vec3::new(3.70, -2.02, -15.55),
+    Vec3::new(2.49, -2.17, -16.42),
+    Vec3::new(1.28, -2.32, -17.30),
+    Vec3::new(0.08, -2.60, -18.16),
+    Vec3::new(-0.98, -3.36, -18.92),
+    Vec3::new(-1.93, -4.35, -19.58),
+    Vec3::new(-2.78, -5.52, -20.12),
+    Vec3::new(-3.50, -6.85, -20.58),
 ];
 
 /// Where the middle of the slide goes, a share of the way along it.

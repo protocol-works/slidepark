@@ -7,6 +7,7 @@ use relic::prelude::*;
 
 use super::mats::Works;
 use super::plan::ease;
+use super::splash::bead;
 use super::state::Cutting;
 use super::take::{self, ENTRY};
 use crate::interact::kit::Parts;
@@ -52,7 +53,7 @@ pub fn sheet_of_it(across: u32, along: u32) -> Parts {
 /// in lumps where it leaves the pool.
 pub fn foam_of_it() -> Parts {
     let mut foam = Parts::new();
-    foam.sheet(414, 5, |u, v| {
+    foam.sheet(690, 5, |u, v| {
         let a = u * TAU;
         let high = take::wall(a);
         // The higher it is there against what is beside it, the more of it is white.
@@ -84,17 +85,17 @@ pub fn foam_of_it() -> Parts {
     }
     // Round its foot, outside and inside.
     for (out, own) in [(0.15_f32, 0.0_f32), (-0.13, 2.0)] {
-        foam.sheet(260, 5, |u, v| {
+        foam.sheet(440, 5, |u, v| {
             let a = u * TAU;
             let lumps = (a * 37.0 + own).sin() * (a * 23.0 + 1.0 + own).cos()
-                + 0.6 * (a * 71.0 + own).sin();
-            let wide = 0.085 + 0.035 * lumps;
+                + 0.35 * (a * 53.0 + own).sin();
+            let wide = 0.085 + 0.018 * lumps;
             let (s, c) = (v * PI).sin_cos();
             let r = take::leans(0.0) + out + 0.05 * (a * 9.0 + own).sin() + wide * c;
             (
                 Vec3::new(
                     a.cos() * r,
-                    -0.03 + (0.055 + 0.030 * lumps) * s,
+                    -0.03 + (0.055 + 0.018 * lumps) * s,
                     a.sin() * r,
                 ),
                 [u, v],
@@ -125,9 +126,18 @@ pub fn missed(works: &mut Works<'_>) -> Missed {
         .with_emissive(0.55)
         .with_double_sided(true)
         .transparent(0.80);
+    // Drops over its tongues, or it would be ice.
+    let mut white = foam_of_it();
+    for k in 0..90 {
+        let a = TAU * (k as f32 + hash(k, 51)) / 90.0;
+        let over = 0.03 + 0.34 * hash(k, 52).powi(2);
+        let out = take::leans(1.0) + 0.05 + 0.5 * over + 0.05 * hash(k, 53);
+        let at = Vec3::new(a.cos() * out, take::wall(a) + over, a.sin() * out);
+        bead(&mut white, at, 0.008 + 0.020 * hash(k, 54).powi(2), 1.2);
+    }
     let nodes = [
         (sheet_of_it(414, 26), sheet, "cutting-missed"),
-        (foam_of_it(), foam, "cutting-missed-foam"),
+        (white, foam, "cutting-missed-foam"),
     ]
     .map(|(parts, look, name)| {
         let node = works.mover(parts, look, name, ENTRY);

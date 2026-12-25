@@ -158,8 +158,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 /// How many strips of film go round the inside of a tube, and how far that is from its middle.
 const STRIPS: f32 = 2.0;
 const BORE: f32 = 0.828;
-/// And where the tube is narrower, within so many metres of either end of a ride.
-const NARROW: (f32, f32) = (0.785, 7.4);
+/// And further in than so many metres: it hides the rings of the joints, and goes into the narrower tube at the
+/// end of a ride.
+const NARROW: (f32, f32) = (0.772, 1.6);
 
 /// Lines the closed tube round `rail` with film from `from` metres on, `way` forward or back along the ride,
 /// as far as `reach` metres in: pictures on its walls, as in the slide that leaves the Cutting Room, that thin
@@ -174,10 +175,9 @@ pub fn add_lining(
 ) -> NodeId {
     // How long a picture with its bar is, metres.
     let picture = format!("const PICTURE = {:.4};\n", 0.6643 * TAU * BORE / STRIPS);
-    let bore = |s: f32| {
-        let end = s.min(rail.length() - s);
+    let bore = |off: f32| {
         let (narrow, far) = NARROW;
-        narrow + (BORE - narrow) * smooth(far, far + 2.0, end)
+        narrow + (BORE - narrow) * smooth(far, 0.0, off)
     };
     let mut parts = Parts::new();
     for piece in 0..2 {
@@ -186,7 +186,7 @@ pub fn add_lining(
             let s = from + way * off;
             let (_, right, up) = rail.frame(s);
             let a = (u * 2.0 - 1.0) * PI;
-            let at = rail.position(s) + (right * a.sin() - up * a.cos()) * bore(s);
+            let at = rail.position(s) + (right * a.sin() - up * a.cos()) * bore(off);
             (at, [u * STRIPS, off])
         });
     }
