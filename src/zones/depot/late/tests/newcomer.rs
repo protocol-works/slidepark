@@ -67,7 +67,7 @@ impl Newcomer {
     }
 
     /// What pressing E would do.
-    fn could(&self) -> (&'static str, &'static str) {
+    pub(super) fn could(&self) -> (&'static str, &'static str) {
         self.game.hud().prompt.filter(|prompt| prompt.available).map_or(("", ""), |prompt| (prompt.verb, prompt.object))
     }
 
@@ -279,7 +279,7 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     assert!(matches!(player.night().call, Call::Rises(_)), "{:?}", player.night().call);
     player.does(&[Step::WalkTo(Vec3::new(1.2, 0.0, DOOR_Z)), Step::Wait(4.0)]);
     if !player.night().ready() {
-        assert_eq!(player.game.hud().objective, "It is letting its step down. Stand back a little.");
+        assert_eq!(player.game.hud().objective, "It is letting its steps down. Stand back a little.");
     }
     player.does(&[
         Step::WalkTo(Vec3::new(-0.6, 0.0, DOOR_Z)),

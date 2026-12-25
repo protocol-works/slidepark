@@ -18,4 +18,6 @@ Every file in this folder was made for this project; nothing is third-party.
 - The other `*88*` files: the brick, concrete, boards, liveries, enamel, puddles, rubble and earth of August
   1988, made for this project from this folder's own textures and seeded noise with
   `tools/paint_1988.py` (NumPy and Pillow).
+- `liverywreck_albedo.jpg`: the number on it was painted over with what is left of the 9 of `liverywreck88_albedo.jpg`,
+  with `tools/paint_nine.py` (NumPy and Pillow, fixed seed), run once.
 - All other textures in this folder: generated or procedural assets made for this project.

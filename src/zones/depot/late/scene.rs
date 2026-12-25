@@ -7,6 +7,7 @@ use super::tunnel::{self, Leaving};
 use super::board::{Gate, bracket, other_gates, papers, way};
 use super::super::{TRACKS, TRAM_Z, WRECK_Z, tram};
 use super::queue::{CONDUCTOR, DOOR_Z, LIFEGUARD, LISTENER, outfits};
+use super::beam::Beam;
 use super::blind::Blinds;
 use super::bloom::{Blooms, dusk};
 use super::bunting::Bunting;
@@ -66,6 +67,8 @@ pub struct Show {
     marks: NodeId,
     stars: NodeId,
     dust: Dust,
+    /// What the lifeguard has in the face.
+    beam: Beam,
     /// What of the shed of today is not there in 1988, under one node.
     today: NodeId,
     valley: Vec<NodeId>,
@@ -245,6 +248,7 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         pale: then.pale,
         yard: then.yard,
         dust: Dust::new(scene, kit),
+        beam: Beam::new(scene),
         fresh,
         light: Shared::new(None),
         breath: Shared::new(None),
@@ -436,6 +440,7 @@ impl Show {
         }
         scene.set_visible(self.today, summer.is_none());
         scene.set_visible(self.strings, summer.is_none_or(|(night, _)| night.risen() <= 0.0));
+        self.beam.draw(scene, summer.map_or(Vec3::ZERO, |(night, _)| night.eye), summer.map_or(0.0, |_| sun));
         // No sun, no shadows.
         if self.shaded.replace(sun > 0.0) != (sun > 0.0) {
             self.people.shade(scene, sun > 0.0);

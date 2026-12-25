@@ -199,7 +199,7 @@ fn the_step_waits_for_whoever_stands_under_it() {
     assert!(steps > 0.0 && steps < 0.5 && !room.night().ready(), "{steps}");
     // And it does not do so without a word.
     let says = room.now.film.as_ref().and_then(|film| film.acts.objective);
-    assert_eq!(says, Some("It is letting its step down. Stand back a little."));
+    assert_eq!(says, Some("It is letting its steps down. Stand back a little."));
     let act = room.night().queue.all[CONDUCTOR].manner.doing();
     assert!(matches!(act, Act::Point(_) | Act::Offer(_)), "he waves them back: {act:?}");
     room.feet = Vec3::new(-0.4, 0.0, DOOR_Z);
@@ -252,6 +252,82 @@ fn the_doorways_are_shut_to_whoever_is_on_foot() {
                 let hit = room.walkers.sweep_sphere(from, 0.1, Vec3::NEG_Z, 1.2, None);
                 assert!(hit.is_some(), "one gets out at {from} in {chapter:?}, {year:?}");
             }
+        }
+    }
+}
+
+/// Whoever walks at the steps of either door gets in, from ahead, from both sides and across their corners, and is
+/// driven off; and he who gets in last does so by the one door while they are in by the other.
+#[test]
+fn one_gets_in_at_either_end_and_from_every_side() {
+    for door in queue::DOORS {
+        for from in [Vec3::new(-0.4, 0.0, 0.0), Vec3::new(-0.2, 0.0, 2.3), Vec3::new(-0.2, 0.0, -2.3), Vec3::new(1.35, 0.0, 2.1), Vec3::new(1.35, 0.0, -2.1)] {
+            let mut room = Room::new();
+            room.feet = Vec3::new(-0.6, 0.0, TRAM_Z);
+            room.all_is_done();
+            room.until_invited();
+            room.run(19.0);
+            assert!(room.night().ready());
+            room.feet = from.with_z(door + from.z);
+            room.run(0.2);
+            let mut player = Player::at(crate::zone::Pose::new(room.feet, 0.0));
+            // To the middle of them, whatever is in between, then in through the door, and out of its way.
+            room.walk(&mut player, Vec3::new(1.55, 0.0, door), 3.0);
+            room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, door), 2.5);
+            let up = player.feet.y - queue::FLOOR - LIFT;
+            assert!(up.abs() < 0.05, "{} is not in the car, from {from} at {door}", player.feet);
+            room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, TRAM_Z + (door - TRAM_Z).signum() * 2.4), 30.0);
+            assert!(matches!(room.night().call, Call::Goes { .. }), "{}: {:?}", player.feet, room.night().call);
+        }
+    }
+}
+
+/// Before anybody may get in both doors are shut, and nobody climbs in at the end where the queue is not.
+#[test]
+fn both_gates_are_shut_until_everybody_is_complete() {
+    for (door, year) in queue::DOORS.into_iter().flat_map(|door| [Year::Today, Year::Then].map(|year| (door, year))) {
+        let mut room = Room::new();
+        room.now.unlock(&room.game);
+        room.show(year);
+        room.feet = Vec3::new(0.2, 0.0, door);
+        let mut player = Player::at(crate::zone::Pose::new(room.feet, 0.0));
+        room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, door), 3.0);
+        assert!(player.feet.x < TRACKS[1] - tram::HALF_WID, "{} is in, in {year:?}", player.feet);
+    }
+}
+
+/// While it hangs there he stands between the doors, shows the nearer one, waves, and nobody walks through him.
+#[test]
+fn the_conductor_is_seen_from_both_ends() {
+    let mut room = Room::new();
+    room.feet = Vec3::new(-0.6, 0.0, TRAM_Z);
+    room.all_is_done();
+    room.until_invited();
+    room.run(24.0);
+    assert!(room.night().ready());
+    for door in queue::DOORS {
+        room.feet = Vec3::new(-0.6, 0.0, door + (door - TRAM_Z).signum() * 1.8);
+        let (mut waves, mut points) = (false, false);
+        for _ in 0..80 {
+            room.run(0.1);
+            match room.night().queue.all[CONDUCTOR].manner.doing() {
+                Act::Wave => waves = true,
+                Act::Point(at) => {
+                    points = true;
+                    assert!((at.z - door).abs() < 0.1, "he points to {at}");
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        assert!(waves && points);
+    }
+    let mut player = Player::at(crate::zone::Pose::new(room.feet, 0.0));
+    let staff = |room: &Room| room.night().queue.all[CONDUCTOR].manner.feet();
+    for to in [Vec3::new(0.35, 0.0, -13.4), staff(&room), Vec3::new(0.35, 0.0, -8.8)] {
+        for _ in 0..30 {
+            room.walk(&mut player, to, 0.1);
+            let off = (staff(&room) - player.feet).with_y(0.0).length();
+            assert!(off > 0.5, "{off} m from him at {}", player.feet);
         }
     }
 }

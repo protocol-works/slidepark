@@ -6,6 +6,7 @@ use std::f32::consts::PI;
 use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
+use super::queue;
 use super::state::ENDS;
 use super::{Kit, sheet};
 use crate::interact::kit::Parts;
@@ -123,7 +124,7 @@ pub fn bracket(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
     ]
 }
 
-/// The gate that shuts the platform off again, and the board that hangs in it.
+/// The gates that shut the platforms off again, one at either end, and the board that hangs in the first.
 pub struct Gate {
     pub lattice: NodeId,
     pub board: NodeId,
@@ -166,12 +167,12 @@ fn lattice() -> Parts {
     lattice
 }
 
-/// Gates across the three doorways nobody leaves by, for as long as the car hangs in the air.
+/// Gates across the two doorways on the far side, which nobody leaves by, for as long as the car hangs in the air.
 pub fn other_gates(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
     let one = lattice().mesh();
     let mut all = Parts::new();
     let out = tram::HALF_WID + 0.075;
-    for (side, end) in [(1.0_f32, 1.0_f32), (1.0, -1.0), (-1.0, -1.0)] {
+    for (side, end) in [(1.0_f32, 1.0_f32), (1.0, -1.0)] {
         let from = if end > 0.0 { tram::DOORWAY.0 } else { -tram::DOORWAY.1 };
         let at = Vec3::new(TRACKS[1] + side * out, JAMB.y, TRAM_Z + from);
         all.add(&one, Mat4::from_translation(at));
@@ -181,12 +182,10 @@ pub fn other_gates(scene: &mut Scene, kit: &Kit) -> Vec<NodeId> {
 
 impl Gate {
     pub fn new(scene: &mut Scene, kit: &Kit) -> Self {
-        let lattice = lattice().spawn(
-            scene,
-            kit.brass,
-            "late-gate",
-            Pose3::new(JAMB, Quat::IDENTITY),
-        );
+        let both = InstancedMesh::new(Geometry::custom(lattice().mesh()), kit.brass, queue::DOORS.len())
+            .with_name("late-gate")
+            .with_pickable(false);
+        let lattice = scene.add_instanced_mesh(both);
         let mut board = Parts::new();
         // It faces the shed, which is towards -X.
         let turn = Quat::from_rotation_y(-PI * 0.5);
@@ -221,13 +220,19 @@ impl Gate {
         gate
     }
 
-    /// Draws it folded by `open`, on a car that is `lift` metres off the ground.
+    /// Draws them folded by `open`, on a car that is `lift` metres off the ground.
     pub fn draw(&self, scene: &mut Scene, open: f32, lift: f32) {
         let at = JAMB + Vec3::Y * lift;
-        if let Some(transform) = scene.transform_mut(self.lattice) {
-            transform.position = at;
-            transform.scale = Vec3::new(1.0, 1.0, 1.0 - 0.87 * open);
+        let folded = Vec3::new(1.0, 1.0, 1.0 - 0.87 * open);
+        if let Some(mesh) = scene.instanced_mesh_mut(self.lattice) {
+            mesh.refit_matrices(|end, matrix| {
+                // Each folds towards the saloon.
+                let (jamb, turned) = if end == 0 { (at.z, 0.0) } else { (2.0 * TRAM_Z - at.z, PI) };
+                let turn = Quat::from_rotation_y(turned);
+                *matrix = Mat4::from_scale_rotation_translation(folded, turn, at.with_z(jamb));
+            });
         }
+
         // The board goes with it, and ends up beside the door.
         let z = WIDTH * 0.5 + (-0.36 - WIDTH * 0.5) * open;
         if let Some(transform) = scene.transform_mut(self.board) {

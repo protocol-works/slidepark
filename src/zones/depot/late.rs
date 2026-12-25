@@ -10,6 +10,7 @@
 
 mod bloom;
 mod apart;
+mod beam;
 mod blind;
 mod board;
 mod booth;
@@ -58,7 +59,7 @@ use crate::shared::Shared;
 use crate::zone::{BuildCtx, BuildResult, Collider, Zone};
 pub(super) use apart::{Built, Groups};
 pub(crate) use lost::{CAP_SITS, cap_parts as conductors_cap};
-use queue::{DOOR_Z, LIFEGUARD, Queue};
+use queue::{LIFEGUARD, Queue};
 use state::{
     BALL, BRACKET, CAP, HEADS, HIGH_CHAIR, Late, OLD, OLD_BALL, PHONES, SHADES, SKY, STRIP,
 };
@@ -215,7 +216,8 @@ fn home_pose(item: usize) -> Pose3 {
         SHADES => shades,
         CAP => cap,
         SKY => Pose3::new(stage::BOARD, Quat::IDENTITY),
-        BALL => Pose3::new(Vec3::new(-1.25, 0.2, -0.6), Quat::from_rotation_y(1.2)),
+        // On a drum by the photo booth: out of everybody's way, and nobody's foot kicks it from there.
+        BALL => Pose3::new(Vec3::new(5.6, 1.09, 9.6), Quat::from_rotation_y(1.2)),
         _ => Pose3::new(booth::SLOT, booth::turned()),
     }
 }
@@ -313,17 +315,23 @@ fn add(
     years.extend([Thing::today(1.2).waiting().unmarked(); 3]);
     // White letters on black enamel: a grey patch round it would be seen through the dash it hangs on.
     years.push(Thing::prop(1.0).waiting().unmarked().black_and_white());
-    years.extend([Thing::of(Year::Then).waiting().unmarked(); 2]);
+    // Only the ball itself keeps its colours on film, and not the shelf it is carried past.
+    let of_summer = Thing::of(Year::Then).waiting().unmarked();
+    years.extend([of_summer, Thing { glow: 0.30, ..of_summer }]);
     let wall = |(from, to): (Vec3, Vec3)| Collider::aabb(from, to);
     let gate_x = TRACKS[1] - tram::HALF_WID - 0.03;
-    let gate = (
-        Vec3::new(gate_x - 0.10, 0.0, DOOR_Z - 0.52),
-        Vec3::new(gate_x + 0.06, tram::FLOOR + 2.0, DOOR_Z + 0.52),
-    );
-    let shut = vec![wall((
-        Vec3::new(gate_x - 0.10, tram::FLOOR, DOOR_Z - 0.52),
-        Vec3::new(gate_x, tram::FLOOR + 2.0, DOOR_Z + 0.52),
-    ))];
+    let [gate, far_gate] = queue::DOORS.map(|z| {
+        (
+            Vec3::new(gate_x - 0.10, 0.0, z - 0.52),
+            Vec3::new(gate_x + 0.06, tram::FLOOR + 2.0, z + 0.52),
+        )
+    });
+    let shut = queue::DOORS.map(|z| {
+        wall((
+            Vec3::new(gate_x - 0.10, tram::FLOOR, z - 0.52),
+            Vec3::new(gate_x, tram::FLOOR + 2.0, z + 0.52),
+        ))
+    });
     let shelf = (
         lost::TOP - Vec3::new(0.65, lost::TOP.y, 0.17),
         lost::TOP + Vec3::new(0.65, 0.0, 0.17),
@@ -336,9 +344,9 @@ fn add(
             .chain(stage::solids())
             .map(wall)
             .chain(solids)
-            .chain(open_ground().into_iter().chain(steps::solids()).chain([yard::doorway(TRACKS[1])]).chain(planks::solids()).map(wall))
+            .chain(open_ground().into_iter().chain(steps::solids()).chain([yard::doorway(TRACKS[1])]).chain(planks::solids()).chain([far_gate]).map(wall))
             .collect(),
-        decks: car.into_iter().chain(air).chain([shut]).map(|solids| Deck { solids }).collect(),
+        decks: car.into_iter().chain(air).chain([shut.to_vec()]).map(|solids| Deck { solids }).collect(),
         apart: true,
         stays_grey: true,
         // Small things, in hands and on hooks that nobody gets quite close to.

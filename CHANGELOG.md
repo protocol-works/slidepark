@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The depot of the last lap after a third player, who got out. One gets into the late tram at either end: both doors on
+  that side open, and before each of them hang steps that go round, so that one gets up them from ahead and from both
+  sides. The conductor stands between the doors, waves, and points to the nearer one. Whatever throw is offered lands, from
+  right under the high chair as well. The lifeguard sits towards the shelf and the queue, with a beam of the sun in his
+  face and both hands up against it. The ball of 1988 lies on a drum by the photo booth, where nobody kicks it away, and
+  everybody has a word for whoever comes with it. Nobody walks through the conductor any more, whoever holds something out
+  holds it close, the shelf stays grey in 1936, two dresses have stockings to their shoes, and the wreck is No. 9 today, too.
 - The depot of the last lap after a second player who knew nothing about it. The first press of the goggles leads to
   August 1988, where the queue stands, and 1936 comes after it; today's objective says that somebody is waiting there. The
   shelf with the lost property stands at the end of the queue, under a sign that can be read from the door, with a card

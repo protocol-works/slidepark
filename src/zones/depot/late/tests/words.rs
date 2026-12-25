@@ -99,10 +99,10 @@ fn the_objective_follows_every_step_of_the_way() {
     room.show(Year::Then);
     room.run(6.0);
     assert!(matches!(room.night().call, Call::Rises(_)), "{:?}", room.night().call);
-    assert_eq!(room.objective(), "It is letting its step down. Stand back a little.");
+    assert_eq!(room.objective(), "It is letting its steps down. Stand back a little.");
     room.run(16.0);
     assert!(room.night().ready());
-    assert_eq!(room.objective(), "The late tram is ready. Get in.");
+    assert_eq!(room.objective(), "The late tram is ready. Up the steps, at either end.");
     assert!(room.plainly().starts_with("Walk up the step"));
     room.feet = Vec3::new(TRACKS[1], queue::FLOOR + room.night().lift(), DOOR_Z - 1.5);
     room.run(0.1);

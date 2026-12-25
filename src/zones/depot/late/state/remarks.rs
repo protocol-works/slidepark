@@ -5,7 +5,7 @@ use relic::prelude::*;
 
 use super::super::super::puzzle::BOARD_Z;
 use super::super::super::{HALF_W, TRACKS, tram};
-use super::super::queue::{CHILD, DANCER, DOOR_Z};
+use super::super::queue::{CHILD, DANCER, DOORS};
 use super::super::{lost, stage};
 use super::*;
 use crate::interact::film::Remark;
@@ -42,6 +42,18 @@ impl Night {
             say(called(LIFEGUARD), "Too far to throw. A few steps closer", head, 0.8, 24.0);
         }
         let waits = self.call == Call::Waits;
+        let ball = BALLS.iter().any(|ball| facts.holds(*ball));
+        if summer && waits && (ball || facts.holds(SKY) || facts.holds(PHONES) || facts.holds(CAP)) && missing(1) {
+            let head = self.queue.all[LIFEGUARD].head();
+            let why = if ball { "He bats it back. He has the sun in his eyes" } else { "Not his. He has the sun in his eyes" };
+            say(called(LIFEGUARD), why, head, 0.7, 6.0);
+        }
+        if summer && waits && ball {
+            for who in (0..CAST).filter(|who| *who != LIFEGUARD && self.queue.waits(*who)) {
+                let why = if who == CONDUCTOR { "That is no cap. The queue would play" } else { "Throw it. They all want to play" };
+                say(called(who), why, self.queue.all[who].head() - Vec3::Y * 0.35, 0.45, 4.0);
+            }
+        }
         if summer && !facts.items.iter().any(|item| item.is_held()) {
             // Everybody who waits has something to be said about them, so that nobody is looked at for nothing.
             for who in (0..CAST).filter(|who| waits && self.queue.waits(*who) && !self.tries(*who)) {
@@ -104,13 +116,15 @@ impl Night {
             }
         }
         if !summer || self.call == Call::Waits {
-            let gate = Vec3::new(TRACKS[1] - tram::HALF_WID - 0.075, tram::FLOOR + 0.9, DOOR_Z);
             let why = if summer {
                 "Shut until everybody is complete"
             } else {
                 "Shut. The late tram ran in August 1988"
             };
-            say("gate", why, gate, 0.6, 2.5);
+            for z in DOORS {
+                let gate = Vec3::new(TRACKS[1] - tram::HALF_WID - 0.075, tram::FLOOR + 0.9, z);
+                say("gate", why, gate, 0.6, 2.5);
+            }
         }
         if film
             && self.kept

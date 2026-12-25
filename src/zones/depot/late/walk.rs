@@ -65,6 +65,9 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
         // 1988: everybody is there.
         Step::Goggles,
         Step::Wait(1.0),
+        Step::LookAt(people.all[LIFEGUARD].head() - Vec3::Y * 0.5),
+        Step::Wait(0.3),
+        Step::Shot("late-sun"),
         Step::WalkTo(Vec3::new(0.9, 0.0, 5.6)),
         Step::LookAt(people.all[LIFEGUARD].head() - Vec3::Y * 0.35),
         Step::Shot("late-lifeguard"),
@@ -81,10 +84,15 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
     // While they wait: the ball, the boombox and the photo booth.
     let dancer = people.all[queue::DANCER].manner.feet();
     steps.extend([
-        Step::WalkToItem(BALL),
+        Step::WalkTo(Vec3::new(0.9, 0.0, 5.6)),
+        Step::WalkTo(aisle[0]),
+        Step::WalkTo(Vec3::new(4.6, 0.0, 9.2)),
         Step::LookAtItem(BALL),
         Step::Interact,
         Step::Wait(0.3),
+        Step::Shot("late-toy"),
+        Step::WalkTo(aisle[0]),
+        Step::WalkTo(Vec3::new(-0.2, 0.0, 3.4)),
         Step::WalkTo(Vec3::new(-0.9, 0.0, -1.2)),
         Step::LookAt(people.all[queue::FIRST + 6].head()),
         Step::Throw,
@@ -252,6 +260,8 @@ fn from_the_floor() -> Vec<Step> {
         Step::Shot("late-aboard"),
         Step::WalkTo(Vec3::new(TRACKS[1], 0.0, DOOR_Z)),
         Step::WalkTo(Vec3::new(TRACKS[1] + 0.05, 0.0, TRAM_Z + 1.1)),
+        // The conductor has further to go from where he stands between the doors.
+        Step::Wait(1.6),
     ]
     .into_iter()
     .chain(driven_off())

@@ -105,8 +105,10 @@ impl Manner {
             }
             Act::Offer(at) => {
                 let way = toward(at) - shoulder;
-                let way = Vec3::new(way.x, 0.0, way.z).normalize_or(Vec3::NEG_Z);
-                one(shoulder + way * 0.46 - Vec3::Y * 0.22, PI)
+                let way = Vec3::new(way.x, 0.0, way.z);
+                // No further than there, if that is close.
+                let far = way.length().clamp(0.24, 0.46);
+                one(shoulder + way.normalize_or(Vec3::NEG_Z) * far - Vec3::Y * 0.22, PI)
             }
             Act::Want(at) => {
                 let to = toward(at);

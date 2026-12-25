@@ -150,6 +150,64 @@ fn a_throw_is_offered_only_from_where_it_lands() {
     assert_eq!(room.remark("lifeguard"), Some("Too far to throw. A few steps closer"));
 }
 
+/// With the real hands and the real reticle: wherever the throw is offered, right under him, beside his chair, behind
+/// it, and with the reticle barely on him, it lands.
+#[test]
+fn a_throw_that_is_offered_lands() {
+    let head = Queue::default().all[LIFEGUARD].head();
+    let under = |x: f32, z: f32| queue::CHAIR + Vec3::new(x, 0.0, z);
+    let mut offered = 0;
+    for (from, aside) in [
+        (under(0.0, -1.15), Vec3::ZERO),
+        (under(-1.15, 0.0), Vec3::new(0.0, 0.45, 0.0)),
+        (under(-1.15, 0.0), Vec3::new(0.0, 0.0, 0.5)),
+        (under(-1.10, 1.10), Vec3::new(0.0, -0.5, 0.0)),
+        (under(-0.9, -1.15), Vec3::new(-0.4, 0.2, 0.0)),
+        (under(-2.6, -1.0), Vec3::new(0.0, 0.0, -0.55)),
+        (Vec3::new(-0.8, 0.0, 0.4), Vec3::new(0.5, 0.0, 0.0)),
+    ] {
+        let mut player = Newcomer::new();
+        player.turns_to(Year::Today);
+        player.does(&[
+            Step::WalkTo(Vec3::new(0.6, 0.0, 5.6)),
+            Step::WalkTo(lost::BEFORE),
+            Step::LookAtItem(SHADES),
+            Step::Interact,
+            Step::Wait(0.2),
+        ]);
+        player.turns_to(Year::Then);
+        if from.z > queue::CHAIR.z || from.x < 3.0 {
+            player.does(&[Step::WalkTo(Vec3::new(1.2, 0.0, 5.5))]);
+        }
+        player.does(&[Step::WalkTo(from), Step::LookAt(head + aside), Step::Wait(0.1)]);
+        if player.could().1 != "lifeguard" {
+            continue;
+        }
+        offered += 1;
+        player.does(&[Step::Interact, Step::Wait(1.8)]);
+        assert!(matches!(player.night().heads[1], Head::Worn(_)), "from {from}, {aside} beside him: {:?}", player.night().heads);
+    }
+    assert!(offered >= 6, "{offered} times");
+}
+
+/// The ball lies where nobody walks into it, and stays there; and whoever is offered it has an answer.
+#[test]
+fn the_ball_is_out_of_the_way_and_everybody_has_a_word_for_it() {
+    let mut room = Room::new();
+    for year in [Year::Then, Year::Film, Year::Then] {
+        room.show(year);
+        room.run(3.0);
+        assert!(room.now.items[BALL].pose.position.distance(home(BALL)) < 0.06, "{}", room.now.items[BALL].pose.position);
+    }
+    room.take(BALL);
+    for who in 0..CAST {
+        room.feet = room.night().queue.all[who].manner.feet().with_y(0.0) + Vec3::new(-1.7, 0.0, 0.0);
+        room.run(0.1);
+        let near = |remark: &crate::interact::film::Remark| remark.at.distance(room.night().queue.all[who].head()) < 0.4;
+        assert!(room.acts().remarks.iter().any(near), "{who} says nothing");
+    }
+}
+
 /// Down both tracks from end to end, in every year: over the boards, and never below the floor.
 #[test]
 fn nobody_falls_into_a_pit() {
