@@ -755,9 +755,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   third visit began with a clap nobody had made, and a third of the clock was open for nothing on the last.
 - Whoever swam into the whale's slide low under the lifted basket got stuck in its mouth instead of sliding.
 - In the Cutting Room the splash no longer looks like a way up to the sun deck, nor does the ladder of the lifeguard's
-  chair, half of whose rungs are gone. Nobody gets off the deck on the side of the tower, where one ended up on the grass
-  behind the hedge. The airbed does not hang over calm water any more, the lifeguard has both legs, the hedge goes on
-  under the slide, and the edge of the picture is no black slab seen from inside.
+  chair, half of whose rungs are gone. Nobody gets off the deck on the side of the tower, where one ended up on the
+  grass behind the hedge. The airbed does not hang over calm water any more, the lifeguard has both legs, the hedge
+  goes on under the slide, and the edge of the picture is no black slab seen from inside. The pages that come past
+  one's shoulders at the end do so one by one, and no longer flicker.
 - In the Cutting Room the trees behind the pool no longer end in a straight edge or a flat black trunk, the water that
   is held still looks like water rather than green glass, the hedge has leaves on its top, and the slide out of it
   bends away without a joint one sees.
