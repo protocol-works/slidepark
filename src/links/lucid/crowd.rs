@@ -29,8 +29,12 @@ pub fn stands(on: Vec3, up: Vec3) -> Quat {
     Quat::from_mat3(&relic::glam::Mat3::from_cols(right, up, right.cross(up)))
 }
 
-/// The collars, belts, cuffs and slippers.
+/// What takes the colour of whoever wears it.
+const WORN: u32 = 0xff_ff_ff;
+/// The collars, belts and cuffs.
 const WHITE: u32 = 0xf4_f0_e6;
+/// Slippers have been on many floors.
+const SLIPPERS: u32 = 0xd0_c0_a4;
 /// From how far off they are made of fewer corners, in metres.
 const ACROSS: f32 = 5.0;
 const FAR: f32 = 14.0;
@@ -110,8 +114,8 @@ impl Crowd {
         let loops = register(scene, &loops);
         let cloth = robe::towelling(scene, loops).with_translucency(0.6, 0xffffff);
         let cuts = robe::robes();
-        let mut add = |of: fn(&Robe) -> &Geometry, tinted: bool, each: usize, name: &str| {
-            let cloth = cloth.with_color_hex(if tinted { 0xff_ff_ff } else { WHITE });
+        let mut add = |of: fn(&Robe) -> &Geometry, hex: u32, each: usize, name: &str| {
+            let (cloth, tinted) = (cloth.with_color_hex(hex), hex == WORN);
             let many = wears.len() * each + usize::from(each == 2);
             let mut mesh = InstancedMesh::new(of(&cuts[0]).clone(), cloth, many)
                 .with_name(name)
@@ -129,14 +133,14 @@ impl Crowd {
         };
         Ok(Self {
             bodies: [
-                add(|cut| &cut.body, true, 1, "lucid-robes"),
-                add(|cut| &cut.trim, false, 1, "lucid-collars"),
+                add(|cut| &cut.body, WORN, 1, "lucid-robes"),
+                add(|cut| &cut.trim, WHITE, 1, "lucid-collars"),
             ],
             limbs: [
-                add(|cut| &cut.upper, true, 2, "lucid-sleeves"),
-                add(|cut| &cut.fore, true, 2, "lucid-sleeves"),
-                add(|cut| &cut.cuff, false, 2, "lucid-cuffs"),
-                add(|cut| &cut.slipper, false, 2, "lucid-slippers"),
+                add(|cut| &cut.upper, WORN, 2, "lucid-sleeves"),
+                add(|cut| &cut.fore, WORN, 2, "lucid-sleeves"),
+                add(|cut| &cut.cuff, WHITE, 2, "lucid-cuffs"),
+                add(|cut| &cut.slipper, SLIPPERS, 2, "lucid-slippers"),
             ],
         })
     }

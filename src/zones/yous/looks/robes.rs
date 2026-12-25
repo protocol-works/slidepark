@@ -198,6 +198,8 @@ impl Hangs {
 }
 
 const WHITE: u32 = 0xf4_f0_e6;
+/// Slippers have been on many floors: they are not as white as the tiles they stand on.
+const SLIPPERS: u32 = 0xd0_c0_a4;
 /// The soft dark spot under somebody: how large it is, how dark in its middle, and how far over the floor it lies.
 const SPOT: Vec2 = Vec2::new(0.86, 0.72);
 const DARK: f32 = 0.85;
@@ -254,7 +256,7 @@ impl Rail {
                 add(|cut| &cut.upper, 0xff_ff_ff, 2, "robe-sleeve"),
                 add(|cut| &cut.fore, 0xff_ff_ff, 2, "robe-sleeve"),
                 add(|cut| &cut.cuff, WHITE, 2, "robe-cuff"),
-                add(|cut| &cut.slipper, WHITE, 2, "robe-slipper"),
+                add(|cut| &cut.slipper, SLIPPERS, 2, "robe-slipper"),
             ],
         })
     }

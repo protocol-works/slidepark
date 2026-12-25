@@ -157,7 +157,13 @@ fn sewn(grain: Grain) -> Robe {
     robe_cloth::HOLLOW.cut(&mut body, |cloth| {
         cloth.sheet(grain.lining.0, grain.lining.1, |u, v| {
             let (at, [x, y]) = shell(u, v, 0.016);
-            (at, [x, y - robe_cloth::HOLLOW_FROM])
+            // Behind the neck it goes up as far as the collar stands, or one would see the inside of that as a lid.
+            let behind = 1.0 - (2.0 * u - 1.0).abs();
+            let stands = ((v - 0.88) / 0.12).clamp(0.0, 1.0) * (0.1 + 0.9 * behind);
+            (
+                at + Vec3::Y * (0.036 * stands),
+                [x, y - robe_cloth::HOLLOW_FROM],
+            )
         });
     });
 
@@ -326,8 +332,9 @@ fn sewn(grain: Grain) -> Robe {
     });
 
     let mut slipper = Parts::new();
-    robe_cloth::EDGE.cut(&mut slipper, |cloth| {
-        let sole = Vec3::new(0.052, 0.010, 0.135);
+    // The sole is dark, or two white eggs would lie there on the tiles.
+    robe_cloth::INSIDE.cut(&mut slipper, |cloth| {
+        let sole = Vec3::new(0.063, 0.014, 0.147);
         let at = Vec3::new(0.0, 0.010, -0.03);
         let round = Mat4::from_scale_rotation_translation(sole, Quat::IDENTITY, at);
         match grain.sole {
@@ -335,6 +342,8 @@ fn sewn(grain: Grain) -> Robe {
             Sole::Round => cloth.add(&sphere_mesh(1.0, 4, 10), round),
             Sole::Flat => cloth.cuboid(sole * Vec3::new(1.7, 1.6, 1.8), at, Quat::IDENTITY),
         };
+    });
+    robe_cloth::EDGE.cut(&mut slipper, |cloth| {
         // Over the toes only.
         let (across, along) = (grain.ball.1, grain.ball.0);
         for inside in [false, true] {
