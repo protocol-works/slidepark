@@ -30,6 +30,8 @@ pub struct Cast {
     lies: NodeId,
     wall: Holiday,
     gardener: Casual,
+    /// Whether they have stepped aside for somebody.
+    room: bool,
     /// Those overhead.
     over: Holiday,
     double: Casual,
@@ -101,6 +103,7 @@ impl Cast {
             lies,
             wall,
             gardener: Casual::on_foot(Vec3::new(-0.75, 0.0, plan::HATCH - 1.35), 0.0),
+            room: false,
             over,
             double: Casual::on_foot(plan::arrival().position, 0.0).ringed(true),
             still: 0.0,
@@ -235,11 +238,22 @@ impl Cast {
         };
         let beat = (now.time * 0.11).fract();
         let taken = now.taken(super::state::POT) || hangs;
-        let stands = by_the_lid(taken, beat);
+        let mut stands = by_the_lid(taken, beat);
+        // Whoever comes up is made room for, on the same side of the lid and never over it.
+        let feet = (now.feet).filter(|_| now.wall).map(on);
+        self.room = match feet {
+            Some(feet) if feet.distance(stands) < 1.25 => true,
+            Some(feet) => self.room && feet.distance(stands) < 1.7,
+            None => false,
+        };
+        if self.room {
+            stands = ASIDE;
+        }
         // Somebody who comes up is looked at for a moment.
         let near = now.wall && on(now.eye).distance(stands) < 2.6;
+        let pace = if self.room { 1.5 } else { 0.8 };
         self.gardener
-            .go(stands, 0.8, crate::zone::yaw_towards(stands, pot));
+            .go(stands, pace, crate::zone::yaw_towards(stands, pot));
         self.gardener.watch(Some(if near && beat > 0.62 {
             on(now.eye)
         } else {
@@ -256,6 +270,9 @@ impl Cast {
     }
 }
 
+/// Where they go when somebody wants to stand where they do.
+const ASIDE: Vec3 = Vec3::new(-1.90, 0.0, plan::HATCH + 0.30);
+
 /// Where the gardener stands on the wall, never on the lid: they know what it is.
 fn by_the_lid(taken: bool, beat: f32) -> Vec3 {
     let (x, up) = match taken {
@@ -270,7 +287,8 @@ fn by_the_lid(taken: bool, beat: f32) -> Vec3 {
 /// The gardener is not in the way of whoever goes down it either, wherever they go from where.
 #[test]
 fn the_gardener_keeps_off_the_lid() {
-    let places = [(true, 0.0), (false, 0.0), (false, 0.9)].map(|(t, b)| by_the_lid(t, b));
+    let [a, b, c] = [(true, 0.0), (false, 0.0), (false, 0.9)].map(|(t, b)| by_the_lid(t, b));
+    let places = [a, b, c, ASIDE];
     for from in places {
         for to in places {
             for k in 0..=10 {
@@ -355,7 +373,13 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             if now.taken(BALL) {
                 (Some(super::shelter::BOARD), Act::Clap)
             } else {
-                (Some(now.eye), Act::Want(ball))
+                // To whoever comes, and to where it is wanted.
+                let sees = if looks(0.8) {
+                    super::shelter::BOARD
+                } else {
+                    now.eye
+                };
+                (Some(sees), Act::Want(ball))
             }
         }
         Part::Points => {
@@ -431,23 +455,43 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
         Part::Again => {
             let palm = super::people::PALMS[usize::from(now.lit > 2)];
             let near = now.eye.distance(palm) < 4.6;
-            let shown = now.shows().is_some_and(|at| at == palm);
+            // On the last visit it is up until somebody has clapped it.
+            let shown = now.lit > 2;
             if now.clapped < 2.4 {
                 (Some(now.eye), Act::Dance)
             } else if now.clapped < 90.0 {
                 let up = now.shows().unwrap_or(plan::TOWER + Vec3::Y * plan::HATCH);
                 (Some(up), Act::Point(up))
             } else if near || shown {
-                // An open hand, up and out, at the height of a shoulder. It moves, as one does that is waiting.
+                // An open hand, up and close to its sleeve. It moves, as one does that is waiting.
                 let across = (now.eye - palm)
                     .with_y(0.0)
                     .normalize_or(Vec3::Z)
                     .cross(Vec3::Y);
-                let waves = across * 0.13 * (time * 2.5).sin();
-                (Some(now.eye), Act::Point(palm + Vec3::Y * 0.34 + waves))
+                let at = palm + across * 0.06 * (time * 2.5).sin();
+                (Some(now.eye), Act::Take { left: false, at })
             } else {
                 // Still at it: that is how one did the stair.
                 (Some(plan::stair(5).0), Act::Rest)
+            }
+        }
+        Part::Rings => {
+            let beat = (time * 0.10).fract();
+            if now.clock.knows()[0] {
+                let to = now.shows().unwrap_or(plan::CLOCK + Vec3::Y * 3.0);
+                guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, to));
+                (
+                    Some(to),
+                    if beat < 0.6 {
+                        Act::Point(to)
+                    } else {
+                        Act::Rest
+                    },
+                )
+            } else if beat < 0.75 {
+                (Some(plan::KNOT), Act::Point(plan::KNOT))
+            } else {
+                (Some(now.eye), Act::Offer(plan::KNOT))
             }
         }
         Part::Conducts => {

@@ -183,7 +183,7 @@ fn the_wall_and_the_clock_say_more_to_whoever_is_stuck() {
     assert!(said(2, |t| t.strains = 1.0).1[2].starts_with("Step off the lid"));
     let (line, hints) = said(3, |_| {});
     assert_eq!(line, "Everybody is here. The clock is shut");
-    for thing in ["cord", "ball", "hand"] {
+    for thing in ["thick rope", "ball", "glove"] {
         assert!(hints[2].contains(thing), "{}", hints[2]);
     }
     assert!(
@@ -191,7 +191,34 @@ fn the_wall_and_the_clock_say_more_to_whoever_is_stuck() {
             .0
             .starts_with("It listens for a bell")
     );
-    assert!(said(3, |t| t.beside = true).1[2].starts_with("Press V"));
+    let (line, hints) = said(3, |t| t.beside = true);
+    assert!(line.ends_with("nothing to do on this side"), "{line}");
+    assert!(hints[2].starts_with("Press V"));
+}
+
+/// After every sound the line counts, and names what is left and nothing else.
+#[test]
+fn the_clock_names_what_it_still_listens_for() {
+    let names = ["bell", "board", "hand"];
+    let does = ["rope", "ball", "glove"];
+    for heard in 1..7_u32 {
+        let has = |k: usize| heard & (1 << k) != 0;
+        let (line, hints) = said(3, |t| {
+            for k in (0..3).filter(|k| has(*k)) {
+                t.clock.has_heard(k);
+            }
+        });
+        assert!(line.contains("It still listens for"), "{line}");
+        for k in 0..3 {
+            assert_eq!(line.contains(names[k]), !has(k), "{line} after {heard:b}");
+            assert_eq!(
+                hints[2].contains(does[k]),
+                !has(k),
+                "{} after {heard:b}",
+                hints[2]
+            );
+        }
+    }
 }
 
 /// The hook has an answer for every obvious try on the first night, and none after it.

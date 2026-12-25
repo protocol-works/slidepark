@@ -1,5 +1,6 @@
 //! Where the two steps go that the stair is short of: while somebody carries one of them, the edges of both gaps
-//! stand in the air as thin lines of light, and the gap that would take it now is the brighter one.
+//! stand in the air as thin lines of light, and the gap that would take it now is the brighter one. So does a pot in
+//! the empty holder on the tower while somebody carries the plant.
 
 use relic::prelude::*;
 
@@ -7,7 +8,7 @@ use super::lent;
 use super::plan::SLAB;
 use super::set::Set;
 use super::stair::{APEX, Stair};
-use super::state::{LENT, SLABS, Terminus, ease};
+use super::state::{LENT, Leaf, POT, SLABS, Terminus, ease};
 use crate::interact::kit::Parts;
 
 /// How far the light reaches in from the edges, in metres as the texture coordinates have them.
@@ -29,9 +30,33 @@ const PASSES: (f32, f32) = (0.8, 0.75);
 /// Seconds the light takes to come.
 const COMES: f32 = 0.25;
 
-/// The two gaps.
+/// The two gaps, and the pot that is not in its holder.
 pub struct Ghosts {
     nodes: [NodeId; 2],
+    pot: NodeId,
+}
+
+/// A pot of light as the plant stands in: its foot and its rim, and little between them.
+fn pot() -> Parts {
+    let mut parts = Parts::new();
+    let (low, high) = (-0.132_f32, 0.122);
+    parts.sheet(40, 12, |u, v| {
+        let a = u * std::f32::consts::TAU;
+        let (y, r) = (low + (high - low) * v, 0.084 + 0.060 * v);
+        (
+            Vec3::new(a.cos() * r, y, a.sin() * r),
+            [u, (y - low).min(high - y)],
+        )
+    });
+    parts
+}
+
+/// How bright that is now.
+fn wants_the_pot(now: &Terminus) -> f32 {
+    if now.lit != 2 || now.hatch != Leaf::Shut || !now.holds(POT) || now.strains > 0.0 {
+        return 0.0;
+    }
+    1.1 + 0.25 * (now.time * 1.6).sin()
 }
 
 /// A box of light the size of a step: every face from its edges in to the middle, and how far that is from the edge.
@@ -99,30 +124,36 @@ pub fn glows(now: &Terminus) -> [f32; 2] {
 
 impl Ghosts {
     pub fn new(set: &mut Set<'_>) -> Self {
-        let nodes = LENT.map(|_| {
-            set.scene.add(
+        let mut light = |parts: Parts, name: &str| {
+            let node = set.scene.add(
                 Mesh::from_shader(
-                    Geometry::custom(outline().mesh()),
+                    Geometry::custom(parts.mesh()),
                     ShaderMaterial::from_fragment(GHOST_WGSL)
                         .additive()
                         .with_depth_write(false)
                         .with_double_sided(true),
                 )
-                .with_name("terminus-step-gap")
+                .with_name(name)
                 .with_cast_shadow(false)
                 .with_receive_shadow(false)
                 .with_pickable(false),
-            )
-        });
+            );
+            set.scene.set_visible(node, false);
+            node
+        };
+        let nodes = LENT.map(|_| light(outline(), "terminus-step-gap"));
+        let pot = light(pot(), "terminus-hatch-gap");
         for (node, at) in nodes.into_iter().zip(lent::gaps()) {
             super::rig::place(set.scene, node, at, Quat::IDENTITY, Vec3::ONE);
-            set.scene.set_visible(node, false);
         }
-        Self { nodes }
+        Self { nodes, pot }
     }
 
     pub fn show(&self, scene: &mut Scene, now: &Terminus) {
-        for (node, glow) in self.nodes.into_iter().zip(glows(now)) {
+        let hangs = super::crane::pot(now);
+        super::rig::place(scene, self.pot, hangs.position, hangs.rotation, Vec3::ONE);
+        let pot = (self.pot, wants_the_pot(now));
+        for (node, glow) in self.nodes.into_iter().zip(glows(now)).chain([pot]) {
             scene.set_visible(node, glow > 0.0);
             if let Some(shader) = scene.shader_mut(node) {
                 shader.uniforms[0][0] = glow;

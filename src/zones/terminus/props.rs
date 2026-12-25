@@ -43,6 +43,11 @@ pub fn ball() -> Pose3 {
     Pose3::new(Vec3::new(-12.9, 0.2, 13.4), Quat::from_rotation_z(0.4))
 }
 
+/// And where on the third visit: before whoever arrives, from where it rolls to the tower as soon as that is down.
+pub fn rolls() -> Pose3 {
+    Pose3::new(Vec3::new(-14.9, 0.2, 2.3), Quat::from_rotation_z(0.4))
+}
+
 /// The plant on the hatch: up is out of the wall there.
 pub fn pot() -> Pose3 {
     Pose3::new(
@@ -202,7 +207,7 @@ pub fn furnish(
         wrong: "",
         rest: Pose3::new(at, stood.rotation),
         focus: at,
-        radius: 0.42,
+        radius: 0.6,
     };
     let effects = pot_here
         .iter()
@@ -231,7 +236,7 @@ pub fn furnish(
                 name: "hand",
                 verb: "Clap",
                 focus: super::people::PALMS[0],
-                radius: 0.30,
+                radius: 0.55,
                 step: CLAPPED,
                 hold: 0.0,
                 wheel: None,
@@ -241,23 +246,31 @@ pub fn furnish(
                 name: "hand",
                 verb: "Clap",
                 focus: super::people::PALMS[1],
-                radius: 0.30,
+                radius: 0.55,
                 step: state::SHOOK,
                 hold: 0.0,
                 wheel: None,
                 parts: Vec::new(),
             },
         ],
-        toys: vec![Toy {
-            name: "bell cord",
+        // The cord under the roof, and the rope of the pole, which rings the same bell on the last visit: at its knot
+        // and where it hangs lowest.
+        toys: [
+            ("bell cord", CORD, 0.5, cord),
+            ("bell rope", KNOT + Vec3::Y * 0.12, 0.75, knot),
+            ("bell rope", plan::SLACK, 0.7, knot),
+        ]
+        .map(|(name, focus, radius, part)| Toy {
+            name,
             verb: "Pull",
-            focus: CORD,
-            radius: 0.26,
-            parts: vec![cord],
+            focus,
+            radius,
+            parts: vec![part],
             states: 1,
             start: 0,
             wheel: None,
-        }],
+        })
+        .to_vec(),
         // The whole of it counts, from one end to the other.
         marks: [0.0, -0.58, 0.58]
             .map(|x| Mark {
@@ -278,7 +291,8 @@ pub fn furnish(
             apart: true,
             stays_grey: true,
             reach: Some(3.1),
-            grasp: 0.12,
+            grasp: 0.2,
+            bulky: 0.12,
             ..FilmSet::default()
         }),
         puzzle: puzzle(),

@@ -20,10 +20,10 @@ impl Terminus {
     pub(super) fn tells(&self, acts: &mut Acts) {
         let (line, hints) = match self.lit {
             _ if self.alone() => (
-                "Nobody is here yet",
+                "Nobody is here yet. There is nothing to do on this side",
                 [
                     "It is the first night again, and nothing rings.",
-                    "Everybody else is on the other side of the diamond.",
+                    "Everybody and everything is on the other side of the diamond.",
                     "Press V.",
                 ],
             ),
@@ -321,7 +321,7 @@ impl Terminus {
             return (
                 "Nothing stands on the lid any more. It is heavy, though",
                 [
-                    "So is the plant.",
+                    "So is the plant. Behind the lid there is a slide.",
                     "The empty holder beside the lid hangs on the same rope as the lid.",
                     up,
                 ],
@@ -331,9 +331,10 @@ impl Terminus {
             return (
                 self.waters(),
                 [
-                    "The plant stands on a lid.",
-                    "Beside the lid an empty holder hangs on a crane, and its rope goes to the lid.",
-                    "Press E at the plant, press E at the empty holder, then step off the lid.",
+                    "The plant stands on a lid, and behind the lid there is a slide.",
+                    "The plant belongs in the empty holder beside the lid: its rope pulls the lid open.",
+                    "Press E at the plant. Stand beside the lid, under the crane, press E at the holder and stay off \
+                     the lid.",
                 ],
             );
         }
@@ -368,39 +369,56 @@ impl Terminus {
                 ],
             );
         }
-        let line = match self.clock.answered() {
-            _ if self.here.min(self.clock.since()) > PATIENCE => {
-                "It listens for a bell, a board and a hand"
-            }
-            0 => "Everybody is here. The clock is shut",
-            1 => "A third of the clock is open",
-            2 => "Two thirds of the clock are open",
+        let knows = self.clock.knows();
+        // It counts, and names what is left: whatever it has heard already is out.
+        let line = match (self.clock.answered(), knows) {
+            (0, _) if self.here > PATIENCE => "It listens for a bell, a board and a hand",
+            (0, _) => "Everybody is here. The clock is shut",
+            (1, [_, false, false]) => "One third is open. It still listens for a board and a hand",
+            (1, [false, _, false]) => "One third is open. It still listens for a bell and a hand",
+            (1, [false, false, _]) => "One third is open. It still listens for a bell and a board",
+            (_, [false, true, true]) => "It is nearly open. It still listens for a bell",
+            (_, [true, false, true]) => "It is nearly open. It still listens for a board",
+            (_, [true, true, false]) => "It is nearly open. It still listens for a hand",
             _ => "The clock opens",
         };
-        // Whatever it has heard already is left out.
-        let last = match self.clock.knows() {
+        let last = match knows {
             [false, false, false] => {
-                "Pull the cord on the tram's rear platform, throw the ball at the flap board, press E at the raised hand."
+                "Pull the thick rope at the tram's end next to the shelter, throw the child's ball at the flap board, \
+                 press E at the raised yellow glove."
             }
             [true, false, false] => {
-                "Throw the ball at the flap board on the shelter, press E at the raised hand."
+                "Take the ball from the child with E and throw it at the flap board on the shelter. Press E at the \
+                 raised yellow glove."
             }
             [false, true, false] => {
-                "Pull the cord on the tram's rear platform, press E at the raised hand."
+                "Pull the thick rope at the tram's end next to the shelter. Press E at the raised yellow glove."
             }
             [false, false, true] => {
-                "Pull the cord on the tram's rear platform, throw the ball at the flap board."
+                "Pull the thick rope at the tram's end next to the shelter. Throw the child's ball at the flap board."
             }
-            [true, true, false] => "Press E at the hand somebody in pink holds up.",
-            [true, false, true] => "Throw the ball at the flap board on the shelter.",
-            [false, true, true] => "Pull the cord on the tram's rear platform.",
+            [true, true, false] => {
+                "Walk up to the girl by the arches and press E at her raised yellow glove."
+            }
+            [true, false, true] => {
+                "Take the ball from the child with E and throw it at the flap board on the shelter."
+            }
+            [false, true, true] => "Pull the thick rope at the tram's end next to the shelter.",
             [true, true, true] => "Wait until the clock has struck, and walk in.",
         };
         (
             line,
             [
-                "The clock is shut, and listening.",
-                "A bell, a board of flaps and a hand.",
+                if self.clock.count() == 0 {
+                    "Three people here show it what it waits for."
+                } else {
+                    "Somebody here points at what it still waits for."
+                },
+                if knows[2] {
+                    "The tram has a bell, and the shelter a board of flaps."
+                } else {
+                    "The tram has a bell, the shelter a board of flaps, and one of the bathers holds a hand up."
+                },
                 last,
             ],
         )
@@ -467,7 +485,13 @@ impl Terminus {
         let empty = !self.held.contains(&true);
         if self.lit == 2 && self.hatch == Leaf::Shut && self.strains == 0.0 && empty {
             let holder = super::third::holder(0.0);
-            say("holder", "Empty, and it sways.", holder, 0.42, 2.4);
+            say(
+                "holder",
+                "Empty. Something heavy belongs in it.",
+                holder,
+                0.6,
+                3.1,
+            );
         }
     }
 }

@@ -5,12 +5,9 @@
 
 use relic::prelude::*;
 
-use super::people::OFFERS;
 use super::plan;
-use super::state::{BALL, CORD, SHOOK, Terminus, ease};
-use crate::interact::fall::Fall;
-use crate::interact::film::{Acts, Drive, Facts};
-use crate::interact::spec::Pose3;
+use super::state::{SHOOK, Terminus, ease};
+use crate::interact::film::{Acts, Facts};
 
 /// What it goes by: the bell, the board and the hand.
 pub const SOUNDS: usize = 3;
@@ -80,6 +77,15 @@ impl Thirds {
         news
     }
 
+    /// As if it had heard sound `k` long ago.
+    #[cfg(test)]
+    pub fn has_heard(&mut self, k: usize) {
+        self.hears(k);
+        for heard in self.heard.iter_mut().flatten() {
+            heard.0 += 5.0;
+        }
+    }
+
     /// How far each third of the iris is open.
     pub fn open(&self) -> [f32; SOUNDS] {
         let mut open = [0.0; SOUNDS];
@@ -118,11 +124,7 @@ impl Thirds {
 
     /// The first of the sounds it has not heard, and where that is made.
     pub fn next(&self) -> Option<Vec3> {
-        let at = [
-            plan::CORD + Vec3::Y * 0.6,
-            super::shelter::BOARD,
-            super::people::PALMS[1],
-        ];
+        let at = [plan::KNOT, super::shelter::BOARD, super::people::PALMS[1]];
         (self.heard.iter().zip(at)).find_map(|(heard, at)| heard.is_none().then_some(at))
     }
 }
@@ -138,30 +140,6 @@ impl Terminus {
             self.clock.since() > 2.2
         };
         self.clock.next().filter(|_| late)
-    }
-
-    /// Where the ball is while the child has it: on two hands held out.
-    fn on_hands() -> Vec3 {
-        let way = (super::shelter::BOARD - OFFERS)
-            .with_y(0.0)
-            .normalize_or(Vec3::X);
-        OFFERS + way * 0.36 + Vec3::Y * 1.05
-    }
-
-    /// The child has the ball for as long as nobody has taken it. On the first night it lies there.
-    pub fn offers(&self, facts: &Facts<'_>, acts: &mut Acts) {
-        if self.taken(BALL) || !(self.arrives(0.02) || self.since == 0.0) {
-            return;
-        }
-        let there = (facts.items.get(BALL)).map_or(Quat::IDENTITY, |ball| ball.pose.rotation);
-        let (at, fall) = if self.alone() {
-            (OFFERS.with_y(0.2), Fall::down(1.0))
-        } else {
-            (Self::on_hands(), Fall::nowhere())
-        };
-        acts.fall(BALL, fall);
-        acts.drives.push((BALL, Drive::To(Pose3::new(at, there))));
-        acts.drives.push((BALL, Drive::Free(Vec3::ZERO)));
     }
 
     /// `struck` says whether something has just hit the flap board.
@@ -184,7 +162,7 @@ impl Terminus {
             acts.cue("terminus-stroke", heart, 0.9);
             acts.cue("terminus-iris", heart, 0.9);
         }
-        for (k, heard) in [facts.used == Some(CORD), struck, facts.is_done(SHOOK)]
+        for (k, heard) in [facts.used.is_some(), struck, facts.is_done(SHOOK)]
             .into_iter()
             .enumerate()
         {

@@ -142,6 +142,8 @@ pub const DOWN: Vec3 = Vec3::new(-2.15, 2.12, 4.35);
 /// somebody without a head can reach.
 pub const CLEAT: Vec3 = Vec3::new(-1.24, 2.64, 5.40);
 pub const KNOT: Vec3 = Vec3::new(-1.27, 2.10, 5.44);
+/// Where the rope hangs before the platform once the pole is down.
+pub const SLACK: Vec3 = Vec3::new(-1.72, 1.05, 4.90);
 
 /// The hinge of the basket over the first mouth, the edge its chain is made fast to when it is shut,
 /// and how long that chain is.

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The last two visits to Terminus after somebody played them who knew nothing about them. On the third the diamond is
+  felt at once: down is somewhere else, and a beach ball before one's feet rolls off to the tower and lies on it. The
+  tower's front takes whoever walks at it, the first time and all along that side, the plant can be taken by its leaves
+  from three metres off, and a pot of light stands in the empty holder for whoever carries it. The gardener makes room.
+  On the last the thick rope of the pole rings the bell as well as the cord does, and the conductor stands there and
+  points at it. The child holds the beach ball until somebody takes it with E, and has it again when it is lost, and the
+  girl by the arches holds her hand up until it is clapped, which goes with a ball under one's arm, too. The line with
+  what there is to do counts and names what the clock still listens for. The landing ends at a railing behind the tram.
 - The first two visits to Terminus after somebody played them who knew nothing about them. Whoever carries one of the two
   missing steps sees where they go: the edges of both gaps stand in the stair as thin lines of light. A step that is let
   go of or thrown anywhere near, from beside the stair, from below or on it, goes into the gap, and there is a prompt for

@@ -14,7 +14,7 @@ const AFLOAT: f32 = 0.32;
 const THERE: f32 = 0.35;
 
 /// Puts item `index` back to `pose`, whichever year is on show, and lets it be there.
-fn put(index: usize, pose: Pose3, acts: &mut Acts) {
+pub(super) fn put(index: usize, pose: Pose3, acts: &mut Acts) {
     acts.drives.push((index, Drive::To(pose)));
     acts.drives.push((index, Drive::Free(Vec3::ZERO)));
 }
@@ -23,8 +23,8 @@ impl Terminus {
     /// How things fall for whoever picks `index` up now.
     fn falls(&self, index: usize) -> Fall {
         if self.wall || self.lit == 2 && self.beside {
-            // Down is towards the tower.
-            Fall::new(Vec3::Z, 1.0)
+            // Down is towards the tower. The ball is light, and one sees it go there.
+            Fall::new(Vec3::Z, if index == BALL { 0.5 } else { 1.0 })
         } else if self.beside && self.lit == 0 && !SLABS.contains(&index) {
             Fall::up(AFLOAT)
         } else if self.stopped() {
@@ -67,9 +67,12 @@ impl Terminus {
         if self.fresh && self.lit == 2 {
             // It may have gone up with the basket.
             acts.fall(BALL, Fall::down(1.0));
-            put(BALL, super::props::ball(), acts);
+            put(BALL, super::props::rolls(), acts);
         }
         self.untouched(facts, acts);
+        if !self.fresh {
+            self.goes_to_the_tower(facts, acts);
+        }
         for (n, index) in SLABS.into_iter().enumerate() {
             if had[index] && !self.held[index] {
                 self.lets_go_of(n, facts, acts);

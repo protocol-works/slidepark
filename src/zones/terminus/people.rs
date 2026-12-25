@@ -11,8 +11,8 @@ use crate::zones::guests::summer::{Bottom, Outfit, Top};
 
 /// Where the one in pink holds up a hand, on the third visit and on the last.
 pub const PALMS: [Vec3; 2] = [
-    Vec3::new(-15.36, 1.56, 11.62),
-    Vec3::new(-20.03, 1.56, 13.96),
+    Vec3::new(-15.40, 1.64, 11.83),
+    Vec3::new(-20.20, 1.64, 14.09),
 ];
 
 const WHITE: u32 = 0xf2eee4;
@@ -52,6 +52,8 @@ const PINK: Outfit = shirt(0xf2a8b4, None, Bottom::Trousers(0xd89aa8))
 pub enum Part {
     /// The conductor, who would like to pull the rope and is a head too short.
     Conducts,
+    /// The conductor once more, on the last visit, beside the rope of the bell.
+    Rings,
     /// Under the first arch, showing where the slide is, and in the sea what might open it.
     Points,
     /// On the bench in the waiting room, the feet against a step that belongs elsewhere.
@@ -282,7 +284,7 @@ pub fn roles() -> Vec<Role> {
             1.0,
         ),
         (
-            wonders(-8.6, 2.6),
+            (Part::Rings, v(-2.75, 6.2), v(-9.0, 5.4)),
             Outfit::new(Top::Uniform(0x2c3a5c), Bottom::Trousers(0x2c3a5c)),
             1.0,
         ),

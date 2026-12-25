@@ -50,8 +50,9 @@ pub const HANDS: [(u32, u8); 2] = [(1, 2), (2, 3)];
 /// The rope of the pole, by fixture.
 pub const PULL: usize = 0;
 
-/// What can be used.
-pub const CORD: usize = 0;
+/// What rings the bell: the cord comes first, and then the rope of the pole at two places, which only does it on the last
+/// visit.
+const ROPES: u32 = 0b110;
 
 /// What can be hit: the flap board, in three parts from one end to the other.
 pub const FLAPS: std::ops::Range<usize> = 0..3;
@@ -183,8 +184,9 @@ pub struct Terminus {
     pub(super) lies: [Lies; 2],
     /// The gap that would take the one in somebody's hands now.
     pub gap: Option<usize>,
-    /// What was said once: that somewhere is not a gap, and that nothing stays in one while time goes on.
-    pub(super) told: [bool; 2],
+    /// What was said once: that somewhere is not a gap, that nothing stays in one while time goes on, and that
+    /// down is elsewhere.
+    pub(super) told: [bool; 3],
     /// Whether the stair has been whole before somebody's eyes, and how often it was missed.
     pub leapt: bool,
     /// Seconds somebody has seen it whole for, this time, and whether they have stopped it in its moment before.
@@ -256,7 +258,7 @@ impl Default for Terminus {
             slabs: [Slab::Loose; 2],
             lies: Lies::at_home(),
             gap: None,
-            told: [false; 2],
+            told: [false; 3],
             leapt: false,
             watched: 0.0,
             stood: false,
@@ -474,7 +476,9 @@ impl Machine for Terminus {
         let hands = (HANDS.into_iter())
             .filter(|(_, night)| *night != self.lit)
             .fold(0, |mask, (hand, _)| mask | 1 << hand);
-        (acts.early, acts.absent_toys, acts.absent_fixtures) = (absent, absent, absent | hands);
+        let ropes = if self.lit < 3 { ROPES } else { 0 };
+        (acts.early, acts.absent_toys, acts.absent_fixtures) =
+            (absent, absent | ropes, absent | hands);
         acts.footing = match (self.lit, self.beside, self.wall) {
             (0, true, _) => Footing::water().sinking(SINKS),
             // Air that stands still is thick: nobody jumps over the gap a missing step leaves.
@@ -539,7 +543,7 @@ impl Machine for Terminus {
                 }
             }
             _ => {
-                self.offers(facts, acts);
+                self.offers(dt, facts, acts);
                 if !alone {
                     self.last(dt, facts, struck, acts);
                 }
@@ -548,7 +552,7 @@ impl Machine for Terminus {
                 }
             }
         }
-        if facts.used == Some(CORD) {
+        if facts.used.is_some() {
             self.bell = 0.0;
             acts.cue("terminus-bell", plan::CORD, 0.9);
             let over = Hangs::on(self.lit, self.here).over(plan::CORD);

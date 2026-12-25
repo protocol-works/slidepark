@@ -396,7 +396,11 @@ impl Rig {
                 * Quat::from_rotation_x(-knocks)
                 * Quat::from_rotation_z(0.05 * (now.time * 1.1).sin()),
             // It comes down with the hand that pulls at it.
-            Vec3::new(1.0, 1.0 + 0.55 * now.tug.gives(), 1.0),
+            Vec3::new(
+                1.0,
+                1.0 + 0.55 * now.tug.gives().max(0.3 * (-now.bell * 4.0).exp()),
+                1.0,
+            ),
         );
     }
 
