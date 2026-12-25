@@ -10,6 +10,7 @@
 mod boat;
 mod cast;
 mod cone;
+mod crown;
 mod deck;
 mod desk;
 mod drum;
@@ -49,8 +50,8 @@ use crate::neon::{Neon, Turns};
 use crate::shared::Shared;
 use crate::vision::without_ghosts;
 use crate::zone::{
-    BakeSpec, BakedLights, BuildCtx, BuildResult, Collider, Exit, Pose, Shot, Zone, blank_scene,
-    yaw_towards,
+    BakeSpec, BakedLights, BuildCtx, BuildResult, Chute, Collider, Exit, Gate, Pose, Shot, Zone,
+    blank_scene, yaw_towards,
 };
 
 use mats::{Mats, Works};
@@ -80,6 +81,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let deck = deck::build(&mut works, ctx, heads)?;
     let slide = slide::build(&mut works);
     let echo = echo::build(&mut works, deck.paper);
+    let missed = crown::missed(&mut works);
     let boat = boat::build(&mut works, deck.paper);
     let tunnel = tunnel::build(&mut works, ctx)?;
     let cone = cone::build(&mut works);
@@ -107,6 +109,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     exit.trigger_center.z = WAY_OUT.z - 0.36;
     exit.trigger_half.z = 0.60;
     let mut zone = Zone::new(scene, arrival, exit);
+    // One rides out through the slide that is there, and comes in straight along the axis of its tube, up to its
+    // brass lip.
+    zone.ways_out = vec![Gate::Chute(slide::way_out())];
+    let lip = ARRIVAL + Vec3::new(0.0, 1.0, 1.35);
+    zone.way_in = Some(Gate::Chute(Chute::new(vec![lip + Vec3::Z * 1.5, lip])));
     zone.colliders = solids;
     zone.baked = baked;
     zone.bake = BakeSpec::default()
@@ -136,6 +143,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         deck.draw(scene, &room, &heads);
         slide.draw(scene, &room);
         echo.draw(scene, &room);
+        missed.draw(scene, &room);
         boat::draw(boat, scene, &room);
         tunnel::draw(tunnel, scene, &room);
         cone.draw(scene, &room);

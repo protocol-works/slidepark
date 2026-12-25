@@ -46,7 +46,10 @@ fn somebody(p0: vec2<f32>, up: f32, t: f32) -> f32 {
     d = both(d, limb(p, vec2<f32>(0.0, 0.30), vec2<f32>(0.0, 0.16), 0.050, 0.075));
     d = both(d, limb(p, vec2<f32>(0.0, 0.12), vec2<f32>(0.0, -0.30), 0.175, 0.165));
     d = both(d, limb(p, vec2<f32>(0.0, 0.13), vec2<f32>(0.15, 0.12), 0.06, 0.062));
-    d = both(d, limb(p, vec2<f32>(0.10, -0.36), vec2<f32>(0.17, -0.52), 0.11, 0.08));
+    // Their legs lie before them: from behind one sees what they sit on, and the edge of the trough round it.
+    d = both(d, limb(p, vec2<f32>(0.0, -0.36), vec2<f32>(0.13, -0.38), 0.135, 0.115));
+    let trough = abs(length(p0 - vec2<f32>(0.0, 0.30)) - 0.83) - 0.022;
+    d = min(d, max(trough, p0.y - 0.06));
     let sway = 0.10 * sin(t * 2.6 + side * 0.8);
     let elbow = mix(vec2<f32>(0.33, -0.08), vec2<f32>(0.38, 0.30), up);
     let hand = mix(vec2<f32>(0.40, -0.34), vec2<f32>(0.34 + sway, 0.64), up);

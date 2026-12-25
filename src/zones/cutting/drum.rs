@@ -218,6 +218,9 @@ fn gate(works: &mut Works<'_>) {
     let mut brass = Parts::new();
     let mut gilt = Parts::new();
     let mut black = Parts::new();
+    // What the sun falls on along the way in: the edge of a film again, but of black iron, or it would outshine
+    // the picture, with holes in it between two strips of gilt.
+    let (mut edge, mut holes, mut strips) = (Parts::new(), Parts::new(), Parts::new());
     for (x, side) in [(GATE.0, -1.0_f32), (GATE.1, 1.0)] {
         for (step, (wide, deep)) in [(0.16, 0.95), (0.18, 0.75), (0.22, 0.55)]
             .into_iter()
@@ -234,12 +237,29 @@ fn gate(works: &mut Works<'_>) {
                 LEVEL,
             );
         }
-        // What the sun falls on along the way in is black iron, or it would outshine the picture.
-        black.cuboid(
+        edge.cuboid(
             Vec3::new(0.012, GATE.2, 0.975),
             Vec3::new(x, GATE.2 * 0.5, 0.18),
             LEVEL,
         );
+        for off in [-0.40, 0.40] {
+            strips.cuboid(
+                Vec3::new(0.020, GATE.2, 0.03),
+                Vec3::new(x, GATE.2 * 0.5, 0.18 + off),
+                LEVEL,
+            );
+        }
+        for k in 0..24 {
+            let y = 0.24 + 0.30 * k as f32;
+            for off in [-0.27, 0.27] {
+                holes.block(
+                    Vec3::new(0.018, 0.14, 0.10),
+                    0.008,
+                    Vec3::new(x, y, 0.18 + off),
+                    LEVEL,
+                );
+            }
+        }
         let (a, b) = (x, x + side * 0.8);
         works.solid(
             Vec3::new(a.min(b), 0.0, -0.3),
@@ -295,4 +315,17 @@ fn gate(works: &mut Works<'_>) {
     works.fix(brass, m.brass, "cutting-gate");
     works.fix(gilt, m.gilt, "cutting-gate-gilt");
     works.fix(black, m.iron, "cutting-gate-iron");
+    let iron = m.iron.with_color_hex(0x3a3532);
+    works.fix(edge, iron, "cutting-gate-edge");
+    for (parts, look, name) in [
+        (strips, m.gilt, "cutting-gate-strips"),
+        (
+            holes,
+            StandardMaterial::from_hex(0x0c0a09),
+            "cutting-gate-holes",
+        ),
+    ] {
+        let node = works.trinket(parts, look, name);
+        works.unshaded(node);
+    }
 }

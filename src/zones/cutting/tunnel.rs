@@ -9,17 +9,20 @@ use relic::prelude::*;
 use super::echo::dye;
 use super::mats::{Works, glows};
 use super::plan::ease;
-use super::slide::{BORE, LONG, bore};
+use super::slide::{BORE, FILMED, LONG, bore};
 use super::splash::HIDDEN;
 use super::state::Cutting;
 use crate::assets::TexKind;
 use crate::interact::kit::Parts;
 use crate::zone::{BuildCtx, BuildResult};
 
-/// How many rings there are, how wide each of them is, and how far apart.
-const RINGS: usize = 24;
+/// How many rings there are, how wide each of them is, and how far apart. The last is where the rider leaves the
+/// slide: the ride goes on with film of its own.
+const RINGS: usize = (FILMED / APART) as usize;
 const WIDE: f32 = 0.60;
 const APART: f32 = 0.625;
+/// How far inside the bore they are: inside the lining of the ride's first bend as well, which lies in it.
+const WITHIN: f32 = 0.085;
 /// Seconds from one lighting up to the next, and for each.
 const NEXT: f32 = 0.27;
 const RISES: f32 = 1.4;
@@ -33,7 +36,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeI
     ring.sheet(56, 2, |u, v| {
         let (s, c) = (u * TAU).sin_cos();
         // It bends in a little at both edges, as film does.
-        let r = BORE - 0.036 - 0.008 * (2.0 * v - 1.0).powi(2);
+        let r = BORE - WITHIN - 0.008 * (2.0 * v - 1.0).powi(2);
         // Eight pictures round, of one of the four strips on the sheet.
         // It lies about its own middle, so that it keeps to the bend and under the water.
         (
@@ -41,7 +44,7 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeI
             [u * 2.0, 0.25 * v],
         )
     });
-    let look = glows(works.scene, map, 1.0).with_roughness(0.3);
+    let look = glows(works.scene, map, 1.0).with_roughness(0.65);
     Ok(works.scene.add_instanced_mesh(
         InstancedMesh::new(Geometry::custom(ring.mesh()), look, RINGS)
             .with_name("cutting-tunnel")

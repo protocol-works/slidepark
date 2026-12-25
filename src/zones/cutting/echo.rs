@@ -9,11 +9,12 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
+use super::crown::sheet_of_it;
 use super::deck::{airbed, sheet_of_paper};
 use super::gust::{self, HATS, PAGES};
 use super::mats::Works;
 use super::plan::{Bay, LEDGE, WAY_OUT, ease};
-use super::splash::{HIDDEN, sheet_of_it};
+use super::splash::HIDDEN;
 use super::state::Cutting;
 use super::take::{self, ENTRY};
 use super::{fittings, tower};
@@ -218,7 +219,8 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     let pages = [(0.60, 0.36), (0.34, 0.30)].map(|(dense, glow)| {
         many(
             sheet_of_paper(4, 3),
-            gel(paper, dense, glow, 0.7),
+            // Each side has a print of its own, and nobody reads one through the other.
+            gel(paper, dense, glow, 0.7).with_double_sided(false),
             PAGES * FLUTTERS / 2,
             "cutting-flutters",
             false,
@@ -241,7 +243,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial) -> Echo {
     let keys = many(brass, gold, KEYS * WAYS, "cutting-keys", false);
     let beds = many(
         airbed(16, 8),
-        gel(StandardMaterial::from_hex(0xffffff), 0.34, 0.28, 0.6),
+        gel(cloth, 0.34, 0.28, 0.6),
         BEDS,
         "cutting-beds",
         true,
@@ -445,16 +447,9 @@ impl Echo {
             let apart = room.apart(ENTRY);
             let grows = grows * ease(apart - 1.35 * wide * grows, 0.0, 0.9);
             let size = Vec3::new(wide, high * 0.55, wide) * grows;
-            // The last of them stands in for the one that the airbed has nothing to lie on without.
-            let missed = if slot + 1 == CROWNS {
-                room.missed()
-            } else {
-                0.0
-            };
-            let whole = Vec3::splat(ease(apart - 1.9, 0.0, 0.6));
             Some((
-                Pose3::new(ENTRY + Vec3::Y * up, turn.slerp(Quat::IDENTITY, missed)),
-                size.lerp(whole, missed),
+                Pose3::new(ENTRY + Vec3::Y * up, turn),
+                size,
                 0.15 + 0.8 * (1.0 - k),
             ))
         });

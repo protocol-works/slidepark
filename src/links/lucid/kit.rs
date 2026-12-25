@@ -151,6 +151,8 @@ pub fn light_mouths(scene: &mut Scene, mouths: [Vec3; 2]) {
             material.roughness_map = None;
             material.roughness = 0.80;
             material.normal_scale = 0.25;
+            // Its grain runs round it, and is not drawn out along it.
+            material.uv_scale = [1.0, 6.0];
         }
     }
 }

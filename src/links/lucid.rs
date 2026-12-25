@@ -40,6 +40,9 @@ use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, blank_
 
 /// The gelcoat at both ends of every one of them, sRGB.
 const ENDS: u32 = 0x8f86b8;
+/// That of the slide in the picture of the Cutting Room, and of the tube into its drum.
+const CORAL: u32 = 0xe08a70;
+const TEAL: u32 = 0x5f9c98;
 /// How much of a plain ride at either end has that colour, as a fraction of its length. One with an open
 /// stretch has its own colour where the roof stops, and nowhere else.
 const END: f32 = 0.25;
@@ -59,7 +62,8 @@ fn style() -> TubeStyle {
         glow_warmth: 0.4,
         litter: 0.0,
         patches: 0.0,
-        radial_segments: 28,
+        // Their ends are seen against the light: with fewer they have corners.
+        radial_segments: 56,
         section_len: 3.0,
         sun_color: [1.0, 0.94, 0.88],
         lamps: true,
@@ -87,8 +91,9 @@ struct Hand {
 struct Ride {
     /// Its course between the two straights.
     middle: fn(Course) -> Course,
-    /// The gelcoat in its middle, sRGB.
+    /// The gelcoat in its middle, sRGB, and at its two ends, if the rooms there have another than [`ENDS`].
     color: u32,
+    ends: (u32, u32),
     /// Pictures for the playthrough, as fractions of its length.
     marks: &'static [(f32, &'static str)],
     /// The stretch without a roof, as fractions of its length.
@@ -118,16 +123,20 @@ fn ends(
     rail: &Rail,
     style: &TubeStyle,
     bare: (f32, f32),
+    colors: (u32, u32),
 ) -> BuildResult<()> {
     let length = rail.length();
-    for (from, to) in [(0.0, bare.0 * length), (bare.1 * length, length)] {
+    for (from, to, color) in [
+        (0.0, bare.0 * length, colors.0),
+        (bare.1 * length, length, colors.1),
+    ] {
         const POINTS: u32 = 40;
         let points = (0..=POINTS)
             .map(|k| rail.position(from + (to - from) * k as f32 / POINTS as f32))
             .collect();
         let part = Rail::from_curve(&CatmullRomCurve::new(points), 0.3);
         add_tube(scene, ctx, &part, style, &|_, _| Section {
-            color: ENDS,
+            color,
             form: Form::Closed,
         })?;
         // The tube builder shuts both ends of what it lays; this one is open.
@@ -167,8 +176,10 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
     let plan = |mid: f32| Section {
         color: if (own.0..own.1).contains(&(mid / length)) {
             ride.color
+        } else if mid < 0.5 * length {
+            ride.ends.0
         } else {
-            ENDS
+            ride.ends.1
         },
         form: match ride.open {
             Some((from, to)) if (from..to).contains(&(mid / length)) => Form::Open,
@@ -176,7 +187,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
         },
     };
     if let Some(bare) = ride.bare {
-        ends(&mut scene, ctx, &rail, &style, bare)?;
+        ends(&mut scene, ctx, &rail, &style, bare, ride.ends)?;
     } else {
         add_tube(&mut scene, ctx, &rail, &style, &|_, mid| plan(mid))?;
     }
@@ -212,7 +223,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             .collect(),
         bore: Some(Bore {
             style,
-            colors: (ENDS, ENDS),
+            colors: ride.ends,
             gaze: ride.gaze,
             signs: None,
         }),
@@ -257,6 +268,7 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
                 .arc(14.0, 60.0, 1.4)
         },
         color: 0x3f5f9c,
+        ends: (ENDS, ENDS),
         marks: &[
             (0.120, "star-tube"),
             (0.196, "it-rings"),
@@ -365,6 +377,7 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
                 .straight(7.0, 0.6)
         },
         color: 0x3f7f9c,
+        ends: (ENDS, ENDS),
         marks: &[
             (0.095, "her-throat"),
             (0.135, "her-heart"),
@@ -440,6 +453,8 @@ pub(super) fn terminus_to_cutting(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
         middle: vortex::course,
         color: 0x5b5682,
+        // The tube that one comes out of into the drum.
+        ends: (ENDS, TEAL),
         marks: vortex::MARKS,
         open: Some(vortex::OPEN),
         bare: None,
@@ -464,6 +479,8 @@ pub(super) fn cutting_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
         middle: projector::course,
         color: ENDS,
+        // The slide of the afternoon that one gets into.
+        ends: (CORAL, ENDS),
         marks: projector::MARKS,
         open: None,
         bare: Some(projector::BARE),
@@ -488,6 +505,7 @@ pub(super) fn terminus_to_yous(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
         middle: rope::course,
         color: ENDS,
+        ends: (ENDS, ENDS),
         marks: rope::MARKS,
         open: None,
         bare: Some(rope::BARE),
@@ -512,6 +530,7 @@ pub(super) fn yous_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
         middle: spiral::course,
         color: ENDS,
+        ends: (ENDS, ENDS),
         marks: spiral::MARKS,
         open: None,
         bare: Some(spiral::BARE),

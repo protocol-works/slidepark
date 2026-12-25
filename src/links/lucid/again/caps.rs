@@ -270,7 +270,12 @@ fn skin(kind: Kind) -> Texture2D {
                 let long = smooth(0.18, 0.62, blade(u * many));
                 let short = smooth(0.18, 0.62, blade(u * many + 0.5));
                 let depth = long * (1.0 - (1.0 - short) * smooth(0.35, 0.5, out));
-                deep.lerp(edge, 0.15 + 0.85 * depth) * (0.88 + 0.2 * grain)
+                // They run down onto the stem, and take its colour there.
+                let runs = if kind == Kind::Gold { 0.42 } else { 0.16 };
+                let down = smooth(runs, 0.0, out);
+                deep.lerp(edge, 0.15 + 0.85 * depth)
+                    .lerp(upper, down * (0.45 + 0.55 * depth.max(down)))
+                    * (0.88 + 0.2 * grain)
             } else {
                 let up = (v - 0.82) / 0.18;
                 let fibres = noise(u * 90.0, up * 4.0, salt + 6);
@@ -293,6 +298,8 @@ fn mushroom(kind: Kind, round: u16) -> MeshData {
 /// Those `parts` of it: 0 is the stem, 1 the gills, and 2 the cap.
 fn shape(kind: Kind, round: u16, parts: std::ops::Range<usize>) -> MeshData {
     let (deep, often) = kind.sags();
+    // Where the gills begin. Were they to hang unevenly there, light would come in between them and the stem.
+    let root = kind.line()[1][0].0;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for (part, line) in kind.line().into_iter().enumerate() {
         if !parts.contains(&part) {
@@ -310,7 +317,7 @@ fn shape(kind: Kind, round: u16, parts: std::ops::Range<usize>) -> MeshData {
                 let sags = if part == 0 {
                     0.0
                 } else {
-                    deep * (r / 0.42).powi(2)
+                    deep * ((r - root) / (0.42 - root)).max(0.0).powi(2)
                         * ((t * TAU * often).sin() + 0.4 * (t * TAU * 2.0 + 1.0).sin())
                 };
                 let out = Vec3::new(cos, 0.0, sin);

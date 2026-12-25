@@ -73,7 +73,26 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let beside = smoothstep(4.5, 1.8, distance(scene.camera_pos.xyz, p));
     let light = mix(pow(threads, 2.0) * 0.8, 0.06 + 0.20 * threads, beside);
     let c = vec3<f32>(0.020, 0.150, 0.150) * (0.5 + 0.6 * within) + vec3<f32>(0.30, 0.80, 0.66) * light * within;
-    return vec4<f32>(drowned(c, p), 0.94 * in.uv.y);
+    return vec4<f32>(drowned(c, p), 0.47 * in.uv.y);
+}
+"#;
+
+/// The outside of the last tube: the water swallows it long before it ends, as one would see from the trough that it
+/// leads nowhere. Uniform 0 = (how high the top of the sea is), 1 = its paint.
+const PIPE_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let p = in.world_pos;
+    let away = p - scene.camera_pos.xyz;
+    let far = length(away);
+    let n = normalize(in.world_normal);
+    let coat = model.custom[1].rgb * (0.75 + 0.35 * noise2(vec2<f32>(p.y * 2.3, p.x * 0.7 + p.z * 0.9)));
+    if (scene.camera_pos.y > model.custom[0].x) {
+        return vec4<f32>(veiled(coat * (0.05 + 0.10 * max(n.y, 0.0)), far), 1.0);
+    }
+    let keep = exp(-vec3<f32>(0.145, 0.052, 0.041) * max(far - 0.8, 0.0)) * smoothstep(26.0, 11.0, far);
+    let c = mix(water_colour(away / max(far, 0.01)), coat * daylight(p, n), keep);
+    return vec4<f32>(veiled(c, far), 1.0);
 }
 "#;
 
@@ -256,6 +275,34 @@ fn lining(scene: &mut Scene, rail: &Rail, mouth: f32) -> NodeId {
     scene.add(unseen(Geometry::custom(parts.mesh()), look, "sea-lining"))
 }
 
+/// The outside of the last tube, from its first ring to its end. The hidden bends know it by its name, and take its
+/// look (`links/join.rs`).
+fn pipe(scene: &mut Scene, rail: &Rail, dives: &Dives) {
+    const WIDE: f32 = 0.96;
+    let from = dives.mouth + 0.6;
+    let long = (rail.length() - from).max(0.1);
+    let mut parts = Parts::new();
+    parts.sheet(36, 24, |u, v| {
+        // The first row closes the front of it round the tube.
+        let (wide, v) = if v == 0.0 {
+            (0.86, 0.0)
+        } else {
+            (WIDE, (v * 24.0 - 1.0) / 23.0)
+        };
+        let s = from + long * v;
+        let (_, right, up) = rail.frame(s);
+        let a = (1.0 - u * 2.0) * PI;
+        let at = rail.position(s) + (right * a.sin() - up * a.cos()) * wide;
+        (at, [s, u])
+    });
+    let look = sunken(false, &[PIPE_WGSL])
+        .with_uniform(0, [dives.surface, 0.0, 0.0, 0.0])
+        .with_uniform_color_hex(1, 0x8f92b8, 1.0)
+        // The lid over the far end is seen from its back.
+        .with_double_sided(true);
+    scene.add(unseen(Geometry::custom(parts.mesh()), look, "sea-casing"));
+}
+
 /// Shoals in circles about a point, further off: how deep they lie under it, how wide they swim.
 fn far_shoals(scene: &mut Scene, school: &School, middle: Vec3) -> Vec<NodeId> {
     [(0.0, 20.0, SILVER), (-4.5, 9.0, BLUE)]
@@ -346,6 +393,7 @@ pub fn dress(
         sea.push(scene.add(unseen(light, look.clone(), "sea-threads")));
     }
     sea.push(lining(scene, rail, dives.mouth));
+    pipe(scene, rail, &dives);
     let vapour = Vapour::new(scene, rail, &dives);
 
     let school = School::new();
