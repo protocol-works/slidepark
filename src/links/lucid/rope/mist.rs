@@ -29,6 +29,11 @@ pub fn far(s: f32) -> f32 {
     )
 }
 
+/// Where the mist comes in again for the end, and how far the sea and the sky are to be seen through it all the same:
+/// one goes ashore in it, and not out of the world.
+const ASHORE: f32 = 150.0;
+const SEA: f32 = 31.0;
+
 /// Uniform 0 = (towards the sun, how far one sees), 1 = (what is far away, seconds).
 const DOME_WGSL: &str = r"
 fn hash21(p: vec2<f32>) -> f32 {
@@ -118,7 +123,7 @@ impl Mist {
             transform.position = at;
         }
         if let Some(shader) = scene.shader_mut(self.dome) {
-            shader.uniforms[0][3] = far;
+            shader.uniforms[0][3] = if s > ASHORE { far.max(SEA) } else { far };
             shader.uniforms[1][3] = time % 1024.0;
         }
         let mut fog = Fog::new(WHITE, 0.30 * far, 1.15 * far);

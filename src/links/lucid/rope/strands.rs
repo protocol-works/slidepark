@@ -168,10 +168,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let wet = smoothstep(0.35, 0.6, noise2(vec2<f32>(in.uv.y * 0.22 + lane * 5.0, 1.5)));
         c = over(c, vec3<f32>(1.25, 1.28, 1.24), smoothstep(0.009, 0.002, run) * wet * 0.42 * shown);
     }
-    // Dew at both ends, with the light behind it.
+    // Dew at both ends, with the light behind it. At the first nothing is to be seen through it yet; at the last it
+    // is thin and runs down, and the sea and the sun stay behind it.
     let grain = 0.6 * noise2(in.uv * vec2<f32>(60.0, 9.0));
-    let dew = max(smoothstep(model.custom[1].z, model.custom[1].z - 5.0, in.uv.y + grain), smoothstep(model.custom[1].w, model.custom[1].w + 5.0, in.uv.y - grain));
-    return over(c, vec3<f32>(0.80, 0.87, 0.89), dew * 0.97);
+    let first = smoothstep(model.custom[1].z, model.custom[1].z - 5.0, in.uv.y + grain);
+    let last = smoothstep(model.custom[1].w, model.custom[1].w + 5.0, in.uv.y - grain);
+    let runs = noise2(vec2<f32>(in.uv.y * 2.6, in.world_pos.y * 0.7)) * 0.6 + noise2(vec2<f32>(in.uv.y * 7.0, in.world_pos.y * 1.3)) * 0.4;
+    return over(c, vec3<f32>(0.80, 0.87, 0.89), max(first * 0.97, last * (0.28 + 0.34 * runs)));
 }
 ";
 
