@@ -92,7 +92,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     var light = vec3<f32>(0.0);
     let toward = max(dot(d, moon), 0.0);
     for (var i = 0; i < steps; i++) {
-        let s = near + (f32(i) + 0.25 + 0.5 * spot) * step;
+        let s = near + (f32(i) + 0.375 + 0.25 * spot) * step;
         let p = start + d * s;
         // Nothing right before the eye.
         let there = thick(p, true) * smoothstep(0.10, 0.42, s * wide / 2.0);

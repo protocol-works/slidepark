@@ -8,6 +8,7 @@ use super::super::state::Sky;
 use super::hers::{COLOUR, HERS_WGSL, Shine};
 use super::unseen;
 use crate::assets::{TexKind, register};
+use crate::interact::kit::Parts;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -51,6 +52,17 @@ fn air_of(dir: vec3<f32>, moon: vec3<f32>, woken: f32) -> vec4<f32> {
     c += vec3<f32>(0.30, 0.33, 0.50) * (pow(toward, 90.0) * 0.30 + pow(toward, 9.0) * 0.12);
     return vec4<f32>(c, milky);
 }
+// How much of her light the thin vapour round her holds, looking along `dir`; `a` and `b` as in `HERS_WGSL`.
+fn her_haze(dir: vec3<f32>, a: vec4<f32>, b: vec4<f32>) -> f32 {
+    if (a.w <= 0.0) { return 0.0; }
+    let u = b.xyz - a.xyz;
+    let r = scene.camera_pos.xyz - a.xyz;
+    let on = dot(u, dir);
+    let k = clamp((dot(u, r) - on * dot(dir, r)) / max(dot(u, u) - on * on, 0.01), 0.0, 1.0);
+    let q = a.xyz + u * k - scene.camera_pos.xyz;
+    let off = length(q - dir * max(dot(q, dir), 0.0));
+    return a.w * exp(-off / 15.0);
+}
 "#;
 
 /// Texture 0 = the moon, uniform 0 = the way to it, uniform 1.y = how deep one is
@@ -69,25 +81,13 @@ fn stars(dir: vec3<f32>, many: f32, size: f32) -> f32 {
     let bright = hash21(i + 9.7);
     return smoothstep(size * (0.45 + 0.55 * bright), 0.0, r) * pow(bright, 9.0);
 }
-// How much of her light the thin vapour round her holds, looking along `dir`.
-fn her_haze(dir: vec3<f32>) -> f32 {
-    let a = model.custom[2];
-    if (a.w <= 0.0) { return 0.0; }
-    let u = model.custom[3].xyz - a.xyz;
-    let r = scene.camera_pos.xyz - a.xyz;
-    let b = dot(u, dir);
-    let k = clamp((dot(u, r) - b * dot(dir, r)) / max(dot(u, u) - b * b, 0.01), 0.0, 1.0);
-    let q = a.xyz + u * k - scene.camera_pos.xyz;
-    let off = length(q - dir * max(dot(q, dir), 0.0));
-    return a.w * exp(-off / 15.0);
-}
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let dir = normalize(in.world_pos - scene.camera_pos.xyz);
     let moon = normalize(model.custom[0].xyz);
     let air = air_of(dir, moon, model.custom[1].z);
     let milky = air.a;
-    var c = air.rgb + HERS * 0.085 * her_haze(dir);
+    var c = air.rgb + HERS * 0.085 * her_haze(dir, model.custom[2], model.custom[3]);
     let many = stars(dir, 46.0, 0.060) * 3.4 + stars(dir.zxy, 96.0, 0.095) * 1.5 + stars(dir.yzx, 170.0, 0.17) * (0.35 + 1.6 * milky);
     let warm = noise2(dir.xy * 31.0 + dir.z * 17.0);
     c += mix(vec3<f32>(0.70, 0.82, 1.0), vec3<f32>(1.0, 0.84, 0.66), smoothstep(0.55, 0.85, warm)) * many * smoothstep(-0.02, 0.10, dir.y);
@@ -153,16 +153,10 @@ fn top(p: vec2<f32>, fine: f32) -> f32 {
     let off = p - dent.xy;
     return grooved(p, model.custom[0].y - 2.6 + billows(p, fine) - dent.z * exp(-dot(off, off) / 5.0) + heaped(p, 5) + heaped(p, 6));
 }
-@vertex
-fn vs_main(v: VertIn) -> VertOut {
-    let at = model.custom[0].xz + v.pos.xz;
-    let h = top(at, smoothstep(60.0, 12.0, length(v.pos.xz)));
-    return shown(vec3<f32>(at.x, h, at.y), vec3<f32>(0.0, 1.0, 0.0), v.uv);
-}
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let p = in.world_pos.xz;
-    let away = in.world_pos - scene.camera_pos.xyz;
+fn top_near(p: vec2<f32>) -> f32 { return top(p, smoothstep(60.0, 12.0, length(p - model.custom[0].xz))); }
+fn cloud_at(at: vec3<f32>) -> vec3<f32> {
+    let p = at.xz;
+    let away = at - scene.camera_pos.xyz;
     let far = length(away);
     let view = -away / max(far, 0.01);
     let fine = clamp(1.25 - far / 95.0, 0.0, 1.0);
@@ -181,24 +175,52 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let wrap = clamp(dot(n, moon) * 0.72 + 0.28, 0.0, 1.0);
     let toward = max(dot(-view, moon), 0.0);
     let wool = noise2(slanted(p) / 2.3 + scene.time.x * 0.05) * 0.6 + noise2(p / 0.9 - scene.time.x * 0.07) * 0.4;
-    let hung = shaded(in.world_pos, moon) * her_shade(in.world_pos, moon, model.custom[9], model.custom[10]);
+    let hung = shaded(at, moon) * her_shade(at, moon, model.custom[9], model.custom[10]);
     // Dark blue in the creases, as bright as snow by a full moon on the crests that look at it.
     var c = mix(vec3<f32>(0.0103, 0.0130, 0.0420), vec3<f32>(0.0420, 0.0530, 0.1080), deep) * (0.60 + 0.40 * n.y) * (0.62 + 0.38 * hung);
     c += vec3<f32>(0.580, 0.630, 0.810) * wrap * wrap * (0.05 + 0.95 * deep) * (0.80 + 0.36 * wool * fine) * hung;
     let thin = pow(1.0 - max(dot(n, view), 0.0), 2.4);
     c += vec3<f32>(0.330, 0.360, 0.470) * thin * (0.05 + 0.95 * pow(toward, 4.0)) * deep * hung;
     // Hers goes right into it: the creases are the deeper violet, and what is thin before her glows.
-    let hers = her_light(in.world_pos, n, 0.42, model.custom[9], model.custom[10]);
+    let hers = her_light(at, n, 0.42, model.custom[9], model.custom[10]);
     c += HERS * hers * (mix(vec3<f32>(0.62, 0.34, 0.80), vec3<f32>(1.0), deep) * 1.45 + 0.40 * thin);
     let lamp = model.custom[3];
-    let off = lamp.xyz - in.world_pos;
+    let off = lamp.xyz - at;
     c += model.custom[4].rgb * lamp.w * (0.35 + 0.65 * max(dot(n, normalize(off)), 0.0)) / (1.0 + dot(off, off) * model.custom[4].w);
-    let edge = air_of(-view, moon, model.custom[10].w).rgb;
+    let edge = air_of(-view, moon, model.custom[10].w).rgb + HERS * 0.085 * her_haze(-view, model.custom[9], model.custom[10]);
     c = mix(c, vec3<f32>(0.046, 0.058, 0.118), model.custom[2].w * smoothstep(0.3, 5.0, far));
     // Its outlines are vapour: what one sees along is lost in the air behind it.
     let grazes = pow(1.0 - clamp(view.y * 1.6 + 0.12 * wool, 0.0, 1.0), 3.0) * thin;
     c = mix(c, edge, clamp(grazes * smoothstep(6.0, 60.0, far) * 0.40 + 0.22 * smoothstep(60.0, 220.0, far) + smoothstep(210.0, 500.0, far), 0.0, 1.0));
-    return vec4<f32>(veiled(c, far), 1.0);
+    return veiled(c, far);
+}
+"#;
+
+/// The slide out of the room cuts a hole into it at the first line of `fs_main`.
+const SHEET_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> VertOut {
+    let at = model.custom[0].xz + v.pos.xz;
+    return shown(vec3<f32>(at.x, top_near(at), at.y), vec3<f32>(0.0, 1.0, 0.0), v.uv);
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let p = in.world_pos.xz;
+    return vec4<f32>(cloud_at(vec3<f32>(p.x, in.world_pos.y, p.y)), 1.0);
+}
+"#;
+
+/// A sleeve round what goes down through the cloud, in the colour of the cloud at its foot: it closes
+/// over it on the last metre and a half, for vapour has no edge that cuts.
+const SLEEVE_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> VertOut { return shown(v.pos, unpacked(v.normal_oct), v.uv); }
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let h = top_near(in.world_pos.xz);
+    let hidden = smoothstep(1.5, 0.0, in.world_pos.y - h);
+    if (hidden < 0.004) { discard; }
+    return vec4<f32>(cloud_at(vec3<f32>(in.world_pos.x, h, in.world_pos.z)), hidden);
 }
 "#;
 
@@ -356,6 +378,8 @@ const VAPOUR: (u32, f32, u32) = (0x5f6678, 8.5, 0x2a6f78);
 pub struct Heavens {
     dome: NodeId,
     cloud: NodeId,
+    /// Sleeves of vapour round what goes down through it.
+    sleeves: Option<NodeId>,
     wet: Option<bool>,
     /// Whether the great cloud is there at all: not for whoever is inside something in it.
     floor: bool,
@@ -392,7 +416,7 @@ impl Heavens {
         let dome = scene.add(unseen(dome(), sky, "night"));
         let shade = shade_wgsl(hung) + &groove_wgsl(ways);
         let top = ShaderMaterial::new(format!(
-            "{MODULE_WGSL}{COMMON_WGSL}{VEIL_WGSL}{HERS_WGSL}{AIR_WGSL}{shade}{CLOUD_WGSL}"
+            "{MODULE_WGSL}{COMMON_WGSL}{VEIL_WGSL}{HERS_WGSL}{AIR_WGSL}{shade}{CLOUD_WGSL}{SHEET_WGSL}"
         ))
         .with_uniform(0, middle.extend(0.0).to_array())
         .with_uniform(1, MOON.extend(0.0).to_array())
@@ -401,12 +425,31 @@ impl Heavens {
         let mut all = Self {
             dome,
             cloud,
+            sleeves: None,
             wet: None,
             floor: true,
             murk: SEA.fog.2,
         };
         all.light(scene, false);
         Ok(all)
+    }
+
+    /// Lets rods of `wide` that go down through the cloud at `rods` be lost in it.
+    pub fn swallow(&mut self, scene: &mut Scene, rods: &[Vec3], wide: f32) {
+        let Some(look) = scene.shader_mut(self.cloud).cloned() else {
+            return;
+        };
+        let mut look = look.transparent().with_depth_write(false);
+        look.wgsl = look.wgsl.replace(SHEET_WGSL, SLEEVE_WGSL).into();
+        look.double_sided = false;
+        let mut parts = Parts::new();
+        for at in rods {
+            // From under its deepest hollow to over its highest crest.
+            let [low, high] = [CLOUD - 6.0, CLOUD + 5.0].map(|y| at.with_y(y));
+            parts.rod(low, high, wide, 10);
+        }
+        let sleeves = unseen(Geometry::custom(parts.mesh()), look, "sleeves");
+        self.sleeves = Some(scene.add(sleeves));
     }
 
     /// The light of one world or the other, and only what belongs to it.
@@ -533,6 +576,14 @@ impl Heavens {
         }
         if let Some(shader) = scene.shader_mut(self.cloud) {
             shader.uniforms[2][3] = within;
+        }
+        // They are in the light the cloud is in.
+        let cloud = scene.shader_mut(self.cloud).map(|shader| shader.uniforms);
+        if let Some(node) = self.sleeves {
+            scene.set_visible(node, !sky.wet && self.floor);
+            if let (Some(own), Some(rows)) = (scene.shader_mut(node), cloud) {
+                own.uniforms = rows;
+            }
         }
     }
 }

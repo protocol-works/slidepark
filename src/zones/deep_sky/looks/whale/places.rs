@@ -140,8 +140,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         c += mix(vec3<f32>(0.7, 0.85, 1.0), vec3<f32>(1.0, 0.8, 0.5), h.x) * smoothstep(0.22, 0.0, off) * bright * bright * 2.6 * blinks;
     }
     let moon = length(q - vec2<f32>(0.26, 0.20) - look.xz * 0.10);
-    let bite = length(q - vec2<f32>(0.19, 0.25) - look.xz * 0.10);
-    c += vec3<f32>(1.0, 0.94, 0.80) * smoothstep(0.155, 0.135, moon) * smoothstep(0.115, 0.145, bite) * 1.5;
+    // Full, as the one in the sky, with its dark seas.
+    c += vec3<f32>(1.0, 0.94, 0.80) * smoothstep(0.155, 0.135, moon) * (0.45 + 0.60 * noise2(q * 14.0)) * 1.1;
     c = mix(c, vec3<f32>(0.10, 0.22, 0.42), smoothstep(0.78, 1.0, r) * 0.7);
     // The water before it takes little of it: it is the darkest thing there.
     return vec4<f32>(mix(c, drowned(c, in.world_pos), 0.28), 1.0);

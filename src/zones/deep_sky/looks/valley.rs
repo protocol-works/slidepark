@@ -1,7 +1,9 @@
 //! What some of the stars overhead are: the lamps of the park. The whole valley hangs upside down over
 //! the night, with its paths, its slides and a tram that still climbs. As long as nothing lights it, it
 //! is a handful of faint stars in rather straight rows. With the first star she gets they come on, row by
-//! row, and there are paths under them; and when she wakes her light runs over all of it. Its four buildings are left out: there are none anywhere in this place.
+//! row, each with a glimmer under it; and when she wakes a hint of her light runs over the hill. Its four
+//! buildings are left out, there are none anywhere in this place, and so are its trees: nobody can make them
+//! out up there.
 //!
 //! The hill is the model on the table of the Miniature, a hundred and ten times as large.
 
@@ -12,7 +14,7 @@ use relic::prelude::*;
 use super::super::state::Sky;
 use super::sky::MOON;
 use super::sparks::{self, Spark};
-use super::{hash, unseen};
+use super::unseen;
 use crate::assets::{TexKind, register};
 use crate::interact::kit::Parts;
 use crate::sea::COMMON_WGSL;
@@ -29,15 +31,12 @@ const OVER: Vec2 = Vec2::new(-0.30, 0.25);
 /// How far along its middle is: over her, so that whoever looks at her from the lawn sees its paths too.
 const MIDST: f32 = -OVER.y * TIMES;
 
-/// The colour of the trees.
-const LEAVES: [f32; 4] = [0.20, 0.34, 0.10, 0.0];
-
 /// Seconds the tram takes to the dome, and how long it stands there.
 const CLIMBS: f32 = 95.0;
 const STANDS: f32 = 14.0;
 
 /// Uniform 0 = (its colour, how much it shines by itself), 1 = (where the whale is, how much light she
-/// gives), 2 = (the middle of the valley, `1.0` for leaves, how far it reaches), 3 = (the way to the moon, `1.0` where
+/// gives), 2 = (the middle of the valley, nothing, how far it reaches), 3 = (the way to the moon, `1.0` where
 /// the colour comes from the picture), 4 = (how far its lamps have come on).
 const HILL_WGSL: &str = r#"
 @fragment
@@ -56,15 +55,6 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         // Two swells across each other, or one sees the squares the noise is made of.
         let r = vec2<f32>(q.x * 0.80 - q.y * 0.60, q.x * 0.60 + q.y * 0.80);
         bend = vec3<f32>(noise2(r * 0.31 + 0.5) - noise2(r * 0.31 - 0.5), 0.0, noise2(q * 0.23 + 9.5) - noise2(q * 0.23 + 8.5));
-    }
-    if (model.custom[2].z > 0.5) {
-        // Leaves: light and dark ones, and no round edge to a crown.
-        let p = in.world_pos;
-        let leaf = (noise2(p.xz * 5.3) * 0.5 + noise2(p.xz * 13.0 + p.y * 3.0) * 0.5) * 0.5 + (noise2(p.xy * 5.7 + 9.0) * 0.5 + noise2(p.zy * 12.0 + p.x * 3.0) * 0.5) * 0.5;
-        let rim = abs(dot(n, normalize(scene.camera_pos.xyz - p)));
-        if (rim < 0.16 + 0.75 * (leaf - 0.35)) { discard; }
-        albedo *= 0.25 + 1.7 * leaf * leaf * 1.5;
-        bend = vec3<f32>(noise2(p.yz * 7.1) - 0.5, noise2(p.xz * 6.7) - 0.5, noise2(p.xy * 7.3) - 0.5) * 2.2;
     }
     n = normalize(n + bend * 0.9);
     let to = whale.xyz - in.world_pos;
@@ -89,10 +79,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
             let off = in.world_pos - lamp.xyz;
             pools += exp(-dot(off, off) / 34.0) * smoothstep(0.0, 1.0, (far_on - lamp.w) * 14.0);
         }
-        // On the ground, that is; of what stands in it there is hardly more than a hint.
+        // On the ground, that is; of what stands in it there is hardly more than a hint. It is only a
+        // glimmer: with the ground to be seen in it, it would be a brown blot in the sky.
         let share = select(0.28, 1.0, model.custom[3].w > 0.5);
-        c += albedo * vec3<f32>(1.0, 0.60, 0.26) * pools * 1.6 * share;
-        alpha = max(alpha, there * min(pools * 1.3, 0.92) * share);
+        c += vec3<f32>(0.34, 0.185, 0.075) * min(pools, 1.0) * share;
+        alpha = max(alpha, there * min(pools * 0.5, 0.30) * share);
     }
     if (alpha < 0.004) { discard; }
     return vec4<f32>(c, alpha);
@@ -111,6 +102,8 @@ pub struct Valley {
     then: Option<f32>,
 }
 
+/// How much of her light gets up there: it shows the rims of the hill, and not that it is a model.
+const HINT: f32 = 0.12;
 /// Seconds they take to that, and how bright they are before.
 const RUNS: f32 = 6.0;
 const FAINT: f32 = 0.07;
@@ -122,36 +115,6 @@ const PATHS: [(Vec2, Vec2); 4] = [
     (CINEMA, DEPOT),
     (DOME, CINEMA),
 ];
-
-/// Trees, in clumps: round heads of leaves, none on the paths.
-fn trees() -> MeshData {
-    let mut crowns = Parts::new();
-    for k in 0..150_u32 {
-        let roll = |j: u32| hash(k, 950 + j);
-        let clump = Vec2::new(hash(k / 7, 961) - 0.5, hash(k / 7, 962) - 0.5);
-        let at = clump * Vec2::new(3.3, 2.3) + Vec2::new(roll(3) - 0.5, roll(4) - 0.5) * 0.24;
-        let clear = PATHS.iter().all(|(a, b)| {
-            let way = *b - *a;
-            let t = ((at - *a).dot(way) / way.length_squared()).clamp(0.0, 1.0);
-            at.distance(*a + way * t) > 0.07
-        });
-        if !clear {
-            continue;
-        }
-        let r = 0.012 + 0.017 * roll(5);
-        for (off, size) in [
-            (Vec3::Y, 1.0),
-            (Vec3::new(0.7, 0.7, 0.3), 0.7),
-            (Vec3::new(-0.5, 0.6, -0.6), 0.75),
-            (Vec3::new(0.1, 1.6, 0.4), 0.7),
-            (Vec3::new(-0.8, 1.0, 0.5), 0.6),
-        ] {
-            let turn = Quat::from_rotation_y(roll(6) * 6.0);
-            crowns.bead(r * size, on(at) + turn * off * r, turn);
-        }
-    }
-    crowns.mesh()
-}
 
 /// Its lamps, and when each comes on, `0.0..1.0`: up the line of the tram, and then one path after the
 /// other from house to house.
@@ -233,10 +196,7 @@ var<private> LAMPS: array<vec4<f32>, {many}> = array<vec4<f32>, {many}>({list});
                 let from = f32::from(u8::from(map.is_some()));
                 let mut look = (look.clone())
                     .with_uniform(0, colour)
-                    .with_uniform(
-                        2,
-                        [0.0, MIDST, f32::from(u8::from(colour == LEAVES)), 175.0],
-                    )
+                    .with_uniform(2, [0.0, MIDST, 0.0, 175.0])
                     .with_uniform(3, MOON.extend(from).to_array());
                 if let Some(map) = map {
                     look = look.with_texture(0, map);
@@ -246,7 +206,6 @@ var<private> LAMPS: array<vec4<f32>, {many}> = array<vec4<f32>, {many}>({list});
                 hill.push(scene.add(mesh));
             };
         add(scene, ground::mesh(), [0.85, 0.95, 0.85, 0.0], Some(grass));
-        add(scene, trees(), LEAVES, None);
         // The line of the tram, and the three slides from one lamp-lit yard to the next.
         let mut line = Parts::new();
         let ways: Vec<(Vec3, Vec3)> = (0..=70)
@@ -308,7 +267,7 @@ var<private> LAMPS: array<vec4<f32>, {many}> = array<vec4<f32>, {many}>({list});
         for node in self.hill.iter().chain([&self.lamps, &self.tram]) {
             scene.set_visible(*node, !sky.wet);
         }
-        // Only its lamps until she wakes, and then all of it.
+        // Only its lamps until she wakes, and then a hint of the rest.
         let has = sky.alight().iter().filter(|lit| **lit).count() as f32 / 3.0;
         let whole = sky.show.galaxy();
         self.lit += (whole - self.lit) * (1.0 - (-dt * 0.45).exp());
@@ -325,7 +284,7 @@ var<private> LAMPS: array<vec4<f32>, {many}> = array<vec4<f32>, {many}>({list});
         let at = sky.berth().at;
         for node in &self.hill {
             if let Some(shader) = scene.shader_mut(*node) {
-                shader.uniforms[1] = at.extend(self.lit).to_array();
+                shader.uniforms[1] = at.extend(self.lit * HINT).to_array();
                 shader.uniforms[4][0] = self.runs;
             }
         }
