@@ -7,7 +7,7 @@ use super::super::super::TRAM_Z;
 use super::super::queue;
 use super::ease;
 use crate::interact::film::Departs;
-use crate::links::late::night;
+use crate::links::late::{breath, night};
 
 /// Seconds from the gate on: how long that takes to shut, when the conductor rings, and when the car sets out.
 pub const SHUTS: f32 = 1.5;
@@ -51,6 +51,11 @@ pub fn closes(drives: f32) -> f32 {
 /// How bright its lamps still are, and the coloured one that wanders through it.
 pub fn lamps(drives: f32) -> f32 {
     1.0 - ease((drives - THERE + DARK) / (DARK - 0.2))
+}
+
+/// How much of all the light there is then: none for a moment, when the ride takes over.
+pub fn light(drives: f32) -> f32 {
+    breath::light(drives - THERE)
 }
 
 /// Whether they have sat down again by then: one after the other.

@@ -62,7 +62,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The last of the light catches in the wisps.
     let rim = smoothstep(0.25, 0.75, inside) * smoothstep(1.0, 0.55, inside);
     night += mix(vec3<f32>(0.40, 0.09, 0.24), vec3<f32>(0.75, 0.32, 0.12), noise2(round * 3.0 + 5.0)) * rim * 0.55;
-    return vec4<f32>(night, inside);
+    return vec4<f32>(night * (1.0 - model.custom[15].w), inside);
 }
 "#;
 
@@ -142,7 +142,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let in_light = abs(fract(vec2<f32>(in.uv.x / 0.4, (in.uv.y - 2.0) / 0.52)) - 0.5) * 2.0;
     let corner = pow(in_light.x, 6.0) + pow(in_light.y, 6.0);
     c = mix(c, vec3<f32>(0.10, 0.075, 0.055) * (1.0 - 0.75 * night), 0.35 * clamp(corner, 0.0, 1.0));
-    return vec4<f32>(c * model.custom[0].z, 1.0);
+    return vec4<f32>(c * model.custom[0].z * (1.0 - model.custom[15].w), 1.0);
 }
 "#;
 
@@ -225,7 +225,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     dark += white * all_stars(dir, 11.0, 0.018) * 18.0;
     dark += gold * all_stars(dir.zxy, 15.0, 0.020) * 12.0;
     dark += white * (all_stars(dir, 31.0, 0.038) * 7.2 + all_stars(dir.yzx, 62.0, 0.06) * (1.6 + 4.8 * band));
-    return vec4<f32>(dark * mix(0.34, 1.0, model.custom[0].z), 1.0);
+    return vec4<f32>(dark * mix(0.34, 1.0, model.custom[0].z) * (1.0 - model.custom[15].w), 1.0);
 }
 "#;
 

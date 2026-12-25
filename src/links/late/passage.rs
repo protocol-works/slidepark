@@ -178,7 +178,7 @@ fn fs_main(in: Night) -> @location(0) vec4<f32> {
     let there = smoothstep(edge, edge + 0.75, far);
     let rim = there * (1.0 - there) * 4.0;
     night += vec3<f32>(0.95, 0.42, 0.18) * rim * 0.30;
-    return vec4<f32>(night, there);
+    return vec4<f32>(night * (1.0 - model.custom[15].w), there);
 }
 "#;
 

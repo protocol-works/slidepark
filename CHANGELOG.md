@@ -701,7 +701,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Whoever leaves the depot on the last lap stays in the car they got into. When the ride takes over the eye no longer
   jumps to the right by the width of a seat, and the car of 1988 has the ceiling of boards, the cards, the leather loops,
-  the lamps, the bell cord and the wooden ends that the ride has, under a roof that is as high.
+  the lamps, the bell cord and the wooden ends that the ride has, under a roof that is as high. Where the ride
+  takes over all light in and round the car goes down for a breath and comes up again, and the change falls in the dark.
 - The evening in the depot holds together: the sky gets dark no sooner than the hill under it, the steps of the tram and
   the light in their edges are not there before they come down, the pieces of the floor go dark with it, the far end of the
   tunnel of petals is where the light is, and the back of the board over the tracks says something too. The stars are points, in

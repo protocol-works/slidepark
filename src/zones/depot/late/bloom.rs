@@ -174,7 +174,7 @@ const LIGHT_WGSL: &str = r#"
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let off = clamp(1.0 - length(in.uv * 2.0 - 1.0), 0.0, 1.0);
     let glow = 0.20 * off * off + 0.55 * pow(off, 7.0);
-    return vec4<f32>(vec3<f32>(1.0, 0.50, 0.20) * glow * model.custom[0].x, 1.0);
+    return vec4<f32>(vec3<f32>(1.0, 0.50, 0.20) * glow * model.custom[0].x * (1.0 - model.custom[15].w), 1.0);
 }
 "#;
 
