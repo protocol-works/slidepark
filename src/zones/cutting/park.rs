@@ -3,6 +3,7 @@
 
 use std::f32::consts::{PI, TAU};
 
+use relic::core::Vertex;
 use relic::prelude::*;
 
 use super::mats::{Works, glows, ground, slab};
@@ -135,10 +136,35 @@ const KINDS: [(f32, f32, f32); 5] = [
     (0.704, 1.0, 9.5),
 ];
 
+/// A card with leaves on it, from edge to edge `size`, seen from both sides. It is lit as the round crown that it
+/// is a picture of, so that one does not see where the cards of a tree go through one another.
+fn leaves(parts: &mut Parts, at: Vec3, size: (Vec3, Vec3), part: [f32; 4]) {
+    let (right, up) = size;
+    let pool = (Vec3::new(1.0, 0.0, -4.0) - at)
+        .with_y(0.0)
+        .normalize_or(Vec3::Z);
+    let [x0, y0, x1, y1] = part;
+    let corners = [(0.0_f32, 0.0_f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(u, v)| {
+        let out = right * (u - 0.5) + up * (v - 0.5);
+        let normal = pool * 0.6 + Vec3::Y * 0.8 + out / up.length() * 0.7;
+        Vertex::new(
+            (at + out).to_array(),
+            normal.normalize_or(Vec3::Y).to_array(),
+            [x0 + (x1 - x0) * u, y1 + (y0 - y1) * v],
+        )
+    });
+    for round in [[0, 1, 2, 0, 2, 3], [2, 1, 0, 3, 2, 0]] {
+        let card = MeshData::new(corners.to_vec(), round.to_vec());
+        parts.add(&card, Mat4::IDENTITY);
+    }
+}
+
 /// Trees, each a pair of cards, all of them behind the hedge: limes about the lawn, and at its far end
 /// poplars in a row, which stand there in the light of the air.
 fn trees(works: &mut Works<'_>) {
     let m = works.m;
+    // Each card has a front on both of its sides.
+    let green = m.trees.with_double_sided(false);
     let (mut limes, mut poplars) = ([Parts::new(), Parts::new()], Parts::new());
     let tree = |parts: &mut Parts, at: Vec3, kind: usize, grown: f32, id: u32| {
         let (from, to, high) = KINDS[kind.min(KINDS.len() - 1)];
@@ -158,12 +184,18 @@ fn trees(works: &mut Works<'_>) {
         } else {
             (to, from)
         };
-        for turn in turns {
-            let face = Quat::from_rotation_y(turn + shash(id, 15) * 0.12) * across;
-            parts.card(
+        let faces = turns
+            .iter()
+            .map(|turn| Quat::from_rotation_y(turn + shash(id, 15) * 0.12) * across);
+        let wide = high * 2.0 * (to - from).abs();
+        // None of them reaches through the sky that is painted on the wall.
+        let deep = (faces.clone()).fold(0.0_f32, |deep, face| deep.max(face.z.abs() * wide * 0.5));
+        let at = at.with_z(at.z.min(-0.45 - deep));
+        for face in faces {
+            leaves(
+                parts,
                 at + Vec3::Y * (high * 0.5 - 0.15),
-                face * high * 2.0 * (to - from).abs(),
-                Vec3::Y * high,
+                (face * wide, Vec3::Y * high),
                 [from, 0.0, to, 1.0],
             );
         }
@@ -185,7 +217,7 @@ fn trees(works: &mut Works<'_>) {
     for k in 0..18_u32 {
         let (side, own) = (if k % 2 == 0 { -1.0 } else { 1.0 }, (k / 2) as f32);
         let x = 1.5 + side * (13.0 + 2.9 * own + 0.7 * shash(k, 41));
-        let at = Vec3::new(x, 0.0, -2.6 - 1.5 * hash(k, 42) - 0.12 * own);
+        let at = Vec3::new(x, 0.0, -3.4 - 1.5 * hash(k, 42) - 0.12 * own);
         if lawn::taken(at, 1.2) {
             continue;
         }
@@ -228,10 +260,10 @@ fn trees(works: &mut Works<'_>) {
     }
     // Not all of them have the same green.
     for (limes, tint) in limes.into_iter().zip([0xffe6b8, 0xc3d6b4]) {
-        let limes = works.trinket(limes, m.trees.with_color_hex(tint), "cutting-trees");
+        let limes = works.trinket(limes, green.with_color_hex(tint), "cutting-trees");
         works.unshaded(limes);
     }
-    let mut airy = m.trees.with_color_hex(0xc4d0c0).with_emissive(0.42);
+    let mut airy = green.with_color_hex(0xc4d0c0).with_emissive(0.42);
     airy.emissive = 0.42;
     works.trinket(poplars, airy, "cutting-far-trees");
 }

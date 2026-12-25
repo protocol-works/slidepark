@@ -188,21 +188,16 @@ pub fn reel(radius: f32) -> (Batch, Batch) {
     let (mut steel, mut film) = (Batch::new(), Batch::new());
     let turned =
         |z: f32| Mat4::from_rotation_translation(Quat::from_rotation_x(0.5 * PI), Vec3::Z * z);
-    for z in [-0.62_f32, 0.62] {
+    // As thick as a hand is wide, with its edge rolled over a rod.
+    let mut edge = vec![(radius - 0.42, -0.10)];
+    edge.extend((0..=12).map(|k| {
+        let (sin, cos) = (PI * (k as f32 / 12.0 * 1.5 - 0.75)).sin_cos();
+        (radius + 0.14 * cos, 0.14 * sin)
+    }));
+    edge.extend([(radius - 0.42, 0.10), (radius - 0.42, -0.10)]);
+    for z in [-0.64_f32, 0.64] {
         let mut rim = Parts::new();
-        rim.turned(
-            &[
-                (radius - 0.42, -0.04),
-                (radius, -0.04),
-                (radius + 0.03, 0.0),
-                (radius, 0.04),
-                (radius - 0.42, 0.04),
-                (radius - 0.42, -0.04),
-            ],
-            72,
-            Vec3::ZERO,
-            Quat::IDENTITY,
-        );
+        rim.turned(&edge, 72, Vec3::ZERO, Quat::IDENTITY);
         steel.append(&rim.mesh(), turned(z));
         for k in 0..5 {
             let a = TAU * k as f32 / 5.0;

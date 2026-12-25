@@ -143,7 +143,7 @@ impl Strips {
                     .with_uniform(0, [0.0, 0.0, 1.0, k as f32 + 9.0])
                     .with_uniform(
                         1,
-                        [f32::from(u8::from(k == 0)), 0.80 / HANGS, 0.35 / HANGS, 0.0],
+                        [f32::from(u8::from(k == 0)), 0.88 / HANGS, 0.35 / HANGS, 0.0],
                     );
                 let off =
                     right * (k as f32 * (HANGS + 0.7)) - on * (0.5 * (k * k) as f32).min(18.0);

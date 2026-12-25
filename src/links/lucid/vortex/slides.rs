@@ -39,7 +39,7 @@ const LAST: f32 = 15.0;
 /// far out and as large as it was, from and to.
 pub const LOOSE: (f32, f32, f32, f32) = (75.0, 82.0, 98.0, 106.0);
 const LOOSE_OUT: (f32, f32) = (0.62, 1.35);
-const LOOSE_SIZE: (f32, f32) = (0.55, 1.45);
+const LOOSE_SIZE: (f32, f32) = (0.55, 1.15);
 /// Those as large as a house: how far along, at what angle, and which pair of pictures. Half of their width.
 const GIANTS: [(f32, f32, f32); 4] = [
     (84.0, 0.4, 3.0),
@@ -166,10 +166,10 @@ fn hang(v: VertIn, grown: f32, back: f32) -> Hung {
     // Loose, each goes a way of its own, slowly, about where it hung.
     let loose = smoothstep(LOOSE.x, LOOSE.y, x) * smoothstep(LOOSE.w, LOOSE.z, x) * (1.0 - giant);
     let own = hash22(vec2<f32>(v.pos.z * 5.3, x * 1.9));
-    let a = v.pos.z + model.custom[0].x + loose * ((own.x - 0.5) * 0.7 + 0.06 * sin(t * 0.31 + own.y * 40.0));
+    let a = v.pos.z + model.custom[0].x + loose * ((own.x - 0.5) * 0.35 + 0.06 * sin(t * 0.31 + own.y * 40.0));
     let outward = RIGHT * cos(a) + UP * sin(a);
     let far_off = far_out * mix(mix(1.0, mix(LOOSE_OUT.x, LOOSE_OUT.y, h.y), loose), GIANT_OUT, giant);
-    let on = x + loose * ((own.y - 0.5) * 4.0 + 0.25 * sin(t * 0.43 + own.x * 40.0));
+    let on = x + loose * ((own.y - 0.5) * 1.6 + 0.25 * sin(t * 0.43 + own.x * 40.0));
     // Hung like the cabins of a wheel: always upright. From afar they look at whoever comes, and they turn as
     // one goes past.
     let ahead = x - model.custom[0].y;
@@ -230,7 +230,7 @@ fn fs_main(in: Hung) -> @location(0) vec4<f32> {
     let much = (exp(-off * 11.0) * 0.55 + exp(-off * 60.0) * 0.5) * smoothstep(0.56, 0.0, off);
     let tint = mix(vec3<f32>(0.13, 0.15, 0.22), colour_of(in.cell) * 0.9, in.then);
     // With all of them lit, those far away would add up to a fog.
-    let dims = mix(0.012, 0.030, in.then);
+    let dims = mix(0.012, 0.045, in.then);
     return vec4<f32>(tint * much * in.slant * model.custom[0].z * (1.0 + 1.2 * in.glow) * exp(-far * dims) * smoothstep(1.2, 3.5, far), 1.0);
 }
 "#;

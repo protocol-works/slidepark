@@ -6,6 +6,7 @@ use std::f32::consts::{PI, TAU};
 use relic::glam::Mat3;
 use relic::prelude::*;
 
+use super::crown::{foam_of_it, sheet_of_it};
 use super::liquid::Liquid;
 use super::mats::Works;
 use super::plan::Bay;
@@ -17,6 +18,9 @@ use crate::zones::cinema::{hash, shash};
 const LEVEL: Quat = Quat::IDENTITY;
 /// How much water one looks through in a lump, from afar.
 const DEPTH: f32 = 0.15;
+/// The colour of the pool, and how much of it such water has of its own.
+const POOL: [u8; 4] = [0x86, 0xdc, 0xd2, 0xff];
+const GLOW: f32 = 0.13;
 /// How far the middle of a lump is over where feet stand on it.
 const DOMED: f32 = 0.034;
 
@@ -38,15 +42,16 @@ pub struct Splash {
 }
 
 /// Water that stands in the air, `thick` metres of it: what is behind shows in it upside down, and it
-/// is of the colour of the pool where there is much of it.
-fn water(thick: f32) -> StandardMaterial {
+/// is of the colour of the pool, which `glow` is.
+fn water(glow: TextureId, thick: f32) -> StandardMaterial {
     let mut look = StandardMaterial::refractive_glass(0xf2fbfa, 1.33, 0.03)
         .with_thickness(thick)
-        // It is never darker than the pool under it, whatever is behind it.
-        .with_emissive(0.055)
+        // It has its colour from the light in it: were it to take it out of what is behind, it would be mud
+        // before the orange wall. And so it is never darker than the pool under it.
+        .with_emissive_map(glow)
+        .with_emissive(GLOW)
         .with_rim(0.10);
-    // Pale: before the orange wall any more of the colour of the pool would make mud of it.
-    look.attenuation_color = [0.80, 0.95, 0.94];
+    look.attenuation_color = [0.62, 0.90, 0.87];
     look.attenuation_distance = 0.55;
     look
 }
@@ -62,6 +67,8 @@ pub fn build(works: &mut Works<'_>) -> Splash {
         .transparent(0.62);
     // The wind has been over it as over the pool.
     let ripples = crate::assets::register(works.scene, &ripples());
+    let glow = crate::assets::register(works.scene, &Texture2D::solid_rgba8(POOL, true));
+    let water = |thick: f32| water(glow, thick);
     let lumps = water(DEPTH)
         .with_normal_map(ripples)
         .with_normal_scale(0.45)
@@ -223,6 +230,24 @@ fn lump(index: usize) -> (MeshData, Parts) {
         let r = water.reach(from, out) + 0.001 + thick * (v * TAU).cos();
         (out * r + from + Vec3::Y * (thick * (v * TAU).sin()), [u, v])
     });
+    // What is white has run together along its edge, and lies in drawn out threads on it.
+    const THREADS: u32 = 46;
+    for k in 0..THREADS {
+        let own = id * 53 + k;
+        let from = TAU * (k as f32 + 0.8 * hash(own, 21)) / THREADS as f32;
+        let turns = 0.75 * shash(own, 22);
+        let long = 0.10 + 0.62 * hash(own, 23).powi(2);
+        let wide = 0.006 + 0.020 * hash(own, 24).powi(2);
+        lip.sheet(2, 9, |u, v| {
+            let a = from + turns * v * v + 0.05 * (v * 9.0 + k as f32).sin();
+            let out = Vec3::new(a.cos(), 0.0, a.sin());
+            let side = Vec3::new(out.z, 0.0, -out.x);
+            let thin = (1.0 - v).powf(0.6) * (0.7 + 0.3 * (v * 23.0 + from).sin());
+            let far = water.reach(Vec3::Y * -0.045, out) * (0.965 - long * v);
+            let at = out * far + side * ((u - 0.5) * wide * thin) - Vec3::Y * 0.045;
+            (at + Vec3::Y * (water.reach(at, Vec3::Y) + 0.002), [u, v])
+        });
+    }
     // The tongue: it thins out and sinks, and ends in a drop.
     let out = Vec3::new((own + 2.2).cos(), 0.0, (own + 2.2).sin());
     let far = wide + 0.32 + 0.14 * hash(id, 9);
@@ -295,98 +320,6 @@ fn strand(kind: u32) -> Parts {
         (Vec3::new(bows + c * r, y, s * r), [u, v])
     });
     strand
-}
-
-/// How far out the middle of that wall is, and half of how thick it is, at `a` round it and `up` it, where it is
-/// `high`.
-fn across_it(a: f32, up: f32, high: f32) -> (f32, f32) {
-    // Folds, as in a curtain, that run up into the tongues.
-    let folds = 0.030 * up * (a * take::TONGUES as f32 + 1.4 * (a * 4.0).sin()).cos();
-    let thick = 0.007
-        + 0.006 * (-(1.0 - up) * high / 0.07).exp()
-        + 0.014 * (1.0 - up)
-        + 0.004 * (a * 9.0 + up * 5.0).sin();
-    let foot = 0.16 * (-up * high * 11.0).exp();
-    (take::leans(up) + folds, thick + foot)
-}
-
-/// The wall of the crown at its highest: a sheet of water with tongues, thicker along its edge, in so
-/// many patches round it and up and down it.
-pub fn sheet_of_it(across: u32, along: u32) -> Parts {
-    let mut wall = Parts::new();
-    wall.sheet(across, along, |u, v| {
-        let a = u * TAU;
-        let high = take::wall(a);
-        // Up the inside, over the edge and down the outside.
-        let (side, k) = if v < 0.5 {
-            (-1.0_f32, 2.0 * v)
-        } else {
-            (1.0, 2.0 - 2.0 * v)
-        };
-        let up = (k * PI * 0.5).sin();
-        let edge = ((1.0 - k) * high / 0.045).min(1.0);
-        let round = (1.0 - (1.0 - edge) * (1.0 - edge)).max(0.0).sqrt();
-        let (middle, thick) = across_it(a, up, high);
-        let r = middle + side * thick * round;
-        (Vec3::new(a.cos() * r, high * up, a.sin() * r), [u, v])
-    });
-    wall
-}
-
-/// The white of the wall: along its edge, thickest at the tips of its tongues, in streaks down from there, and
-/// in lumps where it leaves the pool.
-fn foam_of_it() -> Parts {
-    let mut foam = Parts::new();
-    foam.sheet(414, 5, |u, v| {
-        let a = u * TAU;
-        let high = take::wall(a);
-        // The higher it is there against what is beside it, the more of it is white.
-        let mean = 0.5 * (take::wall(a + 0.09) + take::wall(a - 0.09));
-        let tip = ((high - mean) * 5.0).clamp(0.0, 1.0);
-        let lumps = 0.5 + 0.5 * (a * 97.0).sin() * (a * 41.0 + 2.0).cos();
-        let thick = 0.009 + 0.012 * lumps + 0.010 * tip;
-        let (s, c) = (v * TAU).sin_cos();
-        let y = high - 0.012 + thick * (1.0 + 2.6 * tip) * s;
-        let up = (y / high.max(0.05)).min(1.0);
-        let r = across_it(a, up, high).0 + thick * c;
-        (Vec3::new(a.cos() * r, y, a.sin() * r), [u, v])
-    });
-    // Streaks of it, down either face.
-    const STREAKS: u32 = 260;
-    for k in 0..STREAKS {
-        let from = TAU * (k as f32 + 0.8 * hash(k, 41)) / STREAKS as f32;
-        let long = 0.10 + 0.55 * hash(k, 42).powi(2);
-        let wide = 0.006 + 0.016 * hash(k, 43).powi(2);
-        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
-        foam.sheet(1, 7, |u, v| {
-            let sways = 0.012 * (v * 5.0 + k as f32).sin();
-            let a = from + sways + (u - 0.5) * wide * (1.0 - 0.9 * v);
-            let (up, high) = (1.0 - long * v, take::wall(a));
-            let (middle, thick) = across_it(a, up, high);
-            let r = middle + side * (thick + 0.004);
-            (Vec3::new(a.cos() * r, high * up, a.sin() * r), [u, v])
-        });
-    }
-    // Round its foot, outside and inside.
-    for (out, own) in [(0.15_f32, 0.0_f32), (-0.13, 2.0)] {
-        foam.sheet(260, 5, |u, v| {
-            let a = u * TAU;
-            let lumps = (a * 37.0 + own).sin() * (a * 23.0 + 1.0 + own).cos()
-                + 0.6 * (a * 71.0 + own).sin();
-            let wide = 0.085 + 0.035 * lumps;
-            let (s, c) = (v * PI).sin_cos();
-            let r = take::leans(0.0) + out + 0.05 * (a * 9.0 + own).sin() + wide * c;
-            (
-                Vec3::new(
-                    a.cos() * r,
-                    -0.03 + (0.055 + 0.030 * lumps) * s,
-                    a.sin() * r,
-                ),
-                [u, v],
-            )
-        });
-    }
-    foam
 }
 
 /// What springs back at its highest: a column that leans the way the diver went, with necks, and the

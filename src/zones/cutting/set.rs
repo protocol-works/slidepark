@@ -156,7 +156,8 @@ pub fn build(works: &mut Works<'_>) -> Set {
     }
     works.fix(lining, m.lining, "cutting-pool");
     // And so are those on the wall next to it, before which the splash stands.
-    let (wall, foot) = (LEDGE_AT.0, LEDGE_AT.1.y - 0.15);
+    // Their edge is a little before that of the wall they are on.
+    let (wall, foot) = (LEDGE_AT.0, LEDGE_AT.1.y - 0.15 + 0.006);
     slab(
         &mut wet,
         Vec3::new(wall.x + 0.036, 0.0, wall.y),

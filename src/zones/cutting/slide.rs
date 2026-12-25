@@ -12,6 +12,7 @@ use super::tower::{self, VALVE};
 use super::{fittings, lawn};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
+use crate::zone::Chute;
 use crate::zones::cinema::{hash, shash};
 
 const LEVEL: Quat = Quat::IDENTITY;
@@ -71,8 +72,9 @@ pub fn build(works: &mut Works<'_>) -> Slide {
     for z in [low.y + 0.1, (low.y + high.y) * 0.5, high.y - 0.08] {
         slab(
             &mut frame,
-            Vec3::new(low.x, TOP - 0.24, z - 0.06),
-            Vec3::new(high.x, TOP - 0.05, z + 0.06),
+            // Between the two along the sides: an end that stood out past them was a white plate on the edge.
+            Vec3::new(low.x + 0.06, TOP - 0.24, z - 0.06),
+            Vec3::new(high.x - 0.06, TOP - 0.05, z + 0.06),
         );
     }
     let posts = [
@@ -204,7 +206,7 @@ pub fn build(works: &mut Works<'_>) -> Slide {
         // As a skin of water that climbs the wall a little on the outside of the bend.
         let wide = runs * (0.52 + 0.025 * (v * 23.0).sin() + 0.012 * (v * 61.0).sin());
         let a = across * wide - 0.16 * (v / 0.3).min(1.0);
-        let (at, side, up) = bore(0.36 * v);
+        let (at, side, up) = bore(0.44 * v);
         let deep = (1.0 - across * across).max(0.0).powf(1.5);
         let waves = 0.007 * (v * 150.0 + 4.0 * across * across).sin()
             + 0.005 * (v * 83.0 + across * 9.0).sin()
@@ -321,24 +323,53 @@ fn rebounds() -> Parts {
 }
 
 /// How long the slide is, about, to where it goes into the hill.
-pub const LONG: f32 = 38.0;
+pub const LONG: f32 = 31.0;
+/// How many lengths there are between the points of [`COURSE`], and how many of them the rider goes along before
+/// the way leads on into the ride.
+const LENGTHS: usize = COURSE.len() - 1;
+const RIDDEN: usize = 6;
+/// Where its middle goes, seen from the mouth, a point every metre and a half: away from it, to the right, and
+/// round to the left. From the end of what is ridden here it lies round the hidden bend that every ride begins
+/// with, or that would stand beside it in the park.
+const COURSE: [Vec3; 22] = [
+    Vec3::new(0.00, 0.00, 0.00),
+    Vec3::new(-0.07, -0.03, -1.50),
+    Vec3::new(0.09, -0.10, -2.98),
+    Vec3::new(0.60, -0.23, -4.39),
+    Vec3::new(1.31, -0.39, -5.69),
+    Vec3::new(2.34, -0.57, -6.77),
+    Vec3::new(3.63, -0.77, -7.50),
+    Vec3::new(4.96, -0.97, -8.16),
+    Vec3::new(6.04, -1.17, -9.17),
+    Vec3::new(6.68, -1.36, -10.50),
+    Vec3::new(6.80, -1.54, -11.98),
+    Vec3::new(6.37, -1.72, -13.40),
+    Vec3::new(5.45, -1.88, -14.56),
+    Vec3::new(4.31, -2.04, -15.52),
+    Vec3::new(3.17, -2.20, -16.48),
+    Vec3::new(2.02, -2.35, -17.44),
+    Vec3::new(0.97, -2.75, -18.32),
+    Vec3::new(-0.06, -3.27, -19.16),
+    Vec3::new(-0.96, -4.09, -19.90),
+    Vec3::new(-1.77, -5.06, -20.57),
+    Vec3::new(-2.51, -6.11, -21.20),
+    Vec3::new(-3.20, -7.20, -21.80),
+];
 
-/// Where the middle of the slide goes: away from the mouth, round to the right, down and back.
+/// Where the middle of the slide goes, a share of the way along it.
 pub fn course(share: f32) -> Vec3 {
-    const M: Vec3 = MOUTH;
-    const POINTS: [Vec3; 9] = [
-        M,
-        Vec3::new(M.x + 0.1, M.y - 0.1, M.z - 3.0),
-        Vec3::new(M.x + 1.9, M.y - 0.5, M.z - 6.4),
-        Vec3::new(M.x + 5.6, M.y - 1.1, M.z - 8.4),
-        Vec3::new(M.x + 9.4, M.y - 2.0, M.z - 10.2),
-        Vec3::new(M.x + 10.0, M.y - 3.0, M.z - 14.4),
-        Vec3::new(M.x + 6.2, M.y - 4.0, M.z - 17.2),
-        Vec3::new(M.x + 1.4, M.y - 5.2, M.z - 18.0),
-        Vec3::new(M.x - 2.6, M.y - 7.0, M.z - 19.6),
-    ];
-    lawn::along(&POINTS, share)
+    MOUTH + lawn::along(&COURSE, share)
 }
+
+/// The way that the ride takes through the slide before it is on its own.
+pub fn way_out() -> Chute {
+    let path = COURSE[..=RIDDEN].iter().map(|at| MOUTH + *at).collect();
+    Chute::new(path).with_turn(-2.0)
+}
+
+/// How far in there is film on the walls of the bore once it is open, metres: as far as the rider sees it before the
+/// ride goes on with film of its own.
+pub const FILMED: f32 = LONG * RIDDEN as f32 / LENGTHS as f32;
 
 /// The same with what is to its side and what is up there.
 pub fn bore(share: f32) -> (Vec3, Vec3, Vec3) {
@@ -378,12 +409,12 @@ fn mouth(works: &mut Works<'_>) {
     // Inside, as far as one can look into it, and outside all the way. The sun comes through the wall.
     let mut inner = Parts::new();
     inner.sheet(48, 48, |u, v| {
-        let (at, side, up) = bore(0.42 * v);
+        let (at, side, up) = bore(0.52 * v);
         let (s, c) = (u * TAU).sin_cos();
         // It comes out from behind the collar.
         let r = BORE + 0.05 * (1.0 - v / 0.05).max(0.0);
         let spot = at + (side * s + up * c) * r;
-        (spot, [u * TAU * BORE, 0.42 * v * LONG])
+        (spot, [u * TAU * BORE, 0.52 * v * LONG])
     });
     let mut shines = m.coral.with_double_sided(true);
     if let Some(map) = shines.albedo_map {
@@ -458,5 +489,22 @@ impl Slide {
         if let Some(place) = scene.transform_mut(self.splash) {
             place.scale = Vec3::new(0.3 + 0.7 * water, 1.0 + 14.0 * runs, 0.3 + 0.7 * water);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::links::join::leave;
+
+    #[test]
+    fn the_first_bend_of_the_ride_lies_in_the_slide() {
+        let way = leave(&way_out(), Vec3::ZERO, Vec3::new(1.0, -0.1, 0.0), 3.0);
+        let middle: Vec<Vec3> = (0..=600).map(|k| course(k as f32 / 600.0)).collect();
+        for at in &way.path {
+            let off = (middle.iter()).fold(9.0_f32, |off, m| off.min(m.distance(*at)));
+            assert!(off + way.radius < BORE - 0.005, "{at}: {off}");
+        }
+        assert!(way.swap < FILMED + 2.5, "{} {FILMED}", way.swap);
     }
 }

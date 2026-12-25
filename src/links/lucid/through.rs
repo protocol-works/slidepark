@@ -18,7 +18,7 @@ use super::super::meshkit::{Batch, hoop, smooth};
 use super::super::rail::Rail;
 use super::kit::{RIDER, add_glass, along, glass, quiet_rings};
 use super::strike::{IN_A_ROW, Strikes, glow};
-use crate::interact::kit::Parts;
+use crate::interact::kit::{Parts, find_all};
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::shared::Shared;
 use crate::zone::{Animator, BuildCtx, BuildResult};
@@ -129,6 +129,42 @@ fn hang(gilt: &mut Batch, rail: &Rail, her: &Her) {
     }
 }
 
+/// Keeps the bank of cloud out of the tube that goes into it: its top runs right across the mouth, and stood in it
+/// like a plate.
+fn clear_the_mouth(scene: &mut Scene, rail: &Rail) {
+    const APART: f32 = 1.2;
+    const WIDE: f32 = 0.86;
+    let length = rail.length();
+    let from = OPEN.1 * length - 2.5;
+    let many = ((length - from) / APART).ceil() as usize + 1;
+    let points: String = (0..=many)
+        .map(|k| rail.position((from + APART * k as f32).min(length)))
+        .map(|p| format!("vec3<f32>({:.3}, {:.3}, {:.3}), ", p.x, p.y, p.z))
+        .collect();
+    let bore = format!(
+        "var<private> BORE: array<vec3<f32>, {}> = array<vec3<f32>, {0}>({points});
+fn in_the_bore(p: vec3<f32>) -> bool {{
+    if (distance(p, BORE[0]) > {:.2}) {{ return false; }}
+    for (var k = 0; k < {many}; k++) {{
+        let way = BORE[k + 1] - BORE[k];
+        let on = clamp(dot(p - BORE[k], way) / max(dot(way, way), 1e-4), 0.0, 1.0);
+        if (distance(p, BORE[k] + way * on) < {WIDE:.2}) {{ return true; }}
+    }}
+    return false;
+}}
+",
+        many + 1,
+        length - from + 1.0
+    );
+    const FIRST: &str = "    let p = in.world_pos.xz;\n";
+    for node in find_all(scene, |name| name == "great-cloud") {
+        if let Some(shader) = scene.shader_mut(node) {
+            let cut = format!("    if (in_the_bore(in.world_pos)) {{ discard; }}\n{FIRST}");
+            shader.wgsl = format!("{}{bore}", shader.wgsl.replacen(FIRST, &cut, 1)).into();
+        }
+    }
+}
+
 pub fn dress(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -199,6 +235,7 @@ pub fn dress(
             (last - on * 13.0, last + on * 14.0, 7.6, 5.4),
         ],
     );
+    clear_the_mouth(scene, rail);
     // Vapour lies on that bank, or its edge would be a hard one.
     let across = on.cross(Vec3::Y).normalize_or(Vec3::Z);
     let round_cloud = puffs::round();

@@ -9,6 +9,7 @@ use relic::prelude::*;
 
 pub use stock::{CELLS, Film, Stock};
 
+use super::super::meshkit::smooth;
 use super::super::rail::Rail;
 use crate::interact::kit::Parts;
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
@@ -142,7 +143,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let cell = any_cell(hash21(vec2<f32>(floor(y + 0.5), strip + 3.0)));
     let far = distance(in.world_pos, scene.camera_pos.xyz);
     let near = smoothstep(3.6, 1.4, far);
-    var c = cine(x, y, cell, min(pixel, 0.2), 0.0);
+    // Where it goes over into what is drawn out it is blurred first, or one would be a ghost in the other.
+    var c = cine(x, y, cell, min(pixel, 0.2), 5.0 * smoothstep(5.0, 3.0, far));
     let wide = smoothstep(0.004, -0.004, abs(x) - CINE.x);
     c = mix(c, drawn_out(x, y, strip), near * wide);
     let edge = smoothstep(0.004, -0.004, abs(abs(x) - 0.452) - 0.024);
@@ -156,6 +158,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 /// How many strips of film go round the inside of a tube, and how far that is from its middle.
 const STRIPS: f32 = 2.0;
 const BORE: f32 = 0.828;
+/// And where the tube is narrower, within so many metres of either end of a ride.
+const NARROW: (f32, f32) = (0.785, 7.4);
 
 /// Lines the closed tube round `rail` with film from `from` metres on, `way` forward or back along the ride,
 /// as far as `reach` metres in: pictures on its walls, as in the slide that leaves the Cutting Room, that thin
@@ -170,6 +174,11 @@ pub fn add_lining(
 ) -> NodeId {
     // How long a picture with its bar is, metres.
     let picture = format!("const PICTURE = {:.4};\n", 0.6643 * TAU * BORE / STRIPS);
+    let bore = |s: f32| {
+        let end = s.min(rail.length() - s);
+        let (narrow, far) = NARROW;
+        narrow + (BORE - narrow) * smooth(far, far + 2.0, end)
+    };
     let mut parts = Parts::new();
     for piece in 0..2 {
         parts.sheet(40, 18, |u, v| {
@@ -177,7 +186,7 @@ pub fn add_lining(
             let s = from + way * off;
             let (_, right, up) = rail.frame(s);
             let a = (u * 2.0 - 1.0) * PI;
-            let at = rail.position(s) + (right * a.sin() - up * a.cos()) * BORE;
+            let at = rail.position(s) + (right * a.sin() - up * a.cos()) * bore(s);
             (at, [u * STRIPS, off])
         });
     }
@@ -196,6 +205,6 @@ pub fn show_lining(scene: &mut Scene, node: NodeId, time: f32, much: f32, bright
     if let Some(shader) = scene.shader_mut(node) {
         shader.uniforms[0][0] = time;
         shader.uniforms[0][2] = bright;
-        shader.uniforms[0][3] = 0.94 * much;
+        shader.uniforms[0][3] = much;
     }
 }

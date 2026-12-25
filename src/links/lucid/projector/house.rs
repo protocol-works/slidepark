@@ -39,8 +39,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let away = scene.camera_pos.xyz - in.world_pos;
     let far = length(away);
     let facing = abs(dot(normalize(in.world_normal), away / max(far, 0.01)));
-    let n = noise2(vec2<f32>(in.uv.x * 22.0, in.uv.y * 0.6 - how.x * 0.10));
-    let c = vec3<f32>(1.0, 0.86, 0.66) * (0.25 + 1.5 * n * n) * pow(facing, 1.3);
+    let n = noise2(vec2<f32>(in.uv.x * 9.0, in.uv.y * 0.6 - how.x * 0.10));
+    let c = vec3<f32>(1.0, 0.86, 0.66) * (0.55 + 0.7 * n) * pow(facing, 1.3);
     return vec4<f32>(c * how.y * 0.20 * smoothstep(0.0, 0.05, in.uv.y) * (1.0 - 0.6 * in.uv.y) * smoothstep(0.3, 2.0, far), 1.0);
 }
 "#;
@@ -50,7 +50,7 @@ const LIT_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let r = length(in.uv);
-    let rings = 0.80 + 0.20 * cos(r * 34.0);
+    let rings = 0.95 + 0.05 * cos(r * 34.0);
     let c = vec3<f32>(1.0, 0.84, 0.60) * (0.45 * rings + 2.6 * exp(-r * r * 9.0)) + vec3<f32>(0.30, 0.55, 1.0) * smoothstep(0.86, 1.0, r) * 0.5;
     return vec4<f32>(c * model.custom[0].y, 1.0);
 }
@@ -173,8 +173,8 @@ impl House {
         ring.turned(&rim, 64, Vec3::ZERO, Quat::IDENTITY);
         let along = Quat::from_rotation_arc(Vec3::Y, on);
         gilt.append(&ring.mesh(), Mat4::from_rotation_translation(along, glass));
-        for (batch, look) in [(body, iron), (gilt, brass)] {
-            let look = look.with_uv_scale(1.0, 1.0).with_double_sided(true);
+        for (batch, look, fine) in [(body, iron, 2.2), (gilt, brass, 1.0)] {
+            let look = look.with_uv_scale(fine, fine).with_double_sided(true);
             for node in add_batch(scene, batch, look, "lamp-house", false) {
                 if let Some(transform) = scene.transform_mut(node) {
                     (transform.position, transform.rotation) = (origin, turn);
