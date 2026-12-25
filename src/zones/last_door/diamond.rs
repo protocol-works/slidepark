@@ -186,7 +186,7 @@ impl Diamond {
             stuff.uniforms[1] = SUN.extend(0.0).to_array();
         }
         // It draws together as the stone leaves, or there would be two suns.
-        let near = HALO[0] * STONE * (1.0 + (GROWN - 1.0) * risen);
+        let near = HALO[0] * STONE * (1.0 + (GROWN - 1.0) * risen) * (1.0 - 0.75 * star);
         let point = HALO[1] * at.distance(DOOR + Vec3::new(0.0, 1.6, 1.6));
         let wide = near + (point - near).max(0.0) * star;
         if let Some(halo) = scene.transform_mut(self.halo) {

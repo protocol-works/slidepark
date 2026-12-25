@@ -76,12 +76,12 @@ impl Shut {
         // since what is behind a crack of a few millimetres is less than a pixel wide.
         let light = StandardMaterial::new([1.0, 0.90, 0.78], 0.0, 1.0)
             .with_rim(0.0)
-            .with_emissive(1.7);
+            .with_emissive(0.8);
         let wide = OPENING.x;
         let front = HINGE.z - DOOR.z + LEAF * 0.5 + 0.001;
-        let crack = Mesh::new(BoxGeometry::new(wide, 0.010, 0.002), light)
+        let crack = Mesh::new(BoxGeometry::new(wide, 0.014, 0.002), light)
             .with_name("way-back-part")
-            .with_position(place(Vec3::new(0.0, 0.005, front)))
+            .with_position(place(Vec3::new(0.0, 0.007, front)))
             .with_rotation(at.rotation)
             .with_cast_shadow(false);
         parts.push(scene.add(crack));
