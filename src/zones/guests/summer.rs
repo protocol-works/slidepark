@@ -222,6 +222,8 @@ pub(super) struct Pose {
     pub held: Option<(Held, Vec3, Quat)>,
     /// Whether the right hand has hold of a hat.
     pub grips: bool,
+    /// Whether it points at something.
+    pub points: bool,
     pub size: f32,
     /// How broad they are for that, and how deep.
     pub wide: f32,
@@ -554,6 +556,7 @@ impl Casual {
             feet,
             held: None,
             grips: matches!(manner.act, Act::Tip(_) | Act::Wave | Act::Toss),
+            points: matches!(manner.act, Act::Point(_)),
             size,
             wide,
             deep,

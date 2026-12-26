@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The last visit to Terminus: the girl stands near the middle in a light of her own, clear of the tower, and waves until
+  her hand is clapped; the first hint names her.
+- Whoever points in 1988 points with a finger. On the last visit to Terminus the bathers do it half turned, so that the
+  arm is to be seen from behind as well, and point at the girl before anything else.
+- Everybody at Terminus has a line to be read by whoever looks at them, and nobody can be walked through.
+- Nobody at Terminus holds out an open cuff: whoever does something with a sleeve has a glove in it.
+- What one carries stays in the picture close to a wall and in the water, in every room.
+- Terminus, second visit: the outlines of the two missing steps show as soon as the stair stands.
+- Terminus, first visit: the rope is offered from three metres off, and the pole comes down before the eyes of whoever
+  pulls at it.
 - The depot of the last lap after a third player, who got out. One gets into the late tram at either end: both doors
   on that side open, and before each of them hang steps that go round, so that one gets up them from ahead and from
   both sides. The conductor stands between the doors, waves, and points to the nearer one. He gets in at the front,

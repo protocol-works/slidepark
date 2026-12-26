@@ -222,6 +222,7 @@ impl ZoneRuntime {
             }
         }
         state.place = Place::Held;
+        state.shown = None;
         Some(state.pose)
     }
 

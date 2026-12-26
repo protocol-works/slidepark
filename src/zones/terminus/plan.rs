@@ -134,10 +134,10 @@ pub fn arrival() -> Pose {
 }
 
 /// The trolley pole: its foot on the roof, its tip when it has caught something, and where that is when
-/// it has come down.
+/// it has come down: before the end of the tram, where whoever has pulled at the rope is looking.
 pub const POLE: Vec3 = Vec3::new(0.0, 2.95, 0.4);
 pub const CAUGHT: Vec3 = Vec3::new(0.25, 6.6, 3.3);
-pub const DOWN: Vec3 = Vec3::new(-2.15, 2.12, 4.35);
+pub const DOWN: Vec3 = Vec3::new(-1.78, 2.10, 5.10);
 /// The eye at the edge of the roof its rope goes through, and the knot at the end of it: higher than
 /// somebody without a head can reach.
 pub const CLEAT: Vec3 = Vec3::new(-1.24, 2.64, 5.40);

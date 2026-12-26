@@ -24,6 +24,9 @@ enum Limb {
     /// The right glove of somebody with a hat: open, or round the brim of it.
     Open,
     Grip,
+    /// The right glove of anybody who has them: with a finger out, or as it is otherwise.
+    Points,
+    Glove,
     Held(Held),
 }
 
@@ -214,19 +217,22 @@ impl Holiday {
         wear(scene, linen, white, those(&body, &under), false);
         wear(
             scene,
-            shapes::glove(1.0, 0.0),
+            shapes::glove(1.0, shapes::Fingers::Bent(0.0)),
             white,
-            [those(&fore[..1], &|o| o.gloves), those(&[Limb::Open], &staff)].concat(),
+            [those(&[Limb::Glove], &|o| o.gloves), those(&[Limb::Open], &staff)].concat(),
             false,
         );
         wear(
             scene,
-            shapes::glove(-1.0, 0.0),
+            shapes::glove(-1.0, shapes::Fingers::Bent(0.0)),
             white,
             those(&fore[1..], &hands),
             false,
         );
-        wear(scene, shapes::glove(1.0, 1.0), white, those(&[Limb::Grip], &staff), false);
+        let grip = shapes::glove(1.0, shapes::Fingers::Bent(1.0));
+        wear(scene, grip, white, those(&[Limb::Grip], &staff), false);
+        let finger = shapes::glove(1.0, shapes::Fingers::Pointing);
+        wear(scene, finger, white, those(&[Limb::Points], &hands), false);
 
         // The sleeve of a blouson has the second colour above the elbow.
         let long = |o: &Outfit| yoke(o).or(uniform(o));
@@ -374,8 +380,10 @@ impl Holiday {
                         Limb::Dress(_) => pose.body,
                         Limb::Upper(i) => pose.arms.get(i)?.upper,
                         Limb::Grip if !pose.grips => return None,
-                        Limb::Open if pose.grips => return None,
-                        Limb::Grip | Limb::Open => pose.arms[0].fore,
+                        Limb::Open if pose.grips || pose.points => return None,
+                        Limb::Points if !pose.points => return None,
+                        Limb::Glove if pose.points => return None,
+                        Limb::Grip | Limb::Open | Limb::Points | Limb::Glove => pose.arms[0].fore,
                         Limb::Fore(i) => pose.arms.get(i)?.fore,
                         Limb::Thigh(i) => *pose.thighs.get(i)?,
                         Limb::Shin(i) => *pose.shins.get(i)?,

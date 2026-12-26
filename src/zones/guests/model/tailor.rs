@@ -11,6 +11,7 @@ use super::super::Bearing;
 use super::cloth;
 use super::{Detail, Style};
 use crate::interact::kit::Parts;
+pub(in crate::zones::guests) use arms::Fingers;
 pub(super) use arms::{fore, hand, sleeve, upper};
 
 /// The cloth of one guest while they are being made, by what it is of.

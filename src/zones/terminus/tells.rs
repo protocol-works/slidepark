@@ -407,7 +407,13 @@ impl Terminus {
         (
             line,
             [
-                "The bathers point at what it still waits for.",
+                match knows {
+                    [_, _, true] => "The bathers point at what it still waits for.",
+                    [true, true, false] => "One of them stands apart, with her hand up.",
+                    _ => {
+                        "The bathers point at what it still waits for. One of them stands apart, with her hand up."
+                    }
+                },
                 if knows[2] {
                     "The tram has a bell, and the shelter a board of flaps."
                 } else {

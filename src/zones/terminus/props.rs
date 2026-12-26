@@ -229,7 +229,8 @@ pub fn furnish(
                 name: "rope",
                 verb: "Pull",
                 focus: KNOT + Vec3::Y * 0.12,
-                radius: 0.55,
+                // From two metres off it is to be had, or whoever stands before it walks past.
+                radius: 0.95,
                 step: ROPE,
                 hold: 0.9,
                 wheel: None,
@@ -297,6 +298,8 @@ pub fn furnish(
             cradles: vec![cradle, holder],
             barriers: barriers(),
             decks: decks(),
+            // Only whoever walks bumps into somebody: a ball that came to lie on a shoulder would hang in the air.
+            wet: super::bodies::VISITS,
             machine: Some(run_by(played)),
             apart: true,
             stays_grey: true,
@@ -347,18 +350,17 @@ fn puzzle() -> PuzzleDef {
     }
 }
 
-/// The steps that are floors while time stands still, what lies on the two lent ones, and what is before the
-/// lid of the second mouth.
+/// Everybody who waits, the steps that are floors while time stands still, what lies on the two lent ones, and what is
+/// before the lid of the second mouth.
 fn decks() -> Vec<Deck> {
     let solid = |centre: Vec3, size: Vec3| Deck {
         solids: vec![Collider::cuboid(centre, size)],
     };
-    let mut decks: Vec<Deck> = (stair::LEAP.into_iter())
-        .map(|k| {
-            let (top, size) = plan::stair(k);
-            solid(top - Vec3::Y * size.y * 0.5, size)
-        })
-        .collect();
+    let mut decks: Vec<Deck> = super::bodies::decks().collect();
+    decks.extend(stair::LEAP.into_iter().map(|k| {
+        let (top, size) = plan::stair(k);
+        solid(top - Vec3::Y * size.y * 0.5, size)
+    }));
     let film = SLAB.with_y(stair::FILM * 2.0);
     let over = Vec3::Y * (SLAB.y * 0.5 + stair::FILM + 0.002);
     decks.extend([solid(over, film), solid(over, film)]);

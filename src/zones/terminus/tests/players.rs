@@ -154,7 +154,8 @@ fn no_step_stays_under_the_stair() {
     for (slab, x) in [(SLABS[1], -19.6), (SLABS[0], -21.0)] {
         fetches(&mut night, slab);
         night.walk([
-            Step::WalkTo(Vec3::new(-16.0, 0.0, 10.6)),
+            Step::WalkTo(Vec3::new(-16.0, 0.0, 12.0)),
+            Step::WalkTo(Vec3::new(x, 0.0, 12.0)),
             Step::WalkTo(Vec3::new(x, 0.0, 10.6)),
             Step::LookAt(Vec3::new(x, 0.3, 8.6)),
             Step::Drop,

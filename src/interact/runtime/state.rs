@@ -97,8 +97,10 @@ pub enum Place {
 /// One item's state.
 #[derive(Clone, Copy, Debug)]
 pub struct ItemState {
-    /// Where it is drawn.
+    /// Where it is, and where it is drawn unless a hand has it.
     pub pose: Pose3,
+    /// Where it is drawn while a hand has it, and how large ([`crate::interact::carry::Grip::seen`]).
+    pub shown: Option<(Vec3, f32)>,
     /// What holds it there.
     pub place: Place,
     /// How fast it was when the player last let go of it.
@@ -157,6 +159,7 @@ impl ItemState {
         };
         Self {
             pose: item.home,
+            shown: None,
             place,
             went: Vec3::ZERO,
             still: float::SETTLED,

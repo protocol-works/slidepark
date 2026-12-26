@@ -1,6 +1,6 @@
 //! Where the two steps go that the stair is short of: while somebody carries one of them or has laid one down near by,
 //! the edges of both gaps stand in the air as thin lines of light, whether time does or not, and the gap that would take
-//! it now is the brighter one. So does a pot in the empty holder on the tower while somebody carries the plant.
+//! it now is the brighter one. Once the stair stands they are there for everybody, with empty hands as well. So does a pot in the empty holder on the tower while somebody carries the plant.
 
 use relic::prelude::*;
 
@@ -97,7 +97,9 @@ fn outline() -> Parts {
 /// How bright each of the two is now.
 pub fn glows(now: &Terminus) -> [f32; 2] {
     let carries = now.lit == 1 && SLABS.iter().any(|slab| now.holds(*slab));
-    if !carries && !now.ready() {
+    // Whoever has stopped it whole is told that it is short of two steps, and sees which.
+    let stands = now.stopped() && now.missed().is_none();
+    if !carries && !stands && !now.ready() {
         return [0.0; 2];
     }
     let there = if now.stopped() {
@@ -168,8 +170,8 @@ mod tests {
     use super::*;
     use crate::zones::terminus::lent::Slab;
 
-    /// Both gaps are to be seen while somebody carries a step and time stands still, the filled one no more, and
-    /// neither with empty hands.
+    /// Both gaps are to be seen while somebody carries a step and time stands still, the filled one no more. With empty
+    /// hands they are only as long as the stair stands.
     #[test]
     fn a_carried_step_shows_both_gaps() {
         let mut now = Terminus {
@@ -178,8 +180,15 @@ mod tests {
             stair: Stair::Leaps(APEX, true),
             ..Terminus::default()
         };
-        assert_eq!(glows(&now), [0.0; 2]);
-        now.held[SLABS[0]] = true;
+        assert!(
+            glows(&now).iter().all(|glow| *glow > 0.3),
+            "the stair stands"
+        );
+        now.stair = Stair::Leaps(0.0, true);
+        assert_eq!(glows(&now), [0.0; 2], "it lies there in pieces");
+        (now.stair, now.beside) = (Stair::Leaps(APEX, true), false);
+        assert_eq!(glows(&now), [0.0; 2], "it comes by");
+        (now.beside, now.held[SLABS[0]]) = (true, true);
         assert!(glows(&now).iter().all(|glow| *glow > 0.3));
         now.gap = Some(1);
         let [low, high] = glows(&now);
