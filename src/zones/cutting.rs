@@ -80,7 +80,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let heads = cast.heads();
     let deck = deck::build(&mut works, ctx, heads)?;
     let slide = slide::build(&mut works);
-    let echo = echo::build(&mut works, deck.paper);
+    let echo = echo::build(&mut works, deck.paper, cast.hands());
     let boat = boat::build(&mut works, deck.paper);
     let tunnel = tunnel::build(&mut works, ctx)?;
     let cone = cone::build(&mut works);
@@ -142,7 +142,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         pool.draw(scene, &room);
         deck.draw(scene, &room, &heads);
         slide.draw(scene, &room);
-        echo.draw(scene, &room);
+        echo.draw(scene, &room, time);
         boat::draw(boat, scene, &room);
         tunnel::draw(tunnel, scene, &room);
         cone.draw(scene, &room);

@@ -22,6 +22,8 @@ const RATE: f32 = 60.0;
 const BEFORE: f32 = 4.0;
 const PEOPLE: usize = 9;
 const DIVER: usize = 0;
+/// Whoever has the key up by the slide.
+const KEEPER: usize = 6;
 
 /// Everybody in the picture, by what they came in and which part of it they are in.
 const OUTFITS: [(Bay, Outfit); PEOPLE] = [
@@ -202,6 +204,8 @@ fn act(index: usize, guest: &mut Casual, t: f32, just: impl Fn(f32) -> bool) {
                     let (s, c) = tower::valve(t).sin_cos();
                     Act::Offer(VALVE + Vec3::new(s, c, 0.0) * tower::GRIP)
                 }
+                // The key held up against the sky, where one sees it from the wheel.
+                t if t < 7.6 => Act::Point(VALVE + Vec3::new(0.52, 2.5, 0.40)),
                 t if (10.1..11.4).contains(&t) => Act::Offer(PADLOCK),
                 t if (13.0..14.4).contains(&t) => Act::Point(Vec3::new(5.3, TOP + 1.9, -4.0)),
                 t if t > 14.4 => Act::Shade,
@@ -356,6 +360,16 @@ pub fn build(works: &mut Works<'_>, stuff: &Stuff) -> Cast {
 }
 
 impl Cast {
+    /// Where the hand with the key is, at every picture of the film.
+    pub fn hands(&self) -> Vec<Vec3> {
+        self.film.iter().map(|all| all[KEEPER].palm()).collect()
+    }
+
+    /// Which picture of the film shows the moment `t`, of `many`.
+    pub fn picture(t: f32, many: usize) -> usize {
+        ((t * RATE).round() as usize).min(many.saturating_sub(1))
+    }
+
     /// Where the hats are at first.
     pub fn heads(&self) -> [Vec3; HATS] {
         let first = self.film.first();
@@ -364,10 +378,7 @@ impl Cast {
 
     /// Draws the moments that `room` has come to.
     pub fn draw(&self, scene: &mut Scene, room: &Cutting) {
-        let pictures = Bay::ALL.map(|bay| {
-            let last = self.film.len().saturating_sub(1);
-            ((room.shown(bay) * RATE).round() as usize).min(last)
-        });
+        let pictures = Bay::ALL.map(|bay| Self::picture(room.shown(bay), self.film.len()));
         self.crowd.draw(scene, |index| {
             let (bay, _) = OUTFITS.get(index)?;
             Some(self.film.get(pictures[*bay as usize])?[index])
@@ -381,6 +392,20 @@ impl Cast {
 mod tests {
     use super::super::take::LONG;
     use super::*;
+
+    #[test]
+    fn the_key_is_held_up_over_the_platform_where_one_sees_it_from_the_wheel() {
+        // From the eyes of whoever stands at the wheel, over the edge of the platform in front of it.
+        let eye = super::super::plan::stand(Bay::Tower).with_y(1.62);
+        let film = shoot();
+        for k in 0..60 {
+            let t = tower::WATER - 0.5 + k as f32 * 0.05;
+            let key = film[(t * RATE) as usize][KEEPER].palm();
+            let share = (super::super::plan::TOP_AT.1.y - eye.z) / (key.z - eye.z);
+            let sight = eye.lerp(key, share);
+            assert!(sight.y > TOP + 0.5, "{t}: {key} {sight}");
+        }
+    }
 
     #[test]
     fn the_first_turn_of_the_right_wheel_moves_the_lifeguard() {

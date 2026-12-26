@@ -263,13 +263,9 @@ impl Cutting {
         self.spin
     }
 
-    /// Up to when the third take has given the key away, if it has.
-    pub fn took(&self) -> f32 {
-        if self.unlocked || self.loans.key.is_kept() {
-            take::LONG
-        } else {
-            0.0
-        }
+    /// Whether somebody has taken the key out of the third take.
+    pub fn has_key(&self) -> bool {
+        self.unlocked || self.loans.key.is_kept()
     }
 
     /// Seconds since the afternoon has let go of what it had.
@@ -378,7 +374,9 @@ impl Cutting {
         let stood = Bay::ALL.map(|bay| self.reels[bay as usize].turned());
         let speeds = std::array::from_fn(|index| {
             let bay = Bay::ALL[index];
-            let own = if beside && self.let_go_of(bay) {
+            let own = if self.unlocked && bay == Bay::Tower {
+                self.runs_again(dt)
+            } else if beside && self.let_go_of(bay) {
                 self.unwinds(bay, dt)
             } else if beside {
                 0.0

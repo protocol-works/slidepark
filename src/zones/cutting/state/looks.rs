@@ -4,6 +4,7 @@
 
 use super::super::plan::DEEP;
 use super::super::take::LONG;
+use super::super::tower;
 use super::{Bay, Cutting, Hold};
 
 /// How fast what somebody has only looked at runs on again, in seconds of the take per second, and how
@@ -48,6 +49,8 @@ impl Cutting {
                 }
             };
             self.glances[index] = match self.glances[index] {
+                // Nobody looks back to a slide that has run dry once it is open.
+                _ if self.unlocked && bay == Bay::Tower => Glance::None,
                 _ if self.beside && self.takes_along(bay) => Glance::Taken,
                 Glance::None if self.beside => Glance::From(from(stood)),
                 Glance::From(to) if self.beside => Glance::From(from(to)),
@@ -67,6 +70,17 @@ impl Cutting {
             };
         }
         on
+    }
+
+    /// How far the take of the slide goes by itself in `dt` once the padlock is open: to when there is water in it, from
+    /// before as well as from after that, unless there is a hand on one of its two handles.
+    pub(super) fn runs_again(&self, dt: f32) -> f32 {
+        if !self.let_go_of(Bay::Tower) {
+            return 0.0;
+        }
+        let left = tower::WATER - self.reels[Bay::Tower as usize].turned();
+        let most = RUNS_ON * dt;
+        (left * (1.0 - (-6.0 * dt).exp())).clamp(-most, most)
     }
 
     /// Whether the hand has let go of the wheel of `bay` for long enough for time to run back there.

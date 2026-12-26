@@ -149,21 +149,32 @@ pub fn build(
     // The awning, which the wind gets hold of.
     let mut awning = Parts::new();
     let long = kiosk.1 - kiosk.0 + 0.5;
+    let hung = Vec3::new((kiosk.0 + kiosk.1) * 0.5, 2.04, front);
+    // Its cloth hangs lower than anybody's eyes, and nobody gets into it.
+    for near in [0.0, 0.25, 0.5, 0.75_f32] {
+        let wide = Vec3::X * (long * 0.5 + 0.03);
+        let low = Vec3::new(0.0, -0.69, AWNING * near);
+        let high = Vec3::new(0.0, droops_by(near), AWNING * (near + 0.28));
+        works.solid(hung - wide + low, hung + wide + high);
+    }
     awning.sheet(28, 10, |u, v| {
-        let hangs = v * v * 0.10;
-        let at = Vec3::new((u - 0.5) * long, -0.42 * v - hangs, 1.05 * v);
+        let at = Vec3::new((u - 0.5) * long, droops_by(v), AWNING * v);
         (at, [u * long, v * 1.2])
     });
     awning.sheet(56, 3, |u, v| {
         let scallop = 0.05 * (u * 14.0 * PI).sin().abs();
-        let at = Vec3::new((u - 0.5) * long, -0.52 - (0.12 + scallop) * v, 1.05);
+        let at = Vec3::new(
+            (u - 0.5) * long,
+            droops_by(1.0) - (0.12 + scallop) * v,
+            AWNING,
+        );
         (at, [u * long, v * 0.2])
     });
     let awning = works.mover(
         awning,
         m.canvas.with_double_sided(true),
         "cutting-awning",
-        Vec3::new((kiosk.0 + kiosk.1) * 0.5, 2.04, front),
+        hung,
     );
     // A rail along the front and beside the pool, with a gap where one comes up.
     let steel = plain(0xf2ece0, 0.35, 0.2);
@@ -314,6 +325,12 @@ pub fn build(
         awning,
         paper,
     })
+}
+
+/// How far the awning comes out over the counter, and how much lower its cloth is a share `v` of the way.
+const AWNING: f32 = 1.05;
+fn droops_by(v: f32) -> f32 {
+    -0.42 * v - 0.10 * v * v
 }
 
 /// How far something is lifted that trembles.

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Cutting Room after a player who gave up on the right wheel. The dial of each wheel is one track now, thin where
+  the take starts and broad with a point where it ends, with an amber mark only where something happens; whoever will
+  throw the key holds it up over the tower from the start, where it glints; and the first hint says that the throw comes
+  late. Once the padlock is open the water comes back by itself, and the line stays at "The slide is open." No keys fly
+  about but the one that is meant. Nobody gets into the awning, no dots of light lie under the cutting table, and no
+  black crescents on the lawn.
 - The depot of the last lap after a third player, who got out. One gets into the late tram at either end: both doors
   on that side open, and before each of them hang steps that go round, so that one gets up them from ahead and from
   both sides. The conductor stands between the doors, waves, and points to the nearer one. He gets in at the front,
