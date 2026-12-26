@@ -560,6 +560,9 @@ pub struct Acts {
     /// Whether it means something here to hold the switch of the goggles down for a second
     /// ([`Facts::held`]). They are switched only when it is let go before that.
     pub holds: bool,
+    /// From how far away things can be taken now, and how far beside them one may look, in metres, where that is not
+    /// [`FilmSet::reach`] and [`FilmSet::grasp`].
+    pub reach: Option<(f32, f32)>,
     /// What letting go of the thing in hand does now, if that is worth a prompt ("Set"): the key that uses
     /// things does it then as well.
     pub sets: Option<&'static str>,

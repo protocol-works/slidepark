@@ -10,7 +10,7 @@ use crate::zones::whale::body;
 pub struct Island {
     pub at: Vec3,
     pub radius: f32,
-    /// Where whoever is thrown back to it comes down, from [`Self::at`].
+    /// Where whoever is thrown back to it comes down, from [`Self::at`]: with nobody and nothing close by.
     pub lands: Vec2,
     /// How thick it is in the middle.
     pub deep: f32,
@@ -28,11 +28,11 @@ const fn island(at: Vec3, radius: f32, lands: Vec2, deep: f32) -> Island {
 /// The lawn, with the lamp post; the balloon stand under her belly; the diving board; the one with the
 /// telescope; the rock of whoever has the net; and the beach over her back.
 pub const ISLANDS: [Island; 6] = [
-    island(Vec3::new(0.0, 0.0, 17.0), 7.0, Vec2::new(0.5, -1.0), 5.0),
+    island(Vec3::new(0.0, 0.0, 17.0), 7.0, Vec2::new(-1.6, 0.4), 5.0),
     island(Vec3::new(0.0, 0.0, -14.0), 5.0, Vec2::new(-1.6, 1.8), 4.2),
     island(Vec3::new(12.9, 2.6, 3.6), 5.0, Vec2::new(-2.0, 1.6), 4.0),
     island(Vec3::new(-10.0, 1.2, 1.5), 4.2, Vec2::new(0.6, 1.4), 3.6),
-    island(Vec3::new(15.6, 0.8, 18.6), 3.2, Vec2::new(-0.8, 0.4), 3.0),
+    island(Vec3::new(15.6, 0.8, 18.6), 3.2, Vec2::new(-1.0, 1.9), 3.0),
     island(Vec3::new(-9.4, 28.6, -14.0), 5.4, Vec2::new(-2.0, 1.6), 3.4),
 ];
 pub const LAWN: usize = 0;

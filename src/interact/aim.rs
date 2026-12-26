@@ -91,9 +91,12 @@ pub fn aim(
     ready: impl Fn(usize) -> bool,
 ) -> Target {
     let carried = hands.item();
-    let arm = (gameplay.film.as_ref()).and_then(|set| set.reach);
-    let arm = arm.unwrap_or(REACH);
-    let grasp = gameplay.film.as_ref().map_or(0.0, |set| set.grasp);
+    let set = gameplay.film.as_ref();
+    let now = (runtime.film.as_ref()).and_then(|film| film.acts.reach);
+    let (arm, grasp) = now.unwrap_or_else(|| {
+        let arm = set.and_then(|set| set.reach).unwrap_or(REACH);
+        (arm, set.map_or(0.0, |set| set.grasp))
+    });
     let mut best = (f32::INFINITY, Target::None);
     let mut consider = |target: Target, centre: Vec3, radius: f32, reach: f32| {
         let to = centre - view.eye;

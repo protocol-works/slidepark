@@ -87,12 +87,21 @@ pub struct Sky {
     pub pace: Vec3,
     /// How much more than usual the next bounce throws them.
     lift: f32,
+    /// Whether a star bears them, and for how many seconds they have swum without a floor under them.
+    borne: bool,
+    swam: f32,
     /// By hole: seconds since a star came to it from the wrong side.
     pub refused: [f32; STARS],
     /// What has just happened and is still explained, and the star that the hints are about.
     pub told: Told,
     pub about: Focus,
 }
+
+/// From how far away a star is taken in the sea, where nothing tells how far off its glow is, and how far beside it
+/// one may look, both in metres.
+const ARM: (f32, f32) = (10.5, 0.6);
+/// How long somebody has swum who has not merely leapt.
+const SWIMS: f32 = 0.5;
 
 /// Longer ago than anybody remembers.
 const LONG_AGO: f32 = 1000.0;
@@ -118,6 +127,8 @@ impl Default for Sky {
             look: Vec3::NEG_Z,
             pace: Vec3::ZERO,
             lift: 1.0,
+            borne: false,
+            swam: 0.0,
             refused: [LONG_AGO; STARS],
             told: Told::Nothing,
             about: Focus::default(),
@@ -345,6 +356,21 @@ impl Machine for Sky {
             acts.put = Some((feet, yaw, look.y.clamp(-1.0, 1.0).asin()));
             self.feet = feet;
         }
+        // Whoever swam, or was borne, hangs in the middle of the night when that is over: they are let down where
+        // there is something to see and nobody in the way.
+        let bore = std::mem::replace(&mut self.borne, borne);
+        let floats = wet && facts.velocity.y != 0.0;
+        let swam = self.swam;
+        self.swam = if floats { swam + dt } else { 0.0 };
+        let hangs_there = !wet && !borne && facts.velocity.y != 0.0;
+        if hangs_there && (bore || crossed && swam > SWIMS) && !self.ride.has() {
+            self.flight = air::let_down(feet, facts.velocity, &now).unwrap_or(self.flight);
+        }
+        let near = self.within_reach(facts);
+        // Only the one on the lamp post is to be swum up to: it is no farther than that from the lawn.
+        let lamp = &self.things[1];
+        let high = lamp.at == At::Home && lamp.pose.position.distance(facts.eye) < ARM.0 + 1.5;
+        acts.reach = (wet && !high).then_some(ARM);
         (self.eye, self.look) = (facts.eye, facts.look);
         self.pace = facts.velocity;
         self.leaps(before, acts);
@@ -358,7 +384,7 @@ impl Machine for Sky {
             lift: self.lift,
             parasol: held.then_some(self.beat),
             borne,
-            near: self.within_reach(facts),
+            near,
             calls: (self.show.calls()).then(|| plan::ROOST.place(body::skin(plan::CALLS_TO, 0.0))),
         };
         // On her back, once she is awake.

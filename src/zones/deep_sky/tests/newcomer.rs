@@ -130,9 +130,17 @@ fn every_state_has_its_line_and_its_hints() {
     // All of them are hers again.
     let mut sky = fallen(0);
     for (show, line, last) in [
-        (Show::Wakes(0.0), "She is awake", "step off the edge"),
-        (Show::Stays(1.0), "Every cloud", "step off the edge"),
-        (Show::Comes(0.0), "coming round", "her mouth is open"),
+        (
+            Show::Wakes(0.0),
+            "coming to the jetty",
+            "foot of the gold ribbons",
+        ),
+        (
+            Show::Stays(1.0),
+            "coming to the jetty",
+            "foot of the gold ribbons",
+        ),
+        (Show::Comes(0.0), "coming to the jetty", "her mouth is open"),
         (Show::Waits, "at the jetty", "into her mouth"),
     ] {
         sky.show = show;
@@ -260,7 +268,8 @@ fn wrong_ways() -> Vec<Step> {
         Step::Goggles,
         Step::Wait(0.6),
         Step::SwimTo(Vec3::new(-6.0, -6.0, -3.0)),
-        Step::SwimTo(PEDALO + Vec3::new(0.1, 2.6, -1.5)),
+        // From well over it: in the sea one need not get near to a star.
+        Step::SwimTo(PEDALO + Vec3::new(0.1, 10.0, -1.5)),
         Step::LookAtItem(0),
         Step::Interact,
         Step::Wait(0.6),
@@ -271,7 +280,7 @@ fn wrong_ways() -> Vec<Step> {
         Step::Throw,
         Step::Wait(7.0),
         Step::Shot("third-star"),
-        // Any cloud leads up to her, also the great one.
+        // She comes, whatever they do.
         Step::Wait(90.0),
         Step::WalkTo(ARRIVAL),
         Step::Shot("on-the-lawn"),
@@ -340,9 +349,8 @@ fn whoever_goes_every_wrong_way_still_gets_through() {
         "There it goes",
         "Two of her stars",
         "One of her stars",
-        "She is awake",
-        "coming round",
-        "at the jetty",
+        "coming to the jetty",
+        "at the jetty, with her mouth open",
     ] {
         let told = lines.iter().any(|line| line.contains(said));
         assert!(told, "nobody said {said:?}");

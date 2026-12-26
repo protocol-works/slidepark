@@ -466,6 +466,12 @@ fn upon(k: usize, x: f32, y: f32, z: f32) -> Vec3 {
     at + stands.rotation * (Vec3::new(x, 0.0, z) * stands.scale / size + Vec3::Y * y)
 }
 
+/// The middle of the rock of far one number `k`: what is tied to it ends there.
+pub fn rock(k: usize) -> Vec3 {
+    let (at, size, _) = FAR[k];
+    at - Vec3::Y * (1.2 * size)
+}
+
 /// The foot of the lamp post on it, if it has one.
 fn post(k: usize) -> Option<Vec3> {
     let size = FAR[k].1;

@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dresses have stockings to their shoes, and the wreck is No. 9 today, too. When the tram leaves, what hangs higher than it
   goes up with the roof: no wire, cord or petal comes down through the car. The first turn of the goggles no longer
   holds up a frame.
+- The Deep Sky after a second player who knew nothing about it. As soon as the whale has all her stars she sets out for the
+  jetty, the line says so, and gold ribbons as high as a tower rise from the end of it until her mouth opens there: they
+  are seen from every island. In the sea a star can be taken from ten metres away, for nothing there tells how far off a
+  glow is. Whoever hangs in the air when the sea is gone, or lets go of a star that bore them, comes down on the free place
+  of an island they can get to, with nobody right before their eyes; the view is not turned. The large webs hang still
+  now, on long threads between the islands. The whale's ribs have grain, pores and splits from close by.
 - The depot of the last lap after a second player who knew nothing about it. The first press of the goggles leads to
   August 1988, where the queue stands, and 1936 comes after it; today's objective says that somebody is waiting there. The
   shelf with the lost property stands at the end of the queue, under a sign that can be read from the door, with a card

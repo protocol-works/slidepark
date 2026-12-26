@@ -25,6 +25,20 @@ fn vs_main(v: VertIn) -> VertOut {
     var out = shown(at, n, vec2<f32>(v.pos.z, v.uv.y));
     return out;
 }
+// How high the bone is, the worst of its age (cracks and pits), and how far its gilt has come off, at `q` metres
+// along it and across. `near` is how much of the finest of it can be made out.
+fn aged(q: vec2<f32>, near: f32) -> vec3<f32> {
+    let warp = noise2(q * vec2<f32>(1.7, 3.1));
+    let fibre = noise2(vec2<f32>(q.x * 2.6 + warp, q.y * 34.0 + warp * 3.0));
+    let fine = noise2(vec2<f32>(q.x * 9.0 + warp * 2.0, q.y * 110.0));
+    // Pores, small and close together, as bone has them, and one long split here and there.
+    let pores = smoothstep(0.60, 0.92, noise2(q * vec2<f32>(38.0, 92.0) + warp * 2.0)) * near;
+    let split = abs(noise2(vec2<f32>(q.x * 0.45 + 7.0, q.y * 7.0 + warp * 0.8)) - 0.5);
+    let crack = smoothstep(0.022, 0.004, split) * smoothstep(0.52, 0.74, noise2(q * vec2<f32>(0.9, 1.6) + 3.7));
+    let gone = noise2(q * vec2<f32>(2.1, 4.3) + 11.0) * 0.72 + noise2(q * vec2<f32>(13.0, 21.0)) * 0.28;
+    let bare = smoothstep(0.46, 0.60, gone);
+    return vec3<f32>(fibre * 0.40 + fine * 0.22 * near - pores * 0.30 - crack * 0.9 - bare * 0.25, max(pores * 0.35, crack * 0.8), bare);
+}
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let to_eye = scene.camera_pos.xyz - in.world_pos;
@@ -38,7 +52,17 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let pores = noise2(q * vec2<f32>(5.0, 3.0)) * 0.6 + noise2(q * 13.0) * 0.4;
     let slope = vec2<f32>(noise2((q + vec2<f32>(e, 0.0)) * vec2<f32>(5.0, 3.0)) * 0.6 + noise2((q + vec2<f32>(e, 0.0)) * 13.0) * 0.4, noise2((q + vec2<f32>(0.0, e)) * vec2<f32>(5.0, 3.0)) * 0.6 + noise2((q + vec2<f32>(0.0, e)) * 13.0) * 0.4) - pores;
     let side = normalize(cross(smoothed, vec3<f32>(0.31, 0.90, 0.29)));
-    let n = normalize(smoothed + (side * slope.x + cross(smoothed, side) * slope.y) * 0.25 * close);
+    var n = normalize(smoothed + (side * slope.x + cross(smoothed, side) * slope.y) * 0.25 * close);
+    // For a swimmer right before one: what it is made of.
+    let nigh = smoothstep(8.0, 2.5, far);
+    var old = vec3<f32>(0.0);
+    if (nigh > 0.0) {
+        let m = vec2<f32>(in.uv.y, in.uv.x) * 3.9 + vec2<f32>(0.0, smoothed.y * 0.13 + smoothed.x * 0.11);
+        old = aged(m, smoothstep(6.0, 1.5, far));
+        // What is high leans one way and what is low the other: as good as its real slope at this size.
+        n = normalize(n + side * (old.x - 0.25) * 0.45 * nigh);
+        old *= nigh;
+    }
     let wet = model.custom[5].x;
     let g = model.custom[0].z;
     let front = mix(-8.6, 11.5, g);
@@ -46,9 +70,11 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let r = reflect(-view, n);
     let gold = vec3<f32>(1.0, 0.72, 0.38);
     let worn = (0.75 + 0.25 * noise2(vec2<f32>(in.uv.x * 9.0, in.uv.y * 14.0))) * mix(1.0, 0.80 + 0.33 * pores, close);
-    // The light above her, the lamp of stars that she is, and what stands in the metal.
-    var c = gold * worn * (0.10 + 0.55 * clamp(n.y * 0.6 + 0.4, 0.0, 1.0));
-    c += gold * pow(max(r.y, 0.0), 3.0) * 1.1 + vec3<f32>(1.0, 0.85, 0.60) * pow(max(dot(r, normalize(vec3<f32>(0.25, 0.93, -0.26))), 0.0), 24.0) * 1.6;
+    // The light above her, the lamp of stars that she is, and what stands in the metal. Where the gilt has come
+    // off there is bone, grey and dull.
+    let metal = 1.0 - 0.75 * old.z;
+    var c = mix(gold, vec3<f32>(0.72, 0.66, 0.55), old.z * 0.85) * worn * (1.0 + 0.55 * (old.x - 0.3 * nigh)) * (1.0 - 0.8 * old.y) * (0.10 + 0.55 * clamp(n.y * 0.6 + 0.4, 0.0, 1.0));
+    c += (gold * pow(max(r.y, 0.0), 3.0) * 1.1 + vec3<f32>(1.0, 0.85, 0.60) * pow(max(dot(r, normalize(vec3<f32>(0.25, 0.93, -0.26))), 0.0), 24.0) * 1.6) * metal * (1.0 - old.y);
     c += vec3<f32>(0.45, 0.20, 0.75) * pow(1.0 - max(dot(n, view), 0.0), 3.0) * 0.25;
     let brink = exp(-pow((in.uv.x - front) / 0.5, 2.0)) * step(0.001, g) * step(g, 0.999) * (1.0 - wet);
     c += vec3<f32>(0.75, 0.80, 1.0) * brink * 1.2;

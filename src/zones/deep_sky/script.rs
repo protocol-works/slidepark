@@ -178,10 +178,10 @@ pub fn solve() -> Vec<Step> {
         Step::Wait(1.0),
         Step::LookAt(lamp),
         Step::Shot("lamp-post"),
-        Step::WalkTo(plan::PUFFS[0].at + Vec3::new(1.3, 0.0, 1.2)),
+        Step::WalkTo(plan::PUFFS[0].at + Vec3::new(0.9, 0.0, 0.7)),
         // The second bounce is the higher one: at the top of it the star is right before the eyes.
         Step::LookAt(lamp + (lamp - top) * 40.0),
-        Step::Wait(3.5),
+        Step::Wait(3.0),
         Step::Interact,
         Step::Wait(0.4),
         Step::Shot("got-it"),

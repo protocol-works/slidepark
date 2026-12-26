@@ -17,6 +17,9 @@ const STAR: u32 = 0xffac50;
 /// in the net.
 const STARS: (f32, f32, f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0, 1.3, 22.0);
 
+/// How much brighter the lamps at the end of the jetty are, by night and in the sea, while she is to come there.
+const BECKONS: (f32, f32) = (20.0, 6.0);
+
 /// A lamp: which of the scene's lights it is, and how strong by night and in the sea.
 struct Lamp {
     light: usize,
@@ -26,6 +29,8 @@ struct Lamp {
 
 pub struct Lamps {
     all: Vec<Lamp>,
+    /// Which of them stand at the end of the jetty.
+    jetty: std::ops::Range<usize>,
     stars: [usize; 3],
 }
 
@@ -41,9 +46,11 @@ impl Lamps {
         let stand = ISLANDS[STAND].at + Vec3::new(1.7, 2.1, -1.0);
         hang(scene, stand, (5.0, 2.2), 9.0);
         hang(scene, BENCH_LAMP + Vec3::Y * 0.12, (1.5, 0.0), 6.5);
+        // The three above.
+        let jetty = 3..5;
         for side in [-1.0, 1.0] {
             let post = MOUTH + Vec3::new(0.35, 0.70, side * (JETTY - 0.05));
-            hang(scene, post, (3.8, 0.0), 8.0);
+            hang(scene, post, (3.8, 0.0), 11.0);
         }
         // The bulbs of a hoop light its iron and the poles beside it.
         for (at, way) in plan::hoops() {
@@ -58,14 +65,24 @@ impl Lamps {
         }
         let stars =
             [0; 3].map(|_| scene.add_point_light(PointLight::new(Vec3::ZERO, STAR, 0.0, 17.0)));
-        Self { all, stars }
+        Self { all, jetty, stars }
     }
 
     pub fn show(&self, scene: &mut Scene, sky: &Sky) {
         let lights = scene.point_lights_mut();
-        for lamp in &self.all {
+        let beckons = sky.show.beckons();
+        for (k, lamp) in self.all.iter().enumerate() {
+            let more = if self.jetty.contains(&k) {
+                beckons
+            } else {
+                0.0
+            };
             if let Some(light) = lights.get_mut(lamp.light) {
-                light.intensity = if sky.wet { lamp.sea } else { lamp.night };
+                light.intensity = if sky.wet {
+                    lamp.sea + BECKONS.1 * more
+                } else {
+                    lamp.night + BECKONS.0 * more
+                };
             }
         }
         for (k, star) in self.stars.iter().enumerate() {

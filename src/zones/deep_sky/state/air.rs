@@ -20,6 +20,8 @@ const MOST: f32 = 13.0;
 const MORE: (f32, f32) = (1.12, 1.4);
 /// By how much more a cloud throws whoever came through a hoop, and it is a good throw at least.
 pub const LIFTS: f32 = 1.25;
+/// How fast they fly there at most, along the ground.
+const THROWN: f32 = 9.0;
 /// How far over the island whoever is thrown back to it flies.
 const OVER: f32 = 4.6;
 /// How far from its middle they come up past it, in its own radii and metres.
@@ -110,6 +112,36 @@ fn nearest(feet: Vec3) -> usize {
     (0..plan::BEACH)
         .min_by(|a, b| far(*a).total_cmp(&far(*b)))
         .unwrap_or(plan::LAWN)
+}
+
+/// How somebody comes down who hangs in the air at `feet` and goes at `velocity`, only because the sea or a star had
+/// them there: onto the free place of the nearest island they can get to before they are lower than it. Not from
+/// over `hull`, the beach or the board: there they get where they want.
+pub fn let_down(feet: Vec3, velocity: Vec3, hull: &Hull) -> Option<Flight> {
+    let beach = ISLANDS[plan::BEACH];
+    let over_beach =
+        (feet - beach.at).with_y(0.0).length() < beach.radius && feet.y > beach.at.y - 1.0;
+    let over_her = (hull.back(feet)).is_some_and(|(high, _)| feet.y > high - 1.0);
+    let on = Vec2::new(feet.x, feet.z);
+    let over_board = (plan::ROOFS.iter()).any(|roof| roof.over(on, on, 0.4) && feet.y > roof.under);
+    if over_beach || over_her || over_board {
+        return None;
+    }
+    let far = |to: usize| {
+        let island = ISLANDS[to];
+        let lands = island.at + Vec3::new(island.lands.x, 0.0, island.lands.y);
+        (lands - feet).with_y(0.0).length()
+    };
+    (0..plan::BEACH)
+        .filter(|to| {
+            let over = feet.y - ISLANDS[*to].at.y - 0.5;
+            let lasts =
+                (velocity.y + (velocity.y.powi(2) + 2.0 * WEIGHT * over).max(0.0).sqrt()) / WEIGHT;
+            // They have to gather speed first.
+            over > 0.0 && far(*to) < THROWN * (lasts - 0.3)
+        })
+        .min_by(|a, b| far(*a).total_cmp(&far(*b)))
+        .map(|to| Flight::Thrown { to })
 }
 
 /// Where they come up past island `to` from below, on the side they are on: clear of its rock, and of
@@ -336,13 +368,14 @@ impl Flight {
                     let up = velocity.y;
                     let left = (up + (up * up + 2.0 * WEIGHT * over).sqrt()) / WEIGHT;
                     let lands = island.at + Vec3::new(island.lands.x, 0.0, island.lands.y);
-                    ((lands - feet).with_y(0.0) / (left - 0.15).max(0.3)).clamp_length_max(9.0)
+                    ((lands - feet).with_y(0.0) / (left - 0.15).max(0.3)).clamp_length_max(THROWN)
                 };
-                Some(Vec3::new(
+                let speed = Vec3::new(
                     towards(velocity.x, want.x, 6.0, dt),
                     velocity.y,
                     towards(velocity.z, want.z, 6.0, dt),
-                ))
+                );
+                Some(turned_away(speed, walks))
             }
         }
     }

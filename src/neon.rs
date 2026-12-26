@@ -410,6 +410,13 @@ impl Neon {
         self.step(scene, dt, share);
     }
 
+    /// Whether it is there at all: tubes without light still cost what they are made of.
+    pub fn show(&self, scene: &mut Scene, there: bool) {
+        for hung in &self.hung {
+            scene.set_visible(hung.node, there);
+        }
+    }
+
     /// How much of its light it has now.
     pub fn lit(&self) -> f32 {
         self.lit

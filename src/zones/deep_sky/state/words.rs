@@ -158,16 +158,10 @@ const HEAVY: Hints = [
     "Press V for the sea, press V again until it is night, and let go of the star with Q.",
 ];
 
-const CALLS: Hints = [
-    "She is waiting for company.",
-    "Every cloud throws whoever lands on it up to her back.",
-    "At night, step off the edge of the lawn. The cloud does the rest.",
-];
-
 const COMES: Hints = [
-    "Nothing more to do but look.",
-    "She comes round to the jetty beside the lawn.",
-    "Stay on her back, or wait on the lawn until her mouth is open at the jetty.",
+    "Nothing more to do but look, and be there.",
+    "She comes to the jetty by the lawn with the lamp post. Gold ribbons rise from its end.",
+    "Go to the lawn, at the foot of the gold ribbons, and wait until her mouth is open at the jetty.",
 ];
 
 const OPEN: Hints = [
@@ -206,10 +200,9 @@ impl Sky {
     /// The line for the state it is all in.
     pub fn line(&self) -> &'static str {
         match self.show {
-            Show::Wakes(_) | Show::Stays(_) => {
-                return "She is awake, and waits. Every cloud leads up to her now.";
+            Show::Wakes(_) | Show::Stays(_) | Show::Comes(_) => {
+                return "She is coming to the jetty by the lawn, where the gold ribbons rise.";
             }
-            Show::Comes(_) => return "She is coming round to the jetty.",
             Show::Waits => return "She lies at the jetty, with her mouth open.",
             Show::Hangs => {}
         }
@@ -244,8 +237,7 @@ impl Sky {
     /// What the hint key says.
     pub fn hints(&self) -> Hints {
         match self.show {
-            Show::Wakes(_) | Show::Stays(_) => return CALLS,
-            Show::Comes(_) => return COMES,
+            Show::Wakes(_) | Show::Stays(_) | Show::Comes(_) => return COMES,
             Show::Waits => return OPEN,
             Show::Hangs => {}
         }

@@ -344,6 +344,16 @@ impl Company {
     }
 }
 
+/// Where everybody stands who stands on an island.
+#[cfg(test)]
+pub fn standing() -> Vec<Vec3> {
+    let board = (0..RING).map(|k| queue(ISLANDS[TOWER].at, k));
+    [SHOWS, ISLANDS[NET].at + CATCHES]
+        .into_iter()
+        .chain(board)
+        .collect()
+}
+
 /// Number `k` of those who wait for the board.
 fn queue(foot: Vec3, k: usize) -> Vec3 {
     let k = k as f32;
