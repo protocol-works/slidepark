@@ -397,7 +397,7 @@ pub fn lit(scene: &mut Scene, kit: &Kit) -> NodeId {
 }
 
 /// The shelf, the board with its name over it, and the dust and the tags there are on it today.
-pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
+pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
     let still = stands();
     let mut wood = Parts::new();
     for y in [HERE.y, 0.58, 0.16] {
@@ -446,7 +446,7 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
     let wood = wood.spawn(scene, kit.wood, "lost-shelf", still);
 
     // Forty years of dust, and where something kept it off.
-    let mut dust = Parts::new();
+    let (mut dust, mut gone) = (Parts::new(), Parts::new());
     dust.card(
         HERE + Vec3::Y * 0.0015,
         Vec3::NEG_X * (HALF.x * 2.0 - 0.01),
@@ -462,7 +462,14 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
             // Where the cap lay stands a card, for whoever takes the other two: where it hangs, and which way that is.
             let foot = HERE + Vec3::new(x, 0.004, 0.02);
             let back = Vec3::new(0.0, 0.27, 0.075);
-            dust.card(foot + back * 0.5, Vec3::NEG_X * 0.27 * 96.0 / 180.0 * 1.04, back, sheet::CAP_CARD);
+            let wide = Vec3::X * 0.27 * 96.0 / 180.0 * 1.04;
+            dust.card(foot + back * 0.5, -wide, back, sheet::CAP_CARD);
+            // The same from behind, for whoever comes from the queue. Only the arrow is the other way round there.
+            let [left, top, right, bottom] = sheet::CAP_CARD;
+            let over = top + (bottom - top) * (1.0 - ARROW);
+            let behind = Vec3::Z * 0.002;
+            gone.card(foot + behind + back * (0.5 + ARROW * 0.5), wide, back * (1.0 - ARROW), [left, top, right, over])
+                .card(foot + behind + back * ARROW * 0.5, wide, back * ARROW, [right, over, left, bottom]);
             continue;
         }
         dust.card(
@@ -475,7 +482,17 @@ pub fn shelf(scene: &mut Scene, kit: &Kit) -> [NodeId; 2] {
             .rod(knot, knot + Vec3::Z * [0.12, 0.13][k.min(1)], 0.0012, 4);
     }
     let dust = dust.spawn(scene, kit.sheet, "lost-tags", still);
-    [wood, dust]
+    // The lamp is on the other side of it, and shines through the paper.
+    let paper = StandardMaterial { emissive_map: kit.sheet.albedo_map, ..kit.sheet }.with_emissive(0.32);
+    [wood, dust, gone.spawn(scene, paper, "lost-card", still)]
+}
+
+/// How much of the card at the bottom is its arrow.
+const ARROW: f32 = 0.225;
+
+/// The middle of the print the cap has left in the dust.
+pub fn print() -> Vec3 {
+    in_the_shed(HERE + Vec3::X * ALONG[2])
 }
 
 /// Along the front edge of the shelf, from its middle: where the headphones and the sunglasses lie, and a cap once did.

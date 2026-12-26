@@ -82,6 +82,8 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Shot("late-conductor"),
     ];
     // While they wait: the ball, the boombox and the photo booth.
+    let by_the_box = booth::BOX.with_y(0.0) + Vec3::new(-1.1, 0.0, 0.5);
+    let by_the_wall = Vec3::new(4.3, 0.0, 5.35);
     let dancer = people.all[queue::DANCER].manner.feet();
     steps.extend([
         Step::WalkTo(Vec3::new(0.9, 0.0, 5.6)),
@@ -104,17 +106,24 @@ pub fn revisit(visit: &Visit) -> Vec<Step> {
         Step::Wait(1.4),
         Step::Shot("late-ball"),
         Step::Wait(3.0),
-        Step::WalkTo(booth::BOX - Vec3::X * 1.1),
+        // Past the shelf, to the wall.
+        Step::WalkTo(Vec3::new(0.9, 0.0, 5.35)),
+        Step::WalkTo(by_the_wall),
+        Step::WalkTo(by_the_box),
         Step::LookAt(booth::BOX),
         Step::Interact,
-        // Over the radio, at those who hear it.
-        Step::WalkTo(Vec3::new(0.95, 0.0, 5.5)),
+        // Back again, at those who hear it.
+        Step::WalkTo(by_the_wall),
+        Step::WalkTo(Vec3::new(0.95, 0.0, 5.35)),
         Step::LookAt(Vec3::new(1.75, 1.0, -1.0)),
         Step::Wait(0.4),
         Step::Shot("late-music"),
-        Step::WalkTo(booth::BOX - Vec3::X * 1.1),
+        Step::WalkTo(by_the_wall),
+        Step::WalkTo(by_the_box),
         Step::LookAt(booth::BOX),
         Step::Interact,
+        Step::WalkTo(by_the_wall),
+        Step::WalkTo(Vec3::new(0.9, 0.0, 5.35)),
         Step::WalkTo(dancer - Vec3::X * 2.4),
         Step::LookAt(dancer + Vec3::Y * 0.9),
         Step::Film {

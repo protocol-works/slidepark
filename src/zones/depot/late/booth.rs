@@ -11,10 +11,11 @@ use super::{Kit, sheet};
 use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::{Item, Nature, Pose3, Toy};
 
-/// The middle of the boombox, on its crate.
-pub const BOX: Vec3 = Vec3::new(2.06, 0.555, 3.2);
-/// Its face to the queue, which comes from the door.
-pub const BOX_YAW: f32 = -2.45;
+/// The middle of the boombox, on its crate by the wall, behind the back of the last in the queue: whoever points
+/// at the shelf points away from it.
+pub const BOX: Vec3 = Vec3::new(5.4, 0.555, -0.4);
+/// Its face to the end of the queue.
+pub const BOX_YAW: f32 = -0.93;
 /// The slot of the photo booth, and its button.
 pub const SLOT: Vec3 = Vec3::new(5.745, 1.16, 11.46);
 pub const BUTTON: Vec3 = Vec3::new(5.79, 1.36, 11.46);

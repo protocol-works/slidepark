@@ -106,6 +106,19 @@ fn gameplay(machine: &Shared<LastDoor>, uses: &door::Uses) -> Gameplay {
     }
 }
 
+/// What is solid at the door for good: the posts, the table, the sill and the ground.
+fn solids() -> Vec<Collider> {
+    let table = Vec3::new(0.62, TABLE.y - FLOOR, 0.44);
+    let sill = Vec3::new(OPENING.x, -FLOOR, 0.3);
+    let mut all = door::posts().to_vec();
+    all.extend([
+        Collider::cuboid(TABLE.with_y((TABLE.y + FLOOR) * 0.5), table),
+        Collider::cuboid(DOOR + Vec3::Y * FLOOR * 0.5, sill),
+        Collider::cuboid(DOOR + Vec3::Y * (FLOOR - 0.5), Vec3::new(120.0, 1.0, 120.0)),
+    ]);
+    all
+}
+
 /// Builds the zone.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x0a_06_12);
@@ -148,14 +161,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.exits = Vec::new();
     zone.bake = BakeSpec::disabled();
     zone.post = without_ghosts(zone.post);
-    zone.colliders = uses.solid.clone();
-    zone.colliders.push(Collider::cuboid(
-        TABLE.with_y((TABLE.y + FLOOR) * 0.5),
-        Vec3::new(0.62, TABLE.y - FLOOR, 0.44),
-    ));
-    let ground = Vec3::new(120.0, 1.0, 120.0);
-    let under = DOOR + Vec3::Y * (FLOOR - 0.5);
-    zone.colliders.push(Collider::cuboid(under, ground));
+    zone.colliders = solids();
     // The sea ends nowhere, but nobody gets that far.
     const WALLS: usize = 20;
     for k in 0..WALLS {
@@ -167,9 +173,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             rotation: turn,
         });
     }
-    let sill = Vec3::new(OPENING.x, -FLOOR, 0.3);
-    zone.colliders
-        .push(Collider::cuboid(DOOR + Vec3::Y * FLOOR * 0.5, sill));
 
     let mut door = Door::new(DOOR, Vec3::NEG_Z);
     door.size = OPENING;

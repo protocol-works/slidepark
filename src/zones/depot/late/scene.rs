@@ -46,7 +46,7 @@ pub struct Show {
     lid: Lid,
     blinds: Blinds,
     bracket: Vec<NodeId>,
-    walkman: [NodeId; 3],
+    walkman: [NodeId; 4],
     watch: NodeId,
     lamp: NodeId,
     string: NodeId,
@@ -117,14 +117,15 @@ pub fn build(scene: &mut Scene, kit: &Kit, then: Today, (strip, radio): (NodeId,
         let shown = |node: &NodeId| Effect::new(Trigger::Flag(flag), 0.0, EffectKind::Show(*node));
         effects.extend(nodes.iter().map(shown));
     };
-    let [shelf, dust] = lost::shelf(scene, kit);
+    let [shelf, dust, card] = lost::shelf(scene, kit);
+    things::tiny(scene, card);
     show(flags::LATE, &[shelf]);
     let [sign, labels] = lost::sign(scene, kit);
     show(flags::SHED, &[sign]);
     show(flags::SUMMER, &[labels]);
     let shelf_lamp = lost::lamp(scene, kit);
     show(flags::LATE, &shelf_lamp);
-    show(flags::TODAY, &[dust, lost::lit(scene, kit), lost::wreck_lamp(scene, kit, then.wreck)]);
+    show(flags::TODAY, &[dust, card, lost::lit(scene, kit), lost::wreck_lamp(scene, kit, then.wreck)]);
     show(flags::LATE, &[ledgers(scene, kit), planks::planks(scene, kit)]);
     let clock = Clock::new(scene, kit);
     show(flags::SUMMER, &clock.nodes);
@@ -514,10 +515,10 @@ impl Show {
         let who = &all[LISTENER];
         let (at, turn) = who.stands();
         let plays = matches!(night.heads[0], Head::Worn(_));
-        let [body, loose, plugged] = self.walkman;
-        for (node, there) in [(body, true), (loose, !plays), (plugged, plays)] {
+        let [body, loose, plugged, pin] = self.walkman;
+        for (node, there) in [(body, true), (loose, !plays), (pin, !plays), (plugged, plays)] {
             scene.set_visible(node, there);
-            let nods = if node == loose {
+            let nods = if [loose, pin].contains(&node) {
                 // In time to what comes out of it.
                 let beat = (night.music.beat() * std::f32::consts::TAU).cos();
                 Quat::from_rotation_y(0.05 * (night.time * 0.8).sin())

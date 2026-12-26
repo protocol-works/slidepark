@@ -426,3 +426,51 @@ fn the_door_only_speaks_when_asked() {
     walker.walk(Vec3::ZERO, 0.2);
     assert!(hints(&walker)[2].contains("walk through") && walker.acts.unoffered);
 }
+
+/// Whoever walks at the open door from in front gets through, straight at it from beside its middle or across, and with
+/// the leaf, the posts, the table and the sill in the way as they are in the game.
+#[test]
+fn whoever_walks_at_the_opening_gets_through() {
+    use crate::input::Input;
+    use crate::player::{Player, collision_world};
+    use crate::zone::Pose;
+    let world = collision_world(&super::solids());
+    let ahead = Input { forward: 1.0, ..Input::default() };
+    let go = |start: Vec3, yaw: f32, sprint: bool| {
+        let mut walker = at_the_handle(start);
+        walker.done |= 1 << OPEN;
+        walker.walk(Vec3::ZERO, HANDLE + SWINGS + 0.5);
+        let mut player = Player::at(Pose::new(start, yaw));
+        // Nobody is taken anywhere who stands before it.
+        assert!(walker.feet.distance(start) < 0.02, "{start}: {}", walker.feet);
+        for tick in 0..300 {
+            let was = player.feet;
+            player.step(TICK, &Input { sprint, ..ahead }, &world);
+            walker.feet = player.feet;
+            walker.walk(Vec3::ZERO, TICK * 1.5);
+            player.feet = walker.feet;
+            assert!(player.feet.distance(was) < 0.15, "{start} {yaw}: thrown");
+            assert!((player.yaw - yaw).abs() < 1e-4, "nobody is turned");
+            if walker.acts.onward {
+                return Some(tick);
+            }
+        }
+        None
+    };
+    for sprint in [false, true] {
+        for off in [-1.1, -0.8, -0.6, -0.45, -0.3, -0.15, 0.0, 0.15, 0.3, 0.45, 0.6, 0.8] {
+            for far in [1.6, 2.4, 4.0] {
+                // Straight ahead, and to either side as far as the middle of the opening.
+                let start = DOOR + Vec3::new(off, FLOOR, far);
+                let across = (off / far).atan();
+                for yaw in [0.0, across * 0.5, across, across * 1.2] {
+                    assert!(go(start, yaw, sprint).is_some(), "{start} {yaw}: stopped");
+                }
+            }
+        }
+    }
+    // Whoever walks past it is left alone.
+    for off in [-1.9, 2.1] {
+        assert!(go(DOOR + Vec3::new(off, FLOOR, 2.4), 0.0, false).is_none(), "{off}");
+    }
+}

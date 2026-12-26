@@ -25,7 +25,7 @@ pub const OUTFITS: [Outfit; CAST] = [
         },
         Bottom::Trousers(0xc8402f),
     )
-    .bands(0xc8402f)
+    .sleeves(0xc8402f)
     .gloves(WHITE),
     Outfit::new(
         Top::Blouson {

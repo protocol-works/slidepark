@@ -333,3 +333,38 @@ fn the_conductor_is_seen_from_both_ends() {
         }
     }
 }
+
+/// Whoever goes up the steps and on, whichever way, never ends with the lit board at the end of the car right before
+/// their eyes, and gets into the car from there.
+#[test]
+fn nobody_ends_up_against_the_lit_board() {
+    for door in queue::DOORS {
+        let end = (door - TRAM_Z).signum();
+        for from in [-0.25, 0.0, 0.25] {
+            for on in [Vec3::new(0.0, 0.0, end * 3.0), Vec3::new(0.9, 0.0, end * 3.0), Vec3::new(-0.9, 0.0, end * 3.0), Vec3::new(4.0, 0.0, end * 2.0), Vec3::new(4.0, 0.0, 0.0)] {
+                let mut room = Room::new();
+                room.feet = Vec3::new(-0.6, 0.0, TRAM_Z);
+                room.all_is_done();
+                room.until_invited();
+                room.run(19.0);
+                room.feet = Vec3::new(-0.4, 0.0, door + from);
+                room.run(0.2);
+                let mut player = Player::at(crate::zone::Pose::new(room.feet, 0.0));
+                room.walk(&mut player, Vec3::new(TRACKS[1] - 0.6, 0.0, door + from), 4.0);
+                let up = player.feet.y - queue::FLOOR - LIFT;
+                assert!(up.abs() < 0.05, "{} is not in the car, from {from} at {door}", player.feet);
+                room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, door) + on, 1.5);
+                let board = Vec3::new(TRACKS[1], 0.0, TRAM_Z + end * (tram::HALF_LEN - 0.135));
+                let wide = Vec3::X * 0.32;
+                let off = (player.feet - player.feet.clamp(board - wide, board + wide)).with_y(0.0).length();
+                assert!(off > 0.75, "{off} m from the board, from {from} at {door}");
+                // Nor do they step out on the other side, where there is no floor.
+                assert!(player.feet.x - TRACKS[1] < 0.8, "{} is out again", player.feet);
+                // And there is a way on to the others.
+                room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, door), 1.5);
+                room.walk(&mut player, Vec3::new(TRACKS[1], 0.0, TRAM_Z + end * 2.4), 2.5);
+                assert!((player.feet.z - TRAM_Z).abs() < 2.7, "{} is stuck", player.feet);
+            }
+        }
+    }
+}

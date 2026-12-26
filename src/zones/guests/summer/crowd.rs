@@ -229,14 +229,14 @@ impl Holiday {
         wear(scene, shapes::glove(1.0, 1.0), white, those(&[Limb::Grip], &staff), false);
 
         // The sleeve of a blouson has the second colour above the elbow.
-        let long = |o: &Outfit| yoke(o).or(uniform(o));
-        let lower = |o: &Outfit| blouson(o).or(uniform(o));
+        let long = |o: &Outfit| yoke(o).or(uniform(o)).or(o.sleeves);
+        let lower = |o: &Outfit| blouson(o).or(uniform(o)).or(o.sleeves);
         let [sleeve, cuffed] = shapes::long_sleeve();
         // An arm hangs in the shadow of its own body: only bodies and legs cast one.
         wear(scene, sleeve, nylon, those(&upper, &long), false);
         wear(scene, cuffed, nylon, those(&fore, &lower), false);
         let [plain, flowers] = shapes::short_sleeve();
-        wear(scene, plain, jersey, those(&upper, &shirt), false);
+        wear(scene, plain, jersey, those(&upper, &|o| shirt(o).filter(|_| o.sleeves.is_none())), false);
         let short = |o: &Outfit| printed(o).or(dress(o));
         wear(scene, flowers, print, those(&upper, &short), false);
         wear(

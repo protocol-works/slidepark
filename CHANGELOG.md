@@ -787,6 +787,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The lifeguard of 1988 has long red sleeves, so that his gloves hang on arms and no longer in the air.
+- Nobody ends up against the lit SKY board in the late tram: the driver's stands at both ends of the car keep one off.
+- The hint and the shelf say that the cap is not there but on tram No. 9, and the card there can be read from the queue.
+- The boombox of 1988 stands by the wall, away from the one with the Walkman, whose plug hangs before her collar.
+- Whoever throws the ball to the queue is told that this is only for fun.
+- The last door leads whoever walks at it from in front into its middle, instead of stopping them at a post or the leaf.
+
 - Whoever leaves the depot on the last lap stays in the car they got into. When the ride takes over the eye no longer
   jumps to the right by the width of a seat, and the car of 1988 has the ceiling of boards, the cards, the leather loops,
   the lamps, the bell cord and the wooden ends that the ride has, under a roof that is as high. Where the ride

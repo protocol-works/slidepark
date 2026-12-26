@@ -37,6 +37,9 @@ impl Night {
                 say("lamp of No. 9", "Nothing on it yet. It is only 1988", lamp, 0.35, 2.5);
             }
         }
+        if facts.year == Year::Today && self.found(2, facts) == words::Found::AtHome && Self::in_hand(facts).is_none() && missing(2) {
+            say("mark of a cap", "No longer here. It hangs on the lamp of tram No. 9", lost::print() + Vec3::Y * 0.1, 0.17, 2.6);
+        }
         if summer && facts.holds(SHADES) && missing(1) && !self.in_reach(1, facts.eye) {
             let head = self.queue.all[LIFEGUARD].head();
             say(called(LIFEGUARD), "Too far to throw. A few steps closer", head, 0.8, 24.0);
@@ -50,7 +53,7 @@ impl Night {
         }
         if summer && waits && ball {
             for who in (0..CAST).filter(|who| *who != LIFEGUARD && self.queue.waits(*who)) {
-                let why = if who == CONDUCTOR { "That is no cap. The queue would play" } else { "Throw it. They all want to play" };
+                let why = if who == CONDUCTOR { "That is no cap. The queue would play, for fun" } else { "Throw it, just for fun. They all want to play" };
                 say(called(who), why, self.queue.all[who].head() - Vec3::Y * 0.35, 0.45, 4.0);
             }
         }
@@ -58,7 +61,8 @@ impl Night {
             // Everybody who waits has something to be said about them, so that nobody is looked at for nothing.
             for who in (0..CAST).filter(|who| waits && self.queue.waits(*who) && !self.tries(*who)) {
                 if HEADS.iter().all(|(_, owner)| *owner != who) {
-                    say(called(who), idles(who), self.queue.all[who].head() - Vec3::Y * 0.35, 0.40, 3.2);
+                    let why = if self.plays_ball() { "Only plays. Nobody here is missing a ball" } else { idles(who) };
+                    say(called(who), why, self.queue.all[who].head() - Vec3::Y * 0.35, 0.40, 3.2);
                 }
             }
             // Three of them miss something, and so does whoever was given the wrong thing.
@@ -75,7 +79,7 @@ impl Night {
                     }
                     Head::Missing if !self.tries(owner) => {
                         let (why, reach) = match owner {
-                            LISTENER => ("Her lead ends in the air", 3.6),
+                            LISTENER => ("She has a Walkman, and no headphones", 3.6),
                             LIFEGUARD => ("The sun is in his eyes, wherever those are", 6.0),
                             _ => ("He is feeling for a cap that is not there", 3.6),
                         };

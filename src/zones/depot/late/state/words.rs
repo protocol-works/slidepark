@@ -16,7 +16,7 @@ const PLACE: f32 = 0.9;
 
 /// Where the first of the lost things is that nobody has on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Found {
+pub(super) enum Found {
     /// Where it has been lying for thirty years.
     AtHome,
     /// In the hand of somebody whose it is not, who holds it out.
@@ -27,7 +27,7 @@ enum Found {
 
 /// About where that is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum There {
+pub(super) enum There {
     /// In 1988: under the high chair, among those who wait, or anywhere else.
     Chair,
     Queue,
@@ -48,7 +48,7 @@ impl Night {
     }
 
     /// Where the thing of head `index` is.
-    fn found(&self, index: usize, facts: &Facts<'_>) -> Found {
+    pub(super) fn found(&self, index: usize, facts: &Facts<'_>) -> Found {
         let item = HEADS[index].0;
         if !matches!(self.heads[index], Head::Missing) {
             return Found::Offered;
@@ -327,12 +327,12 @@ fn whose(index: usize, summer: bool) -> (&'static str, Hints) {
 fn lacks(index: usize, found: Found, year: Year) -> Hints {
     // What there is to see of it in 1988, and what there is to know anywhere else.
     let sign = match (year == Year::Then, index) {
-        (true, 0) => "The last in the queue has a Walkman whose lead ends in the air.",
+        (true, 0) => "The last in the queue has a Walkman, and no headphones: the plug hangs at the collar.",
         (true, 1) => "The lifeguard on the high chair holds both hands up against the sun.",
         (true, _) => "The conductor beside the queue keeps patting the place where his cap should be.",
         (false, 0) => "The headphones that somebody misses in August 1988 have been found since.",
         (false, 1) => "The sunglasses that the lifeguard misses in August 1988 have been found since.",
-        (false, _) => "The cap that the conductor misses in August 1988 has been found since.",
+        (false, _) => "The cap that the conductor misses in August 1988 is no longer on the lost-property shelf.",
     };
     match found {
         Found::AtHome => {
