@@ -7,9 +7,9 @@
 use relic::core::math::hash;
 use relic::prelude::*;
 
-use super::super::{HALF_L, HALF_W, props};
+use super::super::{HALF_L, HALF_W, props, tram};
 use super::bunting::Flag;
-use super::state::ease;
+use super::state::{LIFT, ease};
 use crate::interact::kit::Parts;
 
 /// How much longer than wide they are.
@@ -74,6 +74,14 @@ impl Petal {
             (face * size).extend(0.0),
             (self.root + up * long * 0.5).extend(1.0),
         )
+    }
+
+    /// Which way it goes when the car leaves, `1.0` for up: with the roof and the strings, if it is higher than the
+    /// car, which it would come down through, or down with the walls.
+    pub fn goes(&self) -> f32 {
+        // Those round the slide stay together.
+        let over = self.root.y > tram::CROWN + LIFT && self.root.z < HALF_L - 1.0;
+        if over { 1.0 } else { -1.0 }
     }
 
     /// One whose middle is at `middle` when it is open.

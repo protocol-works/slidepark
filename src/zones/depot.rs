@@ -388,9 +388,10 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let [panes, bars] = glazing::windows(&mut stage, &mats, &openings);
     let (leaves, solids) = glazing::doors(&mut stage, &mats);
     let mut roof = roof::deck(&mut stage, &mats);
-    roof.steel = roof::trusses(&mut stage, &mats);
+    [roof.steel, roof.hung] = roof::trusses(&mut stage, &mats);
     let mut pale = roof.panes.clone();
-    let bulbs = roof::overhead(&mut stage, &mats);
+    let (bulbs, hung) = roof::overhead(&mut stage, &mats);
+    roof.hung.extend(hung);
     props::arrival(&mut stage, &mats);
     landing::build(&mut stage, &mats);
     props::office(&mut stage, &mats);

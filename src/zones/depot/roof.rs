@@ -63,6 +63,8 @@ pub(super) struct Roof {
     pub(super) deck: Vec<NodeId>,
     /// The trusses with the purlins and ties between them, without their rivets.
     pub(super) steel: Vec<NodeId>,
+    /// Those rivets, and the wires and lamps that hang from the trusses.
+    pub(super) hung: Vec<NodeId>,
 }
 
 /// The skylights: on which side each is, where along the shed, and whether it is sheeted over.
@@ -221,6 +223,7 @@ pub(super) fn deck(stage: &mut Stage, mats: &Mats) -> Roof {
         frames,
         deck,
         steel: Vec::new(),
+        hung: Vec::new(),
     }
 }
 
@@ -228,8 +231,8 @@ pub(super) fn deck(stage: &mut Stage, mats: &Mats) -> Roof {
 pub(super) const PURLINS: [f32; 6] = [0.03, 0.2, SKY_T.0 - 0.012, SKY_T.1 + 0.012, 0.88, 0.985];
 pub(super) const TIES: [f32; 3] = [-4.6, 0.0, 4.6];
 
-/// Builds the trusses, purlins, bracing and their rivets. Returns the meshes of all but those.
-pub(super) fn trusses(stage: &mut Stage, mats: &Mats) -> Vec<NodeId> {
+/// Builds the trusses, purlins, bracing and their rivets. Returns the meshes of all but those, and theirs.
+pub(super) fn trusses(stage: &mut Stage, mats: &Mats) -> [Vec<NodeId>; 2] {
     let mut steel = Part::new();
     let mut rivets: Vec<Mat4> = Vec::new();
     let rise = RIDGE - EAVES;
@@ -337,8 +340,8 @@ pub(super) fn trusses(stage: &mut Stage, mats: &Mats) -> Vec<NodeId> {
         let (_, rot, at) = m.to_scale_rotation_translation();
         heads.bxr(at, Vec3::splat(0.028), rot * Quat::from_rotation_y(0.785));
     }
-    stage.emit(heads, mats.rust_plain, Emit::GHOST);
-    steel
+    let heads = stage.emit(heads, mats.rust_plain, Emit::GHOST);
+    [steel, heads]
 }
 
 /// A sagging wire between two points, as a few straight pieces.
@@ -353,8 +356,8 @@ fn sag(part: &mut Part, a: Vec3, b: Vec3, drop: f32, radius: f32) {
 }
 
 /// Builds the overhead line, the span wires that carry it and the pendant lamps, and returns where
-/// the bulbs of those are.
-pub(super) fn overhead(stage: &mut Stage, mats: &Mats) -> Vec<Vec3> {
+/// the bulbs of those are, and the meshes of all of it.
+pub(super) fn overhead(stage: &mut Stage, mats: &Mats) -> (Vec<Vec3>, Vec<NodeId>) {
     let mut bulbs = Vec::new();
     let mut wire = Part::new();
     let mut iron = Part::new();
@@ -457,9 +460,9 @@ pub(super) fn overhead(stage: &mut Stage, mats: &Mats) -> Vec<Vec3> {
             6,
         );
     }
-    stage.emit(wire, mats.wire, Emit::GHOST);
-    stage.emit(iron, mats.iron, Emit::PROP);
-    stage.emit(enamel, mats.enamel, Emit::GHOST);
-    stage.emit(porcelain, mats.porcelain, Emit::GHOST);
-    bulbs
+    let mut hung = stage.emit(wire, mats.wire, Emit::GHOST);
+    hung.extend(stage.emit(iron, mats.iron, Emit::PROP));
+    hung.extend(stage.emit(enamel, mats.enamel, Emit::GHOST));
+    hung.extend(stage.emit(porcelain, mats.porcelain, Emit::GHOST));
+    (bulbs, hung)
 }

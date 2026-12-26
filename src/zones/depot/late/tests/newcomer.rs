@@ -290,9 +290,36 @@ fn somebody_who_gets_everything_wrong_still_catches_the_tram() {
     assert_eq!(player.game.hud().objective, "The late tram is leaving.");
     for _ in 0..60 * 40 {
         if matches!(player.night().call, Call::Goes { .. }) {
-            return;
+            return super::clear::stays_clear(&mut player);
         }
         player.game.step(TICK, &Input::default());
     }
     panic!("it does not go: {:?}", player.night().call);
+}
+
+/// What the room is made of in 1988 is known to the renderer before anybody turns the goggles for the first time.
+#[test]
+fn the_first_turn_of_the_goggles_brings_nothing_new() {
+    let mut player = Newcomer::new();
+    let maps = |player: &mut Newcomer| -> Vec<(TextureId, String)> {
+        player.game.prepare_frame();
+        let scene = player.game.view(16.0 / 9.0).expect("a view").scene;
+        let named = |node: NodeId| scene.graph().node(node).map_or(String::new(), |node| node.name.clone());
+        let plain = scene.meshes().iter().map(|mesh| (mesh.node, mesh.material));
+        let many = scene.instanced_meshes().iter().map(|entry| (entry.node, entry.mesh.material));
+        plain
+            .chain(many)
+            .flat_map(|(node, look)| {
+                let maps = [look.albedo_map, look.normal_map, look.roughness_map, look.emissive_map, look.ao_map];
+                maps.into_iter().flatten().map(move |map| (map, node))
+            })
+            .map(|(map, node)| (map, named(node)))
+            .collect()
+    };
+    let before = maps(&mut player);
+    player.turns_to(Year::Then);
+    for (map, name) in maps(&mut player) {
+        assert!(before.iter().any(|(known, _)| *known == map), "{name} has a picture that nobody has seen");
+    }
+    player.turns_to(Year::Today);
 }

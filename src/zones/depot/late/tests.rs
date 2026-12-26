@@ -2,6 +2,7 @@
 //! wrong one, and by somebody who throws everything away.
 
 mod aboard;
+mod clear;
 mod cut;
 mod dusk;
 mod first;

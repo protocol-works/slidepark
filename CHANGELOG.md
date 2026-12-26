@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the shelf and the queue, with a beam of the sun in his face and both hands up against it. The ball of 1988 lies on a
   drum by the photo booth, where nobody kicks it away, and everybody has a word for whoever comes with it. Nobody
   walks through the conductor any more, whoever holds something out holds it close, the shelf stays grey in 1936, two
-  dresses have stockings to their shoes, and the wreck is No. 9 today, too.
+  dresses have stockings to their shoes, and the wreck is No. 9 today, too. When the tram leaves, what hangs higher than it
+  goes up with the roof: no wire, cord or petal comes down through the car. The first turn of the goggles no longer
+  holds up a frame.
 - The depot of the last lap after a second player who knew nothing about it. The first press of the goggles leads to
   August 1988, where the queue stands, and 1936 comes after it; today's objective says that somebody is waiting there. The
   shelf with the lost property stands at the end of the queue, under a sign that can be read from the door, with a card
