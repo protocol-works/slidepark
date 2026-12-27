@@ -6,8 +6,10 @@
 pub mod bones;
 mod cuts;
 mod drawing;
+pub mod gullet;
 mod places;
 pub mod skins;
+pub mod stream;
 
 use std::f32::consts::{PI, TAU};
 
@@ -231,6 +233,7 @@ pub struct Whale {
     /// The same by night.
     embers: [NodeId; 2],
     galaxy: NodeId,
+    gullet: gullet::Gullet,
     within: NodeId,
     bones: NodeId,
     sockets: [Socket; HOLES],
@@ -279,6 +282,7 @@ impl Whale {
         let alive = scene.add(unseen(glass, skin, "sky-whale"));
         let [galaxy, within, bones, right, left] = cut.night(scene, &whole);
         let sockets = sockets(scene, ctx)?;
+        let gullet = gullet::Gullet::new(scene);
 
         let strokes = drawing();
         let mut ends: [Vec<LineVertexData>; HOLES] = Default::default();
@@ -327,6 +331,7 @@ impl Whale {
             eyes,
             embers: [right, left],
             galaxy,
+            gullet,
             within,
             bones,
             sockets,
@@ -376,6 +381,7 @@ impl Whale {
                 *lit = to;
             }
         }
+        self.gullet.show(scene, time, sky);
         ease(&mut self.drawn, 1.0 - galaxy, 1.0);
         // One soft swell, and then it stays lit.
         let swells = self

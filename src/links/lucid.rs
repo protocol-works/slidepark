@@ -119,7 +119,7 @@ struct Ride {
 }
 
 /// Lays the tube of a ride that has none from `bare.0` to `bare.1`, fractions of `rail`: a length at either end
-/// that is open towards the middle.
+/// that is open towards the middle, unless it begins or ends without one.
 fn ends(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -133,6 +133,14 @@ fn ends(
         (0.0, bare.0 * length, colors.0),
         (bare.1 * length, length, colors.1),
     ] {
+        // It begins in the open.
+        if to <= from {
+            continue;
+        }
+        let style = &TubeStyle {
+            begins_open: bare.0 <= 0.0,
+            ..*style
+        };
         const POINTS: u32 = 40;
         let points = (0..=POINTS)
             .map(|k| rail.position(from + (to - from) * k as f32 / POINTS as f32))
@@ -369,41 +377,29 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
 /// And back, through the whale.
 pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
-        middle: |course| {
-            course
-                // Down her throat, and aside to where the round about her heart begins.
-                .straight(14.5, 1.0)
-                .arc(8.4, -35.0, 0.2)
-                .arc(8.4, 35.0, 0.2)
-                // Once and a half round it.
-                .arc(4.9, 540.0, 3.9)
-                // Up and out by the blowhole.
-                .straight(6.5, -0.3)
-                .arc(8.4, 45.0, -3.0)
-                .arc(8.4, -45.0, -4.4)
-                .straight(13.0, -2.6)
-                // Over her brow, back towards her, along her side and away.
-                .arc(13.0, 214.0, 3.1)
-                .straight(12.0, 1.4)
-                .arc(12.0, -124.0, 1.6)
-                .straight(7.0, 0.6)
-        },
+        middle: through::course,
         color: 0x3f7f9c,
         ends: (ENDS, ENDS),
         marks: &[
-            (0.095, "her-throat"),
-            (0.135, "her-heart"),
+            (0.012, "on-her-tongue"),
+            (0.045, "her-throat"),
+            (0.090, "her-heart"),
+            (0.150, "among-her-ribs"),
             (0.225, "round-her-heart"),
             (0.300, "it-answers"),
+            (0.390, "up-with-her-breath"),
             (0.445, "up-to-the-light"),
             (0.480, "blowhole"),
             (0.547, "over-the-cloud"),
             (0.755, "she-blows"),
             (0.815, "her-side"),
+            (0.900, "into-the-bank"),
+            (0.935, "in-the-bank"),
+            (0.965, "in-the-tube-again"),
         ],
-        open: Some(through::OPEN),
-        begins: Some(through::OPEN.0),
-        bare: None,
+        open: None,
+        begins: Some(0.0),
+        bare: Some((0.0, through::CLOSES)),
         pace: &[
             Pace {
                 at: 0.0,

@@ -158,14 +158,14 @@ pub const FUNNEL: Vec3 = Vec3::new(-8.1, 28.6, -14.0);
 /// Half its width.
 pub const FUNNEL_RADIUS: f32 = 0.8;
 
-/// The end of the jetty: the middle of the mouth of the slide.
+/// The end of the jetty: where one goes over her lip, and the water in her takes one along.
 pub const MOUTH: Vec3 = Vec3::new(-14.0, 1.12, 17.0);
 /// Far back in her open mouth, where the ride through her begins.
 pub fn gullet() -> Gap {
     const DEEP: f32 = 6.0;
-    // The ride falls by a tenth. As wide as her throat is in the ride, and no wider.
+    // The ride falls by a tenth. Wider than her throat is there, whose walls hide its rim.
     Gap::new(MOUTH - Vec3::new(DEEP, 0.1 * DEEP, 0.0), Vec3::NEG_X)
-        .with_radius(1.6)
+        .with_radius(2.4)
         .with_within(DEEP)
 }
 

@@ -8,8 +8,10 @@ pub const STAR_OPEN: (f32, f32) = down::OPEN;
 /// See [`STAR_OPEN`].
 pub const STAR_DIVES: [f32; 3] = down::DIVES;
 
-/// From where to where one is in the whale: the end is her blowhole.
-pub const WITHIN: (f32, f32) = (through::OPEN.0, through::BLOWHOLE);
+/// From where to where one is in the whale: from before the ride begins to her blowhole.
+pub const WITHIN: (f32, f32) = (-0.05, through::BLOWHOLE);
+/// Where the tube begins that one comes to in the cloud: up to there one is on open water.
+pub const CLOUD: f32 = through::CLOSES;
 /// How long one beat of her heart takes, and how bright it is at `time`.
 pub use through::beat;
 

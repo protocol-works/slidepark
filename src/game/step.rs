@@ -554,6 +554,9 @@ impl Game {
 fn ride_name(link: &str) -> &'static str {
     if link.starts_with("tram") {
         "Tram"
+    } else if link == "slide-deep-sky-terminus" {
+        // There is no slide in her.
+        "Whale"
     } else {
         "Slide"
     }

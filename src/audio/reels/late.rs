@@ -51,16 +51,15 @@ pub fn reel(link: &str, at: f32, s: f32) -> Option<Reel> {
                 ..TUBE
             }
         }
-        // Her throat, her heart, and out by the blowhole.
+        // Down her throat, round her heart, and out by the blowhole, on running water all the way.
         "slide-deep-sky-terminus" => {
             let within = between(ear::WITHIN, EDGE, at);
-            let open = ramp(ear::WITHIN.0 - EDGE, ear::WITHIN.0 + EDGE, at)
-                * (1.0 - ramp(0.91, 0.935, at));
+            let open = 1.0 - ramp(ear::CLOUD - EDGE, ear::CLOUD + 0.02, at);
             let inside = (ear::WITHIN.0..ear::WITHIN.1).contains(&at);
             Reel {
                 heard: if inside { "deep-end" } else { "terminus" },
                 air: if inside { 0.45 } else { 0.4 + 0.5 * open },
-                water: 0.8 - 0.4 * within - 0.2 * open,
+                water: 0.8 - 0.1 * within,
                 tube: 1.0 - open,
                 heart: swell([0.115, 0.150, 0.425, 0.465], at),
                 ..TUBE
@@ -161,10 +160,7 @@ fn tram(t: f32, s: f32) -> Reel {
     Reel {
         heard: if high { "terminus" } else { "hillside" },
         air: if high { 0.6 } else { ramp(9.0, 14.0, t) },
-        wheels: (
-            rolls * least * (1.0 - 0.5 * wet),
-            1.0 - 0.2 * wet,
-        ),
+        wheels: (rolls * least * (1.0 - 0.5 * wet), 1.0 - 0.2 * wet),
         motor: least,
         glass: 0.6 * swell(late::PETALS, t),
         ..TUBE

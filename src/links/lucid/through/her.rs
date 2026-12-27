@@ -10,6 +10,7 @@ use super::super::super::meshkit::{Batch, noise, smooth};
 use super::super::super::rail::Rail;
 use crate::interact::kit::Parts;
 use crate::zones::deep_sky::looks::hash;
+use crate::zones::deep_sky::looks::whale::gullet;
 use crate::zones::whale::body;
 
 /// How many times as large as the one of the second lap she is.
@@ -22,8 +23,9 @@ const HIGH: f32 = -2.0;
 pub const FIRST: f32 = 0.235;
 pub const APART: f32 = 0.0285;
 pub const PAIRS: u32 = 17;
-/// How wide her throat is, from the ride to her skin. The way out goes over it, three metres above the ride.
-const THROAT: f32 = 1.75;
+/// From where to where her throat opens, in metres along the straight the ride starts with. From
+/// inside her it is higher than her brow is, which nobody sees.
+const OPENS: (f32, f32) = (11.0, 17.5);
 /// Half the length of the blowhole and half its width, in metres.
 const HOLE: (f32, f32) = (2.35, 1.7);
 
@@ -103,14 +105,13 @@ impl Her {
     }
 
     /// Her sides: skin that bellies out between the ribs, in folds. The ride begins in her throat, which goes
-    /// along with it as far as `from` metres and opens there. `uv` = how far along her, and turns round from
+    /// along with it for some metres ([`gullet::ring`]) and opens there. `uv` = how far along her, and turns round from
     /// her back.
-    pub fn sides(&self, rail: &Rail, from: f32) -> Vec<MeshData> {
+    pub fn sides(&self, rail: &Rail) -> Vec<MeshData> {
         const ROUND: u16 = 176;
         const ALONG: u16 = 340;
         const PIECES: u16 = 4;
-        // Where her throat begins, and where it opens.
-        let (start, opens) = (self.share(-0.5), self.share(from));
+        let start = self.share(0.0);
         let [_, long, wide] = self.way_out();
         let at = |s: f32, a: f32| {
             let s = s.clamp(start, 0.945);
@@ -125,13 +126,24 @@ impl Her {
             // Taut round the hole, where its rim holds it.
             let turn = a.rem_euclid(TAU).min((-a).rem_euclid(TAU)) / TAU;
             let near = Vec2::new((s - self.hole) / long, turn / wide).length();
-            let own = self.skin(s.max(0.05), a, deep * smooth(1.4, 4.8, near));
+            let deep = deep * smooth(1.4, 4.8, near);
+            // Without the creases of her lips, where her throat goes over into it.
+            let soft = 0.13 * smooth(25.0, 19.0, NOSE + s * LONG);
+            let own = if soft > 0.0 {
+                (-2..=2)
+                    .map(|k| self.skin(s.max(0.05), a + soft * k as f32, deep))
+                    .sum::<Vec3>()
+                    / 5.0
+            } else {
+                self.skin(s, a, deep)
+            };
             // Her throat is close about the ride, and lets the hole be.
-            let close = smooth(opens + 0.055, opens, s) * smooth(1.05, 2.0, near);
             let x = NOSE + s * LONG;
-            let folds = THROAT + 0.16 * pleat + 0.14 * (slack - 0.75);
-            let ring = rail.position(x.max(0.0)).with_x(x) + Vec3::new(0.0, cos, -sin) * folds;
-            let shut = own.lerp(ring, if s <= opens { 1.0 } else { close });
+            let close = smooth(OPENS.1, OPENS.0, x) * smooth(1.05, 2.0, near);
+            let own = if s < 0.05 { own.with_x(x) } else { own };
+            let ring = gullet::ring(x, a);
+            let ring = rail.position(x.max(0.0)).with_x(x) + Vec3::new(0.0, ring.x, ring.y);
+            let shut = own.lerp(ring, close);
             // And far down her it closes.
             let middle = (self.skin(s, 0.0, 0.0) + self.skin(s, PI, 0.0)) * 0.5;
             shut.lerp(middle, smooth(0.86, 0.945, s))

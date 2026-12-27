@@ -1,43 +1,59 @@
-//! The ride back, through the whale. Behind her mouth she is as wide as a church: gilded ribs stand from
+//! The ride back, through the whale, on nothing but water: it wells up on her tongue, runs down her throat, and carries
+//! whoever sits in it all the way. No trough is under it. Behind her throat she is as wide as a church: gilded ribs stand from
 //! her spine to the floor, her sides are skin so thin that the galaxy shows through it, and in the middle
 //! hangs her heart, a lantern as large as a room, that the way goes once and a half round. All the light
 //! there is comes and goes with it, slowly. Then it climbs into the light of the moon, out by the
-//! blowhole and over her brow, turns, and one sees who that was.
+//! blowhole and over her brow, turns, and one sees who that was. The tube to the Terminus begins within a bank of
+//! cloud, where nothing is to be seen.
 //!
-//! `through/her.rs`: her shape round the ride; `through/heart.rs`: the lantern, and who warms their hands
+//! `through/flow.rs`: the water; `through/her.rs`: her shape round the ride; `through/heart.rs`: the lantern, and who warms their hands
 //! at it; `through/shaders.rs`.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use relic::core::Vertex;
 use relic::glam::Vec4;
 use relic::prelude::*;
 
 use super::super::cord::Aboard;
-use super::super::meshkit::{Batch, hoop, smooth};
+use super::super::meshkit::{Batch, smooth};
 use super::super::rail::Rail;
+use super::super::slides::course::Course;
+use super::down::veil_the_rings;
 use super::kit::{RIDER, add_glass, along, glass, quiet_rings};
 use super::strike::{IN_A_ROW, Strikes, glow};
 use crate::interact::kit::{Parts, find_all};
 use crate::sea::{COMMON_WGSL, MODULE_WGSL};
 use crate::shared::Shared;
 use crate::zone::{Animator, BuildCtx, BuildResult};
+use crate::zones::deep_sky::looks::sky::VEIL_WGSL;
 use crate::zones::deep_sky::looks::sparks::{self, quads};
 use crate::zones::deep_sky::looks::whale::Abroad;
+use crate::zones::deep_sky::looks::whale::gullet::GULLET_WGSL;
 use crate::zones::deep_sky::looks::whale::skins::WITHIN_WGSL;
 use crate::zones::deep_sky::looks::{ground, hash, puffs, sky, unseen, webs};
 use crate::zones::deep_sky::plan::Puff;
 
+mod flow;
 mod heart;
 mod her;
 mod shaders;
+#[cfg(test)]
+mod tests;
 
+use flow::{Behind, Flow};
 use her::Her;
-use shaders::{FLESH_WGSL, GILT_WGSL, LIP_WGSL, SHAFT_WGSL, SPOUT_WGSL};
+use shaders::{FLESH_WGSL, GILT_WGSL, HALO_WGSL, LIP_WGSL, PLUG_WGSL, SHAFT_WGSL, SPOUT_WGSL};
 
-/// Where the trough is, which has no roof, as fractions of the ride: before it there is only her throat, and
-/// after it a tube. And where a rib is in reach.
-pub const OPEN: (f32, f32) = (0.082, 0.923);
+/// Where the tube to the Terminus begins, as a fraction of the ride: within the cloud. Before it there is only water.
+pub const CLOSES: f32 = 0.950;
+/// From where to where the cloud lies about the rider so that they see nothing of that, metres before it and behind.
+const BLIND: (f32, f32) = (5.0, 1.5);
+/// Where the last of it hangs, metres from where the tube begins, and how wide.
+const PLUGS: [(f32, f32); 2] = [(2.4, 1.2), (-0.5, 2.6)];
+/// How far one sees in it.
+const SEES: f32 = 2.8;
+/// Where a rib is in reach.
 pub const REACH: (f32, f32) = (0.120, 0.440);
 /// The one turn of the way about her heart that its middle is taken from, in metres along the ride.
 const TURN: (f32, f32) = (44.0, 30.8);
@@ -47,9 +63,30 @@ pub const BLOWHOLE: f32 = 0.480;
 const BEAT: f32 = 6.5;
 /// How high the top of the cloud is that she lies in.
 const CLOUD: f32 = -3.4;
-/// How far over the middle of the turns her heart hangs: high enough to be seen in full over the rim of
-/// the trough from the end of her throat.
+/// How far over the middle of the turns her heart hangs: high enough to be seen in full over the water from her
+/// lips.
 const HANGS: f32 = 1.7;
+
+/// The way through her and away.
+pub fn course(course: Course) -> Course {
+    course
+        // Down her throat, and aside to where the round about her heart begins.
+        .straight(14.5, 1.0)
+        .arc(8.4, -35.0, 0.2)
+        .arc(8.4, 35.0, 0.2)
+        // Once and a half round it.
+        .arc(4.9, 540.0, 3.9)
+        // Up and out by the blowhole.
+        .straight(6.5, -0.3)
+        .arc(8.4, 45.0, -3.0)
+        .arc(8.4, -45.0, -4.4)
+        .straight(13.0, -2.6)
+        // Over her brow, back towards her, along her side and away.
+        .arc(13.0, 214.0, 3.1)
+        .straight(12.0, 1.4)
+        .arc(12.0, -124.0, 1.6)
+        .straight(7.0, 0.6)
+}
 
 /// How bright her heart is at `time`, `0.0..=1.0`.
 pub fn beat(time: f32) -> f32 {
@@ -82,90 +119,6 @@ fn shaft(her: &Her) -> MeshData {
     parts.mesh()
 }
 
-/// What the trough hangs from where it climbs through her: a gilt cradle every few metres, on two rods
-/// from her spine, and a keel under it from one to the next.
-fn hang(gilt: &mut Batch, rail: &Rail, her: &Her) {
-    const APART: f32 = 2.8;
-    const WIDE: f32 = 0.99;
-    let from = rail.length() * 0.405;
-    let last = her.out - 2.2;
-    let many = ((last - from) / APART).max(0.0) as u32;
-    let mut cradles = Batch::new();
-    let foot = |s: f32| rail.position(s) - rail.frame(s).2 * (WIDE + 0.03);
-    for k in 0..=many {
-        let s = from + APART * k as f32;
-        let at = rail.position(s);
-        let (_, right, up) = rail.frame(s);
-        let on = rail.tangent(s);
-        hoop(
-            &mut cradles,
-            at,
-            on,
-            right,
-            up,
-            (WIDE, WIDE + 0.05),
-            0.05,
-            0.62 * PI,
-            30,
-        );
-        let spine = her.skin(her.share(at.x), 0.0, 0.75);
-        for side in [-1.0_f32, 1.0] {
-            let a = 0.62 * PI * side;
-            let rim = at + (right * a.sin() - up * a.cos()) * (WIDE + 0.02);
-            cradles.rod(rim, spine, 0.03, 10);
-        }
-        for piece in 0..4 {
-            let a = s + APART * piece as f32 / 4.0;
-            if k < many {
-                cradles.rod(foot(a), foot(a + APART / 4.0), 0.035, 8);
-            }
-        }
-    }
-    for mut mesh in cradles.finish() {
-        for vertex in &mut mesh.vertices {
-            // None of her ribs.
-            vertex.uv[1] = 60.0;
-        }
-        gilt.append(&mesh, Mat4::IDENTITY);
-    }
-}
-
-/// Keeps the bank of cloud out of the tube that goes into it: its top runs right across the mouth, and stood in it
-/// like a plate.
-fn clear_the_mouth(scene: &mut Scene, rail: &Rail) {
-    const APART: f32 = 1.2;
-    const WIDE: f32 = 0.86;
-    let length = rail.length();
-    let from = OPEN.1 * length - 7.0;
-    let many = ((length - from) / APART).ceil() as usize + 1;
-    let points: String = (0..=many)
-        .map(|k| rail.position((from + APART * k as f32).min(length)))
-        .map(|p| format!("vec3<f32>({:.3}, {:.3}, {:.3}), ", p.x, p.y, p.z))
-        .collect();
-    let bore = format!(
-        "var<private> BORE: array<vec3<f32>, {}> = array<vec3<f32>, {0}>({points});
-fn in_the_bore(p: vec3<f32>) -> bool {{
-    if (distance(p, BORE[0]) > {:.2}) {{ return false; }}
-    for (var k = 0; k < {many}; k++) {{
-        let way = BORE[k + 1] - BORE[k];
-        let on = clamp(dot(p - BORE[k], way) / max(dot(way, way), 1e-4), 0.0, 1.0);
-        if (distance(p, BORE[k] + way * on) < {WIDE:.2}) {{ return true; }}
-    }}
-    return false;
-}}
-",
-        many + 1,
-        length - from + 1.0
-    );
-    const FIRST: &str = "    let p = in.world_pos.xz;\n";
-    for node in find_all(scene, |name| name == "great-cloud") {
-        if let Some(shader) = scene.shader_mut(node) {
-            let cut = format!("    if (in_the_bore(in.world_pos)) {{ discard; }}\n{FIRST}");
-            shader.wgsl = format!("{}{bore}", shader.wgsl.replacen(FIRST, &cut, 1)).into();
-        }
-    }
-}
-
 pub fn dress(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -178,23 +131,26 @@ pub fn dress(
     if her.out == 0.0 {
         return Err("the ride through the whale does not come out of her".into());
     }
-    // The trough is told by metres from where it begins.
-    let begins = rail.rest(OPEN.0 * length).1;
-    let trough = (-10.0, OPEN.1 * length - begins);
-    quiet_rings(scene, trough, her.out - begins);
     let [hole, long, wide] = her.way_out();
     let blows = her.blows();
     let at_heart = middle + Vec3::Y * HANGS;
 
     let bays = format!("const FIRST: f32 = {:.5};\n", her::FIRST);
-    let module = [MODULE_WGSL, COMMON_WGSL, WITHIN_WGSL, &bays, FLESH_WGSL];
+    let module = [
+        MODULE_WGSL,
+        COMMON_WGSL,
+        WITHIN_WGSL,
+        GULLET_WGSL,
+        &bays,
+        FLESH_WGSL,
+    ];
     let look = ShaderMaterial::new(module.concat())
         .with_double_sided(true)
         .with_uniform(0, [0.0, her.share(middle.x), her::APART, 0.0])
         .with_uniform(1, at_heart.extend(0.0).to_array())
         .with_uniform(2, her.middle())
         .with_uniform(3, [hole, long, wide, 1.0]);
-    let sides = (her.sides(rail, OPEN.0 * length - 0.7).into_iter())
+    let sides = (her.sides(rail).into_iter())
         .map(|mesh| scene.add(unseen(Geometry::custom(mesh), look.clone(), "her-inside")))
         .collect::<Vec<_>>();
 
@@ -204,7 +160,6 @@ pub fn dress(
         her.rib(&mut gilt, &mut feet, k);
     }
     her.spine(&mut gilt);
-    hang(&mut gilt, rail, &her);
     let look = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{GILT_WGSL}"))
         .with_uniform(0, at_heart.extend(0.0).to_array())
         .with_uniform(1, blows.extend(1.0).to_array());
@@ -220,6 +175,18 @@ pub fn dress(
         .with_double_sided(true);
     let beam = scene.add(unseen(Geometry::custom(shaft(&her)), look, "moon-shaft"));
 
+    let flow = Flow::new(scene, rail, &her, at_heart);
+    let behind = Behind::new(scene, at_heart);
+
+    // The air round her heart is full of its light: that is what one sees of it from her lips.
+    let look = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{HALO_WGSL}"))
+        .additive()
+        .with_depth_write(false)
+        .with_double_sided(true)
+        .with_uniform(0, at_heart.extend(0.0).to_array());
+    let corners = quads(1, |_, at| Vertex::new([0.0; 3], [0.0, 1.0, 0.0], at));
+    let halo = scene.add(unseen(Geometry::custom(corners), look, "heart-light"));
+
     // Outside: her, as she is in the Deep Sky once she has all her stars, in the top of the cloud.
     let mut abroad = Abroad::new(scene, ctx, her.place())?;
     let lip = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{WITHIN_WGSL}{LIP_WGSL}"))
@@ -229,7 +196,7 @@ pub fn dress(
     // Its folds are finest where the rider comes closest to it.
     let bank = blows.lerp(rail.position(length), 0.8);
     let mut heavens = sky::Heavens::new(scene, ctx, bank.with_y(CLOUD))?;
-    // The tube comes out of one bank of it, at her mouth, and goes into another.
+    // She lies with her mouth in one bank of it, and the water goes into another.
     let last = rail.position(length);
     let on = rail.tangent(length);
     heavens.heap(
@@ -239,7 +206,32 @@ pub fn dress(
             (last - on * 14.2, last + on * 14.0, 4.8, 7.5),
         ],
     );
-    clear_the_mouth(scene, rail);
+    // The rings of that tube, told by metres from where it begins, come up out of the vapour as pale as its walls.
+    quiet_rings(scene, (-10.0, 8.0), -5.0);
+    veil_the_rings(scene, 0.0);
+    for node in find_all(scene, |name| name == "tube-lining") {
+        if let Some(shader) = scene.shader_mut(node) {
+            let lit = "return vec4<f32>(light, 1.0);";
+            let veiled = "return vec4<f32>(veiled(light, distance(scene.camera_pos.xyz, in.world_pos)), 1.0);";
+            shader.wgsl = format!("{VEIL_WGSL}{}", shader.wgsl.replace(lit, veiled)).into();
+        }
+    }
+    // What closes the tube there, for whoever is not in it yet: vapour.
+    let mut discs = Parts::new();
+    for (off, wide) in PLUGS {
+        let at = rail.position(CLOSES * length + off);
+        let (_, right, up) = rail.frame(CLOSES * length + off);
+        discs.sheet(1, 1, |u, v| {
+            let (x, y) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
+            (at + (right * x + up * y) * wide, [x, y])
+        });
+    }
+    let discs = Geometry::custom(discs.mesh());
+    let look = ShaderMaterial::from_fragment(PLUG_WGSL).with_double_sided(true);
+    // From further off there is nothing behind it at all, or the corners of the tube would show in it as shade.
+    let wall = scene.add(unseen(discs.clone(), look.clone(), "vapour-in-the-tube"));
+    let look = look.transparent().with_depth_write(false);
+    let plug = scene.add(unseen(discs, look, "vapour-in-the-tube"));
     // Beyond her the park goes on.
     let way: Vec<Vec3> = (0..=60)
         .map(|k| rail.position(length * k as f32 / 60.0))
@@ -296,7 +288,7 @@ pub fn dress(
     // Her heart is a light, too: the only one in there that moves, and that slowly.
     let shines = move |much: f32| PointLight::new(at_heart, 0xff8a5a, much, 24.0);
     let lamp = scene.add_point_light(shines(20.0));
-    // What there is of its light under the trough where that climbs away over the throat.
+    // What there is of its light under the water where that climbs away over the throat.
     let climbs = rail.position(0.435 * length) - Vec3::Y * 2.1;
     let ember = move |much: f32| PointLight::new(climbs, 0xff9a62, much, 9.0);
     let under = scene.add_point_light(ember(2.0));
@@ -345,8 +337,15 @@ pub fn dress(
         let beat = beat(time);
         let much = beat + 0.55 * swell;
         let outside = s > her.out - 0.2;
-        for node in &sides {
-            scene.set_visible(*node, !outside);
+        // In the bank of cloud one sees one's own feet.
+        let tube = CLOSES * length;
+        let thick = smooth(tube - BLIND.0 - 7.0, tube - BLIND.0, s)
+            * smooth(tube + BLIND.1 + 5.0, tube + BLIND.1, s);
+        flow.show(scene, time, (s, at), (much, swell));
+        behind.show(scene, time, s < her.out - 3.5);
+        for (k, node) in sides.iter().enumerate() {
+            // Her throat is wider than her brow is high, and would be seen beyond it by whoever comes up to the hole.
+            scene.set_visible(*node, if k == 0 { s < her.out - 3.5 } else { !outside });
             if let Some(shader) = scene.shader_mut(*node) {
                 shader.uniforms[0][0] = much;
                 shader.uniforms[0][3] = time;
@@ -361,8 +360,19 @@ pub fn dress(
             glow(scene, *node, &glows, (1.0, 1.0));
         }
         scene.set_visible(feet, !outside);
-        for node in vapour.iter().chain(&park) {
-            scene.set_visible(*node, outside);
+        for node in &park {
+            scene.set_visible(*node, outside && thick < 0.99);
+        }
+        for node in &vapour {
+            scene.set_visible(*node, outside && thick < 0.99);
+            if let Some(shader) = scene.shader_mut(*node) {
+                shader.uniforms[4][3] = thick;
+            }
+        }
+        scene.set_visible(plug, thick > 0.0);
+        scene.set_visible(wall, thick >= 1.0 && s < tube + PLUGS[1].0 - 2.3);
+        if let Some(shader) = scene.shader_mut(plug) {
+            shader.uniforms[0][0] = thick;
         }
         if let Some(shader) = scene.shader_mut(feet) {
             shader.uniforms[1][0] = -0.25 + 0.5 * much;
@@ -370,6 +380,10 @@ pub fn dress(
         scene.set_visible(beam, !outside);
         if let Some(shader) = scene.shader_mut(beam) {
             shader.uniforms[0] = [0.34, time, 0.0, 0.0];
+        }
+        scene.set_visible(halo, !outside);
+        if let Some(shader) = scene.shader_mut(halo) {
+            shader.uniforms[0][3] = much;
         }
         heart.show(scene, time, dt, (beat, swell), !outside);
         if let Some(light) = scene.point_lights_mut().get_mut(lamp) {
@@ -402,6 +416,13 @@ pub fn dress(
         };
         heavens.floor(outside);
         heavens.light(scene, false);
+        if thick > 0.0 {
+            heavens.close(scene, false, thick);
+            if let Some(fog) = &mut scene.fog {
+                fog.far += (SEES - fog.far) * thick;
+                fog.near *= 1.0 - thick;
+            }
+        }
         heavens.dim(scene, 0.05 + 0.95 * out);
     })))
 }
