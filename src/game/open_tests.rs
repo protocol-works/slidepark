@@ -12,8 +12,9 @@ use crate::zone::Gate;
 use crate::zones::LAST_DOOR;
 
 const TICK: f32 = 1.0 / 60.0;
-/// The ride back through the whale, and the last one, out of the clock.
-const RIDES: [usize; 2] = [RETURN[0], ONWARD[3]];
+/// The ride back through the whale, which begins in the open, and the last one, which ends there.
+const WHALE: usize = RETURN[0];
+const LAST: usize = ONWARD[3];
 
 fn world(ride: usize) -> World {
     let options = LoadOptions {
@@ -26,76 +27,75 @@ fn world(ride: usize) -> World {
 
 #[test]
 fn a_ride_through_an_opening_is_one_movement_from_room_to_room() {
-    for ride in RIDES {
-        let def = &LINKS[ride];
-        let mut game = Game::start_at_exit(world(ride), ride).expect("its rooms are there");
-        let meshes = |game: &Game| game.scene(Stage::Link(ride)).expect("the ride").meshes().len();
-        let whole = meshes(&game);
-        assert!(whole > 1);
-        assert!(game.in_the_open(ride).0, "{}", def.name);
-        // Where the eye is in the room it goes out of, whichever scene is on screen.
-        let from = |game: &Game| {
-            let eye = game.eye().expect("an eye");
-            let exit = LINKS[ride].from;
-            match game.stage() {
-                Stage::Zone(zone) if zone == exit => Some(eye),
-                Stage::Link(_) => {
-                    let way = (0..4).find(|way| game.place_out(ride, *way).is_some())?;
-                    Some(eye.placed(&game.place_out(ride, way)?))
-                }
-                Stage::Zone(_) => None,
+    let ride = WHALE;
+    let def = &LINKS[ride];
+    let mut game = Game::start_at_exit(world(ride), ride).expect("its rooms are there");
+    let meshes = |game: &Game| game.scene(Stage::Link(ride)).expect("the ride").meshes().len();
+    let whole = meshes(&game);
+    assert!(whole > 1);
+    assert!(game.in_the_open(ride).0, "{}", def.name);
+    // Where the eye is in the room it goes out of, whichever scene is on screen.
+    let from = |game: &Game| {
+        let eye = game.eye().expect("an eye");
+        let exit = LINKS[ride].from;
+        match game.stage() {
+            Stage::Zone(zone) if zone == exit => Some(eye),
+            Stage::Link(_) => {
+                let way = (0..4).find(|way| game.place_out(ride, *way).is_some())?;
+                Some(eye.placed(&game.place_out(ride, way)?))
             }
-        };
-        let gate = (game.world.zone(def.from).expect("loaded").zone.ways_out.iter())
-            .find_map(|gate| match gate {
-                Gate::Open(gap) => Some(*gap),
-                _ => None,
-            })
-            .expect("an opening");
-        let (mut stage, mut before) = (game.stage(), from(&game).expect("in the room"));
-        let mut changes = Vec::new();
-        let mut arrived = false;
-        for _ in 0..(120.0 / TICK) as usize {
-            let event = game.step(TICK, &Input::default());
-            assert!(game.lent.is_none(), "it is at home while the game moves on");
-            game.prepare_frame();
-            assert_eq!(meshes(&game), whole, "wherever it is, all of it is there");
-            let now = from(&game);
-            if game.stage() != stage {
-                changes.push(game.stage());
-                if let (Stage::Link(_), Some(now)) = (game.stage(), now) {
-                    let step = now.at.distance(before.at);
-                    assert!(step < 0.24, "{}: the eye jumps {step} m", def.name);
-                    let turn = now.turn.angle_between(before.turn);
-                    assert!(turn < 0.03, "{}: the head turns by {turn}", def.name);
-                    // Before the plane still, and through the opening.
-                    let off = now.at - gate.middle;
-                    let short = -off.dot(gate.through);
-                    assert!((0.0..0.26).contains(&short), "{}: {short}", def.name);
-                    let aside = (off + gate.through * short).length();
-                    assert!(aside < gate.radius, "{}: {aside}", def.name);
-                    assert!(game.lent_scene(ride).is_some());
-                }
-                stage = game.stage();
-            }
-            before = now.unwrap_or(before);
-            if matches!(event, Some(Event::Arrived(_))) {
-                arrived = true;
-                break;
-            }
+            Stage::Zone(_) => None,
         }
-        assert!(arrived, "{} arrives", def.name);
-        assert_eq!(changes, [Stage::Link(ride), Stage::Zone(def.to)], "{}", def.name);
-        let world = game.into_world();
-        assert_eq!(world.link(ride).expect("loaded").link.scene.meshes().len(), whole);
+    };
+    let gate = (game.world.zone(def.from).expect("loaded").zone.ways_out.iter())
+        .find_map(|gate| match gate {
+            Gate::Open(gap) => Some(*gap),
+            _ => None,
+        })
+        .expect("an opening");
+    let (mut stage, mut before) = (game.stage(), from(&game).expect("in the room"));
+    let mut changes = Vec::new();
+    let mut arrived = false;
+    for _ in 0..(120.0 / TICK) as usize {
+        let event = game.step(TICK, &Input::default());
+        assert!(game.lent.is_none(), "it is at home while the game moves on");
+        game.prepare_frame();
+        assert_eq!(meshes(&game), whole, "wherever it is, all of it is there");
+        let now = from(&game);
+        if game.stage() != stage {
+            changes.push(game.stage());
+            if let (Stage::Link(_), Some(now)) = (game.stage(), now) {
+                let step = now.at.distance(before.at);
+                assert!(step < 0.24, "{}: the eye jumps {step} m", def.name);
+                let turn = now.turn.angle_between(before.turn);
+                assert!(turn < 0.03, "{}: the head turns by {turn}", def.name);
+                // Before the plane still, and through the opening.
+                let off = now.at - gate.middle;
+                let short = -off.dot(gate.through);
+                assert!((0.0..0.26).contains(&short), "{}: {short}", def.name);
+                let aside = (off + gate.through * short).length();
+                assert!(aside < gate.radius, "{}: {aside}", def.name);
+                assert!(game.lent_scene(ride).is_some());
+            }
+            stage = game.stage();
+        }
+        before = now.unwrap_or(before);
+        if matches!(event, Some(Event::Arrived(_))) {
+            arrived = true;
+            break;
+        }
     }
+    assert!(arrived, "{} arrives", def.name);
+    assert_eq!(changes, [Stage::Link(ride), Stage::Zone(def.to)], "{}", def.name);
+    let world = game.into_world();
+    assert_eq!(world.link(ride).expect("loaded").link.scene.meshes().len(), whole);
 }
 
 #[test]
 fn whoever_comes_to_the_last_door_in_the_open_stands_where_the_room_begins() {
-    let ride = ONWARD[3];
+    let ride = LAST;
     let mut game = Game::start_at_exit(world(ride), ride).expect("its rooms are there");
-    assert_eq!(game.in_the_open(ride), (true, true));
+    assert_eq!(game.in_the_open(ride), (false, true));
     let mut eye: Option<Vec3> = None;
     for _ in 0..(120.0 / TICK) as usize {
         let event = game.step(TICK, &Input::default());
@@ -128,5 +128,5 @@ fn only_these_two_rides_have_an_end_in_the_open() {
         .filter_map(|link| Some((link, world.link(link)?.link.bore?.open)))
         .filter(|(_, open)| *open != (false, false))
         .collect();
-    assert_eq!(open, [(RIDES[0], (true, false)), (RIDES[1], (true, true))]);
+    assert_eq!(open, [(WHALE, (true, false)), (LAST, (false, true))]);
 }

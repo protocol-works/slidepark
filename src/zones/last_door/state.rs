@@ -175,6 +175,8 @@ enum Place {
 pub(super) struct LastDoor {
     pub stage: Stage,
     place: Place,
+    /// For how many seconds somebody has stood here.
+    pub here: f32,
     /// How many frames have gone by since the start.
     pub passed: f32,
     /// How far the sand has gone by under the player's feet, in metres.
@@ -514,6 +516,7 @@ impl Machine for LastDoor {
         acts.lays_goggles = self.stage != Stage::Worn;
         self.ahead = facts.feet.is_some() && facts.look.z < -0.85;
         if let Some(feet) = facts.feet {
+            self.here += dt;
             self.place = match self.place {
                 _ if self.stage != Stage::Worn => Place::Dawn,
                 Place::Tunnel(walked) => Place::Tunnel(walked),

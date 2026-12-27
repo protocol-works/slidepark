@@ -201,7 +201,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut zone = Zone::new(scene, plan::arrival(), first);
     zone.exits = plan::exits().to_vec();
     zone.ways_out = plan::ways_out();
-    zone.holes = vec![clock.hole.clone()];
     zone.colliders = solids;
     zone.door_in = Some(station::door());
     zone.post =

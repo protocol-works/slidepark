@@ -3,6 +3,7 @@
 //! comes any nearer, and then all at once it is there. Once the goggles lie on the table beside it the tunnel fades,
 //! and there is only a door on an empty sea at dawn; one can open it, and go through into the room where it all began.
 
+mod afar;
 mod band;
 mod diamond;
 mod door;
@@ -18,21 +19,23 @@ mod wade;
 use relic::prelude::*;
 
 use crate::interact::film::{FilmSet, run_by};
-use crate::interact::spec::{Fixture, Gameplay};
+use crate::interact::spec::{Fixture, Gameplay, Pose3};
 use crate::portal::Portal;
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::script::Step;
 use crate::shared::Shared;
 use crate::vision::{Stuff, without_ghosts};
 use crate::zone::{
-    BakeSpec, BuildCtx, BuildResult, Collider, Door, Exit, Gap, Gate, Pose, Shot, Zone, blank_scene,
+    BakeSpec, BuildCtx, BuildResult, Collider, Door, Exit, Gate, Pose, Shot, Zone, blank_scene,
 };
 use crate::zones::OBSERVATORY;
 
+pub(crate) use afar::{Afar, dawn_there, landing, sun_from_there};
 use door::Threshold;
 use nest::Nest;
+use sea::SKY;
 use sea::Sea;
-pub(crate) use sea::{DAWN_WGSL, SUN};
+pub(crate) use sea::{DAWN_WGSL, DAY, LEAST, SUN, surface};
 pub use shut::Shut;
 use state::{HANDLE, LAY, LastDoor, OPEN, SWINGS};
 
@@ -119,12 +122,17 @@ fn solids() -> Vec<Collider> {
     all
 }
 
+/// Where one stands at first, before the door.
+fn arrival() -> Pose {
+    Pose::new(DOOR + Vec3::new(0.0, FLOOR, FAR), 0.0)
+}
+
 /// Builds the zone.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x0a_06_12);
     scene.set_environment(Some(
         EnvironmentConfig::new(sea::around())
-            .with_intensity(0.5)
+            .with_intensity(sea::ROUND.0)
             .with_background_intensity(0.0),
     ));
     let stuff = Stuff::new(ctx, &mut scene)?;
@@ -143,28 +151,21 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     gilt.uv_scale = gilt.uv_scale.map(|scale| scale * 15.0);
     // Beaten by hand: it repeats nowhere.
     gilt.hex_tiling = true;
-    let mut sand = (ctx
-        .assets
-        .material(&mut scene, "links", "beach_sand", 1.4)?)
-    .with_normal_scale(0.4)
-    .with_rim(0.0);
-    sand.hex_tiling = true;
+    let sand = sea::sand(ctx, &mut scene)?;
     let sea = Sea::new(&mut scene, sand, FLOOR);
     let (threshold, uses) = Threshold::new(ctx, &mut scene)?;
-    let path = path::Path::new(&mut scene);
+    let path = path::Path::new(&mut scene, &Pose3::new(DOOR, Quat::IDENTITY));
     let rings = wade::Sheet::new(&mut scene);
     let mut nest = Nest::new(&mut scene, &stuff, gilt);
 
     let machine = Shared::new(LastDoor::default());
-    let arrival = Pose::new(DOOR + Vec3::new(0.0, FLOOR, FAR), 0.0);
+    let arrival = arrival();
     let mut zone = Zone::new(scene, arrival, Exit::new(Vec3::Y, Vec3::NEG_Z, 0.0));
     zone.exits = Vec::new();
     zone.bake = BakeSpec::disabled();
     zone.post = without_ghosts(zone.post);
     zone.colliders = solids();
-    // One comes over the water, as high as the ride is over its own, and nothing is to be seen of a slide.
-    let lands = arrival.position.with_y(0.84) + Vec3::Z * 1.2;
-    zone.way_in = Some(Gate::Open(Gap::new(lands + Vec3::Z * 1.5, Vec3::NEG_Z).with_within(1.5)));
+    zone.way_in = Some(Gate::Open(landing()));
     // The sea ends nowhere, but nobody gets that far.
     const WALLS: usize = 20;
     for k in 0..WALLS {
@@ -189,6 +190,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut warms = WARMS;
     zone.animate = Some(Box::new(move |scene: &mut Scene, time| {
         let now = *read.borrow();
+        sea.sparkle(scene, now.here);
         let star = threshold.draw(scene, &now, time);
         // There is nothing but light to be seen in the doorway before that.
         room.set_shown(scene, now.shows() || warms > 0);

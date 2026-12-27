@@ -6,16 +6,40 @@ use relic::prelude::*;
 
 use super::DOOR;
 use super::state::smooth;
+use crate::zone::{BuildCtx, BuildResult};
 
 /// How far away the sky is.
-const SKY: f32 = 330.0;
+pub(crate) const SKY: f32 = 330.0;
 /// Where the sun has just come up.
 pub(crate) const SUN: Vec3 = Vec3::new(0.42, 0.085, -0.9);
 /// Where the evening star stands, as seen from the door: over it, a little to the left.
 pub(super) const STAR: Vec3 = Vec3::new(-0.13, 0.36, -0.92);
 
-/// What the air is like far away, by day and by night, in linear light.
-const HAZE: [Vec3; 2] = [Vec3::new(0.66, 0.55, 0.47), Vec3::new(0.115, 0.048, 0.120)];
+/// What the air is like far away at night, in linear light.
+const NIGHT_AIR: Vec3 = Vec3::new(0.115, 0.048, 0.120);
+
+/// The light of a morning.
+pub(crate) struct Day {
+    /// The colour of the sun, and how strong it is.
+    pub sun: (u32, f32),
+    /// What comes from over the water and from under it, and how much.
+    pub round: (u32, u32, f32),
+    /// The air far away, in linear light, and from how far to how far it takes everything.
+    pub air: Vec3,
+    pub fog: (f32, f32),
+}
+
+/// The light there is before anybody looks through the diamond.
+pub(crate) const DAY: Day = Day {
+    sun: (0xff_d2_a4, 2.1),
+    round: (0xbf_cd_de, 0xa8_92_7e, 0.62),
+    air: Vec3::new(0.66, 0.55, 0.47),
+    fog: (40.0, 320.0),
+};
+/// The least light on the sand: water without any is drawn as another kind of water.
+pub(crate) const LEAST: f32 = 1e-4;
+/// How much of the light round it all there is, of [`around`].
+pub(super) const ROUND: (f32, f32) = (0.5, 0.42);
 
 /// What there is more of between the two: it is a rose daybreak.
 const ROSE: Vec3 = Vec3::new(1.38, 0.98, 1.06);
@@ -99,11 +123,31 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 ";
 
+/// How bright the sand is by day, and its colour when it is so bright.
+const BRIGHT: f32 = 0.34;
+fn sand_in(light: f32) -> [f32; 3] {
+    [light, light * 0.86, light * 0.68]
+}
+
+/// The sand under the water, as it is by day.
+pub(super) fn sand(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<StandardMaterial> {
+    let mut sand = (ctx.assets.material(scene, "links", "beach_sand", 1.4)?)
+        .with_normal_scale(0.4)
+        .with_rim(0.0);
+    sand.hex_tiling = true;
+    sand.color = sand_in(BRIGHT);
+    Ok(sand)
+}
+
+/// How far the sand reaches to every side of the door.
+pub(super) const WIDE: f32 = 350.0;
+
 /// What is under the player's feet and over their head.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Sea {
     dome: NodeId,
     sand: NodeId,
+    water: NodeId,
 }
 
 /// What is `dawn` by day and `dark` at night, when it is so far `night`: as the eye sees it, like the sky.
@@ -111,8 +155,8 @@ fn between(dawn: f32, dark: f32, night: f32) -> f32 {
     dawn * (dark / dawn).powf(night)
 }
 
-/// The light on the water and on whatever stands in it.
-fn surface() -> WaterSurface {
+/// The water, but for what the sun does with its waves on the sand: see [`Sea::sparkle`].
+pub(crate) fn surface() -> WaterSurface {
     WaterSurface::lake()
         .with_layer(
             0,
@@ -131,7 +175,6 @@ fn surface() -> WaterSurface {
         .with_roughness(0.02)
         .with_planar_reflection(true)
         .with_resolution_scale(0.85)
-        .with_caustics(0.06)
         .with_shoreline_foam(0.0)
 }
 
@@ -147,28 +190,36 @@ impl Sea {
         );
         let sand = scene.add(
             Mesh::new(
-                Geometry::custom(crate::assets::uv::plane_m(700.0, 700.0)),
+                Geometry::custom(crate::assets::uv::plane_m(2.0 * WIDE, 2.0 * WIDE)),
                 sand,
             )
             .with_name("sand")
             .with_position(Vec3::Y * floor),
         );
-        scene.add_water(
+        let water = scene.add_water(
             Water::new(700.0, 700.0)
                 .with_name("sea")
                 .with_transform(Transform::from_translation(DOOR))
                 .with_surface(surface()),
         );
         scene.directional_light = DirectionalLight::new(SUN.normalize(), 0.0)
-            .with_color_hex(0xff_d2_a4)
+            .with_color_hex(DAY.sun.0)
             .with_cast_shadow(true)
             .with_csm(2, 40.0)
             .with_shadow_bias(0.002);
-        scene.hemisphere_light = Some(HemisphereLight::new(0xbf_cd_de, 0xa8_92_7e, 0.0));
-        scene.fog = Some(Fog::new(0xff_ff_ff, 40.0, 320.0));
-        let sea = Self { dome, sand };
+        scene.hemisphere_light = Some(HemisphereLight::new(DAY.round.0, DAY.round.1, 0.0));
+        scene.fog = Some(Fog::new(0xff_ff_ff, DAY.fog.0, DAY.fog.1));
+        let sea = Self { dome, sand, water };
         sea.light(scene, 0.0, 0.0, 0.0, Vec2::ZERO);
         sea
+    }
+
+    /// Draws the net of light on the sand, once somebody has stood here for `since` seconds. It comes slowly: on the ride
+    /// from which one glides in here there is none, as its waves cannot be the same there.
+    pub fn sparkle(&self, scene: &mut Scene, since: f32) {
+        if let Some(water) = scene.water_mut(self.water) {
+            water.surface.caustics = LEAST + 0.06 * smooth(since / 3.0);
+        }
     }
 
     /// Lights it: how much of it is `night`, and how bright the `star` is, once the sand has gone by for `gone` metres.
@@ -179,24 +230,26 @@ impl Sea {
             sky.uniforms[2] = STAR.extend(0.0).to_array();
             sky.uniforms[3] = [0.0; 4];
         }
-        let [dawn, dark] = HAZE;
+        let (dawn, dark) = (DAY.air, NIGHT_AIR);
         if let Some(fog) = &mut scene.fog {
             let rose = Vec3::ONE.lerp(ROSE, 4.0 * night * (1.0 - night)).to_array();
             fog.color = std::array::from_fn(|c| between(dawn[c], dark[c], night) * rose[c]);
-            (fog.near, fog.far) = (between(40.0, 8.0, night), between(320.0, 82.0, night));
+            (fog.near, fog.far) = (
+                between(DAY.fog.0, 8.0, night),
+                between(DAY.fog.1, 82.0, night),
+            );
         }
         if let Some(sand) = scene.material_mut(self.sand) {
             // At night there is no telling how deep it is.
-            let pale = between(0.34, 0.027, night);
-            sand.color = [pale, pale * 0.86, pale * 0.68];
+            sand.color = sand_in(between(BRIGHT, 0.027, night));
             // It repeats nowhere, so there is no going back to where it began.
             sand.uv_offset = [-gone.x * sand.uv_scale[0], -gone.y * sand.uv_scale[1]];
         }
-        scene.directional_light.intensity = 2.1 * (1.0 - night).powf(1.4);
+        scene.directional_light.intensity = DAY.sun.1 * (1.0 - night).powf(1.4);
         if let Some(sky) = &mut scene.hemisphere_light {
-            sky.intensity = between(0.62, 0.12, night);
+            sky.intensity = between(DAY.round.2, 0.12, night);
         }
-        scene.environment_intensity = 0.42;
+        scene.environment_intensity = ROUND.1;
     }
 }
 

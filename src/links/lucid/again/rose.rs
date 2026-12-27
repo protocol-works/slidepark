@@ -245,7 +245,7 @@ mod tests {
     /// It only ever gets lower and smaller, and ends where the sun of the last door is.
     #[test]
     fn it_sinks_into_the_dawn() {
-        let dawn = super::super::sea::dawn(super::super::course::way());
+        let dawn = super::super::course::way().dawn();
         let (mut high, mut large) = (1.0_f32, 1.0_f32);
         for k in 0..=20 {
             let (to, size) = stands(dawn, k as f32 / 20.0);

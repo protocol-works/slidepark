@@ -1,6 +1,6 @@
 //! The river within reach of the rider. Its waves go past there so fast that the sun in each of them would
 //! flicker: a thin skin over the water shows what they mirror on average, by the same light, and less and less
-//! of it further off, where the river has its own path of the sun.
+//! of it further off, where the river has its own path of the sun. It is gone before the river is.
 
 use relic::core::Vertex;
 use relic::prelude::*;
@@ -8,8 +8,11 @@ use relic::prelude::*;
 use super::course::Way;
 use super::river::sections;
 use super::sky::BONE;
+use crate::links::meshkit::smooth;
 use crate::zones::deep_sky::looks::unseen;
 
+/// From how far before the end of the river to how far before it there is less and less of it, in metres.
+const GOES: (f32, f32) = (34.0, 10.0);
 /// How far over the water it lies.
 const OVER: f32 = 0.015;
 /// The brightest that the picture of the evening knows.
@@ -28,7 +31,7 @@ fn evening(dir: vec3<f32>, lod: f32) -> vec3<f32> {
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let away = scene.camera_pos.xyz - in.world_pos;
     let far = length(away);
-    let near = smoothstep(5.8, 2.5, far);
+    let near = smoothstep(5.8, 2.5, far) * in.uv.y;
     if (near < 0.004) { discard; }
     let view = away / max(far, 0.01);
     let sun = model.custom[1].xyz;
@@ -76,10 +79,12 @@ impl Calm {
                 .cross(after.middle - before.middle)
                 .normalize_or(Vec3::Y);
             let up = if up.y < 0.0 { -up } else { up };
+            let sea = way.stops.sea;
+            let there = 1.0 - smooth(sea - GOES.0, sea - GOES.1, section.along);
             for side in [-1.0, 1.0] {
                 let at = section.middle + section.right * side + Vec3::Y * OVER;
                 mesh.vertices
-                    .push(Vertex::new(at.to_array(), up.to_array(), [side, 0.0]));
+                    .push(Vertex::new(at.to_array(), up.to_array(), [side, there]));
             }
             if k > 0 {
                 let first = (2 * k - 2) as u16;

@@ -39,7 +39,7 @@ pub const ROPE: (f32, f32) = rope::MANY;
 /// Where the bore of tiles begins, where its three streams part, where the horn begins, and the last tube.
 pub const BORE: [f32; 4] = spiral::STOPS;
 
-/// The last slide `s` metres on: where the river begins and where the sea does.
+/// The last slide `s` metres on: where the tube ends and where the sea begins.
 pub fn river() -> [f32; 2] {
     let stops = &again::course::way().stops;
     [stops.mouth, stops.sea]

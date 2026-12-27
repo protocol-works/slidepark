@@ -8,10 +8,11 @@ use relic::prelude::*;
 use super::calm::BRIGHTEST;
 use super::rose::HUES;
 use crate::assets::{TexKind, register};
+use crate::interact::spec::Pose3;
 use crate::links::hill::{GOLDEN, Hour, add_light};
 use crate::links::meshkit::{fbm, smooth, tint};
 use crate::zone::{BuildCtx, BuildResult};
-use crate::zones::DAWN_WGSL;
+use crate::zones::{DAWN_WGSL, DAY, SUN, dawn_there};
 
 /// The evening of the first lap, with the sun down the valley, where the rose is.
 pub fn evening() -> Hour {
@@ -30,7 +31,8 @@ const HORIZON: f32 = -0.05;
 
 /// The painted sky of the rides, but without a disc: the rose is where the sun is. Uniforms: 0 =
 /// towards the rose, and how large it looks (the tangent of its half); 1 = gain, and the azimuth of the
-/// picture's middle; 3 = light, and seconds; 4 = how pale it is.
+/// picture's middle; 3 = light, and seconds; 4 = how pale it is, and how near
+/// the last door one is.
 const SKY_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -66,8 +68,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     color += (vec3<f32>(1.0, 0.42, 0.36) * exp(-outside * 1.8) * 0.5 + model.custom[3].rgb * hem) * front;
     // The dawn, whose sun is where the rose is.
     let pale = model.custom[4].x;
-    let over = normalize(vec3<f32>(dir.x, max(dir.y, 0.006), dir.z));
-    color = mix(color, sky_at_dawn(over, sun, model.custom[3].w), smoothstep(0.0, 1.0, pale));
+    let there = model.custom[4].y;
+    let over = normalize(vec3<f32>(dir.x, max(dir.y, 0.006 - there), dir.z));
+    color = mix(color, dawn_there(over, sun, model.custom[3].w, there), smoothstep(0.0, 1.0, pale));
     return vec4<f32>(color, 1.0);
 }
 "#;
@@ -78,7 +81,14 @@ pub struct Sky {
     pub mirrored: TextureId,
     dome: NodeId,
     hour: Hour,
+    /// Towards the sun of the last door.
+    sun: Vec3,
 }
+
+/// How much there is in the end of the light round it all that the evening has, which is another one than before the
+/// last door; and what comes from above and from below then, so that both together are what there is there.
+const ROUND: f32 = 0.10;
+const LAST: [[f32; 3]; 2] = [[0.390, 0.442, 0.520], [0.453, 0.312, 0.183]];
 
 /// The air of the dawn just over the water, linear.
 pub const BONE: Vec3 = Vec3::new(0.66, 0.55, 0.47);
@@ -170,8 +180,13 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> (EnvironmentMap, Texture2D) {
 }
 
 impl Sky {
-    /// Lights `scene`, and puts the sky round it.
-    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<Self> {
+    /// Lights `scene`, in which the last door stands at `door`, and puts the sky round it.
+    pub fn new(
+        scene: &mut Scene,
+        ctx: &mut BuildCtx<'_>,
+        hour: &Hour,
+        door: &Pose3,
+    ) -> BuildResult<Self> {
         let panorama = add_light(scene, ctx, hour)?;
         let picture = ctx.assets.pixels("links/hill_sky.jpg", TexKind::Color)?;
         let (all_round, roots) = mirrored(&picture, hour);
@@ -182,8 +197,8 @@ impl Sky {
         let [r, g, b] = hour.sky_gain;
         let look =
             ShaderMaterial::from_fragment(format!(
-                "const HORIZON = {HORIZON:.4}; const DUSK = vec3<f32>({}, {}, {}); const FLUSH = vec3<f32>({}, {}, {});{DAWN_WGSL}{SKY_WGSL}",
-                DUSK.x, DUSK.y, DUSK.z, FLUSH.x, FLUSH.y, FLUSH.z
+                "const HORIZON = {HORIZON:.4}; const DUSK = vec3<f32>({}, {}, {}); const FLUSH = vec3<f32>({}, {}, {});{DAWN_WGSL}{}{SKY_WGSL}",
+                DUSK.x, DUSK.y, DUSK.z, FLUSH.x, FLUSH.y, FLUSH.z, dawn_there(door)
             ))
                 .with_uniform(0, [0.0, 0.0, 1.0, 0.2])
                 .with_uniform(1, [r, g, b, PI * 0.5])
@@ -204,17 +219,18 @@ impl Sky {
             mirrored,
             dome,
             hour: *hour,
+            sun: door.rotation * SUN.normalize(),
         })
     }
 
     /// Goes with the rider `at`, and glows round the sun, which is towards `to` and looks so `large`. So far
-    /// everything is `pale`.
+    /// everything is `pale`, and so `near` the last door one is.
     pub fn show(
         &self,
         scene: &mut Scene,
         at: Vec3,
         (to, large): (Vec3, f32),
-        pale: f32,
+        (pale, near): (f32, f32),
         time: f32,
     ) {
         if let Some(transform) = scene.transform_mut(self.dome) {
@@ -223,20 +239,41 @@ impl Sky {
         if let Some(shader) = scene.shader_mut(self.dome) {
             shader.uniforms[0] = to.extend(large).to_array();
             shader.uniforms[3][3] = time;
-            shader.uniforms[4][0] = pale;
+            shader.uniforms[4] = [pale, near, 0.0, 0.0];
         }
         // The air takes the hills, and the sun is lower and weaker.
         let hour = &self.hour;
         let mix = |a: f32, b: f32| a + (b - a) * pale;
-        let mut fog = Fog::new(hour.haze, mix(hour.fog.0, 30.0), mix(hour.fog.1, 460.0));
+        // And in the end it is the light there is before the last door.
+        let last = |a: f32, b: f32| a + (b - a) * near;
+        let mut fog = Fog::new(
+            hour.haze,
+            last(mix(hour.fog.0, 30.0), DAY.fog.0),
+            last(mix(hour.fog.1, 460.0), DAY.fog.1),
+        );
         fog.color = Vec3::from(fog.color).lerp(BONE, pale).to_array();
         scene.fog = Some(fog);
         let low = to.with_y(to.y.max(0.13)).normalize_or(Vec3::Y);
-        scene.directional_light =
-            DirectionalLight::new(low, mix(hour.sun_intensity, 0.30 * hour.sun_intensity))
-                .with_color_hex(hour.sun_color)
-                .with_csm(4, 220.0)
-                .with_shadow_bias(0.0025);
-        scene.environment_intensity = mix(hour.environment, 0.8 * hour.environment);
+        let low = low.lerp(self.sun, near).normalize_or(Vec3::Y);
+        let mut sun = DirectionalLight::new(
+            low,
+            last(
+                mix(hour.sun_intensity, 0.30 * hour.sun_intensity),
+                DAY.sun.1,
+            ),
+        )
+        .with_csm(4, last(220.0, 60.0))
+        .with_shadow_bias(0.0025);
+        let blend = |a: [f32; 3], b: [f32; 3]| Vec3::from(a).lerp(Vec3::from(b), near).to_array();
+        sun.color = blend(tint(hour.sun_color, 1.0), tint(DAY.sun.0, 1.0));
+        scene.directional_light = sun;
+        scene.environment_intensity = last(mix(hour.environment, 0.8 * hour.environment), ROUND);
+        scene.studio_fill_intensity = near;
+        if let Some(light) = &mut scene.hemisphere_light {
+            let (over, under, strong) = hour.hemisphere;
+            light.intensity = 1.0;
+            light.sky_color = blend(tint(over, strong), LAST[0]);
+            light.ground_color = blend(tint(under, strong), LAST[1]);
+        }
     }
 }

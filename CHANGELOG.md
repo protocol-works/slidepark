@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cloud, and the tube begins only within a bank of it.
 - Behind the great clock lies the last ride itself, from the moment its iris opens, and there is no slide in it. It ends
   on the open water before the last door, without a tube as well.
+- The way out of the Deep Sky leads straight into the whale: her throat is there to be seen in her open mouth, and
+  there is no slide in it.
+- The last ride has no tube at its end any more: the gilt channel sinks away into the still sea, one glides slower and
+  slower towards the white door in the distance, and stands up in the shallow water before it. Behind one the valley
+  lies mirrored in the sea until the morning mist has taken it.
 - The Cutting Room after a player who gave up on the right wheel. The dial of each wheel is one track now, thin where
   the take starts and broad with a point where it ends, with an amber mark only where something happens; whoever will
   throw the key holds it up over the tower from the start, where it glints; and the first hint says that the throw comes

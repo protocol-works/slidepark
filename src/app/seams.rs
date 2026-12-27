@@ -29,7 +29,6 @@ use crate::route::Later;
 use crate::script::ScriptRunner;
 use crate::world::World;
 use crate::zone::{BuildResult, Visit};
-use crate::zones::LAST_DOOR;
 
 /// The fixed tick of the capture, seconds.
 const TICK: f32 = 1.0 / 60.0;
@@ -95,11 +94,7 @@ fn about_to_leave(world: World, ride: usize) -> Option<(Game, Option<ScriptRunne
         let open = world.link(ride)?.ends.out.is_gap();
         let game = Game::start_at_exit(world, ride)?;
         // What stands round an opening is only there when the ride can be taken.
-        let game = match LINKS[ride].to {
-            _ if !open => game,
-            LAST_DOOR => game.at_later(Later::Late(3)),
-            _ => game.all_done_in(Later::Late(1), LINKS[ride].from),
-        };
+        let game = if open { game.all_done_in(Later::Late(1), LINKS[ride].from) } else { game };
         return Some((game, None));
     }
     let later = Later::Late(1);
