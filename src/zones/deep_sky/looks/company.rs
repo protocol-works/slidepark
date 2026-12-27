@@ -10,9 +10,12 @@ use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::plan::{self, CAUGHT, GLOWS, ISLANDS, LAWN, NET, STAND, STREAK, TOWER};
+use super::super::plan::{
+    self, CATCHES, CAUGHT, GLOWS, ISLANDS, LAWN, RING, RING_MIDDLE, RING_WIDE, SHOWS, STREAK,
+    floats, queue,
+};
 use super::super::state::thing::At;
-use super::super::state::{FALLING, Sky};
+use super::super::state::{DRIFTS_FROM, FALLING, Sky};
 use super::parasol;
 use crate::interact::kit::{Parts, plain};
 use crate::zone::{BuildCtx, BuildResult};
@@ -23,7 +26,6 @@ const PEBBLE: usize = 0;
 const CATCHER: usize = 1;
 const FLOATS: usize = 2;
 const SWIMMERS: usize = 3;
-const RING: usize = 6;
 const ALL: usize = SWIMMERS + RING;
 
 const CAST: [Outfit; ALL] = [
@@ -57,10 +59,6 @@ const fn swims(ring: u32) -> Outfit {
     .ring(ring)
 }
 
-/// Where the one with the pebble stands, and which way they look: at whoever arrives.
-const SHOWS: Vec3 = Vec3::new(3.3, 0.0, 16.2);
-/// Where the one with the net stands on their rock.
-const CATCHES: Vec3 = Vec3::new(-1.45, 0.0, -1.55);
 /// How long the cane is from the lower hand to the hoop, and how wide the hoop and how deep the bag is.
 const CANE: f32 = 1.85;
 const BAG: (f32, f32) = (0.34, 0.52);
@@ -127,10 +125,6 @@ struct Did {
 /// How many tenths of a second the ring remembers, and how many each is behind the one before.
 const KEEPS: usize = 48;
 const LATE: usize = 6;
-/// The middle of their ring, and how wide it is.
-const MIDDLE: Vec3 = Vec3::new(9.6, 5.2, 15.2);
-const WIDE: f32 = 2.3;
-
 /// All of them.
 pub struct Company {
     who: Holiday,
@@ -143,28 +137,25 @@ pub struct Company {
     at: usize,
     tenth: f32,
     ring: f32,
-    drifts: f32,
     then: f32,
 }
 
 impl Company {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let who = Holiday::new(scene, &CAST);
-        let rock = ISLANDS[NET].at;
-        let board = ISLANDS[TOWER].at;
         let guests = std::array::from_fn(|k| match k {
             PEBBLE => Casual::on_foot(SHOWS, PI + 0.62),
-            CATCHER => Casual::on_foot(rock + CATCHES, 0.75),
-            FLOATS => Casual::on_foot(floats(0.3), 0.0),
+            CATCHER => Casual::on_foot(CATCHES, 0.75),
+            FLOATS => Casual::on_foot(floats(DRIFTS_FROM), 0.0),
             // By night they queue on the grass for the diving board.
-            _ => Casual::on_foot(queue(board, k - SWIMMERS), 0.0),
+            _ => Casual::on_foot(queue(k - SWIMMERS), 0.0),
         });
         let mut ball = Parts::new();
         ball.egg(Vec3::new(0.050, 0.038, 0.044), Vec3::ZERO, Quat::IDENTITY);
         let grey = plain(0x8c8880, 0.75, 0.0);
         let stone = scene.add(Mesh::new(Geometry::custom(ball.mesh()), grey).with_name("pebble"));
         let net = net(scene, ctx)?;
-        let parasol = parasol::add(scene, ctx, Transform::from_translation(floats(0.3)))?;
+        let parasol = parasol::add(scene, ctx, Transform::from_translation(floats(DRIFTS_FROM)))?;
         let still = Did {
             up: 0.0,
             way: 0.0,
@@ -185,7 +176,6 @@ impl Company {
             at: 0,
             tenth: 0.0,
             ring: 0.0,
-            drifts: 0.30,
             then: 0.0,
         })
     }
@@ -195,7 +185,7 @@ impl Company {
         self.then = time;
         self.pebbles(scene, dt, sky);
         self.catches(scene, dt, sky);
-        self.drifts(scene, time, dt, sky);
+        self.drifts(scene, time, sky);
         self.swims(dt, sky);
         for guest in &mut self.guests {
             guest.step(dt, time * 0.9);
@@ -278,11 +268,9 @@ impl Company {
     }
 
     /// Down in the air, up in the water, round behind her.
-    fn drifts(&mut self, scene: &mut Scene, time: f32, dt: f32, sky: &Sky) {
-        let pace = if sky.wet { -1.0 / 62.0 } else { 1.0 / 54.0 };
-        self.drifts = (self.drifts + dt * pace).rem_euclid(1.0);
+    fn drifts(&mut self, scene: &mut Scene, time: f32, sky: &Sky) {
         let sway = Vec3::new((time * 0.6).sin() * 0.25, 0.0, (time * 0.47).cos() * 0.2);
-        let hand = floats(self.drifts) + sway;
+        let hand = floats(sky.drifts) + sway;
         let guest = &mut self.guests[FLOATS];
         guest.slide(hand - Vec3::Y * 1.86);
         guest.act(Act::Raise(hand + Vec3::Y * 0.4));
@@ -314,11 +302,10 @@ impl Company {
             };
         }
         self.ring = (self.ring + dt * TAU / 40.0) % TAU;
-        let foot = ISLANDS[TOWER].at;
         for k in 0..RING {
             let guest = &mut self.guests[SWIMMERS + k];
             if !sky.wet {
-                guest.slide(queue(foot, k));
+                guest.slide(queue(k));
                 guest.topple(false);
                 guest.act(Act::Hang);
                 guest.watch(Some(plan::BOARD + Vec3::Y));
@@ -327,7 +314,8 @@ impl Company {
             }
             let did = self.did[(self.at + KEEPS - (k + 1) * LATE) % KEEPS];
             let a = self.ring + did.way * 0.5 + k as f32 / RING as f32 * TAU;
-            let at = MIDDLE + Vec3::new(a.cos() * WIDE, did.up - 0.9, a.sin() * WIDE);
+            let at =
+                RING_MIDDLE + Vec3::new(a.cos() * RING_WIDE, did.up - 0.9, a.sin() * RING_WIDE);
             let was = guest.stands().0;
             // From one tenth of a second to the next they glide.
             let near = was.distance(at) < 6.0;
@@ -336,7 +324,7 @@ impl Company {
             } else {
                 at
             });
-            guest.watch(Some(MIDDLE));
+            guest.watch(Some(RING_MIDDLE));
             guest.tap(false);
             guest.topple(did.dives);
             guest.act(if did.moved { Act::Dance } else { Act::ClapHigh });
@@ -347,29 +335,10 @@ impl Company {
 /// Where everybody stands who stands on an island.
 #[cfg(test)]
 pub fn standing() -> Vec<Vec3> {
-    let board = (0..RING).map(|k| queue(ISLANDS[TOWER].at, k));
-    [SHOWS, ISLANDS[NET].at + CATCHES]
+    [SHOWS, CATCHES]
         .into_iter()
-        .chain(board)
+        .chain((0..RING).map(queue))
         .collect()
-}
-
-/// Number `k` of those who wait for the board.
-fn queue(foot: Vec3, k: usize) -> Vec3 {
-    let k = k as f32;
-    foot + Vec3::new(1.5 + 0.35 * (k * 0.9).sin(), 0.0, 0.6 - 0.72 * k + 1.4)
-}
-
-/// Where the hand on the parasol is, `k` of the way down: from behind her back, round her head and down
-/// into the cloud.
-fn floats(k: f32) -> Vec3 {
-    let a = -2.5 + 1.9 * k;
-    let stand = ISLANDS[STAND].at;
-    Vec3::new(
-        stand.x + 13.5 * (a + 0.6).cos(),
-        33.0 - 45.0 * k,
-        stand.z + 8.0 + 15.0 * a.sin().min(0.4),
-    )
 }
 
 /// A landing net: a cane, a hoop of brass and a bag of cord.

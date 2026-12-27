@@ -3,7 +3,8 @@
 //! - `sky.rs`: the night, the great cloud, and the light of both worlds; `valley.rs`: what hangs over it.
 //! - `water.rs`: the sea; `life.rs`: what lives in it; `bed.rs`: what lies at the bottom.
 //! - `whale.rs`: her, drawn, alive and as a galaxy; `webs.rs`: the neon and the wheel round her.
-//! - `hoops.rs`: what one leaps through; `puffs.rs`: the clouds to bounce on; `sparks.rs`: points of light; `star.rs`: the stars to throw.
+//! - `hoops.rs`: what one leaps through; `puffs.rs`: the clouds to bounce on; `sparks.rs`: points of light; `star.rs`: the stars to throw;
+//!   `threads.rs`: the light that shows where they are.
 //! - `hers.rs`: the light she gives; `lamps.rs`: what else lights the night besides the moon.
 //! - `company.rs`: who is here; `parasol.rs`: what one can hang on.
 //! - `ground.rs`: the islands, near and far; `built.rs`: what the park left on them.
@@ -27,6 +28,7 @@ pub mod puffs;
 pub mod sky;
 pub mod sparks;
 pub mod star;
+pub mod threads;
 pub mod towers;
 pub mod valley;
 pub mod water;
@@ -69,6 +71,9 @@ pub struct Looks {
     hers: hers::Hers,
     puffs: puffs::Puffs,
     glows: star::Glows,
+    threads: threads::Threads,
+    /// The telescope, which can be turned.
+    pub telescope: NodeId,
     company: company::Company,
     /// What is only there by night, and only in the sea.
     dry: Vec<NodeId>,
@@ -90,7 +95,7 @@ impl Looks {
         let valley = valley::Valley::new(scene, ctx)?;
         let mut dry = ground::add(scene, ctx, colliders)?;
         dry.extend(towers::add(scene));
-        let lamp = built::add(scene, ctx, colliders)?;
+        let built::Built { lamp, telescope } = built::add(scene, ctx, colliders)?;
         let drowned = bed::add(scene, ctx, colliders)?;
         Ok(Self {
             heavens,
@@ -104,6 +109,8 @@ impl Looks {
             hers: hers::Hers::new(scene),
             puffs: puffs::Puffs::new(scene, lamp),
             glows: star::Glows::new(scene),
+            threads: threads::Threads::new(scene, telescope),
+            telescope,
             company: company::Company::new(scene, ctx)?,
             dry,
             drowned,
@@ -123,6 +130,7 @@ impl Looks {
         self.hoops.show(scene, time, sky, woken);
         self.puffs.show(scene, time, sky, &shine);
         self.glows.show(scene, time, sky);
+        self.threads.show(scene, time, sky);
         let under = PEDALO.with_y(CLOUD - 1.6);
         let much = self.glows.under * (1.25 + 0.2 * (time * 0.8).sin());
         (self.heavens).lamp(scene, under, Vec3::new(1.0, 0.62, 0.28), (much, 0.085));

@@ -1,6 +1,6 @@
 //! A star to throw: a paper lantern of twenty-six points, as they hang in windows in winter, with a
-//! light in it. What trails behind it says which way it falls: bubbles go up from one that has the sea
-//! in it, gold dust comes down from one that has the air.
+//! light in it. What trails behind it says which way it falls: up from one that has the sea in it, down
+//! from one that has the air; in the sea that is bubbles, by night gold dust.
 
 use relic::core::Vertex;
 use relic::prelude::*;
@@ -374,7 +374,8 @@ impl Glows {
         ];
         for (trail, (k, from, far, wide, size)) in self.hints.iter().zip(ways) {
             let how = (empty[k] && waits && !sky.wet).then_some(Drift {
-                bubbles: k == plan::BELLY,
+                rises: k == plan::BELLY,
+                bubbles: false,
                 much: 1.0,
                 lasts: far / 1.5,
                 far: far / 0.95,
@@ -459,7 +460,8 @@ impl Glows {
             scene.set_visible(*node, there);
             if let Some(place) = scene.transform_mut(*node) {
                 // In her it stands before the cup, which would hide it.
-                let out = (thing.still(index).or(thing.hole()))
+                let there = thing.hole().filter(|_| thing.shines());
+                let out = (thing.still(index).or(there))
                     .map_or(Vec3::ZERO, |hole| sky.berth().turn * plan::hole(hole).1);
                 place.position = thing.pose.position + out * 0.8;
             }
@@ -468,6 +470,13 @@ impl Glows {
                 let breath = 1.0 + 0.10 * (time * 1.1 + index as f32 * 2.0).sin();
                 // The water keeps most of it.
                 let much = if sky.wet { 0.45 } else { 0.95 };
+                // In the net one is to see the star, and not only that there is a light.
+                let near = ((thing.pose.position.distance(sky.eye) - 3.0) / 12.0).clamp(0.0, 1.0);
+                let much = if thing.netted() {
+                    much * (0.30 + 0.70 * near)
+                } else {
+                    much
+                };
                 // Where one is to be found it has rays, as no lamp has.
                 let rays = if thing.waits() { 1.7 } else { 0.8 };
                 shader.uniforms[0] = [much * breath, 1.05 * far, rays, 0.0];
@@ -479,6 +488,7 @@ impl Glows {
             .max_by(|a, b| a.velocity.length().total_cmp(&b.velocity.length()));
         let at = flies.map_or(Vec3::ZERO, |star| star.pose.position);
         let comet = flies.map(|star| Drift {
+            rises: false,
             bubbles: false,
             much: (star.velocity.length() / 5.0).min(1.0),
             lasts: 2.6,
@@ -507,12 +517,14 @@ impl Glows {
                 }
             }
             let tail = (thing.velocity * 0.32).clamp_length_max(4.5);
-            // The boat leaks: its bubbles go all the way up to the lawn.
+            // The boat leaks: its bubbles, and by night its light, go all the way up to the lawn.
             let boat = index == 0 && thing.untouched();
             // Gold falls from the one over the lamp post, halfway down to the lawn.
             let post = index == 1 && thing.untouched();
             let how = Drift {
-                bubbles: thing.wet || boat,
+                rises: thing.wet || boat,
+                // By night it is light that goes up.
+                bubbles: sky.wet && (thing.wet || boat),
                 much: if is_star { 1.0 } else { 0.55 },
                 lasts: match (boat, post, thing.wet) {
                     (true, ..) => 15.0,

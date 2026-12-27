@@ -222,7 +222,12 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     // would lie over one another in no order, like broken glass.
     let there = select(1.0, 1.0 - smoothstep(0.1, 0.7, fill) * (1.0 - model.custom[4].y), within);
     let alpha = there * clamp(mix(ghost, mix(mix(0.72 + 0.16 * near, 1.0, model.custom[4].y), 1.0, rim), fill) + brink * sparks * 0.5, 0.0, 1.0);
-    return vec4<f32>(c, alpha);
+    // The moon is far behind her, and would shine through a mere outline as if it hung before her: she veils it, but for
+    // a breath of its light.
+    let veiled = smoothstep(0.99912, 0.99942, dot(-view, MOON)) * select(0.90, 0.0, in.uv.x > 1.5 && in.uv.x < 3.5);
+    let whole = max(alpha, veiled);
+    c = mix(vec3<f32>(0.215, 0.232, 0.345), c, alpha / max(whole, 0.001));
+    return vec4<f32>(c, whole);
 }
 "#;
 

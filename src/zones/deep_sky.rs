@@ -10,7 +10,7 @@
 use relic::prelude::*;
 
 use crate::interact::film::{FilmSet, Thing, run_by};
-use crate::interact::spec::{Gameplay, Item, Nature, Pose3};
+use crate::interact::spec::{Gameplay, Item, Nature, Pose3, Toy};
 use crate::interact::things::{self, Stuff};
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::shared::Shared;
@@ -48,7 +48,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     let mut looks = Looks::new(&mut scene, ctx, &mut colliders)?;
 
     let parasol = Parasol::new(&mut scene, ctx, state::home(state::PARASOL))?;
-    let thing = parasol.thing;
+    let parts = [parasol.thing, looks.telescope];
 
     let exit = Exit::new(MOUTH, Vec3::NEG_X, 0.0);
     let mut zone = Zone::new(scene, Pose::new(ARRIVAL, 0.0), exit);
@@ -76,7 +76,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     }));
     let happens = sky.clone();
     zone.puzzle = Some(Box::new(move |scene: &mut Scene| {
-        furnish(scene, &stuff, &sky, thing)
+        furnish(scene, &stuff, &sky, parts)
     }));
     zone.script = script::walk(&exit);
     Ok((zone, happens))
@@ -100,7 +100,8 @@ fn star(scene: &mut Scene, index: usize) -> Item {
     }
 }
 
-fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parasol: NodeId) -> Gameplay {
+fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parts: [NodeId; 2]) -> Gameplay {
+    let [parasol, telescope] = parts;
     let lies = |item: usize| Pose3::new(state::home(item), state::lies(item));
     let mut items: Vec<Item> = (0..state::STARS).map(|i| star(scene, i)).collect();
     items.push(things::beach_ball(
@@ -135,6 +136,16 @@ fn furnish(scene: &mut Scene, stuff: &Stuff, sky: &Shared<Sky>, parasol: NodeId)
             ..FilmSet::default()
         }),
         items,
+        toys: vec![Toy {
+            name: "telescope",
+            verb: "Turn",
+            focus: plan::SCOPE,
+            radius: 0.45,
+            parts: vec![telescope],
+            states: 1,
+            start: 0,
+            wheel: None,
+        }],
         // She carries whoever is on her back a good way round behind the jetty.
         bounds: Some((Vec3::new(-150.0, -BED.abs() - 8.0, -far.z), far)),
         puzzle: puzzle(),

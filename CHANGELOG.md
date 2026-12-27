@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Deep Sky: a star let go of while the goggles still turn counts for the side one turns to, and flies home.
+- The Deep Sky: "There it goes, home to her" comes when the star has left the hand, and not before.
+- The Deep Sky: the telescope on the picnic island can be turned; it swings to a missing star and a beam shows where.
+- The Deep Sky: by night a thin gold thread stands over each fallen star, and the objective says that one of them fell
+  down through the cloud.
+- The Deep Sky: everybody has a line to be read, and the one with the net and the net itself say what it is for and
+  whether something is in it. A star in the net no longer outshines the net.
+- The Deep Sky: an empty place is only spoken of where it can be seen from.
+- The Deep Sky: what a star leaves behind by night is gold dust; bubbles belong to the sea.
+- The Deep Sky: the moon stands far behind the whale and shines through her as no more than a glow.
 - The last visit to Terminus: the girl stands near the middle in a light of her own, clear of the tower, and waves until
   her hand is clapped; the first hint names her.
 - Whoever points in 1988 points with a finger. On the last visit to Terminus the bathers do it half turned, so that the

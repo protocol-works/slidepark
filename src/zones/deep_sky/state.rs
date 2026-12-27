@@ -13,7 +13,9 @@ use crate::zones::whale::body;
 pub mod air;
 mod heard;
 pub mod hull;
+mod remarks;
 pub mod ride;
+pub mod scope;
 pub mod show;
 pub mod thing;
 pub mod way;
@@ -22,6 +24,7 @@ pub mod words;
 use air::{Flight, Walks};
 use hull::{Hull, Stroke};
 use ride::Ride;
+use scope::Scope;
 use show::{Aboard, Show};
 pub use thing::SOON;
 use thing::{At, Thing};
@@ -35,6 +38,14 @@ pub const BALL: usize = 3;
 pub const BUOY: usize = 4;
 pub const PARASOL: usize = 5;
 pub const ITEMS: usize = 6;
+
+/// The one thing to turn: the telescope.
+pub const TELESCOPE: usize = 0;
+
+/// How far down the one with the parasol is when somebody comes, and seconds they take for the whole way by night
+/// and in the sea.
+pub const DRIFTS_FROM: f32 = 0.3;
+const DRIFTS_FOR: (f32, f32) = (54.0, 62.0);
 
 /// Where each item starts.
 pub fn home(item: usize) -> Vec3 {
@@ -95,6 +106,9 @@ pub struct Sky {
     /// What has just happened and is still explained, and the star that the hints are about.
     pub told: Told,
     pub about: Focus,
+    pub scope: Scope,
+    /// How far down the one with the parasol is, `0.0..1.0`.
+    pub drifts: f32,
 }
 
 /// From how far away a star is taken in the sea, where nothing tells how far off its glow is, and how far beside it
@@ -132,6 +146,8 @@ impl Default for Sky {
             refused: [LONG_AGO; STARS],
             told: Told::Nothing,
             about: Focus::default(),
+            scope: Scope::default(),
+            drifts: DRIFTS_FROM,
         }
     }
 }
@@ -308,6 +324,17 @@ impl Machine for Sky {
             acts.toast = Some(says);
         }
         self.about.step(facts.feet, &self.told, stars);
+        (self.scope).step(dt, facts.used == Some(TELESCOPE), stars, acts);
+        // Down in the air, up in the water.
+        let drifts = if wet {
+            -dt / DRIFTS_FOR.1
+        } else {
+            dt / DRIFTS_FOR.0
+        };
+        self.drifts = (self.drifts + drifts).rem_euclid(1.0);
+        if facts.feet.is_some() {
+            self.eye = facts.eye;
+        }
 
         // The whale.
         let who = match (self.ride.stands(), self.flight) {
@@ -371,7 +398,7 @@ impl Machine for Sky {
         let lamp = &self.things[1];
         let high = lamp.at == At::Home && lamp.pose.position.distance(facts.eye) < ARM.0 + 1.5;
         acts.reach = (wet && !high).then_some(ARM);
-        (self.eye, self.look) = (facts.eye, facts.look);
+        self.look = facts.look;
         self.pace = facts.velocity;
         self.leaps(before, acts);
         let walks = Walks {
