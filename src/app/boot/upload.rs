@@ -3,7 +3,8 @@
 //!
 //! The park's textures come to three gigabytes, and a page has four for everything. A texture is
 //! on the GPU anyway before it is drawn, so its copy there is made the only one: the renderer
-//! keeps it for good, and the scene and the [`Builder`]'s caches let go of the pixels.
+//! keeps it for good, and the scene and the [`Builder`]'s caches let go of the pixels. A ride that is
+//! seen through an opening keeps its own: the film of it has a renderer of its own.
 //!
 //! Nothing can upload such a texture again, so losing the GPU device means loading the park again:
 //! [`Device`] tells.
@@ -64,12 +65,15 @@ impl Upload {
             max_meshes: 0,
             max_pipelines: 0,
         };
+        let filmed = builder.is_filmed(part);
         if let Some(scene) = builder.scene_mut(part) {
             let progress = viewport.warm_scene(device, queue, scene, budget);
             if progress.uploaded_textures >= TEXTURES_PER_FRAME {
                 return;
             }
-            viewport.renderer_mut().keep_textures(scene);
+            if !filmed {
+                viewport.renderer_mut().keep_textures(scene);
+            }
         }
         self.left.pop();
         if self.is_done() {

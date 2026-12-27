@@ -36,7 +36,7 @@ impl Leg {
 
 /// Everything, in plan, and what each leg ends at.
 const LEGS: [Leg; 9] = [
-    On(20.0), // the mouth of the tube
+    On(20.0), // the opening one comes through is behind
     On(22.0), // the first bend
     // Down through the mushrooms, from one side of the valley to the other and back.
     Round(60.0, 44.0),
@@ -44,8 +44,8 @@ const LEGS: [Leg; 9] = [
     Round(60.0, 88.0),
     Round(60.0, -44.0),
     On(72.0), // the river has reached the sea
-    On(40.0), // the mouth of the last tube
-    On(15.0),
+    On(40.0), // out on the sea
+    On(15.0), // where one gets off
 ];
 
 /// How far it is in plan to the end of leg `n`.
@@ -56,6 +56,7 @@ fn end(n: usize) -> f32 {
 /// Places along the way, in metres along the rail.
 #[derive(Clone, Copy, Debug)]
 pub struct Stops {
+    /// Where the river begins: in the opening the ride is taken through.
     pub mouth: f32,
     /// Where the bends begin; where the river has gone furthest to the one side and to the other; where it
     /// goes over into the last of them; and where they end.
@@ -69,7 +70,7 @@ pub struct Stops {
 impl Stops {
     fn plan() -> Self {
         Self {
-            mouth: end(0),
+            mouth: 0.0,
             bends: [
                 end(1),
                 0.5 * (end(2) + end(3)),
@@ -159,13 +160,12 @@ pub struct Way {
 fn paces(stops: &Stops) -> [(f32, f32); 9] {
     [
         (0.0, 4.5),
-        (stops.mouth + 20.0, 8.0),
+        (stops.mouth + 40.0, 8.0),
         (stops.bends[0] + 50.0, 12.5),
         (stops.bends[2], 12.5),
         (stops.bends[4], 11.0),
         (stops.sea - 8.0, 7.5),
         (stops.sea + 14.0, 6.0),
-        // Slower in the dark: there every lamp and every joint of the tube goes by close to.
         (stops.tail, 6.0),
         (stops.end, 4.6),
     ]
@@ -286,7 +286,6 @@ pub fn looks() -> &'static [(f32, f32, f32)] {
         vec![
             (0.0, 0.0, 0.0),
             // One look says it all.
-            (s.mouth - 4.0, 0.0, 0.0),
             (s.mouth + 14.0, -0.03, -0.24),
             (first + 12.0, 0.03, -0.20),
             // Wherever the river goes, one looks a little to where the sun is, and up under the caps.

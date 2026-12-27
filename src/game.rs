@@ -7,7 +7,8 @@
 //!
 //! The picture never cuts and never fades. Zones and links are separate scenes, exchanged at
 //! a moment when both show the same thing: inside a hidden bend of slide tube that is built
-//! into both, or with the tram's door filling the view (see [`crate::links::seam`]).
+//! into both, with the tram's door filling the view, or in the plane of an opening through which the
+//! room showed the ride all along (see [`crate::links::seam`] and `game/open.rs`).
 
 mod ending;
 mod eye;
@@ -20,6 +21,9 @@ mod late_tests;
 mod later;
 mod mode;
 mod narrate;
+mod open;
+#[cfg(test)]
+mod open_tests;
 mod peek;
 mod step;
 #[cfg(test)]
@@ -38,8 +42,7 @@ use relic::prelude::*;
 use crate::goggles::{self, Goggles};
 use crate::hud_state::{HudState, Phase, STOP_COUNT};
 use crate::interact::{Play, kit};
-use crate::links::join::Placement;
-use crate::links::seam::{DoorEnd, End, TubeEnd};
+use crate::links::seam::{DoorEnd, End};
 use crate::links::{LINKS, Rider};
 use crate::narrator::Narrator;
 use crate::player::{self, Player};
@@ -128,6 +131,8 @@ pub struct Game {
     tubes: Vec<Option<NodeId>>,
     /// What riders on their way into a room see of it.
     peeks: Vec<peek::Peek>,
+    /// The ride whose scene is lent to an opening of a room now, from one frame to the next step.
+    lent: Option<open::Lent>,
 }
 
 impl Game {
@@ -146,6 +151,7 @@ impl Game {
             cue: Self::cue_in(&world),
             tubes: Self::tubes_in(&mut world),
             peeks: peek::Peek::all(&world),
+            lent: None,
             world,
             mode: Mode::Walk { zone },
             route: Route::starting(zone),
@@ -210,6 +216,7 @@ impl Game {
             cue: Self::cue_in(&world),
             tubes: Self::tubes_in(&mut world),
             peeks: peek::Peek::all(&world),
+            lent: None,
             world,
             mode: Mode::Ride {
                 link,
@@ -239,7 +246,11 @@ impl Game {
     /// in: for looking at a ride without walking to it first.
     pub fn start_at_exit(world: World, link: usize) -> Option<Self> {
         let zone = LINKS.get(link)?.from;
-        let exit = *world.zone(zone)?.zone.exits.first()?;
+        // The first of those it can be taken by: one with a tube by all that have one.
+        let way = (0..world.zone(zone)?.zone.exits.len())
+            .find(|exit| (world.link(link)).is_some_and(|l| l.ends.out.place(*exit).is_some()))
+            .unwrap_or(0);
+        let exit = *world.zone(zone)?.zone.exits.get(way)?;
         let mut game = Self::start_in_zone(world, zone)?;
         let floor = exit.trigger_center.y - exit.trigger_half.y;
         let feet = exit.mouth - exit.direction * 2.0;
@@ -250,7 +261,7 @@ impl Game {
         game.fade = 1.0;
         game.mode = Mode::Enter {
             zone,
-            exit: 0,
+            exit: way,
             link,
             t: 0.0,
             from: Eye::looking(
@@ -355,6 +366,7 @@ impl Game {
 
     /// Split mutable access to gameplay interaction state and the loaded world.
     pub fn split_mut(&mut self) -> (&mut Play, &mut World) {
+        self.recall();
         (&mut self.play, &mut self.world)
     }
 
@@ -404,6 +416,7 @@ impl Game {
 
     /// Ends the game and gives its world back, as it was before: no gate of this game stands in the way of the next.
     pub fn into_world(mut self) -> World {
+        self.recall();
         self.play.retire(&mut self.world);
         self.world
     }
@@ -462,32 +475,6 @@ impl Game {
     /// The link that the first way out of `zone` leads to now.
     pub fn way_on(&self, zone: usize) -> Option<usize> {
         self.route.leads(zone, 0)
-    }
-
-    /// The tube by which `link` leaves its first zone, if it is joined that way.
-    fn tube_out(&self, link: usize) -> Option<&TubeEnd> {
-        match &self.world.link(link)?.ends.out {
-            End::Tube(end) => Some(end),
-            _ => None,
-        }
-    }
-
-    /// The tube by which `link` arrives in its second zone.
-    fn tube_in(&self, link: usize) -> Option<&TubeEnd> {
-        match &self.world.link(link)?.ends.into {
-            End::Tube(end) => Some(end),
-            _ => None,
-        }
-    }
-
-    /// Link space into the first zone of `link`, at its way out `exit`.
-    fn place_out(&self, link: usize, exit: usize) -> Option<Placement> {
-        Some(self.tube_out(link)?.mouths.get(exit)?.place)
-    }
-
-    /// Link space into the second zone of `link`.
-    fn place_in(&self, link: usize) -> Option<Placement> {
-        Some(self.tube_in(link)?.mouths.first()?.place)
     }
 
     /// The door by which `link` leaves its first zone.

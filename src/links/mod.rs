@@ -85,6 +85,9 @@ pub struct Bore {
     pub gaze: &'static [(f32, f32, f32)],
     /// What there is of the ride in the closed tube on either side of it.
     pub(in crate::links) signs: Option<reels::Signs>,
+    /// Whether the ride begins and whether it ends in the open: through an opening of the room
+    /// ([`crate::zone::Gate::Open`]), without any tube.
+    pub open: (bool, bool),
 }
 
 /// One ride, as returned by its `build` function.

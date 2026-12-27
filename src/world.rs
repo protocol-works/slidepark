@@ -246,6 +246,17 @@ impl Builder {
         }
     }
 
+    /// Whether the scene of `part` is also filmed for an opening of a room ([`crate::portal::hole`]): what films it
+    /// fetches its textures anew, and needs their pixels.
+    pub fn is_filmed(&self, part: Part) -> bool {
+        let Part::Link(index) = part else {
+            return false;
+        };
+        (self.links.get(index).and_then(Option::as_ref))
+            .and_then(|loaded| loaded.link.bore)
+            .is_some_and(|bore| bore.open.0)
+    }
+
     /// Lets go of the pixels of every texture that is held for later scenes and that `keep` keeps
     /// a copy of elsewhere ([`Assets::release`]). What the rides paint themselves they hold for
     /// every world there is: [`crate::links::release_textures`].

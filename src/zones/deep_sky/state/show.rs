@@ -5,6 +5,7 @@ use relic::prelude::*;
 
 use super::super::plan::{self, Berth, ROOST};
 use crate::interact::film::Acts;
+use crate::portal::hole::Shows;
 use crate::zones::whale::body;
 
 /// Seconds until her light has run from her eye to her flukes, and that she is under way.
@@ -123,6 +124,19 @@ impl Show {
             Self::Hangs | Self::Wakes(_) | Self::Stays(_) => 0.0,
             Self::Comes(t) => ease((t - (COMES - OPENS)) / OPENS),
             Self::Waits => 1.0,
+        }
+    }
+
+    /// What there is to be seen far back in her mouth: the ride through her, as soon as she lies there, and it
+    /// is fetched while she comes.
+    pub fn gullet(self) -> Shows {
+        // The last second of the way she hardly moves.
+        const LAST: f32 = 1.0;
+        match self {
+            Self::Waits => Shows::Ride(1.0),
+            Self::Comes(t) if t > COMES - LAST => Shows::Ride(ease((t - COMES + LAST) / LAST)),
+            Self::Comes(_) => Shows::Soon,
+            _ => Shows::Nothing,
         }
     }
 

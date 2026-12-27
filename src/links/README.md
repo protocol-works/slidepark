@@ -85,7 +85,26 @@ A link is its own `Scene` in hill space (`hill.rs`: metres, `+Y` up, the slope f
   A way in with no window or gap may say so (`Chute::without_windows`): what does not show through
   its lip, or in the water that does, is then not drawn until the rider is out (`src/game/peek.rs`).
 
-Keep the first and last 6 m of every rail enclosed, so the change of scene happens out of sight.
+Keep the first and last 6 m of every rail enclosed, so the change of scene happens out of sight. Or let the
+ride begin or end in the open.
+
+### In the open
+
+A ride can go through an opening of a room instead of a tube. One sees the ride in it from afar, its own scene
+and no picture of it, and the scenes are exchanged a hand's breadth before its plane. Nothing is built at that end.
+
+- The ride: `Bore::open` says at which of its ends (`(begins, ends)`), and it lays no tube there. Its first metres
+  are seen from the room, so there has to be something round them, and nothing may stand in the plane.
+- The way out of the room: `Gate::Open(Gap)` in `Zone::ways_out`, with the middle of the opening, the way through,
+  its `radius` and how deep `within` the room it lies from where the ride is taken. Hang a
+  `portal::hole::Hole` in the same `Gap`, put a clone of it into `Zone::holes`, and tell it in `animate` what is to be
+  seen: `Shows::Nothing` (free), `Shows::Soon` a few seconds before it opens, `Shows::Ride(light)`. While the player
+  is on their way through it is open whatever the room says.
+- The way into a room: `Zone::way_in = Some(Gate::Open(gap))`, `within` metres before where the rider gets off. There
+  is no picture here: what the ride's last metres show has to stand in the room in the same place (`Placement::align`
+  puts the end of the rail in the middle of the gap), and `--seams` says how well it does.
+- With `--zone` the ride is not loaded, and the opening is a soft dark. One ride at a time is filmed, and only
+  while its opening is in the picture: it is drawn once more then, so look at the frame time.
 Record where every file in `assets/links/` came from in
 [`assets/links/SOURCES.md`](../../assets/links/SOURCES.md); the scripts that draw them are in
 `assets/links/tools/`.

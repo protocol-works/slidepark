@@ -98,6 +98,9 @@ struct Ride {
     marks: &'static [(f32, &'static str)],
     /// The stretch without a roof, as fractions of its length.
     open: Option<(f32, f32)>,
+    /// Where its tube begins, as a fraction of its length, if the ride begins in the open: before that there is
+    /// nothing round it but what [`Self::dress`] puts there, and it is taken through an opening of the room.
+    begins: Option<f32>,
     /// The stretch without any tube at all, where what bears the rider comes from [`Self::dress`]. The way is
     /// straight at both ends of it.
     bare: Option<(f32, f32)>,
@@ -188,6 +191,13 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
     };
     if let Some(bare) = ride.bare {
         ends(&mut scene, ctx, &rail, &style, bare, ride.ends)?;
+    } else if let Some(begins) = ride.begins {
+        let (tube, from) = rail.rest(begins * length);
+        let style = TubeStyle {
+            begins_open: true,
+            ..style
+        };
+        add_tube(&mut scene, ctx, &tube, &style, &|_, mid| plan(from + mid))?;
     } else {
         add_tube(&mut scene, ctx, &rail, &style, &|_, mid| plan(mid))?;
     }
@@ -225,6 +235,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             style,
             colors: ride.ends,
             gaze: ride.gaze,
+            open: (ride.begins.is_some(), false),
             signs: None,
         }),
         cord: ride.hand.as_ref().map(|hand| Cord {
@@ -288,6 +299,7 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.908, "the-sea-in-it"),
         ],
         open: Some(down::OPEN),
+        begins: None,
         bare: None,
         pace: &[
             Pace {
@@ -390,6 +402,7 @@ pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.815, "her-side"),
         ],
         open: Some(through::OPEN),
+        begins: Some(through::OPEN.0),
         bare: None,
         pace: &[
             Pace {
@@ -457,6 +470,7 @@ pub(super) fn terminus_to_cutting(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         ends: (ENDS, TEAL),
         marks: vortex::MARKS,
         open: Some(vortex::OPEN),
+        begins: None,
         bare: None,
         pace: vortex::PACE,
         bank: BANK,
@@ -483,6 +497,7 @@ pub(super) fn cutting_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         ends: (CORAL, ENDS),
         marks: projector::MARKS,
         open: None,
+        begins: None,
         bare: Some(projector::BARE),
         pace: projector::PACE,
         bank: BANK,
@@ -508,6 +523,7 @@ pub(super) fn terminus_to_yous(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         ends: (ENDS, ENDS),
         marks: rope::MARKS,
         open: None,
+        begins: None,
         bare: Some(rope::BARE),
         pace: rope::PACE,
         bank: (5.0, 0.0),
@@ -533,6 +549,7 @@ pub(super) fn yous_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         ends: (ENDS, ENDS),
         marks: spiral::MARKS,
         open: None,
+        begins: None,
         bare: Some(spiral::BARE),
         pace: spiral::PACE,
         bank: (5.0, 0.0),

@@ -12,6 +12,7 @@ use relic::prelude::*;
 use crate::interact::film::{FilmSet, Thing, run_by};
 use crate::interact::spec::{Gameplay, Item, Nature, Pose3, Toy};
 use crate::interact::things::{self, Stuff};
+use crate::portal::hole::Hole;
 use crate::puzzle::{PuzzleDef, StepDef};
 use crate::shared::Shared;
 use crate::zone::{
@@ -53,7 +54,10 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     let exit = Exit::new(MOUTH, Vec3::NEG_X, 0.0);
     let mut zone = Zone::new(scene, Pose::new(ARRIVAL, 0.0), exit);
     zone.colliders = colliders;
-    zone.ways_out = vec![Gate::Chute(Chute::new(vec![MOUTH, MOUTH - Vec3::X * 2.0]))];
+    // Into her: far back in her mouth one sees the ride through her, and there is nothing else.
+    zone.ways_out = vec![Gate::Open(plan::gullet())];
+    let gullet = Hole::hang(&mut zone.scene, plan::gullet(), 0);
+    zone.holes = vec![gullet.clone()];
     let lip = ARRIVAL + Vec3::new(0.0, 1.0, 1.2);
     zone.way_in = Some(Gate::Chute(Chute::new(vec![lip + Vec3::Z * 2.0, lip])));
     zone.bake = BakeSpec::disabled();
@@ -72,6 +76,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Sky>)> {
     zone.animate = Some(Box::new(move |scene, time| {
         let sky = played.borrow();
         looks.show(scene, time, &sky);
+        gullet.set(sky.show.gullet());
         parasol.look(scene, &sky);
     }));
     let happens = sky.clone();

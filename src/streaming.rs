@@ -147,6 +147,7 @@ impl ZoneStreamer {
     /// installs ready ones (at most one tube join per frame unless the player needs it now).
     pub fn step(&mut self, game: &mut Game) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
+        game.recall();
         self.drain_worker()?;
 
         let (desired, preheat) = windows_for_mode(game.mode(), game.route());
@@ -186,6 +187,7 @@ impl ZoneStreamer {
         game: &mut Game,
     ) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
+        game.recall();
         self.drain_worker()?;
         let route = game.route().moved_to(zone);
         let desired = desired_window(Stage::Zone(zone), route);

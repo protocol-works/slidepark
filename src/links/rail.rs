@@ -72,6 +72,20 @@ impl Rail {
         self
     }
 
+    /// What is left of the rail from its sample next to `s` on, and where on this one that begins.
+    #[must_use]
+    pub fn rest(&self, s: f32) -> (Self, f32) {
+        let last = self.points.len().saturating_sub(2);
+        let first = ((s / self.spacing).round().max(0.0) as usize).min(last);
+        let rest = Self {
+            points: self.points[first..].to_vec(),
+            spacing: self.spacing,
+            bank: self.bank.get(first..).unwrap_or_default().to_vec(),
+            upright: self.upright,
+        };
+        (rest, first as f32 * self.spacing)
+    }
+
     /// The bank angle `s` metres along the rail, in radians.
     pub fn bank(&self, s: f32) -> f32 {
         if self.bank.is_empty() {

@@ -38,6 +38,14 @@ impl Game {
         game
     }
 
+    /// The game as it is at `later` with everything done in `zone` that there is to do, for whoever is on their
+    /// way out of it.
+    pub fn all_done_in(mut self, later: Later, zone: usize) -> Self {
+        self = self.at_later(later);
+        self.play.finish(zone, &mut self.world);
+        self
+    }
+
     /// Puts the game on its second lap with `found` of the hall's right mouths behind the player,
     /// for looking at it without playing the first.
     pub fn on_lap_two(mut self, found: u8) -> Self {

@@ -137,7 +137,7 @@ A zone is one building. Its `build` function returns a `Zone` (`src/zone.rs`):
 | `colliders` | What the player walks on and bumps into. Collision is separate from rendering |
 | `spawn`, `arrival` | Where the game starts in the zone, and where a ride delivers the player |
 | `exits` | The slide mouths: for each a trigger box in front of it, and an interact radius |
-| `ways_out`, `way_in` | The tubes or doors its rides use, so the links can join them seamlessly |
+| `ways_out`, `way_in` | The tubes, doors or openings its rides use, so the links can join them seamlessly |
 | `shots` | Named still cameras for review |
 | `post` | The zone's post-processing, starting from `look::base()` |
 | `baked`, `bake` | Lights that exist only in the bake, and how the bake is laid out |
@@ -162,6 +162,9 @@ both scenes show the same thing:
   visible, and both are drawn by shaders that take nothing from the scene around them, so the
   two scenes give the same picture. A slide's rail runs from the mouth in one room to the lip in
   the next.
+- **Openings:** where a ride begins in the open the room shows the ride's own scene in the opening, filmed from
+  the eye (`portal/hole.rs`, `game/open.rs`), and in that plane the two are exchanged. Where one ends in the open
+  both scenes have the same things in the same places.
 - **Tram:** the same unlit door leaf hangs in the car and in the building (`links/door.rs`).
   While the shut leaf fills the view the scene is changed, then the leaf slides open on the new
   one.

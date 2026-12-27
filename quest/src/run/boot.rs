@@ -252,7 +252,8 @@ pub(super) fn warm_streamed_resident(
         Part::Link(l) => game
             .world
             .link(l)
-            .map(|l| (&l.link.scene, l.link.post.exposure)),
+            .zip(game.scene(slidepark::game::Stage::Link(l)))
+            .map(|(l, scene)| (scene, l.link.post.exposure)),
     };
     let Some((scene, exposure)) = target else {
         return;

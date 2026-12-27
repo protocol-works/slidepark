@@ -5,6 +5,8 @@
 //! frames the doorway as closely as it can. The picture is laid over the doorway by where each point of
 //! it was filmed, so it does not matter what the player's own camera is like.
 
+pub mod hole;
+
 use std::sync::Arc;
 
 use relic::core::{Camera, RefreshPolicy, RenderTarget, RenderTargetId, ShaderMaterial};

@@ -47,25 +47,6 @@ pub fn quiet_rings(scene: &mut Scene, (from, to): (f32, f32), bright: f32) {
     }
 }
 
-/// Paints the steel fittings of the tubes like their wall within `far` metres of `end`, where a ride goes over into the
-/// next tube: a bare flange would be one blink more between the lamps. That flange comes with the next tube and takes
-/// its look from any of the fittings, so all of them know of it.
-pub fn paint_end(scene: &mut Scene, end: Vec3, far: f32) {
-    let [r, g, b] = tint(ENDS, 0.8);
-    let painted = format!(
-        "    if (distance(in.world_pos, vec3<f32>({:.2}, {:.2}, {:.2})) < {far:.2}) {{
-        albedo = vec3<f32>({r:.3}, {g:.3}, {b:.3}) * (0.9 + 0.1 * grain); metal = 0.0; gloss = 0.05;
-    }}
-{LIT}",
-        end.x, end.y, end.z
-    );
-    for node in find_all(scene, |name| name.starts_with("tube-")) {
-        if let Some(shader) = scene.shader_mut(node) {
-            shader.wgsl = shader.wgsl.replacen(LIT, &painted, 1).into();
-        }
-    }
-}
-
 /// Glass with light in it: brightest where one looks into the middle of it, its colour at the rim.
 /// Uniform 0 = its colour and how bright it is, 1 = (how much brighter now, whether it is in the sea).
 /// `uv` is not used: glass has no grain. What was struck glows ([`STRUCK_WGSL`]).
@@ -166,6 +147,12 @@ pub fn round(rail: &Rail, s: f32, lift: f32) -> (Vec3, Vec3, Vec3) {
 
 /// How far along `rail` the rider at `at` is, who was at `last` a moment ago.
 pub fn along(rail: &Rail, last: f32, at: Vec3) -> f32 {
+    // A ride that begins in the open has some metres of its rail in the room, straight before this one.
+    let before = at - rail.position(0.0);
+    let ahead = before.dot(rail.tangent(0.0));
+    if (-10.0..0.0).contains(&ahead) && (before - rail.tangent(0.0) * ahead).length() < 0.5 {
+        return 0.0;
+    }
     let far = |s: f32| rail.position(s).distance_squared(at);
     if far(last) > 25.0 {
         // Somewhere else altogether: look everywhere.

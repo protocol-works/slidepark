@@ -125,7 +125,7 @@ pub fn reel(link: &str, at: f32, s: f32) -> Option<Reel> {
         }
         // Lap one again. The river falls silent, and at the end there is only the sea.
         "slide-terminus-last-door" => {
-            let [mouth, _, tail] = ear::river();
+            let mouth = ear::river()[0];
             let pale = ear::pale(s);
             let out = ramp(mouth - 2.0, mouth + 4.0, s);
             let sea = pale > 0.6;
@@ -137,7 +137,7 @@ pub fn reel(link: &str, at: f32, s: f32) -> Option<Reel> {
                 },
                 air: 0.4 + 0.6 * out,
                 water: 0.8 - 0.68 * pale,
-                tube: 1.0 - 0.9 * out + 0.3 * ramp(tail - 2.0, tail + 2.0, s),
+                tube: 1.0 - 0.9 * out,
                 glass: 0.08 * ramp(mouth, mouth + 24.0, s) * (1.0 - pale),
                 ..TUBE
             }
@@ -226,11 +226,11 @@ mod tests {
 
     #[test]
     fn the_last_river_falls_silent() {
-        let [mouth, sea, tail] = ear::river();
+        let [mouth, sea] = ear::river();
         let at = |s| reel("slide-terminus-last-door", 0.5, s).expect("it is one");
         assert!(at(mouth + 30.0).water > 0.75 && at(sea).water < 0.13);
         assert!(at(mouth + 30.0).glass > 0.07 && at(sea).glass == 0.0);
-        assert!(at(mouth + 30.0).tube < 0.11 && (0.35..0.45).contains(&at(tail + 5.0).tube));
+        assert!(at(mouth + 30.0).tube < 0.11 && at(sea + 50.0).tube < 0.11);
         assert_eq!(
             (at(mouth + 30.0).heard, at(sea).heard),
             ("hillside", "last-door")

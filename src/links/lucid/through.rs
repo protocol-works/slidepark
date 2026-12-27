@@ -35,7 +35,8 @@ mod shaders;
 use her::Her;
 use shaders::{FLESH_WGSL, GILT_WGSL, LIP_WGSL, SHAFT_WGSL, SPOUT_WGSL};
 
-/// Where the trough has no roof, as fractions of the ride, and where a rib is in reach.
+/// Where the trough is, which has no roof, as fractions of the ride: before it there is only her throat, and
+/// after it a tube. And where a rib is in reach.
 pub const OPEN: (f32, f32) = (0.082, 0.923);
 pub const REACH: (f32, f32) = (0.120, 0.440);
 /// The one turn of the way about her heart that its middle is taken from, in metres along the ride.
@@ -177,7 +178,10 @@ pub fn dress(
     if her.out == 0.0 {
         return Err("the ride through the whale does not come out of her".into());
     }
-    quiet_rings(scene, (OPEN.0 * length, OPEN.1 * length), her.out);
+    // The trough is told by metres from where it begins.
+    let begins = rail.rest(OPEN.0 * length).1;
+    let trough = (-10.0, OPEN.1 * length - begins);
+    quiet_rings(scene, trough, her.out - begins);
     let [hole, long, wide] = her.way_out();
     let blows = her.blows();
     let at_heart = middle + Vec3::Y * HANGS;

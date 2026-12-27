@@ -217,6 +217,50 @@ impl Door {
     }
 }
 
+/// An opening a ride goes through in the open: no tube, no lining, no door. In the room it leaves one sees
+/// the ride itself through it ([`crate::portal::hole::Hole`]), standing where the ride begins, and the scenes
+/// are exchanged in its plane. In the room it arrives in there is nothing at all to be seen of it: there the
+/// ride's last metres and the room have to look the same.
+///
+/// The ride has to be one that begins or ends in the open ([`crate::links::Bore::open`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gap {
+    /// Where the rail goes through the plane of the opening. The rider's eye is a hand's width higher.
+    pub middle: Vec3,
+    /// Unit horizontal direction of travel through it, square to its plane.
+    pub through: Vec3,
+    /// How far the opening reaches from its middle, for what is seen through it.
+    pub radius: f32,
+    /// How many metres of the ride lie in this room, straight on: before the plane where the ride leaves,
+    /// beyond it where it arrives.
+    pub within: f32,
+}
+
+impl Gap {
+    /// An opening at `middle`, gone through along `through`, as wide as a slide and with a pace of the ride
+    /// on this side.
+    pub fn new(middle: Vec3, through: Vec3) -> Self {
+        Self {
+            middle,
+            through: Vec3::new(through.x, 0.0, through.z).normalize_or(Vec3::NEG_Z),
+            radius: 0.85,
+            within: 0.6,
+        }
+    }
+
+    /// Sets how far it reaches from its middle.
+    pub fn with_radius(mut self, radius: f32) -> Self {
+        self.radius = radius;
+        self
+    }
+
+    /// Sets how much of the ride lies in the room.
+    pub fn with_within(mut self, metres: f32) -> Self {
+        self.within = metres;
+        self
+    }
+}
+
 /// How a ride joins a zone.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Gate {
@@ -224,6 +268,8 @@ pub enum Gate {
     Chute(Chute),
     /// Through a door.
     Door(Door),
+    /// Through an opening, in the open.
+    Open(Gap),
 }
 
 /// A static shape the player cannot walk through. Floors are colliders too.
@@ -488,6 +534,8 @@ pub struct Zone {
     pub revisit: Option<fn(&Visit) -> Vec<Step>>,
     /// Doorways that show another room, which [`crate::world`] puts behind them.
     pub portals: Vec<crate::portal::Portal>,
+    /// Openings that show the ride behind them ([`Gate::Open`]): the game puts it there and films it.
+    pub holes: Vec<crate::portal::hole::Hole>,
     /// Optional per-frame animation hook.
     pub animate: Option<Animator>,
     /// Builds the zone's interactive things once its light is baked (see `src/interact.rs`).
@@ -517,6 +565,7 @@ impl Zone {
             script: Vec::new(),
             revisit: None,
             portals: Vec::new(),
+            holes: Vec::new(),
             animate: None,
             puzzle: None,
             gameplay: crate::interact::Gameplay::default(),
