@@ -20,6 +20,10 @@ const LONG: u8 = 22;
 /// How near to somebody a ball has to come, and how fast, for them to get a hand to it.
 const CATCH: (f32, f32) = (0.95, 1.2);
 
+/// How fast a ball leaves a hand that throws it, in metres a second, and how near to somebody that is a throw at them.
+const THROWN: f32 = 2.0;
+const NEAR: f32 = 9.0;
+
 /// The ball between the guests.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ball {
@@ -237,6 +241,28 @@ impl Booth {
 }
 
 impl Night {
+    /// Whether the queue is at play with a ball, or was a moment ago.
+    pub(super) fn plays_ball(&self) -> bool {
+        self.ball.flies().is_some() || self.rest > 0.0
+    }
+
+    /// Whoever throws a ball at those who wait is told that it is only for fun, whether anybody gets a hand to it or not:
+    /// it is not what is missing.
+    pub(super) fn throws_ball(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
+        let had = std::mem::replace(&mut self.had_ball, BALLS.iter().any(|ball| facts.holds(*ball)));
+        let near = |who: usize| (self.queue.all[who].head() - facts.eye).with_y(0.0).length() < NEAR;
+        let thrown = |ball: &usize| facts.items.get(*ball).is_some_and(|state| state.lies() && state.went.length() > THROWN);
+        if had
+            && !self.had_ball
+            && facts.year == Year::Then
+            && self.call == Call::Waits
+            && BALLS.iter().any(thrown)
+            && (0..CAST).any(near)
+        {
+            acts.toast = Some("Just for fun. Nobody here is missing a ball");
+        }
+    }
+
     /// One tick of all that, in 1988.
     pub(super) fn play(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         if facts.used == Some(BOOMBOX) {

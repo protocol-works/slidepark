@@ -192,6 +192,8 @@ pub struct Night {
     pub strip: Strip,
     /// Where each of the [`BALLS`] was a tick ago, and seconds until anybody bats one again.
     pub(super) balls_were: [Vec3; 2],
+    /// Whether the player had one of them in the hand.
+    pub(super) had_ball: bool,
     pub(super) rest: f32,
     /// By [`NEW`] and the ball: seconds it has been of no use where it is.
     left: [f32; 7],
@@ -234,6 +236,7 @@ impl Default for Night {
             booth: Booth::default(),
             strip: Strip::default(),
             balls_were: [Vec3::ZERO; 2],
+            had_ball: false,
             rest: 0.0,
             left: [0.0; 7],
             idle: 0.0,
@@ -297,6 +300,7 @@ impl Machine for Late {
             acts.flags = 0;
             acts.decks = Default::default();
             acts.deck(SHUT_GATE as u32, true);
+            acts.deck(STANDS as u32, true);
             acts.barrier(DOORWAY, false);
             for pit in PLANKS {
                 acts.barrier(pit, true);
@@ -372,6 +376,8 @@ const _: () = assert!(FAR_GATE < 32);
 /// The floors that move: the car, the step one gets in by, and the gate that shuts behind everybody.
 const CAR: [usize; 2] = [0, 1];
 pub(super) const SHUT_GATE: usize = 4;
+/// The stands of the driver at either end of the car, which nobody walks into: right behind them hangs the lit board.
+pub(super) const STANDS: usize = 5;
 /// And two that are taken away: the drums, and the benches and crates of 1988.
 const AIR: [usize; 2] = [2, 3];
 
@@ -391,6 +397,7 @@ impl Night {
         self.sought = if sought { self.sought + dt } else { 0.0 };
         self.refuses = (self.refuses - dt).max(0.0);
         self.toss(dt, facts, acts);
+        self.throws_ball(facts, acts);
         if summer {
             self.receive(dt, facts, acts);
             self.play(dt, facts, acts);

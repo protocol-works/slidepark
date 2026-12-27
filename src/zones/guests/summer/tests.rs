@@ -69,6 +69,33 @@ fn whoever_spins_on_their_head_has_room_for_one_and_comes_back() {
     assert!(guest.pose().feet[0].0.y.abs() < 1e-3);
 }
 
+/// The gloves of the lifeguard are joined to him, whatever he does with them: he has sleeves down to them, and each half
+/// of one begins where the last ends.
+#[test]
+fn the_lifeguard_has_arms_to_his_gloves() {
+    let who = 1;
+    let outfit = aboard::OUTFITS[who];
+    assert!(outfit.gloves.is_some() && outfit.sleeves.is_some());
+    let (upper, fore) = super::super::ARM;
+    let ahead = Vec3::new(0.3, 1.9, -0.8);
+    for bearing in [Bearing::Seated, Bearing::Standing] {
+        let mut guest = aboard::like(Casual::new(Vec3::ZERO, 0.6, bearing), who);
+        for act in [Act::Raise(ahead), Act::Hang, Act::Want(ahead), Act::Wave, Act::Hang, Act::Raise(Vec3::Y * 4.0)] {
+            guest.act(act);
+            for tick in 0..150 {
+                guest.step(DT, 0.0);
+                let pose = guest.pose();
+                for arm in pose.arms {
+                    let end = |(at, turn): (Vec3, Quat), long: f32| at + turn * Vec3::NEG_Y * long * pose.size;
+                    let (elbow, palm) = (end(arm.upper, upper), end(arm.fore, fore));
+                    assert!(elbow.distance(arm.fore.0) < 0.02, "{act:?} {tick}: the elbow is open");
+                    assert!(palm.distance(arm.palm) < 0.02, "{act:?} {tick}: the glove is off");
+                }
+            }
+        }
+    }
+}
+
 fn shown(scene: &Scene, node: NodeId) -> bool {
     scene
         .graph()

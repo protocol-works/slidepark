@@ -7,9 +7,9 @@ use super::Kit;
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 
-/// A pocket cassette player with its lead: one that ends in the air, and one that is plugged into
-/// what sits over the collar. Its origin is on the floor under whoever wears it.
-pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
+/// A pocket cassette player with its lead: one that ends before the collar, one that is plugged into
+/// what sits over that, and the bright pin of the first. Its origin is on the floor under whoever wears it.
+pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 4] {
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     let hip = Vec3::new(-0.205, 0.955, -0.045);
     let mut body = Parts::new();
@@ -39,19 +39,19 @@ pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
     ];
     let mut loose = Parts::new();
     let mut points = up.to_vec();
-    // Up past the collar, and there it stops: a plug that has nothing to be plugged into.
+    // Over the edge of the collar, and down before it: a plug that has nothing to be plugged into.
     points.extend([
-        Vec3::new(-0.100, 1.52, -0.150),
-        Vec3::new(-0.125, 1.60, -0.140),
-        Vec3::new(-0.110, 1.655, -0.120),
+        Vec3::new(-0.095, 1.475, -0.150),
+        Vec3::new(-0.050, 1.500, -0.160),
+        Vec3::new(-0.012, 1.470, -0.180),
+        LOOSE,
     ]);
     loose.bent(&points, 0.0034, 8);
-    loose.rod(
-        Vec3::new(-0.110, 1.655, -0.120),
-        LOOSE,
-        0.0062,
-        10,
-    );
+    let down = |far: f32| LOOSE - Vec3::Y * far;
+    loose.rod(LOOSE, down(0.040), 0.0085, 12);
+    // What is bright of it, or nobody sees that it is one.
+    let mut pin = Parts::new();
+    pin.rod(down(0.040), down(0.044), 0.0068, 12).rod(down(0.044), down(0.074), 0.0036, 10);
     let mut plugged = Parts::new();
     let mut points = up.to_vec();
     points.extend([
@@ -66,11 +66,12 @@ pub fn walkman(scene: &mut Scene, kit: &Kit) -> [NodeId; 3] {
         body,
         loose.spawn(scene, black, "walkman-lead", still),
         plugged.spawn(scene, black, "walkman-plugged", still),
+        pin.spawn(scene, kit.stuff.paint(0xdcd8cc), "walkman-pin", still),
     ]
 }
 
 /// The end of the lead that is plugged into nothing, from the floor under whoever wears it.
-pub const LOOSE: Vec3 = Vec3::new(-0.102, 1.685, -0.112);
+pub const LOOSE: Vec3 = Vec3::new(0.0, 1.425, -0.190);
 
 /// Where the leads of the headphones meet over the collar of whoever has them on.
 const PLUG: Vec3 = Vec3::new(0.0, 1.562, -0.052);

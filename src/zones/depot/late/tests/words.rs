@@ -398,3 +398,73 @@ fn a_look_at_one_of_the_three_says_what_is_missing() {
     assert_eq!(room.remark("lifeguard"), Some("Sees everything now, and stays up there"));
     assert!(room.remark("conductor").is_some());
 }
+
+/// The cap is not where the other two are: the hint says so, and so does its empty place, for whoever looks there.
+#[test]
+fn the_cap_is_said_to_be_gone_from_the_shelf() {
+    let mut room = Room::new();
+    assert!(room.remark("mark of a cap").is_some_and(|says| says.contains("No. 9")));
+    room.show(Year::Then);
+    assert!(room.remark("mark of a cap").is_none(), "nothing is lost yet");
+    room.bring(PHONES, LISTENER);
+    room.throw_up();
+    room.show(Year::Today);
+    room.run(0.2);
+    let hints = room.acts().hints.expect("there always are some");
+    assert!(hints[0].contains("no longer on the lost-property shelf"), "{hints:?}");
+    assert!(hints[1].contains("green tram") && hints[2].contains("No. 9"), "{hints:?}");
+    room.take(CAP);
+    room.run(0.1);
+    assert!(room.remark("mark of a cap").is_none());
+}
+
+/// Once the ball is in the air it is said that it is only play.
+#[test]
+fn the_queue_only_plays() {
+    let mut room = Room::new();
+    room.show(Year::Then);
+    let from = room.night().queue.all[7].head() + Vec3::new(-1.8, -0.2, 0.0);
+    // Past everybody it is said as well.
+    for speed in [Vec3::new(-5.0, 1.6, 0.0), Vec3::new(5.0, 1.6, 0.0)] {
+        room.feet = Vec3::new(-0.4, 0.0, -2.0);
+        room.take(BALL);
+        room.run(0.1);
+        room.throw(BALL, from, speed);
+        let mut said = room.acts().toast;
+        for _ in 0..(1.0 / room.dt) as u32 {
+            room.tick();
+            said = said.or(room.acts().toast);
+        }
+        assert!(said.is_some_and(|says| says.contains("Just for fun")), "{speed}: {said:?}");
+    }
+    assert!(room.night().ball.flies().is_some());
+    let only = |room: &Room| room.acts().remarks.iter().filter(|remark| remark.says.starts_with("Only plays")).count();
+    assert!(only(&room) > 6, "{}", only(&room));
+    room.run(12.0);
+    assert_eq!(only(&room), 0, "they have something of their own to say again");
+}
+
+/// Nothing else is where the one with the Walkman reaches, or it is taken for what is missing.
+#[test]
+fn she_reaches_for_the_plug_and_for_nothing_else() {
+    use super::super::{booth, worn};
+    let mut room = Room::new();
+    room.show(Year::Then);
+    room.feet = Vec3::new(-0.4, 0.0, 4.6);
+    let mut holds = 0;
+    for _ in 0..60 {
+        room.run(0.1);
+        let guest = room.night().queue.all[LISTENER];
+        let off = (guest.head() - booth::BOX).with_y(0.0).length();
+        assert!(off > 3.5, "the radio is {off} m from her");
+        // She points at the shelf, too, and the radio is not behind that hand.
+        let [shelf, radio] = [super::super::state::SHELF, booth::BOX].map(|at| (at - guest.head()).with_y(0.0));
+        assert!(shelf.dot(radio) < 0.0, "{shelf} {radio}");
+        if let Act::Take { at, .. } = guest.manner.doing() {
+            holds += 1;
+            let collar = guest.head() - Vec3::Y * 0.2;
+            assert!(at.distance(collar) < 0.35, "{at} is not at her collar, {collar}");
+        }
+    }
+    assert!(holds > 10 && worn::LOOSE.y < 1.48, "{holds}");
+}

@@ -346,7 +346,7 @@ fn add(
             .chain(solids)
             .chain(open_ground().into_iter().chain(steps::solids()).chain([yard::doorway(TRACKS[1])]).chain(planks::solids()).chain([far_gate]).map(wall))
             .collect(),
-        decks: car.into_iter().chain(air).chain([shut.to_vec()]).map(|solids| Deck { solids }).collect(),
+        decks: car.into_iter().chain(air).chain([shut.to_vec(), blind::stands()]).map(|solids| Deck { solids }).collect(),
         apart: true,
         stays_grey: true,
         // Small things, in hands and on hooks that nobody gets quite close to.

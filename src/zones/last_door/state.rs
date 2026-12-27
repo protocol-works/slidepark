@@ -82,6 +82,12 @@ const DEEPER: f32 = 18.0;
 /// through.
 const CLEARS: [f32; 2] = [0.10, 0.35];
 const FREE: f32 = 0.51;
+/// Once it stands open whoever walks at it from in front is led into the middle of the opening, however far beside that
+/// they come: the lane they have is so narrow at the posts, and so much wider for every metre before them.
+const LANE: [f32; 3] = [0.06, 0.40, 0.8];
+/// Between which places in line with the door their way has to lead for that: from the end of the open leaf to where the
+/// post on the other side would no longer be in their way.
+const MEANT: [f32; 2] = [-1.25, 0.85];
 /// Seconds in which the leaf gives under a hand, how much of all it gives before it swings, and how much of the rest comes
 /// evenly: what is left comes faster and faster, and the swing goes on from there.
 const HAND: (f32, f32, f32) = (0.4, 0.42, 0.4);
@@ -405,6 +411,27 @@ impl LastDoor {
         off.normalize_or_zero() * ((far - back).min(OUT) - far)
     }
 
+    /// Leads whoever walks at the open door into the middle of it, no faster than they walk: otherwise the edge of the
+    /// leaf or a post stops them dead, and it looks as if one could not go through.
+    fn leads(&self, feet: Vec3) -> Vec3 {
+        let (Stage::Opening(t, _), Some(was)) = (self.stage, self.was) else {
+            return Vec3::ZERO;
+        };
+        let (from, went) = (was - DOOR, (feet - was).with_y(0.0));
+        if t < SWINGS || from.z <= 0.0 || went.z > -1e-5 {
+            return Vec3::ZERO;
+        }
+        // Where they would get to in line with the door.
+        let to = from.x - went.x * from.z / went.z;
+        let lane = |z: f32| LANE[0] + LANE[2] * (z - LANE[1]).max(0.0);
+        let now = feet - DOOR;
+        if !(MEANT[0]..MEANT[1]).contains(&to) || now.x.abs() <= lane(now.z) {
+            return Vec3::ZERO;
+        }
+        let way = Vec3::new(-from.x, 0.0, (LANE[1] - from.z).min(0.0));
+        way.normalize_or_zero() * went.length() - went
+    }
+
     /// Nobody walks through the leaf, and whoever stands where it swings is moved out of its way, no faster than it
     /// comes.
     fn aside(&mut self, feet: Vec3, dt: f32) -> Vec3 {
@@ -524,7 +551,8 @@ impl Machine for LastDoor {
                     } else {
                         Vec3::ZERO
                     };
-                    inside + self.empty(feet) + self.aside(feet, dt)
+                    let led = self.leads(feet);
+                    inside + self.empty(feet) + led + self.aside(feet + led, dt)
                 }
             };
             let near = feet.z - DOOR.z < REACH;

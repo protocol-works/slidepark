@@ -57,6 +57,8 @@ pub struct Outfit {
     pub bands: Option<u32>,
     /// Cotton gloves of this colour, so that whoever has short sleeves has hands to show things with.
     pub gloves: Option<u32>,
+    /// Long sleeves to a shirt, instead of its short ones: without them gloves hang in the air.
+    pub sleeves: Option<u32>,
     /// A swimming ring round the waist.
     pub ring: Option<u32>,
     /// What is under the jacket of a uniform; a white shirt if nothing is said.
@@ -106,6 +108,7 @@ impl Outfit {
             stockings: None,
             bands: None,
             gloves: None,
+            sleeves: None,
             ring: None,
             waistcoat: None,
             shoes: 0xf4f1ea,
@@ -134,6 +137,12 @@ impl Outfit {
     /// The same with gloves of this colour.
     pub const fn gloves(mut self, hex: u32) -> Self {
         self.gloves = Some(hex);
+        self
+    }
+
+    /// The same with long sleeves of this colour.
+    pub const fn sleeves(mut self, hex: u32) -> Self {
+        self.sleeves = Some(hex);
         self
     }
 

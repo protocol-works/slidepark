@@ -37,12 +37,21 @@ pub(super) struct Threshold {
     lamp: usize,
 }
 
-/// What the player can use: the parts of the table and of the leaf, and what is solid.
+/// What the player can use: the parts of the table and of the leaf.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Uses {
     pub table: Vec<NodeId>,
     pub leaf: Vec<NodeId>,
-    pub solid: Vec<Collider>,
+}
+
+/// What is solid of the posts. They stand with an edge to the front: whoever walks at one slides past it, and is not
+/// stopped by it.
+pub(super) fn posts() -> [Collider; 2] {
+    [-1.0_f32, 1.0].map(|side| Collider::Box {
+        center: DOOR + Vec3::new(side * (OPENING.x * 0.5 + 0.07), OPENING.y * 0.5, 0.0),
+        half_extents: Vec3::new(0.05, OPENING.y * 0.5, 0.05),
+        rotation: Quat::from_rotation_y(PI * 0.25),
+    })
 }
 
 /// The four panels of the leaf: their middles and half sizes, from the hinge and the sill.
@@ -509,12 +518,6 @@ impl Threshold {
             (TABLE + Vec3::new(-0.16, 0.6, 0.10), 0xff_e0_c4, 1.6),
         ]
         .map(|(at, hex, far)| scene.add_point_light(PointLight::new(at, hex, 0.0, far)));
-
-        let post = Vec3::new(JAMB, OPENING.y, DEEP);
-        for side in [-1.0, 1.0] {
-            let at = Vec3::new(side * (OPENING.x + JAMB) * 0.5, OPENING.y * 0.5, 0.0);
-            uses.solid.push(Collider::cuboid(DOOR + at, post));
-        }
         Ok((
             Self {
                 whole,

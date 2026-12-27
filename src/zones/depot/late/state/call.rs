@@ -259,7 +259,8 @@ impl Night {
             acts.barrier(leaf, summer);
         }
         // Whoever is in the car goes up with it.
-        for deck in CAR {
+        acts.deck(STANDS as u32, false);
+        for deck in CAR.into_iter().chain([STANDS]) {
             acts.decks[deck] = if summer { self.moved() } else { Vec3::ZERO };
         }
         // And whoever is in when it goes stays in.

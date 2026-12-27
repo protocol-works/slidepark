@@ -144,10 +144,10 @@ impl Night {
             }
         }
         if theirs && (self.time / 5.0).fract() < 0.55 {
-            // A finger on the end of a lead that leads nowhere.
+            // She holds up the plug of a lead that leads nowhere.
             let (at, turn) = guest.stands();
             let taps = Vec3::Y * 0.025 * (self.time * 7.0).sin();
-            return (Act::Take { left: true, at: at + turn * worn::LOOSE + taps }, None);
+            return (Act::Take { left: true, at: at + turn * (worn::LOOSE - Vec3::Y * 0.05) + taps }, None);
         }
         if self.music.plays() && who.is_multiple_of(3) {
             return (Act::Dance, None);
