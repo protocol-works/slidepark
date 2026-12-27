@@ -23,7 +23,7 @@ use super::{Bore, Link, LinkDef, tram};
 use crate::world::LoadedZone;
 use crate::zone::{BuildCtx, BuildResult, Door, Gate, Zone};
 
-pub use ends::Change;
+pub use ends::{Change, Laid, LaidEnd};
 use gap::Begun;
 pub use gap::GapEnd;
 use gates::{door_in, way_in, way_out};
@@ -137,30 +137,6 @@ impl Gates {
             way_in: way_in(name, zone),
         }
     }
-}
-
-/// A link's own side of its joins, laid by [`lay`]: what [`join_laid`] completes in the rooms.
-pub enum Laid {
-    /// A slide, with what was laid at each end whose room's gates were known.
-    Slide {
-        /// The end in the zone the ride leaves.
-        out: Option<Box<LaidEnd>>,
-        /// The end in the zone the ride arrives in.
-        into: Option<Box<LaidEnd>>,
-        /// The ends in the open, out and into. There is nothing to be built at them.
-        gaps: [Option<Box<End>>; 2],
-    },
-    /// The tram: its doors are hung when it is joined.
-    Tram,
-}
-
-/// One end of a slide as laid into its link: the approach at every mouth it serves, and the
-/// tube end without the zone's side of it.
-pub struct LaidEnd {
-    ways: Vec<(usize, Approach)>,
-    end: TubeEnd,
-    /// The end complete with the zone's side, when [`join_into`] built it ahead of the game.
-    done: Option<End>,
 }
 
 impl Laid {

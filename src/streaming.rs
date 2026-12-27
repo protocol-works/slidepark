@@ -555,7 +555,8 @@ fn reset_evicted_link_seams(index: usize, old: &LoadedLink, zones: &mut [Option<
             End::Door(door) => {
                 door.zone_leaf.set(scene, 0.0);
             }
-            End::Open => {}
+            // An opening is the zone's own, and the ride's scene is back from it (`Game::recall`).
+            End::Open | End::Gap(_) => {}
         }
     };
     reset_end(&old.ends.out, LINKS[index].from, zones);

@@ -105,6 +105,8 @@ and no picture of it, and the scenes are exchanged a hand's breadth before its p
   puts the end of the rail in the middle of the gap), and `--seams` says how well it does.
 - With `--zone` the ride is not loaded, and the opening is a soft dark. One ride at a time is filmed, and only
   while its opening is in the picture: it is drawn once more then, so look at the frame time.
+  The first filming is one long frame (some 0.12 s), and so is the first after the goggles changed: let `Shows::Soon`
+  begin where that does not hurt.
 Record where every file in `assets/links/` came from in
 [`assets/links/SOURCES.md`](../../assets/links/SOURCES.md); the scripts that draw them are in
 `assets/links/tools/`.
