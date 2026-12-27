@@ -35,7 +35,7 @@ use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 use calm::Calm;
 use course::{Way, looks, spec, way};
 use ground::Ground;
-use mist::Mist;
+use mist::{HIDES, Mist};
 use rose::Rose;
 use sea::Sea;
 use sky::{Sky, evening};
@@ -196,7 +196,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         let leaves = way.leaves(s);
         mist.show(scene, sun.0, leaves, time);
         let now = match s {
-            _ if leaves >= 1.0 => Valley::Gone,
+            _ if leaves >= HIDES => Valley::Gone,
             _ if s > out => Valley::Behind,
             _ => Valley::Ahead,
         };

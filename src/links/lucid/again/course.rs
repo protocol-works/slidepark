@@ -291,8 +291,15 @@ impl Way {
 
     /// How far the mist has taken the valley, `0.0..=1.0`.
     pub fn leaves(&self, s: f32) -> f32 {
+        let stops = &self.stops;
+        // It rises where one has just been, and slowly at first.
         along(
-            &[(self.stops.sea + 18.0, 0.0), (self.stops.end - 7.0, 1.0)],
+            &[
+                (stops.sea + 18.99, 0.0),
+                (stops.sea + 19.0, 0.06),
+                (stops.tail + 7.0, 0.62),
+                (stops.end - 7.0, 1.0),
+            ],
             s,
         )
     }

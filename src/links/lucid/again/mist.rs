@@ -16,6 +16,8 @@ const STANDS: [(f32, f32); 5] = [
     (270.0, 84.0),
     (WIDE, 96.0),
 ];
+/// How much of it there has to be until nobody sees the valley behind it, as a share.
+pub const HIDES: f32 = 0.9;
 /// How wide it is to each side, and how high.
 const WIDE: f32 = 720.0;
 const HIGH: f32 = 90.0;
@@ -39,7 +41,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let near = smoothstep(3.0, 14.0, distance(in.world_pos, scene.camera_pos.xyz));
     // Nor does anybody see where it ends beside the hills.
     let aside = 1.0 - smoothstep(520.0, 720.0, abs(on.x));
-    return vec4<f32>(color, thick * near * aside);
+    // Once it has all of the valley, one sees the water going on into it at its foot.
+    let foot = mix(1.0, smoothstep(0.12, 0.90, on.y), smoothstep(HIDES, 1.0, there));
+    return vec4<f32>(color, thick * near * aside * foot);
 }
 ";
 
@@ -69,7 +73,7 @@ impl Mist {
             }
         }
         let look = ShaderMaterial::from_fragment(format!(
-            "{DAWN_WGSL}{}{MIST_WGSL}",
+            "const HIDES = {HIDES:?};{DAWN_WGSL}{}{MIST_WGSL}",
             dawn_there(&way.door())
         ))
         .with_uniform(0, [0.0, 0.0, 1.0, 0.0])
