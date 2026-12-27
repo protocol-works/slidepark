@@ -120,9 +120,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the ivy, kelp over a rib and a starfish on the stone, and an ordinary evening. Until then the slide
   to the cinema is chained off and dry, and the HUD says to put the goggles on, and with which key.
 - A third lap, "The Last Summer". On the evening the second lap ends with, a lens drops into the
-  greenhouse's pool and comes up in a red and white swim ring, which stays in the hand. In the goggles it shows the summer of 1936, when a film of this park was shot
-  half a century before there was one: black and white, grain and all, and full of polite people
-  without heads. The slide to the cinema opens, and three missing reels are to be brought back.
+  greenhouse's pool and comes up in a red and white swim ring, which stays in the hand. In the
+  goggles it shows the summer of 1936, when a film of this park was shot half a century before there
+  was one: black and white, grain and all, and full of polite people without heads. The slide to the
+  cinema opens, and three missing reels are to be brought back.
 - 1936 has rules of its own. What is held while the goggles are switched comes along. Whatever is from
   today keeps its colour there, and the colour leaks: a painted sea turns wet round a lifebuoy, a
   sandbag gets its weight, popcorn that hung in the air falls down. Colour can be given away, which
@@ -354,9 +355,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The black-and-white film of 1936 is a shader of the game's own (`src/film/`), which the engine calls
-  as a colour hook, in place of a feature of the engine. Every renderer that draws the park gets it from
-  `film::Stock`.
 - Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
   built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
   collision and the VR adaptation) and moved into the world when ready; evicted scenes and

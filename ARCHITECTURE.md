@@ -12,7 +12,7 @@ and Rune is pinned to the revision `relic-rune` uses, with Rune's own `[patch.cr
 
 ```mermaid
 flowchart LR
-    zones["src/zones<br/>four buildings, four rooms<br/>under the hill"]
+    zones["src/zones<br/>four buildings, four rooms<br/>under the hill, four of 1936"]
     links["src/links<br/>slides, tram, hillside"]
     world["world + bake<br/>load, light, join"]
     game["game<br/>player, interact, puzzle, title"]
@@ -31,11 +31,12 @@ flowchart LR
 
 | Part | Owns |
 | --- | --- |
-| `src/zone.rs`, `src/zones/` | The zone contract, the four buildings and the four rooms under the hill, each in its own file and asset folder ([guide](src/zones/README.md)) |
+| `src/zone.rs`, `src/zones/` | The zone contract, the four buildings, the four rooms under the hill and the four rooms of 1936, each in its own file and asset folder ([guide](src/zones/README.md)) |
 | `src/links/` | The rides: rails, the tube builder, the shared hillside, the seams where a ride meets a building ([guide](src/links/README.md)) |
 | `src/world.rs`, `src/bake.rs` | Loading: build every scene, bake or load its light, add the puzzle props, join the rides to the buildings |
 | `src/game.rs`, `src/player.rs`, `src/interact.rs`, `src/puzzle.rs`, `src/title.rs` | The game state and everything it steps |
 | `src/route.rs`, `src/goggles.rs` | Where each way out leads at this point of the story, and the then-and-now goggles |
+| `src/film.rs`, `src/film/` | The black-and-white film of 1936: its shader, and `film::Stock`, which makes every renderer that draws the park |
 | `src/sea.rs` | The sea that the rooms under the hill have for a sky |
 | `src/assets.rs`, `src/look.rs`, `src/render.rs` | Textures and materials, the shared post-processing look, the headless render path |
 | `src/hud_state.rs`, `src/hud/` | What the HUD shows, as plain data, and the Rune view that draws it |
