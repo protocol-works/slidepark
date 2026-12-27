@@ -193,7 +193,10 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<Film>
         )
         .with_angles(0.15, 0.17)
         .with_gobo(shown)
-        .with_cast_shadow(true),
+        .with_cast_shadow(true)
+        // From so high up the table is hardly further from the lamp than the floor under it is, by the depth that a
+        // shadow goes by: with any more than this the pictures fall through it, and their holes lie there as dots.
+        .with_shadow_bias(0.000_02),
     );
     let glows = std::array::from_fn(|k| {
         let a = 1.0 + TAU * 0.39 * k as f32;

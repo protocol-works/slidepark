@@ -117,7 +117,9 @@ impl Cutting {
         let wet = self.runs();
         // It has not run yet, or it has.
         let early = t < tower::WATER;
-        let dry = if early {
+        let dry = if self.unlocked {
+            "The water comes back"
+        } else if early {
             "Dry. It has not been turned on yet"
         } else {
             "Dry. It ran earlier"
@@ -162,7 +164,7 @@ impl Cutting {
                 radius: 0.55,
                 reach: 9.0,
             });
-        } else if !wet {
+        } else if !wet && !self.unlocked {
             acts.remarks.push(Remark {
                 of: "slide",
                 says: dry,

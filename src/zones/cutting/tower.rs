@@ -21,7 +21,7 @@ const RUNS: (f32, f32) = (1.0, 8.8);
 /// When the key is in the lock, and when the chain drops.
 const LOCK: (f32, f32) = (10.3, 11.2);
 /// When it is thrown, from where, and who catches it where.
-const THROWN: f32 = 13.6;
+pub const THROWN: f32 = 13.6;
 const HAND: Vec3 = Vec3::new(5.2, TOP + 1.35, -4.75);
 const UP: f32 = 0.3;
 const CATCHES: Vec3 = Vec3::new(5.55, 1.25, -2.25);
@@ -75,6 +75,29 @@ pub fn chain(t: f32) -> f32 {
 fn caught() -> f32 {
     let rise = (2.0 * UP / PULL).sqrt();
     THROWN + rise + (2.0 * (HAND.y + UP - CATCHES.y) / PULL).sqrt()
+}
+
+/// Whether whoever will throw the key has it in their hand at `t`, for all to see: from the start until it is in the
+/// lock, and from there until they throw it.
+pub fn in_hand(t: f32) -> bool {
+    t < LOCK.0 || (LOCK.1..THROWN).contains(&t)
+}
+
+/// How far they are from giving it away at `t`, to the lock or to the air, `0.0..=1.0`: less than one only in the last
+/// `within` seconds before it and in the first after it is out of the lock.
+pub fn stays(t: f32, within: f32) -> f32 {
+    let leaves = if t < LOCK.0 { LOCK.0 } else { THROWN };
+    let had = if t < LOCK.0 {
+        1.0
+    } else {
+        ease(t, LOCK.1, LOCK.1 + within)
+    };
+    had * (1.0 - ease(t, leaves - within, leaves))
+}
+
+/// Where they have it then, whose hand is at `palm`: at last it is where it leaves from.
+pub fn held(t: f32, palm: Vec3) -> Vec3 {
+    palm.lerp(HAND, ease(t, THROWN - 0.4, THROWN))
 }
 
 /// From when to when the key is in the air.

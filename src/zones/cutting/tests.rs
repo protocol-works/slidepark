@@ -25,6 +25,7 @@ use crate::zones::CUTTING;
 
 mod airbed;
 mod naive;
+mod open;
 mod rides;
 mod steps;
 

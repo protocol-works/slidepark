@@ -11,8 +11,6 @@ use super::loans::Whose;
 use super::looks::Glance;
 use super::{BALL, Cutting, Hold};
 
-/// For how long after the padlock there is more to look at than the slide.
-const LOOKS: f32 = 7.0;
 /// How high the key can hang for somebody on the ground to reach it.
 const REACH: f32 = 2.4;
 
@@ -74,7 +72,7 @@ impl Next {
                 "Stand at a wheel, hold E and circle the mouse. With the right one the lifeguard gets a key.",
             ],
             Self::Key => [
-                "The right wheel winds the lifeguard.",
+                "The throw comes late. Wind the right wheel to its very end.",
                 "Somebody throws the key down to them from the tower. In the end it hangs on the lifeguard's chair.",
                 "Hold E on the right wheel and circle the mouse clockwise to its end. Take the key off the chair with E, with empty hands.",
             ],
@@ -204,6 +202,10 @@ impl Cutting {
         let has = hold || self.unlocked;
         let t = self.t(Bay::Tower);
         if feet.y > TOP - 0.3 {
+            // From the moment the padlock is open: what water there is not yet comes by itself.
+            if self.unlocked {
+                return Next::Open;
+            }
             return match (self.chain() > 0.6, self.runs()) {
                 (true, true) => Next::Open,
                 _ if left => Next::Left,
@@ -314,8 +316,6 @@ impl Cutting {
             Next::Fetch => "Somebody had a key to this chain.",
             Next::Dry => "The slide ran earlier.",
             Next::Early => "The slide runs a little later.",
-            // First there is something to be seen.
-            Next::Open if self.lets_go < LOOKS => "The afternoon lets go.",
             Next::Open => "The slide is open.",
         }
     }
@@ -392,13 +392,15 @@ mod tests {
         // It is off, but only because it was so late then.
         room.reels[2] = Reel::at(take::LONG);
         assert_eq!(room.next(true), Next::Dry);
+        // With the padlock open there is one thing to do, whatever the water does.
         room.unlocked = true;
-        room.dropped = 1.0;
-        assert_eq!(room.next(false), Next::Dry);
-        room.reels[2] = Reel::at(0.5);
-        assert_eq!(room.next(false), Next::Early);
-        room.reels[2] = Reel::at(tower::WATER);
-        assert_eq!(room.next(false), Next::Open);
+        for (at, dropped) in [(take::LONG, 1.0), (0.5, 1.0), (tower::WATER, 0.0)] {
+            room.reels[2] = Reel::at(at);
+            room.dropped = dropped;
+            room.next = room.next(false);
+            assert_eq!(room.next, Next::Open, "{at}");
+            assert_eq!(room.says(false), "The slide is open.");
+        }
         // And whoever has fallen down again has to get up again.
         room.feet = Some(FLOOR);
         assert_eq!(room.next(false), Next::Splash);

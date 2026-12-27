@@ -236,7 +236,8 @@ impl Mats {
 }
 
 /// What is too small, too flat or too far from the sun for a shadow that anybody would miss.
-const SHADELESS: [&str; 44] = [
+const SHADELESS: [&str; 46] = [
+    "picture",
     "wet",
     "kerb",
     "far-trees",
@@ -280,6 +281,8 @@ const SHADELESS: [&str; 44] = [
     "desk-lamp",
     "way-in",
     "lip",
+    // Its end hung over the grass as a thin black crescent, cut off short, that belonged to nothing.
+    "flume",
     "flume-posts",
 ];
 

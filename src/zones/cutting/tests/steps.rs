@@ -74,6 +74,10 @@ fn every_wheel_answers_from_all_round_it() {
                 if from.z < 0.3 || (from.x < SEAMS[0] && from.z < 1.1) {
                     continue;
                 }
+                // Nor does anybody stand in the awning.
+                if from.x > -0.4 && from.z < 0.8 {
+                    continue;
+                }
                 let mut game = game();
                 play(
                     &mut game,
