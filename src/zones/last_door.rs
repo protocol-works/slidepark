@@ -25,7 +25,7 @@ use crate::script::Step;
 use crate::shared::Shared;
 use crate::vision::{Stuff, without_ghosts};
 use crate::zone::{
-    BakeSpec, BuildCtx, BuildResult, Collider, Door, Exit, Pose, Shot, Zone, blank_scene,
+    BakeSpec, BuildCtx, BuildResult, Collider, Door, Exit, Gap, Gate, Pose, Shot, Zone, blank_scene,
 };
 use crate::zones::OBSERVATORY;
 
@@ -162,6 +162,9 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.bake = BakeSpec::disabled();
     zone.post = without_ghosts(zone.post);
     zone.colliders = solids();
+    // One comes over the water, as high as the ride is over its own, and nothing is to be seen of a slide.
+    let lands = arrival.position.with_y(0.84) + Vec3::Z * 1.2;
+    zone.way_in = Some(Gate::Open(Gap::new(lands + Vec3::Z * 1.5, Vec3::NEG_Z).with_within(1.5)));
     // The sea ends nowhere, but nobody gets that far.
     const WALLS: usize = 20;
     for k in 0..WALLS {

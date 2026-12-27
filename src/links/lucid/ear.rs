@@ -8,8 +8,10 @@ pub const STAR_OPEN: (f32, f32) = down::OPEN;
 /// See [`STAR_OPEN`].
 pub const STAR_DIVES: [f32; 3] = down::DIVES;
 
-/// From where to where one is in the whale: the end is her blowhole.
-pub const WITHIN: (f32, f32) = (through::OPEN.0, through::BLOWHOLE);
+/// From where to where one is in the whale: from before the ride begins to her blowhole.
+pub const WITHIN: (f32, f32) = (-0.05, through::BLOWHOLE);
+/// Where the tube begins that one comes to in the cloud: up to there one is on open water.
+pub const CLOUD: f32 = through::CLOSES;
 /// How long one beat of her heart takes, and how bright it is at `time`.
 pub use through::beat;
 
@@ -37,10 +39,10 @@ pub const ROPE: (f32, f32) = rope::MANY;
 /// Where the bore of tiles begins, where its three streams part, where the horn begins, and the last tube.
 pub const BORE: [f32; 4] = spiral::STOPS;
 
-/// The last slide `s` metres on: where the tube ends, where the sea begins and where the last tube does.
-pub fn river() -> [f32; 3] {
+/// The last slide `s` metres on: where the river begins and where the sea does.
+pub fn river() -> [f32; 2] {
     let stops = &again::course::way().stops;
-    [stops.mouth, stops.sea, stops.tail]
+    [stops.mouth, stops.sea]
 }
 
 /// How far everything has lost its colours there.

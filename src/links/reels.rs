@@ -215,6 +215,7 @@ fn build(ctx: &mut BuildCtx<'_>, reel: &Reel) -> BuildResult<Link> {
             style,
             colors: reel.colors,
             gaze: reel.gaze,
+            open: (false, false),
             signs: Some(Signs {
                 traces: reel.traces,
                 closed: (from, to),

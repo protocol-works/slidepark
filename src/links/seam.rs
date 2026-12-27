@@ -4,9 +4,12 @@
 //! [`join`] is called once per link after every scene is built and lit. For a slide it lays a
 //! hidden bend of tube between the tube each building models and the slide's course, builds
 //! it into both scenes, and lengthens the link's rail to run from the mouth in one room to
-//! the lip in the next. For the tram it hangs the same door in the car and in each building.
+//! the lip in the next. For the tram it hangs the same door in the car and in each building. A ride
+//! that begins or ends in the open has nothing built there: see `seam/gap.rs`.
 
 mod crossing;
+mod ends;
+mod gap;
 mod gates;
 mod lining;
 mod tubes;
@@ -20,6 +23,9 @@ use super::{Bore, Link, LinkDef, tram};
 use crate::world::LoadedZone;
 use crate::zone::{BuildCtx, BuildResult, Door, Gate, Zone};
 
+pub use ends::{Change, Laid, LaidEnd};
+use gap::Begun;
+pub use gap::GapEnd;
 use gates::{door_in, way_in, way_out};
 use lining::same_path;
 pub use lining::{Lining, Opening, contested};
@@ -86,6 +92,8 @@ pub enum End {
     Tube(TubeEnd),
     /// Through a door.
     Door(DoorEnd),
+    /// Through an opening, in the open.
+    Gap(GapEnd),
 }
 
 /// Both ends of a ride.
@@ -129,28 +137,6 @@ impl Gates {
             way_in: way_in(name, zone),
         }
     }
-}
-
-/// A link's own side of its joins, laid by [`lay`]: what [`join_laid`] completes in the rooms.
-pub enum Laid {
-    /// A slide, with what was laid at each end whose room's gates were known.
-    Slide {
-        /// The end in the zone the ride leaves.
-        out: Option<Box<LaidEnd>>,
-        /// The end in the zone the ride arrives in.
-        into: Option<Box<LaidEnd>>,
-    },
-    /// The tram: its doors are hung when it is joined.
-    Tram,
-}
-
-/// One end of a slide as laid into its link: the approach at every mouth it serves, and the
-/// tube end without the zone's side of it.
-pub struct LaidEnd {
-    ways: Vec<(usize, Approach)>,
-    end: TubeEnd,
-    /// The end complete with the zone's side, when [`join_into`] built it ahead of the game.
-    done: Option<End>,
 }
 
 impl Laid {
@@ -249,14 +235,26 @@ pub fn lay(
             .collect()
     };
 
+    // In the open there is nothing at an end but the rail.
+    let begins = (from.filter(|_| bore.open.0))
+        .map(|gates| Begun::leaving(gates, &course))
+        .transpose()?;
+    let ends = (to.filter(|_| bore.open.1))
+        .map(|gates| Begun::arriving(gates, &course))
+        .transpose()?;
+
     // The ride can be taken from every way out of the zone, all of them the same tube.
     let mut out: Option<(Vec<(usize, Approach)>, Lined)> = None;
-    if let Some(gates) = from {
+    if let Some(gates) = from.filter(|_| !bore.open.0) {
         let name = gates.name;
         for (exit, gate) in gates.ways_out.iter().enumerate() {
             let Some(Gate::Chute(chute)) = gate else {
                 continue;
             };
+            // The mouths are told by their number.
+            if out.as_ref().map_or(0, |(ways, _)| ways.len()) != exit {
+                return Err(format!("zone '{name}': way out {exit} is a tube behind others").into());
+            }
             let way = join::leave(chute, course.position(0.0), course.tangent(0.0), section);
             if let Some((ways, _)) = &mut out {
                 // There is one rail, so every mouth must be the first one moved and turned.
@@ -294,7 +292,7 @@ pub fn lay(
         name,
         way_in: Gate::Chute(chute),
         ..
-    }) = to
+    }) = to.filter(|_| !bore.open.1)
     {
         let way = join::arrive(
             chute,
@@ -332,10 +330,23 @@ pub fn lay(
         way.path.iter().for_each(|p| push(home.point(*p)));
         lead = way.length();
     }
+    // The metres in the room at either end of one in the open: straight on through the opening.
+    const ROOM: u32 = 4;
+    if let Some(end) = &begins {
+        let (at, back) = (course.position(0.0), -course.tangent(0.0) * end.within);
+        (0..ROOM).for_each(|k| push(at + back * (1.0 - k as f32 / ROOM as f32)));
+        lead = end.within;
+    }
     course.points().iter().for_each(|p| push(*p));
+    if let Some(end) = &ends {
+        let (at, on) = (course.position(length), course.tangent(length) * end.within);
+        (1..=ROOM).for_each(|k| push(at + on * (k as f32 / ROOM as f32)));
+    }
     if let Some((way, _)) = &into {
         let home = way.place.inverse();
         way.path.iter().for_each(|p| push(home.point(*p)));
+    }
+    if into.is_some() || ends.is_some() {
         let n = points.len();
         let on = (points[n - 1] - points[n - 2]).normalize_or(Vec3::Z);
         let lip = points[n - 1];
@@ -348,7 +359,9 @@ pub fn lay(
         rail = rail.upright();
     }
     let total = rail.length();
-    let tail = into.as_ref().map_or(0.0, |(way, _)| way.length() + RUN_ON);
+    let tail = (into.as_ref().map(|(way, _)| way.length()))
+        .or(ends.as_ref().map(|end| end.within))
+        .map_or(0.0, |last| last + RUN_ON);
     // The course keeps its place between the two approaches, whatever resampling did.
     let course_len = total - lead - tail;
     let at = |metres: f32| (lead + metres / length * course_len) / total;
@@ -417,6 +430,10 @@ pub fn lay(
         }
     };
     Ok(Laid::Slide {
+        gaps: [
+            begins.map(|end| Box::new(end.out())),
+            ends.map(|end| Box::new(end.into_room(lead + course_len))),
+        ],
         out: out.map(|(ways, lined)| {
             Box::new(LaidEnd {
                 end: finish(&ways[0].1, lined, 0.0, true),
@@ -597,8 +614,17 @@ pub fn join_laid(
     zones: &mut [Option<LoadedZone>],
 ) -> BuildResult<Ends> {
     match (laid, link.bore) {
-        (Laid::Slide { out, into }, Some(bore)) => {
-            join_slide(ctx, linings, index, def, &bore, (out, into), zones)
+        (Laid::Slide { out, into, gaps }, Some(bore)) => {
+            let mut ends = join_slide(ctx, linings, index, def, &bore, (out, into), zones)?;
+            let there = |zone: usize| zones.get(zone).is_some_and(Option::is_some);
+            let [begins, arrives] = gaps;
+            if let Some(end) = begins.filter(|_| there(def.from)) {
+                ends.out = *end;
+            }
+            if let Some(end) = arrives.filter(|_| there(def.to)) {
+                ends.into = *end;
+            }
+            Ok(ends)
         }
         (Laid::Slide { .. }, None) => Ok(Ends::OPEN),
         (Laid::Tram, _) => join_tram(ctx, def, link, zones),

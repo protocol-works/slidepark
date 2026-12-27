@@ -1,4 +1,4 @@
-//! The last slide: a river out of the dark and down a valley of mushrooms as high as houses to the sea. It
+//! The last slide: a river out of the hole of the clock and down a valley of mushrooms as high as houses to the sea. It
 //! begins with all it has, and from then on there is less and less: the light in the mushrooms goes out, the
 //! evening loses its colours, and in the end there is nothing but the still sea of the last door.
 //!
@@ -22,11 +22,9 @@ mod sky;
 
 use relic::prelude::*;
 
-use super::kit::{RIDER, along, paint_end};
+use super::kit::{RIDER, along};
 use super::{ENDS, style};
-use crate::interact::kit::{find, plain};
-use crate::links::rail::Rail;
-use crate::links::tube::{Form, Section, TubeStyle, add_tube};
+use crate::links::tube::TubeStyle;
 use crate::links::{Bore, Link, RideMark};
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 use calm::Calm;
@@ -35,62 +33,6 @@ use ground::Ground;
 use rose::Rose;
 use sea::Sea;
 use sky::{Sky, evening};
-
-/// The tube at one end of the ride, from `from` to `to` metres along it, open towards the river.
-fn tube(
-    scene: &mut Scene,
-    ctx: &mut BuildCtx<'_>,
-    way: &Way,
-    (from, to): (f32, f32),
-    look: &TubeStyle,
-) -> BuildResult<()> {
-    let many = ((to - from) / 0.5).ceil() as usize;
-    let points = (0..=many)
-        .map(|k| {
-            way.rail
-                .position(from + (to - from) * k as f32 / many as f32)
-        })
-        .collect();
-    let rail = Rail::from_curve(&CatmullRomCurve::new(points), 0.3);
-    add_tube(scene, ctx, &rail, look, &|_, _| Section {
-        color: ENDS,
-        form: Form::Closed,
-    })?;
-    // The builder closes both its ends for the dark behind them.
-    let (mouth, out) = if from <= 0.0 {
-        (rail.position(rail.length()), rail.tangent(rail.length()))
-    } else {
-        (rail.position(0.0), -rail.tangent(0.0))
-    };
-    let plugs: Vec<NodeId> = (scene.meshes().iter())
-        .map(|entry| entry.node)
-        .filter(|node| {
-            let named = (scene.graph().node(*node))
-                .is_some_and(|n| matches!(n.name.as_str(), "tube-sleeve" | "tube-end"));
-            named
-                && scene.node_world_aabb(*node).is_some_and(|aabb| {
-                    let off = 0.5 * (aabb.min + aabb.max) - mouth;
-                    off.length() < 10.0 && off.dot(out) > 0.5
-                })
-        })
-        .collect();
-    for node in plugs {
-        scene.remove_node(node);
-    }
-    // The mouth itself is in the evening sun, and no pipe through a wall.
-    let sleeves: Vec<NodeId> = (find(scene, "tube-sleeve").into_iter())
-        .filter(|node| {
-            (scene.node_world_aabb(*node))
-                .is_some_and(|aabb| (0.5 * (aabb.min + aabb.max)).distance(mouth) < 8.0)
-        })
-        .collect();
-    for node in sleeves {
-        if let Some(material) = scene.material_mut(node) {
-            *material = plain(ENDS, 0.45, 0.0).with_double_sided(true);
-        }
-    }
-    Ok(())
-}
 
 /// The pictures of the playthrough: seconds are in the names of nothing, so that they can move.
 fn marks(way: &Way) -> Vec<RideMark> {
@@ -125,9 +67,6 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         seen: true,
         ..style()
     };
-    tube(&mut scene, ctx, way, (0.0, stops.mouth), &look)?;
-    tube(&mut scene, ctx, way, (stops.tail, way.rail.length()), &look)?;
-    paint_end(&mut scene, way.rail.position(way.rail.length()), 9.0);
 
     let ground = Ground::new(way);
     ground::hill(&mut scene, ctx, &ground)?;
@@ -184,6 +123,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             style: look,
             colors: (ENDS, ENDS),
             gaze: looks(),
+            open: (true, true),
             signs: None,
         }),
         cord: None,

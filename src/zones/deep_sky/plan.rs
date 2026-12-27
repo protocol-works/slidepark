@@ -3,6 +3,7 @@
 
 use relic::prelude::*;
 
+use crate::zone::Gap;
 use crate::zones::whale::body;
 
 /// A piece of the park that hangs in the night: its middle, on top, and how far it reaches.
@@ -157,8 +158,17 @@ pub const FUNNEL: Vec3 = Vec3::new(-8.1, 28.6, -14.0);
 /// Half its width.
 pub const FUNNEL_RADIUS: f32 = 0.8;
 
-/// The end of the jetty: the middle of the mouth of the slide.
+/// The end of the jetty: where one goes over her lip, and the water in her takes one along.
 pub const MOUTH: Vec3 = Vec3::new(-14.0, 1.12, 17.0);
+/// Far back in her open mouth, where the ride through her begins.
+pub fn gullet() -> Gap {
+    const DEEP: f32 = 6.0;
+    // The ride falls by a tenth. Wider than her throat is there, whose walls hide its rim.
+    Gap::new(MOUTH - Vec3::new(DEEP, 0.1 * DEEP, 0.0), Vec3::NEG_X)
+        .with_radius(2.4)
+        .with_within(DEEP)
+}
+
 /// Where her breath sets down whoever came with her: on the lawn, before the jetty.
 pub const SET_DOWN: Vec3 = Vec3::new(-2.6, 0.0, 19.4);
 /// Half the width of the jetty.

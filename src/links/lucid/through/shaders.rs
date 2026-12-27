@@ -39,6 +39,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // From one rib to the next: thick where it is fast to them, thin enough to see through between.
     let bay = abs(fract((in.uv.x - FIRST) / model.custom[0].z + 0.5) - 0.5) * 2.0;
     let grain = noise3(own * 2.1);
+    // Her throat looks as it does from outside, before her lips.
+    let throat = smoothstep(23.0, 12.0, in.world_pos.x + (grain - 0.5) * 6.0);
+    if (throat >= 1.0) { return vec4<f32>(gullet(in.world_pos, n, v, far, t, beat), 1.0); }
     let fine = noise3(own * vec3<f32>(9.0, 9.0, 5.0));
     let thin = smoothstep(0.22, 0.80, bay + (grain - 0.5) * 0.7);
 
@@ -67,9 +70,14 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let finger = smoothstep(9.0, 2.0, far);
     let q = own * vec3<f32>(40.0, 40.0, 24.0);
     let h0 = noise3(q);
-    let g0 = noise3(own * 110.0);
-    let small_folds = vec3<f32>(h0, noise3(q + 5.0), noise3(q + 9.0)) - 0.5;
-    let pores = vec3<f32>(g0, noise3(own * 110.0 + 5.0), noise3(own * 110.0 + 9.0)) - 0.5;
+    var g0 = 0.5;
+    var small_folds = vec3<f32>(0.0);
+    var pores = vec3<f32>(0.0);
+    if (hand > 0.0) { small_folds = vec3<f32>(h0, noise3(q + 5.0), noise3(q + 9.0)) - 0.5; }
+    if (finger > 0.0) {
+        g0 = noise3(own * 110.0);
+        pores = vec3<f32>(g0, noise3(own * 110.0 + 5.0), noise3(own * 110.0 + 9.0)) - 0.5;
+    }
     let nn = normalize(n + broad * 0.5 + small_folds * 0.55 * hand + pores * 0.34 * finger);
     let lit = max(dot(nn, way), 0.0);
     let glow = (0.40 + 0.95 * beat) * 20.0 / (12.0 + d2);
@@ -94,6 +102,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The wet lies on top of all that, however much shows through from behind.
     c += vec3<f32>(1.0, 0.62, 0.38) * sheen * glow * 0.42 * (1.0 - 0.8 * dark);
     c += vec3<f32>(0.22, 0.30, 0.62) * pow(1.0 - abs(dot(nn, v)), 4.0) * 0.08;
+    if (throat > 0.0) { c = mix(c, gullet(in.world_pos, n, v, far, t, beat), throat); }
     return vec4<f32>(c, 1.0);
 }
 "#;
@@ -289,5 +298,37 @@ fn fs_main(in: Drop) -> @location(0) vec4<f32> {
     let edge = max(1.0 - r, 0.0);
     let light = exp(-r * r * 60.0) * 3.2 + exp(-r * 5.0) * 0.5 * edge;
     return vec4<f32>(mix(vec3<f32>(0.45, 0.70, 1.0), vec3<f32>(1.0, 0.72, 0.36), in.look.y) * light * in.look.x, 1.0);
+}
+"#;
+
+/// The vapour that shuts the tube as long as one is not in it. Uniform 0 = how much there is.
+pub const PLUG_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let far = distance(scene.camera_pos.xyz, in.world_pos);
+    let there = smoothstep(0.35, 2.2, far) * smoothstep(1.0, 0.7, length(in.uv)) * model.custom[0].x;
+    return vec4<f32>(scene.fog_color.rgb, there);
+}
+"#;
+
+/// The light in the air round her heart. Uniform 0 = where it is, and how brightly it shines.
+pub const HALO_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> VertOut {
+    let middle = model.custom[0].xyz;
+    let way = normalize(middle - scene.camera_pos.xyz);
+    let right = normalize(cross(way, vec3<f32>(0.0, 1.0, 0.0)));
+    let up = cross(right, way);
+    let at = sign(v.uv);
+    return shown(middle - way * 2.6 + (right * at.x + up * at.y) * 8.5, -way, at);
+}
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let r = length(in.uv);
+    let far = distance(scene.camera_pos.xyz, model.custom[0].xyz);
+    let much = (0.35 + 0.85 * model.custom[0].w) * smoothstep(5.0, 18.0, far);
+    let rays = 0.85 + 0.30 * noise2(vec2<f32>(atan2(in.uv.y, in.uv.x) * 3.0, scene.time.x * 0.12));
+    let glow = (exp(-r * 4.2) * 0.42 + exp(-r * r * 34.0) * 0.25) * rays * smoothstep(1.0, 0.55, r);
+    return vec4<f32>(vec3<f32>(1.0, 0.40, 0.17) * glow * much, 1.0);
 }
 "#;

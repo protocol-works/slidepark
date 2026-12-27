@@ -306,10 +306,7 @@ fn upcoming_scene(game: &Game) -> Option<&Scene> {
             Some(Stage::Zone(LINKS[link].to))
         }
     })?;
-    match stage {
-        Stage::Zone(zone) => game.world.zone(zone).map(|z| &z.zone.scene),
-        Stage::Link(link) => game.world.link(link).map(|l| &l.link.scene),
-    }
+    game.scene(stage)
 }
 
 /// The view: the viewport, and the HUD over it.

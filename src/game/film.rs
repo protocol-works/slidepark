@@ -3,7 +3,8 @@
 
 use relic::prelude::*;
 
-use super::{Game, Stage};
+use super::{Game, Mode, Stage};
+use crate::links::LINKS;
 use crate::look::{FILM_CONTRAST, RIDE_CONTRAST};
 
 /// How far the grey of the film leans to a warm silver, linear.
@@ -26,6 +27,10 @@ impl Game {
         let contrast = match (self.crossing(), stage) {
             (Some((zone, _, k)), _) => of(zone) + (RIDE_CONTRAST - of(zone)) * k,
             (None, Stage::Zone(zone)) => of(zone),
+            // Through an opening one sees it with the room it begins in.
+            (None, Stage::Link(link)) if matches!(self.mode, Mode::Walk { .. }) => {
+                LINKS.get(link).map_or(RIDE_CONTRAST, |def| of(def.from))
+            }
             (None, Stage::Link(_)) => RIDE_CONTRAST,
         };
         let (leaks, count) = match stage {

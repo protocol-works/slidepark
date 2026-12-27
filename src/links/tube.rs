@@ -119,6 +119,9 @@ pub struct TubeStyle {
     /// Whether somebody on an open stretch sees the outside of its closed ones: they are gelcoat in
     /// the colour of their section then, the steel at the ends too.
     pub seen: bool,
+    /// Whether it begins in the middle of a room or a hollow: there is no sleeve at its start then, and
+    /// nothing beyond it.
+    pub begins_open: bool,
 }
 
 impl Default for TubeStyle {
@@ -138,6 +141,7 @@ impl Default for TubeStyle {
             sun_color: [1.0, 0.58, 0.28],
             lamps: false,
             seen: false,
+            begins_open: false,
         }
     }
 }
@@ -208,7 +212,7 @@ pub fn add_tube(
     let at = |i: usize| {
         let mid = (i as f32 + 0.5) * step;
         let mut section = plan(i, mid);
-        if mid < style.sleeve || mid > length - style.sleeve {
+        if mid < style.sleeve && !style.begins_open || mid > length - style.sleeve {
             section.form = Form::Sleeve;
         }
         section
@@ -520,7 +524,9 @@ pub fn add_tube(
     };
     let mut black = steel.with_double_sided(true);
     black.color = [0.03, 0.03, 0.03];
-    for (a, b) in [(-8.0, 0.0), (length, length + 8.0)] {
+    let beyond = [(-8.0, 0.0), (length, length + 8.0)];
+    let beyond = &beyond[usize::from(style.begins_open)..];
+    for &(a, b) in beyond {
         scene.add(
             Mesh::new(Geometry::custom(shell(rail, a, b, &dark, false)), black)
                 .with_name("tube-sleeve")
@@ -530,7 +536,8 @@ pub fn add_tube(
     let plug = StandardMaterial::from_hex(0x000000)
         .with_roughness(1.0)
         .with_double_sided(true);
-    for s in [-8.0, length + 8.0] {
+    for &(a, b) in beyond {
+        let s = if a < 0.0 { a } else { b };
         let (center, tangent) = parts::sample(rail, s);
         scene.add(
             Mesh::new(

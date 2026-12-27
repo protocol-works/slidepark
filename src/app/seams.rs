@@ -29,6 +29,7 @@ use crate::route::Later;
 use crate::script::ScriptRunner;
 use crate::world::World;
 use crate::zone::{BuildResult, Visit};
+use crate::zones::LAST_DOOR;
 
 /// The fixed tick of the capture, seconds.
 const TICK: f32 = 1.0 / 60.0;
@@ -91,7 +92,15 @@ pub struct Seam {
 /// A game about to leave on ride `ride`, and whoever plays it until then.
 fn about_to_leave(world: World, ride: usize) -> Option<(Game, Option<ScriptRunner>)> {
     if ride != LATE_TRAM {
-        return Some((Game::start_at_exit(world, ride)?, None));
+        let open = world.link(ride)?.ends.out.is_gap();
+        let game = Game::start_at_exit(world, ride)?;
+        // What stands round an opening is only there when the ride can be taken.
+        let game = match LINKS[ride].to {
+            _ if !open => game,
+            LAST_DOOR => game.at_later(Later::Late(3)),
+            _ => game.all_done_in(Later::Late(1), LINKS[ride].from),
+        };
+        return Some((game, None));
     }
     let later = Later::Late(1);
     let zone = LINKS[ride].from;
@@ -374,6 +383,10 @@ mod tests {
     /// here, it is 40; at final light 27.5: the lit panes outside, which are not in the same places.
     const DARK_MEAN: f32 = 44.0;
 
+    /// Largest mean difference allowed where a ride begins in an opening. The film in it is drawn once more on
+    /// its way to the screen, which takes a little of the finest grain off grass and scales.
+    const FILMED_MEAN: f32 = 3.5;
+
     /// Every change of scene, the tram's included, shows the same picture on both sides, and
     /// the picture moves no more across it than between two ordinary frames: drawn as shipped
     /// (TAA) and with TAA off. Needs a GPU; skipped without one.
@@ -396,6 +409,11 @@ mod tests {
             .expect("every zone and link builds");
             // The late tram first, whose way out is the longest, and the others in their order.
             let rides: Vec<usize> = [LATE_TRAM].into_iter().chain((0..LINKS.len()).filter(|ride| *ride != LATE_TRAM)).collect();
+            let filmed: Vec<String> = rides
+                .iter()
+                .filter(|ride| world.link(**ride).is_some_and(|link| link.ends.out.is_gap()))
+                .map(|ride| format!("{}-out", LINKS[*ride].name))
+                .collect();
             let seams =
                 measure(world, &rides, None, (480, 270), rendering).expect("every ride arrives");
             assert_eq!(seams.len(), LINKS.len() * 2, "{seams:?}");
@@ -410,7 +428,12 @@ mod tests {
                     }
                     continue;
                 }
-                if same.mean >= SAME_MEAN || same.changed >= SAME_CHANGED {
+                let differs = if filmed.contains(&seam.name) {
+                    same.mean >= FILMED_MEAN
+                } else {
+                    same.mean >= SAME_MEAN || same.changed >= SAME_CHANGED
+                };
+                if differs {
                     seen.push(format!(
                         "{} ({temporal:?}): the two scenes differ at the change: {same:?}",
                         seam.name

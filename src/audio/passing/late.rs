@@ -87,6 +87,9 @@ const STAR: &[Row] = &{
 
 /// She breathes out, and one is out with it.
 const WHALE: &[Row] = &[
+    // One sits down in it.
+    one(Unit::Share, 0.004, SplashSmall, 0.30, 0.80),
+    one(Unit::Share, 0.055, Slosh, 0.16, 0.90),
     one(Unit::Share, ear::WITHIN.1, TitleWhoosh, 0.40, 0.60),
     one(Unit::Share, ear::WITHIN.1 + 0.004, WashPast, 0.25, 1.30),
 ];

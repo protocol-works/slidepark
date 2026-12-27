@@ -51,16 +51,15 @@ pub fn reel(link: &str, at: f32, s: f32) -> Option<Reel> {
                 ..TUBE
             }
         }
-        // Her throat, her heart, and out by the blowhole.
+        // Down her throat, round her heart, and out by the blowhole, on running water all the way.
         "slide-deep-sky-terminus" => {
             let within = between(ear::WITHIN, EDGE, at);
-            let open = ramp(ear::WITHIN.0 - EDGE, ear::WITHIN.0 + EDGE, at)
-                * (1.0 - ramp(0.91, 0.935, at));
+            let open = 1.0 - ramp(ear::CLOUD - EDGE, ear::CLOUD + 0.02, at);
             let inside = (ear::WITHIN.0..ear::WITHIN.1).contains(&at);
             Reel {
                 heard: if inside { "deep-end" } else { "terminus" },
                 air: if inside { 0.45 } else { 0.4 + 0.5 * open },
-                water: 0.8 - 0.4 * within - 0.2 * open,
+                water: 0.8 - 0.1 * within,
                 tube: 1.0 - open,
                 heart: swell([0.115, 0.150, 0.425, 0.465], at),
                 ..TUBE
@@ -125,7 +124,7 @@ pub fn reel(link: &str, at: f32, s: f32) -> Option<Reel> {
         }
         // Lap one again. The river falls silent, and at the end there is only the sea.
         "slide-terminus-last-door" => {
-            let [mouth, _, tail] = ear::river();
+            let mouth = ear::river()[0];
             let pale = ear::pale(s);
             let out = ramp(mouth - 2.0, mouth + 4.0, s);
             let sea = pale > 0.6;
@@ -137,7 +136,7 @@ pub fn reel(link: &str, at: f32, s: f32) -> Option<Reel> {
                 },
                 air: 0.4 + 0.6 * out,
                 water: 0.8 - 0.68 * pale,
-                tube: 1.0 - 0.9 * out + 0.3 * ramp(tail - 2.0, tail + 2.0, s),
+                tube: 1.0 - 0.9 * out,
                 glass: 0.08 * ramp(mouth, mouth + 24.0, s) * (1.0 - pale),
                 ..TUBE
             }
@@ -161,10 +160,7 @@ fn tram(t: f32, s: f32) -> Reel {
     Reel {
         heard: if high { "terminus" } else { "hillside" },
         air: if high { 0.6 } else { ramp(9.0, 14.0, t) },
-        wheels: (
-            rolls * least * (1.0 - 0.5 * wet),
-            1.0 - 0.2 * wet,
-        ),
+        wheels: (rolls * least * (1.0 - 0.5 * wet), 1.0 - 0.2 * wet),
         motor: least,
         glass: 0.6 * swell(late::PETALS, t),
         ..TUBE
@@ -226,11 +222,11 @@ mod tests {
 
     #[test]
     fn the_last_river_falls_silent() {
-        let [mouth, sea, tail] = ear::river();
+        let [mouth, sea] = ear::river();
         let at = |s| reel("slide-terminus-last-door", 0.5, s).expect("it is one");
         assert!(at(mouth + 30.0).water > 0.75 && at(sea).water < 0.13);
         assert!(at(mouth + 30.0).glass > 0.07 && at(sea).glass == 0.0);
-        assert!(at(mouth + 30.0).tube < 0.11 && (0.35..0.45).contains(&at(tail + 5.0).tube));
+        assert!(at(mouth + 30.0).tube < 0.11 && at(sea + 50.0).tube < 0.11);
         assert_eq!(
             (at(mouth + 30.0).heard, at(sea).heard),
             ("hillside", "last-door")

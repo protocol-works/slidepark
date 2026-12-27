@@ -147,6 +147,7 @@ impl ZoneStreamer {
     /// installs ready ones (at most one tube join per frame unless the player needs it now).
     pub fn step(&mut self, game: &mut Game) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
+        game.recall();
         self.drain_worker()?;
 
         let (desired, preheat) = windows_for_mode(game.mode(), game.route());
@@ -186,6 +187,7 @@ impl ZoneStreamer {
         game: &mut Game,
     ) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
+        game.recall();
         self.drain_worker()?;
         let route = game.route().moved_to(zone);
         let desired = desired_window(Stage::Zone(zone), route);
@@ -553,7 +555,8 @@ fn reset_evicted_link_seams(index: usize, old: &LoadedLink, zones: &mut [Option<
             End::Door(door) => {
                 door.zone_leaf.set(scene, 0.0);
             }
-            End::Open => {}
+            // An opening is the zone's own, and the ride's scene is back from it (`Game::recall`).
+            End::Open | End::Gap(_) => {}
         }
     };
     reset_end(&old.ends.out, LINKS[index].from, zones);

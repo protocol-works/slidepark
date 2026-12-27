@@ -137,6 +137,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             style,
             colors: ((ride.color)(0.0), (ride.color)(1.0)),
             gaze: &[],
+            open: (false, false),
             signs: None,
         }),
         cord: None,

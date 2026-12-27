@@ -76,7 +76,7 @@ pub(super) fn way_out(name: &str, zone: &Zone, exit: usize) -> Option<Gate> {
 pub(super) fn door_in(name: &str, zone: &Zone) -> Option<Door> {
     zone.door_in.or_else(|| match way_in(name, zone) {
         Gate::Door(door) => Some(door),
-        Gate::Chute(_) => None,
+        Gate::Chute(_) | Gate::Open(_) => None,
     })
 }
 

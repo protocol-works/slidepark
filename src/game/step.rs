@@ -31,6 +31,7 @@ impl Game {
         if !(dt.is_finite() && dt > 0.0) {
             return None;
         }
+        self.recall();
         self.time += dt;
         self.goggles.step(dt);
         let before = self.stage();
@@ -453,9 +454,9 @@ impl Game {
                     });
                 }
                 let next = LINKS[link].to;
-                // A slide ends at the lip of its last tube; the rail runs on a little.
+                // A slide ends at the lip of its last tube, or where the rider gets off; the rail runs on a little.
                 let arrived = match &loaded.ends.into {
-                    End::Tube(_) => rider.s >= rail.length() - RUN_ON,
+                    End::Tube(_) | End::Gap(_) => rider.s >= rail.length() - RUN_ON,
                     _ => rider.finished(rail),
                 };
                 if !arrived {
@@ -481,7 +482,7 @@ impl Game {
                         };
                         None
                     }
-                    End::Tube(_) => {
+                    End::Tube(_) | End::Gap(_) => {
                         let place = self.place_in(link)?;
                         let from = self.rider_eye(link, &rider)?.placed(&place);
                         let velocity = place.direction(rail.tangent(rider.s)) * rider.speed;
@@ -553,6 +554,9 @@ impl Game {
 fn ride_name(link: &str) -> &'static str {
     if link.starts_with("tram") {
         "Tram"
+    } else if link == "slide-deep-sky-terminus" {
+        // There is no slide in her.
+        "Whale"
     } else {
         "Slide"
     }

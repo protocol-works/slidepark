@@ -30,7 +30,7 @@ pub fn sinks(way: &Way, s: f32) -> f32 {
     1.7 * smooth(way.stops.sea - 34.0, way.stops.sea - 6.0, s)
 }
 
-/// How large it is at `s`, as a share: it grows out of the lip of the tube.
+/// How large it is at `s`, as a share: it grows out of the opening the ride begins in.
 pub fn grows(way: &Way, s: f32) -> f32 {
     0.42 + 0.58 * smooth(way.stops.mouth, way.stops.mouth + 34.0, s)
 }
@@ -44,7 +44,7 @@ fn edge(way: &Way, s: f32, side: f32) -> Vec3 {
 /// Every piece of it: its place, and how far along the way that is.
 fn pieces(way: &Way) -> Vec<(Mat4, f32)> {
     let stops = &way.stops;
-    let (from, to) = (stops.mouth - 0.2, stops.sea);
+    let (from, to) = ((stops.mouth - 0.2).max(0.0), stops.sea);
     let many = ((to - from) / LONG).round() as u32;
     let mut all = Vec::new();
     for k in 0..many {

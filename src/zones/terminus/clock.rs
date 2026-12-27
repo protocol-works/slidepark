@@ -6,13 +6,14 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
-use super::plan::{CLOCK, CLOCK_RADIUS, DAIS, DAIS_DEEP, DAIS_HALF};
+use super::plan::{self, CLOCK, CLOCK_RADIUS, DAIS, DAIS_DEEP, DAIS_HALF};
 use super::rig::place;
 use super::set::{Set, Stick, hewn};
 use super::shelter::column;
-use super::state::Terminus;
+use super::state::{Terminus, ease};
 use super::thirds::SOUNDS;
 use crate::interact::kit::Parts;
+use crate::portal::hole::{Hole, Shows};
 use crate::zone::Collider;
 
 /// Radius of the hole the iris leaves.
@@ -36,6 +37,8 @@ pub struct Clock {
     hands: [NodeId; 2],
     iris: NodeId,
     lamps: [NodeId; SOUNDS],
+    /// What is to be seen behind the iris.
+    pub hole: Hole,
 }
 
 /// Where the floor of the dais cuts the face, from its middle.
@@ -331,16 +334,16 @@ impl Clock {
             &mut iron,
             &[
                 (HOLE + 0.16, -0.10),
-                (HOLE + 0.02, -0.12),
-                (0.93, -0.28),
-                (0.885, -0.42),
+                (HOLE + 0.05, -0.12),
+                (HOLE + 0.05, -0.30),
             ],
             72,
         );
         turned(
             &mut iron,
             &[
-                (0.88, -0.40),
+                (0.0, -0.42),
+                (HOLE + 0.10, -0.42),
                 (CLOCK_RADIUS + 0.12, -0.34),
                 (CLOCK_RADIUS + 0.21, -0.10),
             ],
@@ -366,9 +369,8 @@ impl Clock {
             .transparent(0.055);
         set.lit(glass, clear, "terminus-great-glass", 3);
 
-        // The way out behind it begins where its case ends.
-        let way = super::arches::course(at - Vec3::Z * 0.36, Vec3::NEG_Z);
-        super::arches::lining(set, &way, 3);
+        // In it one sees the last ride, which begins there.
+        let hole = Hole::hang(set.scene, plan::clock_hole(), 3);
         dais(set);
 
         let blue = StandardMaterial::from_hex(0x1c2440)
@@ -406,7 +408,12 @@ impl Clock {
                 .with_rim(0.0);
             set.lit(bead, burns, "terminus-great-lamp", 3)
         });
-        Self { hands, iris, lamps }
+        Self {
+            hands,
+            iris,
+            lamps,
+            hole,
+        }
     }
 
     /// Lets it show what it has heard.
@@ -433,6 +440,13 @@ impl Clock {
             }
         }
         let open = now.clock.open();
+        // As soon as the first leaves draw back; and before that it is fetched, once the clock is there.
+        let most = open.into_iter().fold(0.0, f32::max);
+        self.hole.set(match now.lit {
+            3 if most > 0.0 => Shows::Ride(ease(most * 1.5)),
+            3 => Shows::Soon,
+            _ => Shows::Nothing,
+        });
         if let Some(leaves) = scene.instanced_mesh_mut(self.iris) {
             leaves.refit_matrices(|k, matrix| {
                 let open = open[(k * SOUNDS / LEAVES).min(SOUNDS - 1)];

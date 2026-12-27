@@ -98,6 +98,9 @@ struct Ride {
     marks: &'static [(f32, &'static str)],
     /// The stretch without a roof, as fractions of its length.
     open: Option<(f32, f32)>,
+    /// Where its tube begins, as a fraction of its length, if the ride begins in the open: before that there is
+    /// nothing round it but what [`Self::dress`] puts there, and it is taken through an opening of the room.
+    begins: Option<f32>,
     /// The stretch without any tube at all, where what bears the rider comes from [`Self::dress`]. The way is
     /// straight at both ends of it.
     bare: Option<(f32, f32)>,
@@ -116,7 +119,7 @@ struct Ride {
 }
 
 /// Lays the tube of a ride that has none from `bare.0` to `bare.1`, fractions of `rail`: a length at either end
-/// that is open towards the middle.
+/// that is open towards the middle, unless it begins or ends without one.
 fn ends(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
@@ -130,6 +133,14 @@ fn ends(
         (0.0, bare.0 * length, colors.0),
         (bare.1 * length, length, colors.1),
     ] {
+        // It begins in the open.
+        if to <= from {
+            continue;
+        }
+        let style = &TubeStyle {
+            begins_open: bare.0 <= 0.0,
+            ..*style
+        };
         const POINTS: u32 = 40;
         let points = (0..=POINTS)
             .map(|k| rail.position(from + (to - from) * k as f32 / POINTS as f32))
@@ -188,6 +199,13 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
     };
     if let Some(bare) = ride.bare {
         ends(&mut scene, ctx, &rail, &style, bare, ride.ends)?;
+    } else if let Some(begins) = ride.begins {
+        let (tube, from) = rail.rest(begins * length);
+        let style = TubeStyle {
+            begins_open: true,
+            ..style
+        };
+        add_tube(&mut scene, ctx, &tube, &style, &|_, mid| plan(from + mid))?;
     } else {
         add_tube(&mut scene, ctx, &rail, &style, &|_, mid| plan(mid))?;
     }
@@ -225,6 +243,7 @@ fn build(ctx: &mut BuildCtx<'_>, ride: &Ride) -> BuildResult<Link> {
             style,
             colors: ride.ends,
             gaze: ride.gaze,
+            open: (ride.begins.is_some(), false),
             signs: None,
         }),
         cord: ride.hand.as_ref().map(|hand| Cord {
@@ -288,6 +307,7 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
             (0.908, "the-sea-in-it"),
         ],
         open: Some(down::OPEN),
+        begins: None,
         bare: None,
         pace: &[
             Pace {
@@ -357,40 +377,29 @@ pub(super) fn terminus_to_deep_sky(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> 
 /// And back, through the whale.
 pub(super) fn deep_sky_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let ride = Ride {
-        middle: |course| {
-            course
-                // Down her throat, and aside to where the round about her heart begins.
-                .straight(14.5, 1.0)
-                .arc(8.4, -35.0, 0.2)
-                .arc(8.4, 35.0, 0.2)
-                // Once and a half round it.
-                .arc(4.9, 540.0, 3.9)
-                // Up and out by the blowhole.
-                .straight(6.5, -0.3)
-                .arc(8.4, 45.0, -3.0)
-                .arc(8.4, -45.0, -4.4)
-                .straight(13.0, -2.6)
-                // Over her brow, back towards her, along her side and away.
-                .arc(13.0, 214.0, 3.1)
-                .straight(12.0, 1.4)
-                .arc(12.0, -124.0, 1.6)
-                .straight(7.0, 0.6)
-        },
+        middle: through::course,
         color: 0x3f7f9c,
         ends: (ENDS, ENDS),
         marks: &[
-            (0.095, "her-throat"),
-            (0.135, "her-heart"),
+            (0.012, "on-her-tongue"),
+            (0.045, "her-throat"),
+            (0.090, "her-heart"),
+            (0.150, "among-her-ribs"),
             (0.225, "round-her-heart"),
             (0.300, "it-answers"),
+            (0.390, "up-with-her-breath"),
             (0.445, "up-to-the-light"),
             (0.480, "blowhole"),
             (0.547, "over-the-cloud"),
             (0.755, "she-blows"),
             (0.815, "her-side"),
+            (0.900, "into-the-bank"),
+            (0.935, "in-the-bank"),
+            (0.965, "in-the-tube-again"),
         ],
-        open: Some(through::OPEN),
-        bare: None,
+        open: None,
+        begins: Some(0.0),
+        bare: Some((0.0, through::CLOSES)),
         pace: &[
             Pace {
                 at: 0.0,
@@ -457,6 +466,7 @@ pub(super) fn terminus_to_cutting(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         ends: (ENDS, TEAL),
         marks: vortex::MARKS,
         open: Some(vortex::OPEN),
+        begins: None,
         bare: None,
         pace: vortex::PACE,
         bank: BANK,
@@ -483,6 +493,7 @@ pub(super) fn cutting_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         ends: (CORAL, ENDS),
         marks: projector::MARKS,
         open: None,
+        begins: None,
         bare: Some(projector::BARE),
         pace: projector::PACE,
         bank: BANK,
@@ -508,6 +519,7 @@ pub(super) fn terminus_to_yous(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         ends: (ENDS, ENDS),
         marks: rope::MARKS,
         open: None,
+        begins: None,
         bare: Some(rope::BARE),
         pace: rope::PACE,
         bank: (5.0, 0.0),
@@ -533,6 +545,7 @@ pub(super) fn yous_to_terminus(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         ends: (ENDS, ENDS),
         marks: spiral::MARKS,
         open: None,
+        begins: None,
         bare: Some(spiral::BARE),
         pace: spiral::PACE,
         bank: (5.0, 0.0),

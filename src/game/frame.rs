@@ -123,7 +123,7 @@ impl Game {
                     };
                     door.car_leaf.set(&mut loaded.link.scene, open);
                 }
-                End::Open => {}
+                End::Open | End::Gap(_) => {}
             }
             match &loaded.ends.into {
                 End::Tube(end) => {
@@ -163,7 +163,7 @@ impl Game {
                         door.zone_leaf.set(&mut zone.zone.scene, open);
                     }
                 }
-                End::Open => {}
+                End::Open | End::Gap(_) => {}
             }
         }
         // Every ride from the hall brings the parts of all its mouths: look each up among the few
@@ -206,6 +206,7 @@ impl Game {
     /// Updates the scenes for drawing: animation hooks, the carriage, the doors, the
     /// flashlight. Call once per rendered frame, before [`Self::view`].
     pub fn prepare_frame(&mut self) {
+        self.recall();
         self.frame = self.frame.wrapping_add(1);
         let time = self.time;
         self.dress();
@@ -270,32 +271,40 @@ impl Game {
                     let hidden = |node| hiding.contains(&(Stage::Zone(zone), node));
                     self.play.write(zone, &mut self.world, walking, hidden);
                 }
-                Stage::Link(index) => {
-                    let rider = match self.mode {
-                        Mode::Ride { rider, .. } | Mode::Rise { rider, .. } => Some(rider),
-                        _ => None,
-                    };
-                    let Some(loaded) = self.world.links.get_mut(index).and_then(Option::as_mut)
-                    else {
-                        continue;
-                    };
-                    let link = &mut loaded.link;
-                    link.scene.time = time;
-                    if let Some(animate) = &mut link.animate {
-                        animate(&mut link.scene, time);
-                    }
-                    if let Some(car) = link.carriage {
-                        let rider = rider.unwrap_or_else(|| Rider::new(&link.ride));
-                        let (position, rotation) = rider.carriage_transform(&link.rail);
-                        if let Some(transform) = link.scene.transform_mut(car) {
-                            transform.position = position;
-                            transform.rotation = rotation;
-                        }
-                    }
-                }
+                Stage::Link(index) => self.move_on(index),
             }
         }
+        self.lend();
         self.peek();
+    }
+
+    /// Brings the ride `index` to where it is now: at its beginning, as long as nobody is on it.
+    pub(super) fn move_on(&mut self, index: usize) {
+        let rider = match self.mode {
+            Mode::Ride { rider, .. } | Mode::Rise { rider, .. } => Some(rider),
+            _ => None,
+        };
+        let time = self.time;
+        let Some(loaded) = self.world.links.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        let link = &mut loaded.link;
+        link.scene.time = time;
+        if let (None, true, Some(cord)) = (rider, loaded.ends.out.is_gap(), &link.cord) {
+            // What is seen through the opening is the ride as it will begin, and not as the last one ended.
+            cord.ride(0.0, false);
+        }
+        if let Some(animate) = &mut link.animate {
+            animate(&mut link.scene, time);
+        }
+        if let Some(car) = link.carriage {
+            let rider = rider.unwrap_or_else(|| Rider::new(&link.ride));
+            let (position, rotation) = rider.carriage_transform(&link.rail);
+            if let Some(transform) = link.scene.transform_mut(car) {
+                transform.position = position;
+                transform.rotation = rotation;
+            }
+        }
     }
 
     /// Shows `draw` every loaded scene from a spread of points of view: around the places a

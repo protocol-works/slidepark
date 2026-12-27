@@ -328,7 +328,7 @@ fn far_shoals(scene: &mut Scene, school: &School, middle: Vec3) -> Vec<NodeId> {
 ///
 /// In the last tube, from `mouth` on, the strips over its seams keep to the wall as well: [`quiet_rings`] makes the
 /// fittings paler so that none is a blink as it goes past, but these run along with the rider and never do.
-fn veil_the_rings(scene: &mut Scene, mouth: f32) {
+pub(super) fn veil_the_rings(scene: &mut Scene, mouth: f32) {
     const LIT: &str = "    let color = albedo * lit";
     let strips = format!(
         "    if (part == 0.0 && around > -0.01 && around < 0.09 && in.uv.x > {mouth:.2}) {{ albedo *= 1.0 - 0.36 * beside; }}\n{LIT}"

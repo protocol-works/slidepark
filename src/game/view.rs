@@ -36,9 +36,9 @@ impl Game {
     /// tube into it, and neither in between. A ride may join a room to itself, so this goes by
     /// where the rider is and not by which room it is.
     fn room_shown(&self, link: usize, rider: &Rider) -> Option<Side> {
-        if self.tube_out(link).is_some_and(|end| rider.s < end.swap) {
+        if self.change_out(link).is_some_and(|end| rider.s < end.swap) {
             Some(Side::Out)
-        } else if self.tube_in(link).is_some_and(|end| rider.s >= end.swap) {
+        } else if self.change_in(link).is_some_and(|end| rider.s >= end.swap) {
             Some(Side::Into)
         } else {
             None
@@ -90,9 +90,9 @@ impl Game {
                 Stage::Link(link)
             }
         };
-        if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
+        if self.change_out(link).is_some_and(|end| rider.s < end.span.1) {
             Some(other(LINKS[link].from))
-        } else if self.tube_in(link).is_some_and(|end| rider.s > end.span.0) {
+        } else if self.change_in(link).is_some_and(|end| rider.s > end.span.0) {
             Some(other(LINKS[link].to))
         } else {
             None
@@ -117,7 +117,8 @@ impl Game {
                 ..
             } => {
                 let seconds = self.entry(zone, exit, link, &from)?.2;
-                let door = self.door_out(link).is_some();
+                // In the open there is no tube in which the look could go over unseen: it does on the way there.
+                let door = self.door_out(link).is_some() || self.in_the_open(link).0;
                 Some((zone, link, if door { 0.5 * ease(t / seconds) } else { 0.0 }))
             }
             Mode::Settle { link, t } => {
@@ -129,7 +130,7 @@ impl Game {
                 1.0 - 0.5 * ramp(AISLE_SECONDS - 1.4, AISLE_SECONDS, t),
             )),
             Mode::Alight { zone, link, t, .. } => {
-                let door = self.door_in(link).is_some();
+                let door = self.door_in(link).is_some() || self.in_the_open(link).1;
                 Some((
                     zone,
                     link,
@@ -142,17 +143,22 @@ impl Game {
             }
             Mode::Ride { link, rider, .. } => {
                 let s = rider.s;
-                if let Some(end) = self.tube_out(link).filter(|end| s < end.span.1) {
-                    let k = if s < end.swap {
+                let (opens, ends) = self.in_the_open(link);
+                if let Some(end) = self.change_out(link).filter(|end| s < end.span.1) {
+                    let k = if s < end.swap && opens {
+                        0.5
+                    } else if s < end.swap {
                         0.5 * ramp(end.span.0, end.swap, s)
                     } else {
                         0.5 + 0.5 * ramp(end.swap, end.span.1, s)
                     };
                     return Some((LINKS[link].from, link, k));
                 }
-                if let Some(end) = self.tube_in(link).filter(|end| s > end.span.0) {
+                if let Some(end) = self.change_in(link).filter(|end| s > end.span.0) {
                     let k = if s < end.swap {
                         1.0 - 0.5 * ramp(end.span.0, end.swap, s)
+                    } else if ends {
+                        0.5
                     } else {
                         0.5 - 0.5 * ramp(end.swap, end.span.1, s)
                     };
@@ -287,11 +293,13 @@ impl Game {
         }
     }
 
-    /// The scene `stage`, if it is loaded.
-    fn scene(&self, stage: Stage) -> Option<&Scene> {
+    /// The scene `stage`, if it is loaded, wherever it is now: that of a ride may be lent to an opening of
+    /// the room it begins in.
+    pub fn scene(&self, stage: Stage) -> Option<&Scene> {
         match stage {
             Stage::Zone(zone) => self.world.zone(zone).map(|z| &z.zone.scene),
-            Stage::Link(link) => self.world.link(link).map(|l| &l.link.scene),
+            Stage::Link(link) => (self.lent_scene(link))
+                .or_else(|| self.world.link(link).map(|l| &l.link.scene)),
         }
     }
 
@@ -379,7 +387,7 @@ impl Game {
                 return beside(eye, from, to, rider.own()?.room, self.car(link, &rider)?);
             }
             Mode::Ride { link, exit, rider } => {
-                let tube = if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
+                let tube = if self.change_out(link).is_some_and(|end| rider.s < end.span.1) {
                     Some(self.place_out(link, exit)?)
                 } else {
                     self.place_in(link)
