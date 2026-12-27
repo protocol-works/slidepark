@@ -3,8 +3,9 @@
 
 use relic::prelude::*;
 
+use super::OPENING;
 use super::state::{LastDoor, smooth};
-use super::{DOOR, OPENING};
+use crate::interact::spec::Pose3;
 
 /// How far it reaches, and how far to either side its sheet does.
 const REACH: f32 = 26.0;
@@ -29,15 +30,16 @@ fn noise(p: vec2<f32>) -> f32 {
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let gap = model.custom[0];
     let time = gap.w;
-    let z = in.world_pos.z;
+    let at = to_door(in.world_pos);
+    let z = at.z;
     // Small waves lead it a little astray.
-    let wave = (noise(vec2<f32>(in.world_pos.x * 3.0, z * 5.0 - time * 0.35)) - 0.5) * (0.010 + 0.022 * z);
-    let x = in.world_pos.x - 0.006 * z + wave;
+    let wave = (noise(vec2<f32>(at.x * 3.0, z * 5.0 - time * 0.35)) - 0.5) * (0.010 + 0.022 * z);
+    let x = at.x - 0.006 * z + wave;
     let soft = 0.008 + 0.03 * z;
     let beam = smoothstep(gap.x - soft, gap.x + soft, x) * (1.0 - smoothstep(gap.y - soft, gap.y + soft, x));
     let halo = exp(-abs(x - (gap.x + gap.y) * 0.5) / (0.10 + 0.05 * z + (gap.y - gap.x) * 0.5));
-    let crest = noise(vec2<f32>(in.world_pos.x * 9.0 + time * 0.12, z * 23.0 - time * 0.6)) * 0.6
-        + noise(vec2<f32>(in.world_pos.x * 21.0 - time * 0.2, z * 51.0 - time * 0.9)) * 0.4;
+    let crest = noise(vec2<f32>(at.x * 9.0 + time * 0.12, z * 23.0 - time * 0.6)) * 0.6
+        + noise(vec2<f32>(at.x * 21.0 - time * 0.2, z * 51.0 - time * 0.9)) * 0.4;
     let glint = 0.25 + 1.3 * smoothstep(0.40, 0.80, crest);
     // At night it reaches the player's feet.
     let fall = exp(-z / mix(8.5, 15.0, model.custom[1].x)) * smoothstep(0.08, 0.2, z) * (1.0 - smoothstep(20.0, 26.0, z));
@@ -61,8 +63,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let time = model.custom[0].z;
     // Whoever is near sees that it is no sheet of light but a passage full of it, two metres deep: what they see there is
     // where their look comes to its end, or to one of its sides.
-    let eye = scene.camera_pos.xyz;
-    let p = in.world_pos;
+    let eye = to_door(scene.camera_pos.xyz);
+    let p = to_door(in.world_pos);
     let ahead = max(eye.z - p.z, 0.05);
     let along = (p - eye) / ahead;
     let half = model.custom[1].xy;
@@ -108,6 +110,24 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 }
 ";
 
+/// What carries a place of the scene into the room of the last door, whose door stands at `door` there; `way_to_door`
+/// does the same for a direction.
+pub(super) fn to_door(door: &Pose3) -> String {
+    let (x, z, at) = (
+        door.rotation * Vec3::X,
+        door.rotation * Vec3::Z,
+        door.position,
+    );
+    format!(
+        "fn way_to_door(way: vec3<f32>) -> vec3<f32> {{
+    return vec3<f32>({:?} * way.x + {:?} * way.z, way.y, {:?} * way.x + {:?} * way.z);
+}}
+fn to_door(at: vec3<f32>) -> vec3<f32> {{ return way_to_door(at - vec3<f32>({:?}, {:?}, {:?})); }}
+",
+        x.x, x.z, z.x, z.z, at.x, at.y, at.z
+    )
+}
+
 /// The light in the doorway and the light on the water.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Path {
@@ -116,28 +136,32 @@ pub(super) struct Path {
 }
 
 impl Path {
-    /// Lays it.
-    pub fn new(scene: &mut Scene) -> Self {
-        let line = ShaderMaterial::from_fragment(PATH_WGSL)
+    /// Lays it before the door, which stands at `door` in this scene.
+    pub fn new(scene: &mut Scene, door: &Pose3) -> Self {
+        let (place, there) = (to_door(door), |off: Vec3| {
+            door.position + door.rotation * off
+        });
+        let line = ShaderMaterial::from_fragment(format!("{place}{PATH_WGSL}"))
             .with_blend_mode(BlendMode::Additive)
             .with_depth_write(false);
         let line = scene.add(
             Mesh::from_shader(PlaneGeometry::new(SIDE * 2.0, REACH), line)
                 .with_name("light-path")
-                .with_position(DOOR + Vec3::new(0.0, 0.006, REACH * 0.5))
+                .with_position(there(Vec3::new(0.0, 0.006, REACH * 0.5)))
+                .with_rotation(door.rotation)
                 .with_cast_shadow(false)
                 .with_pickable(false)
                 .with_reflect_in_mirrors(false),
         );
-        let glare = ShaderMaterial::from_fragment(GLARE_WGSL)
+        let glare = ShaderMaterial::from_fragment(format!("{place}{GLARE_WGSL}"))
             .with_blend_mode(BlendMode::Alpha)
             .with_depth_write(false);
         // The plane faces its own Y.
         let glare = scene.add(
             Mesh::from_shader(PlaneGeometry::new(OPENING.x, OPENING.y), glare)
                 .with_name("door-glare")
-                .with_position(DOOR + Vec3::new(0.0, OPENING.y * 0.5, 0.014))
-                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                .with_position(there(Vec3::new(0.0, OPENING.y * 0.5, 0.014)))
+                .with_rotation(door.rotation * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
                 .with_cast_shadow(false)
                 .with_pickable(false),
         );

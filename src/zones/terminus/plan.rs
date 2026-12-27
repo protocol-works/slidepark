@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use crate::player::EYE_HEIGHT;
-use crate::zone::{Chute, Exit, Gap, Gate, Pose};
+use crate::zone::{Chute, Exit, Gate, Pose};
 
 /// The middle of the round, and how far it reaches.
 pub const MIDDLE: Vec3 = Vec3::new(-14.0, 0.0, 8.0);
@@ -100,28 +100,17 @@ pub fn exits() -> [Exit; 4] {
     })
 }
 
-/// The first length of each of the first three, straight in: the same tube three times over, as there is one
-/// ride for each. It is no whole number of steps long, or a rounding would make one of them a step longer. The
-/// last leads through the hole of the clock, where there is no tube.
+/// The first length of each of them, straight in: the same tube four times over, as there is one ride for
+/// each. It is no whole number of steps long, or a rounding would make one of them a step longer.
 pub fn ways_out() -> Vec<Gate> {
-    let [tubes @ .., _] = exits();
-    (tubes.iter())
+    exits()
         .map(|exit| {
             Gate::Chute(Chute::new(vec![
                 exit.mouth,
                 exit.mouth + exit.direction * 1.4,
             ]))
         })
-        .chain([Gate::Open(clock_hole())])
-        .collect()
-}
-
-/// The hole of the clock, just behind the leaves of its iris.
-pub fn clock_hole() -> Gap {
-    let middle = CLOCK + Vec3::new(0.0, DAIS + MOUTH, -0.22);
-    Gap::new(middle, Vec3::NEG_Z)
-        .with_radius(1.10)
-        .with_within(0.6)
+        .to_vec()
 }
 
 /// The middle of the top of step `k` of the stair, and its size.

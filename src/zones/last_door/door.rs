@@ -20,6 +20,10 @@ pub(super) const LEAF: f32 = 0.042;
 /// The top of the table, and its height.
 const TOP: Vec3 = Vec3::new(0.62, 0.028, 0.44);
 
+/// How bright the light out of the doorway is by day, and the one in it.
+const BY_DAY: f32 = 13.0;
+const WARM: f32 = 1.5;
+
 /// What of it moves.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Threshold {
@@ -534,6 +538,32 @@ impl Threshold {
         ))
     }
 
+    /// Takes all of it to where the door is to stand, once and for all.
+    pub fn stand(&self, scene: &mut Scene, at: &Pose3) {
+        if let Some(whole) = scene.transform_mut(self.whole) {
+            (whole.position, whole.rotation) = (at.position, at.rotation);
+        }
+        if let Some(light) = scene.spot_lights_mut().get_mut(self.light) {
+            light.position = at.position + at.rotation * light.position;
+            light.direction = at.rotation * light.direction;
+        }
+        for light in [self.warm, self.white, self.lamp] {
+            if let Some(light) = scene.point_lights_mut().get_mut(light) {
+                light.position = at.position + at.rotation * light.position;
+            }
+        }
+    }
+
+    /// How bright its own light is, as a share of what it is there.
+    pub fn dim(&self, scene: &mut Scene, share: f32) {
+        if let Some(light) = scene.spot_lights_mut().get_mut(self.light) {
+            light.intensity = share * BY_DAY;
+        }
+        if let Some(light) = scene.point_lights_mut().get_mut(self.warm) {
+            light.intensity = share * WARM;
+        }
+    }
+
     /// Draws it as `door` has it, and returns how much of a star the diamond is.
     pub fn draw(&self, scene: &mut Scene, door: &LastDoor, time: f32) -> f32 {
         if let Some(leaf) = scene.transform_mut(self.leaf) {
@@ -546,12 +576,12 @@ impl Threshold {
         if let Some(light) = scene.spot_lights_mut().get_mut(self.light) {
             // By day the sky outshines it, until the door opens.
             let night = door.night();
-            let calm = 13.0 + 17.0 * night + 9.0 * door.stirs();
+            let calm = BY_DAY + 17.0 * night + 9.0 * door.stirs();
             light.intensity = door.lights() * (calm + 40.0 * door.flood());
         }
         let (night, lamps) = (door.night(), door.lamps());
         for (light, bright) in [
-            (self.warm, 1.5 * door.lights() * door.glare()),
+            (self.warm, WARM * door.lights() * door.glare()),
             // The edge of the leaf comes very near it as that swings open.
             (
                 self.white,

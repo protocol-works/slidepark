@@ -43,9 +43,9 @@ pub fn dips(way: &Way, s: f32) -> f32 {
     0.3 * smooth(way.stops.sea - 16.0, way.stops.sea, s)
 }
 
-/// The water from the opening the ride begins in to the sea, piece by piece.
+/// The water from the mouth of the tube to the sea, piece by piece.
 pub fn sections(way: &Way) -> impl Iterator<Item = WaterSection> + '_ {
-    let (from, to) = ((way.stops.mouth - 0.3).max(0.0), way.stops.sea + 0.2);
+    let (from, to) = (way.stops.mouth - 0.3, way.stops.sea + 0.2);
     let count = ((to - from) / SECTION).ceil() as usize;
     (0..=count).map(move |k| {
         let s = from + (to - from) * k as f32 / count as f32;
@@ -77,7 +77,7 @@ const HULL: [(f32, f32, f32); 4] = [
 /// The meshes of a strip under the river all along it, through the places that `line` tells.
 fn strip(way: &Way, line: &[(f32, f32, f32)], down: bool) -> MeshData {
     let stops = &way.stops;
-    let (from, to) = ((stops.mouth - 0.6).max(0.0), stops.sea);
+    let (from, to) = (stops.mouth - 0.6, stops.sea);
     let rows = ((to - from) / SECTION).ceil() as usize;
     let place = |s: f32| -> Vec<(Vec3, f32)> {
         let (at, _, right) = way.water(s);

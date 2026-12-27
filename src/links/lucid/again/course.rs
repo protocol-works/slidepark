@@ -9,10 +9,13 @@ use relic::prelude::*;
 
 #[cfg(test)]
 use crate::input::Input;
+use crate::interact::spec::Pose3;
+use crate::links::meshkit::smooth;
 #[cfg(test)]
 use crate::links::rail::Rider;
 use crate::links::rail::{Pace, Rail, RideSpec};
 use crate::links::slides::course::Course;
+use crate::zones::{landing, sun_from_there};
 
 /// A piece of the way in plan.
 #[derive(Clone, Copy, Debug)]
@@ -36,7 +39,7 @@ impl Leg {
 
 /// Everything, in plan, and what each leg ends at.
 const LEGS: [Leg; 9] = [
-    On(20.0), // the opening one comes through is behind
+    On(20.0), // the mouth of the tube
     On(22.0), // the first bend
     // Down through the mushrooms, from one side of the valley to the other and back.
     Round(60.0, 44.0),
@@ -44,8 +47,8 @@ const LEGS: [Leg; 9] = [
     Round(60.0, 88.0),
     Round(60.0, -44.0),
     On(72.0), // the river has reached the sea
-    On(40.0), // out on the sea
-    On(15.0), // where one gets off
+    On(40.0), // out on the open sea
+    On(22.0), // the shallows, and there one gets up
 ];
 
 /// How far it is in plan to the end of leg `n`.
@@ -56,12 +59,12 @@ fn end(n: usize) -> f32 {
 /// Places along the way, in metres along the rail.
 #[derive(Clone, Copy, Debug)]
 pub struct Stops {
-    /// Where the river begins: in the opening the ride is taken through.
     pub mouth: f32,
     /// Where the bends begin; where the river has gone furthest to the one side and to the other; where it
     /// goes over into the last of them; and where they end.
     pub bends: [f32; 5],
-    /// Where the river has gone over into the sea.
+    /// Where the river has gone over into the sea; from where on it is the sea of the last door; and where one gets
+    /// into the room of that.
     pub sea: f32,
     pub tail: f32,
     pub end: f32,
@@ -70,7 +73,7 @@ pub struct Stops {
 impl Stops {
     fn plan() -> Self {
         Self {
-            mouth: 0.0,
+            mouth: end(0),
             bends: [
                 end(1),
                 0.5 * (end(2) + end(3)),
@@ -160,14 +163,15 @@ pub struct Way {
 fn paces(stops: &Stops) -> [(f32, f32); 9] {
     [
         (0.0, 4.5),
-        (stops.mouth + 40.0, 8.0),
+        (stops.mouth + 20.0, 8.0),
         (stops.bends[0] + 50.0, 12.5),
         (stops.bends[2], 12.5),
         (stops.bends[4], 11.0),
         (stops.sea - 8.0, 7.5),
         (stops.sea + 14.0, 6.0),
-        (stops.tail, 6.0),
-        (stops.end, 4.6),
+        // Slower and slower, until one stands.
+        (stops.tail, 4.0),
+        (stops.end, 1.3),
     ]
 }
 
@@ -181,6 +185,9 @@ pub fn spec(way: (&Rail, &Stops), radius: f32) -> RideSpec {
     });
     let mut spec = RideSpec::slide(radius).with_pace(&pace);
     spec.level = true;
+    // One comes to rest as one's feet do, and there is no pool to fall into.
+    spec.min_speed = 1.0;
+    spec.splash = 4.0;
     // On a river nothing shakes.
     spec.sway = 0.008;
     spec.bank = 0.5;
@@ -263,6 +270,33 @@ impl Way {
         )
     }
 
+    /// Where the last door stands, so far beyond the end of the ride that this is where one comes into its room.
+    pub fn door(&self) -> Pose3 {
+        let gate = landing();
+        let end = self.rail.length();
+        let angle = |way: Vec3| way.x.atan2(way.z);
+        let turn = Quat::from_rotation_y(angle(self.rail.tangent(end)) - angle(gate.through));
+        Pose3::new(self.rail.position(end) - turn * gate.middle, turn)
+    }
+
+    /// Towards where the sun of the last door has just come up, a little to the right of the way one goes there.
+    pub fn dawn(&self) -> Vec3 {
+        self.door().rotation * sun_from_there()
+    }
+
+    /// How far everything is as it is before the last door, `0.0..=1.0`.
+    pub fn near(&self, s: f32) -> f32 {
+        smooth(self.stops.sea + 4.0, self.stops.tail + 6.0, s)
+    }
+
+    /// How far the mist has taken the valley, `0.0..=1.0`.
+    pub fn leaves(&self, s: f32) -> f32 {
+        along(
+            &[(self.stops.sea + 18.0, 0.0), (self.stops.end - 7.0, 1.0)],
+            s,
+        )
+    }
+
     /// The river at `s`: its middle on the water, the way it goes in plan, and what is to the right of
     /// that.
     pub fn water(&self, s: f32) -> (Vec3, Vec3, Vec3) {
@@ -286,6 +320,7 @@ pub fn looks() -> &'static [(f32, f32, f32)] {
         vec![
             (0.0, 0.0, 0.0),
             // One look says it all.
+            (s.mouth - 4.0, 0.0, 0.0),
             (s.mouth + 14.0, -0.03, -0.24),
             (first + 12.0, 0.03, -0.20),
             // Wherever the river goes, one looks a little to where the sun is, and up under the caps.
@@ -331,7 +366,7 @@ impl Way {
 mod tests {
     use super::*;
 
-    /// Three quarters of a minute, and each act in its time.
+    /// Not quite a minute, and each act in its time.
     #[test]
     fn every_act_has_its_time() {
         let way = way();
@@ -351,11 +386,11 @@ mod tests {
             println!("{what:>12} {at:7.1} m {:6.1} s   {p:.0}", way.when(at));
         }
         assert!((way.rail.length() - s.end).abs() < 2.0);
-        assert!((42.0..50.0).contains(&way.when(s.end)));
+        assert!((48.0..58.0).contains(&way.when(s.end)));
         let down = way.when(s.bends[4]) - way.when(s.bends[0]);
         assert!((20.0..27.0).contains(&down), "{down}");
-        let still = way.when(s.tail) - way.when(s.sea);
-        assert!((5.0..8.0).contains(&still), "{still}");
+        let still = way.when(s.end) - way.when(s.sea);
+        assert!((13.0..19.0).contains(&still), "{still}");
         assert!((way.rail.position(s.sea).y - way.rail.position(s.tail).y).abs() < 0.02);
         // The river only ever goes down.
         for k in 0..way.rail.length() as u32 {
@@ -400,6 +435,20 @@ mod tests {
         );
         assert!(worst.0.to_degrees() < 24.0, "{worst:?}");
         assert!(worst.1 < 2.6, "{worst:?}");
+    }
+
+    /// When one comes into the room of the door, everything is as it is there, and the valley is gone.
+    #[test]
+    fn in_the_end_there_is_only_the_sea() {
+        let way = way();
+        let s = &way.stops;
+        assert_eq!((way.near(s.sea), way.leaves(s.sea)), (0.0, 0.0));
+        assert_eq!((way.near(s.end - 7.0), way.leaves(s.end - 7.0)), (1.0, 1.0));
+        let door = way.door();
+        let (at, on) = (way.rail.position(s.end), way.rail.tangent(s.end));
+        let ahead = door.position - at;
+        assert!(ahead.with_y(0.0).normalize().dot(on) > 0.999, "{ahead}");
+        assert!((17.0..20.0).contains(&ahead.length()), "{ahead}");
     }
 
     /// The eye is looked after for, not thrown about.

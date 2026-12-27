@@ -1,18 +1,21 @@
-//! The last slide: a river out of the hole of the clock and down a valley of mushrooms as high as houses to the sea. It
+//! The last slide: a river out of the dark and down a valley of mushrooms as high as houses to the sea. It
 //! begins with all it has, and from then on there is less and less: the light in the mushrooms goes out, the
-//! evening loses its colours, and in the end there is nothing but the still sea of the last door.
+//! evening loses its colours, and in the end there is nothing but a still sea with the last door in it. There is no
+//! tube at that end: one glides slower and slower over open water, and gets up before the door.
 //!
 //! - `again/course.rs`: the way, its height, its times, and how pale it is where;
 //! - `again/river.rs`: the water and its bed; `again/calm.rs`: the water close by; `again/rim.rs`: the gilt
 //!   channel it runs in;
 //! - `again/ground.rs`: the valley, and where everything in it grows; `again/caps.rs`: mushrooms;
 //!   `again/palms.rs`: palms;
-//! - `again/rose.rs`: the sun, a rose of glass; `again/sky.rs`: the evening; `again/sea.rs`: the sea.
+//! - `again/rose.rs`: the sun, a rose of glass; `again/sky.rs`: the evening; `again/sea.rs`: the sea, with
+//!   the door in it; `again/mist.rs`: what takes the valley in the end.
 
 mod calm;
 mod caps;
 pub mod course;
 mod ground;
+mod mist;
 mod palms;
 mod rim;
 mod river;
@@ -24,15 +27,76 @@ use relic::prelude::*;
 
 use super::kit::{RIDER, along};
 use super::{ENDS, style};
-use crate::links::tube::TubeStyle;
+use crate::interact::kit::{find, plain};
+use crate::links::rail::Rail;
+use crate::links::tube::{Form, Section, TubeStyle, add_tube};
 use crate::links::{Bore, Link, RideMark};
 use crate::zone::{BakeSpec, BakedLights, BuildCtx, BuildResult, blank_scene};
 use calm::Calm;
 use course::{Way, looks, spec, way};
 use ground::Ground;
+use mist::Mist;
 use rose::Rose;
 use sea::Sea;
 use sky::{Sky, evening};
+
+/// The tube the ride begins in, open towards the river.
+fn tube(scene: &mut Scene, ctx: &mut BuildCtx<'_>, way: &Way, look: &TubeStyle) -> BuildResult<()> {
+    let to = way.stops.mouth;
+    let many = (to / 0.5).ceil() as usize;
+    let points = (0..=many)
+        .map(|k| way.rail.position(to * k as f32 / many as f32))
+        .collect();
+    let rail = Rail::from_curve(&CatmullRomCurve::new(points), 0.3);
+    add_tube(scene, ctx, &rail, look, &|_, _| Section {
+        color: ENDS,
+        form: Form::Closed,
+    })?;
+    // The builder closes both its ends for the dark behind them.
+    let (mouth, out) = (rail.position(rail.length()), rail.tangent(rail.length()));
+    let plugs: Vec<NodeId> = (scene.meshes().iter())
+        .map(|entry| entry.node)
+        .filter(|node| {
+            let named = (scene.graph().node(*node))
+                .is_some_and(|n| matches!(n.name.as_str(), "tube-sleeve" | "tube-end"));
+            named
+                && scene.node_world_aabb(*node).is_some_and(|aabb| {
+                    let off = 0.5 * (aabb.min + aabb.max) - mouth;
+                    off.length() < 10.0 && off.dot(out) > 0.5
+                })
+        })
+        .collect();
+    for node in plugs {
+        scene.remove_node(node);
+    }
+    // The mouth itself is in the evening sun, and no pipe through a wall.
+    let sleeves: Vec<NodeId> = (find(scene, "tube-sleeve").into_iter())
+        .filter(|node| {
+            (scene.node_world_aabb(*node))
+                .is_some_and(|aabb| (0.5 * (aabb.min + aabb.max)).distance(mouth) < 8.0)
+        })
+        .collect();
+    for node in sleeves {
+        if let Some(material) = scene.material_mut(node) {
+            *material = plain(ENDS, 0.45, 0.0).with_double_sided(true);
+        }
+    }
+    Ok(())
+}
+
+/// What there still is of the ride when the valley is not.
+const OF_THE_SEA: [&str; 4] = ["again-sky", "again-veil", "again-calm", "again-mist"];
+
+/// What the sea has to do with the valley.
+#[derive(Clone, Copy, PartialEq)]
+enum Valley {
+    /// One is still in it, and the sea mirrors only the sky.
+    Ahead,
+    /// The sea lies between, and it is to be seen in that as well.
+    Behind,
+    /// The mist has taken all of it.
+    Gone,
+}
 
 /// The pictures of the playthrough: seconds are in the names of nothing, so that they can move.
 fn marks(way: &Way) -> Vec<RideMark> {
@@ -45,6 +109,8 @@ fn marks(way: &Way) -> Vec<RideMark> {
         (s.bends[3], "the-last-bend"),
         (s.bends[4] + 20.0, "out-to-the-sea"),
         (s.sea + 12.0, "still-water"),
+        (s.tail, "a-door"),
+        (s.end - 4.0, "over-the-shallows"),
     ]
     .into_iter()
     .map(|(at, name)| RideMark {
@@ -60,13 +126,14 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let stops = way.stops;
     let hour = evening();
     let mut scene = blank_scene(hour.haze);
-    let dawn = sea::dawn(way);
-    let sky = Sky::new(&mut scene, ctx, &hour)?;
+    let dawn = way.dawn();
+    let sky = Sky::new(&mut scene, ctx, &hour, &way.door())?;
     let look = TubeStyle {
         sun_dir: hour.sun_dir,
         seen: true,
         ..style()
     };
+    tube(&mut scene, ctx, way, &look)?;
 
     let ground = Ground::new(way);
     ground::hill(&mut scene, ctx, &ground)?;
@@ -76,33 +143,75 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let river = river::lay(&mut scene, ctx, way)?;
     let calm = Calm::new(&mut scene, way, sky.mirrored);
     let rim = rim::raise(&mut scene, way);
-    let sea = Sea::new(&mut scene, way);
-    // The sea mirrors the sky: what stands in the valley is too far away from it.
+    let sea = Sea::new(&mut scene, ctx, way)?;
+    let mist = Mist::new(&mut scene, way);
+    // The river sees none of the valley in the sea before it: what stands there is too far away from that.
     let land: Vec<NodeId> = (scene.meshes().iter().map(|entry| entry.node))
         .chain(scene.instanced_meshes().iter().map(|entry| entry.node))
         .filter(|node| {
             (scene.graph().node(*node)).is_some_and(|n| {
-                n.name == "meadow" || n.name.starts_with("again-") && n.name != "again-sky"
+                n.name == "meadow"
+                    || n.name.starts_with("again-") && !OF_THE_SEA.contains(&n.name.as_str())
             })
         })
         .collect();
-    for node in land {
-        if let Some(mut node) = scene.node_mut_by_id(node) {
-            node.set_reflect_in_mirrors(false);
+    let mirrored = |scene: &mut Scene, nodes: &[NodeId], mirrored: bool| {
+        for node in nodes {
+            if let Some(mut node) = scene.node_mut_by_id(*node) {
+                node.set_reflect_in_mirrors(mirrored);
+            }
         }
-    }
+    };
+    mirrored(&mut scene, &land, false);
+    // Of the channel, and of what is small, there is nothing to be seen in the sea from there.
+    let shore: Vec<NodeId> = (land.iter().copied())
+        .filter(|node| {
+            (scene.graph().node(*node))
+                .is_some_and(|n| matches!(n.name.as_str(), "again-hill" | "again-caps"))
+        })
+        .collect();
+    let skins: Vec<NodeId> = (["again-veil", "again-calm"].iter())
+        .flat_map(|name| find(&scene, name))
+        .collect();
+    mirrored(&mut scene, &skins, false);
+    let rim_nodes = find(&scene, "again-rim");
+    let rims: Vec<NodeId> = (scene.instanced_meshes().iter())
+        .filter(|entry| entry.mesh.cast_shadow && rim_nodes.contains(&entry.node))
+        .map(|entry| entry.node)
+        .collect();
+    let out = stops.sea - 6.0;
     let rose = Rose::new(&mut scene);
     let carriage = scene.add_group(RIDER, Transform::from_translation(way.rail.position(0.0)));
 
     let mut s = 0.0;
+    let mut valley = Valley::Ahead;
     let animate = move |scene: &mut Scene, time: f32| {
         let at = (scene.transform_mut(carriage)).map_or(Vec3::ZERO, |t| t.position);
         s = along(&way.rail, s, at);
-        let pale = way.pale(s);
+        let (pale, near) = (way.pale(s), way.near(s));
         let sun = rose::stands(dawn, pale);
-        sky.show(scene, at, sun, pale, time);
+        sky.show(scene, at, sun, (pale, near), time);
         rose.show(scene, at, sun, pale, time);
-        sea.show(scene, sun.0, pale, time);
+        sea.show(scene, sun.0, (pale, near), time);
+        let leaves = way.leaves(s);
+        mist.show(scene, sun.0, leaves, time);
+        let now = match s {
+            _ if leaves >= 1.0 => Valley::Gone,
+            _ if s > out => Valley::Behind,
+            _ => Valley::Ahead,
+        };
+        if now != valley {
+            valley = now;
+            mirrored(scene, &shore, now == Valley::Behind);
+            for node in &rims {
+                if let Some(mut node) = scene.node_mut_by_id(*node) {
+                    node.set_cast_shadow(now == Valley::Ahead);
+                }
+            }
+            for node in land.iter().chain([&river]) {
+                scene.set_visible(*node, now != Valley::Gone);
+            }
+        }
         river::pale(scene, river, pale);
         calm.show(scene, river, pale);
         lights.show(scene, s);
@@ -123,7 +232,7 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
             style: look,
             colors: (ENDS, ENDS),
             gaze: looks(),
-            open: (true, true),
+            open: (false, true),
             signs: None,
         }),
         cord: None,
