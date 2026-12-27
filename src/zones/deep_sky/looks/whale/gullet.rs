@@ -224,8 +224,13 @@ fn gullet(p: vec3<f32>, n0: vec3<f32>, v: vec3<f32>, far: f32, t: f32, beats: f3
     let g0 = noise3(p * long * 0.9 + 3.0);
     let g1 = noise3(p * long * 3.6);
     let g2 = noise3(p * long * 13.0);
-    let g3 = noise3(p * 47.0);
-    let n = normalize(n0 + rough(p * long * 1.6) * 0.34 + rough(p * long * 8.0) * 0.16 * hand + rough(p * vec3<f32>(9.0, 24.0, 24.0)) * 0.12 * finger);
+    var g3 = 0.5;
+    if (finger > 0.0) { g3 = noise3(p * 47.0); }
+    let swells = rough(p * long * 1.6);
+    var grain = vec3<f32>(0.0);
+    if (hand > 0.0) { grain = rough(p * long * 8.0) * 0.16 * hand; }
+    if (finger > 0.0) { grain += rough(p * vec3<f32>(9.0, 24.0, 24.0)) * 0.12 * finger; }
+    let n = normalize(n0 + swells * 0.34 + grain);
     // At her lips she is the colour of the night, and the deeper one goes the warmer.
     let k = smoothstep(-4.6, 3.5, d + (g0 - 0.5) * 2.4);
     let deep = smoothstep(2.0, 12.0, d);
@@ -261,7 +266,7 @@ fn gullet(p: vec3<f32>, n0: vec3<f32>, v: vec3<f32>, far: f32, t: f32, beats: f3
     c += skin * vec3<f32>(0.60, 1.55, 1.75) * exp(-over * 1.5) * (0.30 + 0.60 * min(threads, 0.8)) * smoothstep(-7.0, -3.5, d);
     // It is wet.
     let r = reflect(v, n);
-    let r0 = reflect(v, normalize(n0 + rough(p * long * 1.6) * 0.30));
+    let r0 = reflect(v, normalize(n0 + swells * 0.30));
     let drops = mix(0.14, smoothstep(0.25, 0.95, noise3(p * vec3<f32>(7.0, 21.0, 21.0) + 2.0)), finger);
     c += vec3<f32>(1.0, 0.60, 0.38) * (pow(max(dot(r0, way), 0.0), 7.0) * 0.050 + pow(max(dot(r, way), 0.0), 26.0) * 0.10 * drops) * glow;
     c += vec3<f32>(0.60, 0.68, 1.0) * (pow(max(dot(r0, out), 0.0), 8.0) * 0.06 + pow(max(dot(r, out), 0.0), 26.0) * 0.11 * drops) * night;

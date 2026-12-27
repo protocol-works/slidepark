@@ -132,8 +132,14 @@ fn skin(q: vec2<f32>, fine: f32) -> f32 {
     let bend = noise2(q * vec2<f32>(0.5, 1.1)) * 1.4;
     let a = noise2(vec2<f32>(q.x * 0.75, q.y * 2.4 + bend));
     let b = noise2(vec2<f32>(q.x * 1.9 + 7.0, q.y * 5.5 + bend * 2.0));
-    let c = noise2(vec2<f32>(q.x * 6.0, q.y * 11.0 + bend * 3.0));
+    var c = 0.5;
+    if (fine > 0.0) { c = noise2(vec2<f32>(q.x * 6.0, q.y * 11.0 + bend * 3.0)); }
     return 0.090 * a + 0.034 * b + 0.011 * c * fine;
+}
+fn slopes(q: vec2<f32>, fine: f32) -> vec2<f32> {
+    let e = 0.035;
+    let h = skin(q, fine);
+    return vec2<f32>(skin(q + vec2<f32>(e, 0.0), fine) - h, skin(q + vec2<f32>(0.0, e), fine) - h) / e;
 }
 // Broken water: rags of it, drawn out along the current, each turned against the last so that they have no grain.
 fn foams(q: vec2<f32>) -> f32 {
@@ -178,10 +184,10 @@ fn fs_main(in: Wet) -> @location(0) vec4<f32> {
     let q = vec2<f32>(s - t * 3.0, x * 1.25 + select(0.0, 9.0, below));
     let goes = flows(s);
     let still = vec2<f32>(s * 1.6, q.y);
-    let e = 0.035;
-    let h = skin(q, fine);
-    let h0 = skin(still, fine);
-    let slope = mix(vec2<f32>(skin(still + vec2<f32>(e, 0.0), fine) - h0, skin(still + vec2<f32>(0.0, e), fine) - h0), vec2<f32>(skin(q + vec2<f32>(e, 0.0), fine) - h, skin(q + vec2<f32>(0.0, e), fine) - h), goes) / e;
+    // Away from the ripple there is only what flows: the other costs as much again, and would not be seen.
+    var slope = vec2<f32>(0.0);
+    if (goes > 0.0) { slope = slopes(q, fine) * goes; }
+    if (goes < 1.0) { slope += slopes(still, fine) * (1.0 - goes); }
     let calm = smoothstep(34.0, 7.0, far) * 0.85 + 0.15;
     n = normalize(n - (on * slope.x + aside * slope.y) * calm);
     if (dot(n, v) > 0.0) { n = normalize(n - v * dot(n, v) * 1.05); }
@@ -203,7 +209,9 @@ fn fs_main(in: Wet) -> @location(0) vec4<f32> {
     let strand = 1.0 - abs(noise2(vec2<f32>(q.x * 0.55, q.y * 3.6 + bend)) * 2.0 - 1.0);
     let hair = 1.0 - abs(noise2(vec2<f32>(q.x * 1.3 + 5.0, q.y * 9.0 + bend * 2.4)) * 2.0 - 1.0);
     let strands = (smoothstep(0.62, 1.0, strand) * 0.55 + smoothstep(0.72, 1.0, hair) * 0.45 * fine) * goes;
-    let threads = mix(net(still * vec2<f32>(1.3, 2.2), 0.0), net(q * vec2<f32>(1.3, 2.2), t * 0.8), goes);
+    var threads = 0.0;
+    if (goes > 0.0) { threads = net(q * vec2<f32>(1.3, 2.2), t * 0.8) * goes; }
+    if (goes < 1.0) { threads += net(still * vec2<f32>(1.3, 2.2), 0.0) * (1.0 - goes); }
     let teal = mix(vec3<f32>(0.10, 0.50, 0.52), vec3<f32>(0.07, 0.30, 0.42), out);
     var body = vec3<f32>(0.003, 0.018, 0.026) + teal * (0.045 * thick + 0.30 * strands * strands + 0.16 * min(threads, 0.9));
     body += vec3<f32>(0.40, 0.085, 0.030) * glow * near_heart * 0.10 * (0.3 + strands);
@@ -223,7 +231,13 @@ fn fs_main(in: Wet) -> @location(0) vec4<f32> {
 
     // White where it breaks: along its edges, beside whoever parts it, and where her breath takes it up.
     let ahead = s - model.custom[2].w;
-    let lace = mix(foams(still), foams(q), goes);
+    // There is next to none on its underside.
+    var lace = 0.45;
+    if (!below) {
+        lace = 0.0;
+        if (goes > 0.0) { lace = foams(q) * goes; }
+        if (goes < 1.0) { lace += foams(still) * (1.0 - goes); }
+    }
     let breath = smoothstep(bounds.y - 11.0, bounds.y - 1.0, s) * smoothstep(bounds.y + 22.0, bounds.y + 4.0, s);
     let wake = exp(-pow((abs(x) - 0.62 - 0.14 * max(-ahead, 0.0)) / 0.17, 2.0)) * smoothstep(1.6, 0.2, ahead) * exp(min(ahead, 0.0) * 0.40);
     let rim = smoothstep(0.70, 1.0, abs(x));
