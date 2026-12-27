@@ -9,6 +9,15 @@ use super::super::cloth::{self, Piece};
 use super::{Cloths, Grain, ball, bead};
 use crate::interact::kit::Parts;
 
+/// How the fingers of a glove are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::zones::guests) enum Fingers {
+    /// All bent alike: hardly at `0.0`, and round what they hold at `1.0`.
+    Bent(f32),
+    /// The first one out, the others shut under the thumb.
+    Pointing,
+}
+
 /// Where a sleeve ends and the glove shows.
 fn wrist(elbow: Vec3, palm: Vec3) -> Vec3 {
     elbow.lerp(palm, 0.76)
@@ -76,15 +85,15 @@ pub(in crate::zones::guests::model) fn fore(
         });
     }
     cloth::GLOVE.cut(&mut cloths.cotton, |cotton| match grain.finger {
-        Some(corners) => glove(cotton, elbow, palm, (side, 0.0), corners, grain.ball),
+        Some(corners) => glove(cotton, elbow, palm, (side, Fingers::Bent(0.0)), corners, grain.ball),
         None => mitten(cotton, elbow, palm),
     });
 }
 
-/// A glove alone, at the end of an arm that hangs from the origin to `palm`, with its fingers bent by `curl`.
-pub(in crate::zones::guests::model) fn hand(cotton: &mut Parts, palm: Vec3, side: f32, curl: f32) {
+/// A glove alone, at the end of an arm that hangs from the origin to `palm`, with its fingers as they are to be.
+pub(in crate::zones::guests::model) fn hand(cotton: &mut Parts, palm: Vec3, side: f32, fingers: Fingers) {
     cloth::GLOVE.cut(cotton, |cotton| {
-        glove(cotton, Vec3::ZERO, palm, (side, curl), 6, (6, 9));
+        glove(cotton, Vec3::ZERO, palm, (side, fingers), 6, (6, 9));
     });
 }
 
@@ -132,7 +141,7 @@ fn mitten(cotton: &mut Parts, elbow: Vec3, palm: Vec3) {
 }
 
 /// A glove at the end of an arm that comes from `elbow`, with its middle at `palm`.
-fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, (side, curl): (f32, f32), corners: u32, knob: (u32, u32)) {
+fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, (side, fingers): (f32, Fingers), corners: u32, knob: (u32, u32)) {
     let way = (palm - elbow).normalize_or(Vec3::NEG_Y);
     let out = (Vec3::X - way * way.x).normalize_or(Vec3::Z);
     let palmar = out.cross(-way);
@@ -150,10 +159,23 @@ fn glove(cotton: &mut Parts, elbow: Vec3, palm: Vec3, (side, curl): (f32, f32), 
             Mat4::from_scale_rotation_translation(Vec3::new(0.043, 0.052, 0.021), turn, palm),
         );
     let small = (4, corners);
+    let curl = match fingers {
+        Fingers::Bent(by) => by,
+        Fingers::Pointing => 1.35,
+    };
     for finger in 0..4_u8 {
         let x = -0.03 + 0.02 * f32::from(finger);
         let long = [0.062, 0.074, 0.071, 0.054][usize::from(finger)];
         let root = palm + out * x + way * 0.034;
+        // The first is beside the thumb. It is straight, and a little stouter than it would be: it is to be seen from
+        // across a square.
+        let points = fingers == Fingers::Pointing && usize::from(finger) == if side > 0.0 { 0 } else { 3 };
+        if points {
+            let tip = root + way * 0.092;
+            cotton.rod(root - way * 0.01, tip, 0.0135, corners);
+            bead(cotton, 0.0135, tip, small);
+            continue;
+        }
         // A little bent, as a hand is that holds nothing.
         let bent = |by: f32| way * (by * curl).cos() + palmar * (by * curl).sin();
         let knuckle = root + bent(0.75) * long * 0.55 + palmar * 0.006;

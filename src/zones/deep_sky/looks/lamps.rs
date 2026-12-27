@@ -14,8 +14,8 @@ const BULB: u32 = 0xffcf9c;
 const STAR: u32 = 0xffac50;
 
 /// How strong a star is in its place, let go, in a hand, in the sea, there in its place, and
-/// in the net.
-const STARS: (f32, f32, f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0, 1.3, 22.0);
+/// in the net: no more than lets one see through the cord which of the two it is that shines.
+const STARS: (f32, f32, f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0, 1.3, 15.0);
 
 /// How much brighter the lamps at the end of the jetty are, by night and in the sea, while she is to come there.
 const BECKONS: (f32, f32) = (20.0, 6.0);
@@ -98,7 +98,10 @@ impl Lamps {
                 _ => STARS.1,
             };
             if let Some(light) = lights.get_mut(*star) {
-                (light.position, light.intensity) = (thing.pose.position, much);
+                // Right in the middle of the net it would make its cord brighter than the star.
+                let over = if thing.netted() { 0.8 } else { 0.0 };
+                light.position = thing.pose.position + Vec3::Y * over;
+                light.intensity = much;
             }
         }
     }

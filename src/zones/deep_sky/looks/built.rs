@@ -10,7 +10,7 @@ use relic::prelude::*;
 
 use self::shore::{balloon_stand, beach, jetty, lookout, view};
 use super::super::plan::{
-    BENCH_LAMP, BOARD, BOARD_FROM, BOARD_HALF, ISLANDS, LAMP, LAMP_TOP, LAWN, TOWER,
+    BENCH_LAMP, BOARD, BOARD_FROM, BOARD_HALF, ISLANDS, LAMP, LAMP_TOP, LAWN, SCOPE, TOWER,
 };
 use crate::assets::{TexKind, register};
 use crate::interact::kit::{Parts, plain};
@@ -31,18 +31,27 @@ struct Pile {
     bulbs: Parts,
     rope: Parts,
     sand: Parts,
+    /// The telescope, about what it turns on, along `Y`.
+    scope: Parts,
     /// Balloons, in three colours.
     rubber: [Parts; 3],
 }
 
 const UP: Quat = Quat::IDENTITY;
 
-/// Adds it all. Returns the lamp that still burns: where, and how strong it is on what is near.
+/// What of it something is done with.
+pub struct Built {
+    /// The lamp that still burns: where, and how strong it is on what is near.
+    pub lamp: (Vec3, f32),
+    pub telescope: NodeId,
+}
+
+/// Adds it all.
 pub fn add(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
     colliders: &mut Vec<Collider>,
-) -> BuildResult<(Vec3, f32)> {
+) -> BuildResult<Built> {
     let mut pile = Pile {
         iron: Parts::new(),
         steel: Parts::new(),
@@ -56,6 +65,7 @@ pub fn add(
         bulbs: Parts::new(),
         rope: Parts::new(),
         sand: Parts::new(),
+        scope: Parts::new(),
         rubber: std::array::from_fn(|_| Parts::new()),
     };
     lamp_post(&mut pile, colliders);
@@ -88,6 +98,9 @@ pub fn add(
     // Tight and smooth, with a light in it from the other side.
     let rubber = |hex: u32| plain(hex, 0.24, 0.0).with_translucency(0.35, hex);
     let [red, white, blue] = pile.rubber;
+    let mut tube = Mesh::new(Geometry::custom(pile.scope.mesh()), brass);
+    tube.transform = Transform::from_translation(SCOPE);
+    let telescope = scene.add(tube.with_name("telescope"));
     let sets = [
         (
             "lamp-iron",
@@ -116,7 +129,10 @@ pub fn add(
     for (name, parts, look) in sets {
         scene.add(Mesh::new(Geometry::custom(parts.mesh()), look).with_name(name));
     }
-    Ok((lamp, 0.8))
+    Ok(Built {
+        lamp: (lamp, 0.8),
+        telescope,
+    })
 }
 
 /// Cast iron, tall, with a cradle on top in which the star sits instead of a lantern.

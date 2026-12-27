@@ -122,8 +122,10 @@ impl Play {
                         let radius = carry::sweep_radius(half);
                         let hold = def.map_or(Quat::IDENTITY, |def| def.hold);
                         grip.cover(dt, &view, (at, out), radius, hold, runtime.props());
+                        let seen = grip.seen(view.eye, radius, half, runtime.props());
                         if let Some(state) = runtime.items.get_mut(item) {
                             state.pose = grip.pose();
+                            state.shown = Some(seen);
                         }
                     }
                     Cover::Covers => {
@@ -147,16 +149,13 @@ impl Play {
                     let bulky = (gameplay.film.as_ref())
                         .filter(|_| def.nature.ball)
                         .map_or(0.0, |set| set.bulky);
-                    grip.step(
-                        dt,
-                        &view,
-                        carry::sweep_radius(def.half) + bulky,
-                        def.hold,
-                        runtime.props(),
-                    );
-                }
-                if let Some(state) = runtime.items.get_mut(item) {
-                    state.pose = grip.pose();
+                    let radius = carry::sweep_radius(def.half) + bulky;
+                    grip.step(dt, &view, radius, def.hold, runtime.props());
+                    let seen = grip.seen(view.eye, radius, def.half, runtime.props());
+                    if let Some(state) = runtime.items.get_mut(item) {
+                        state.pose = grip.pose();
+                        state.shown = Some(seen);
+                    }
                 }
                 let fits = |socket: usize| {
                     gameplay.sockets.get(socket).filter(|s| {
@@ -462,7 +461,11 @@ impl Play {
                 .unwrap_or_else(|| puzzle.objective(&gameplay.puzzle, stuck)),
         };
         let acts = runtime.film.as_ref().map(|film| &film.acts);
-        self.hints.step(dt, acts.and_then(|acts| acts.hints), acts.is_some_and(|acts| acts.unoffered));
+        self.hints.step(
+            dt,
+            acts.and_then(|acts| acts.hints),
+            acts.is_some_and(|acts| acts.unoffered),
+        );
         self.hud.hint = self.hints.line();
         self.hud.reticle = true;
         let then = self.signals.then;

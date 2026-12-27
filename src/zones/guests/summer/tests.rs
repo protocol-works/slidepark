@@ -133,6 +133,34 @@ fn a_whole_queue_is_drawn_with_one_mesh_for_each_piece_of_clothing() {
     assert!(triangles < 60_000, "{triangles} triangles of clothes");
 }
 
+/// Whoever points has a finger out, and no open hand beside it: one mesh takes the place of the other.
+#[test]
+fn whoever_points_does_it_with_a_finger() {
+    let gloves = Outfit::new(
+        Top::Blouson { cloth: 0xf2b8c4, trim: 0x9fd8c8 },
+        Bottom::Trousers(0x4a6a92),
+    )
+    .gloves(0xffffff);
+    let staff = Outfit::new(Top::Uniform(0x2a3350), Bottom::Trousers(0x2a3350));
+    for wears in [gloves, staff] {
+        let mut scene = Scene::new();
+        let all = Holiday::new(&mut scene, &[wears]);
+        let nodes: Vec<_> = all.nodes().collect();
+        let mut drawn = |act: Act| {
+            let mut guest = Casual::new(Vec3::ZERO, 0.0, Bearing::Standing);
+            guest.act(act);
+            wait(&mut guest, 1.0);
+            all.draw(&mut scene, |_| Some(guest));
+            nodes.iter().map(|node| shown(&scene, *node)).collect::<Vec<_>>()
+        };
+        let (hangs, points) = (drawn(Act::Hang), drawn(Act::Point(Vec3::new(0.0, 1.5, -6.0))));
+        let count = |all: &[bool]| all.iter().filter(|one| **one).count();
+        assert_eq!(count(&hangs), count(&points), "{wears:?}");
+        let other = hangs.iter().zip(&points).filter(|(a, b)| a != b).count();
+        assert_eq!(other, 2, "{wears:?}");
+    }
+}
+
 /// Writes portraits of the clothes from a metre and a half to `out/studio`: standing, seated and
 /// with an arm raised, one of each cloth. `cargo test studio -- --ignored`
 #[test]

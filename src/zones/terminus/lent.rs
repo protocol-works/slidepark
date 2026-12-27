@@ -273,7 +273,7 @@ impl Terminus {
                 }
                 Slab::Loose | Slab::Hangs(_) | Slab::Set(_) => {}
             }
-            let deck = LEAP.len() + n;
+            let deck = super::bodies::VISITS + LEAP.len() + n;
             let still = facts.year == Year::Beside;
             let floor = match self.slabs[n] {
                 Slab::Hangs(at) => still.then_some(at),

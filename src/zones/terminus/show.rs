@@ -92,18 +92,26 @@ pub fn lamps() -> Vec<(PointLight, u8)> {
         3,
     ));
     // What the rooms behind the arches throw on the setts.
-    for (k, (hex, bright)) in [(0x4cc8e8, 9.0), (0xff9a48, 6.0), (0xffe6cc, 8.0)]
-        .into_iter()
-        .enumerate()
-    {
-        let at = plan::arch(k) + plan::THROUGH[k] * 0.9 + Vec3::Y * 4.4;
-        lamps.push((PointLight::new(at, hex, bright, 13.0), 0));
-    }
+    lamps.extend((0..3).map(|k| (room(k), 0)));
     lamps
+}
+
+/// The light of the room behind arch `k`; that of the second is the film's.
+fn room(k: usize) -> PointLight {
+    let (hex, bright) = [(0x4cc8e8, 9.0), (0xff9a48, 6.0), (0xffe6cc, 8.0)][k % 3];
+    let at = plan::arch(k) + plan::THROUGH[k] * 0.9 + Vec3::Y * 4.4;
+    PointLight::new(at, hex, bright, 13.0)
 }
 
 /// How much of its light the film throws on the setts before it is its turn, and once it has run.
 const FILM: (f32, f32) = (0.35, 0.0);
+/// On the last night the same light hangs under the panes over the one who holds up her hand: where, in what colour, how
+/// bright and how far it reaches.
+fn over_her() -> PointLight {
+    let at = super::people::STANDS + Vec3::new(-0.5, 3.5, -1.5);
+    PointLight::new(at, 0xffd8a8, 26.0, 5.5)
+}
+
 /// How bright the light is that is left on in the slide behind the basket, for as long as that is the way out.
 const BORE: f32 = 16.0;
 
@@ -234,6 +242,16 @@ impl Show {
                 };
                 light.intensity = bright * burns * there * used;
             }
+        }
+        if let Some(light) = scene.point_lights_mut().get_mut(self.film) {
+            let (own, hers) = (room(1), over_her());
+            let (bright, last) = (light.intensity, now.lit > 2);
+            *light = if last { hers } else { own };
+            light.intensity = if last {
+                hers.intensity * ease((now.here - 5.0) / 5.0)
+            } else {
+                bright
+            };
         }
         let (lantern, bright) = self.lantern;
         if let Some(light) = scene.point_lights_mut().get_mut(lantern) {

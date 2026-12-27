@@ -26,7 +26,7 @@ pub fn on_the_wall() -> Transform {
 /// Everybody.
 pub struct Cast {
     crowd: Holiday,
-    roles: Vec<Role>,
+    roles: &'static [Role],
     here: Vec<Casual>,
     /// Those on the wall of the tower: up is out of it for them.
     lies: NodeId,
@@ -228,6 +228,12 @@ impl Cast {
     }
 }
 
+/// How far whoever points at something is turned to the left of it, in radians.
+const SIDEWAYS: f32 = 0.7;
+/// How far to either side she reaches who waves, in metres, though her arm does not get there before it turns round, and
+/// how fast, in radians a second.
+const WAVES: (f32, f32) = (0.27, 5.6);
+
 /// When what somebody has in the air is at its best, if they have.
 fn best(part: Part) -> Option<f32> {
     match part {
@@ -370,7 +376,8 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
         ),
         Part::Again => {
             let palm = super::people::PALMS[usize::from(now.lit > 2)];
-            let near = now.eye.distance(palm) < 4.6;
+            let far = now.eye.distance(palm);
+            let near = far < 4.6;
             // On the last visit it is up until somebody has clapped it.
             let shown = now.lit > 2;
             if now.clapped < 2.4 {
@@ -383,12 +390,21 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
                 let up = plan::TOWER + Vec3::Y * plan::HATCH;
                 (Some(up), Act::Point(up))
             } else if near || shown {
-                // An open hand, up and close to its sleeve. It moves, as one does that is waiting.
+                // An open hand, up and close to its sleeve. It moves, as one does that is waiting. On the last visit
+                // she waves with the whole of her arm, until somebody is there to clap it.
+                let (wide, fast) = if shown {
+                    (
+                        0.05 + WAVES.0 * super::state::ease((far - 2.0) / 2.0),
+                        WAVES.1,
+                    )
+                } else {
+                    (0.06, 2.5)
+                };
                 let across = (now.eye - palm)
                     .with_y(0.0)
                     .normalize_or(Vec3::Z)
                     .cross(Vec3::Y);
-                let at = palm + across * 0.06 * (time * 2.5).sin();
+                let at = palm + across * wide * (time * fast).sin();
                 (Some(now.eye), Act::Take { left: false, at })
             } else {
                 // Still at it: that is how one did the stair.
@@ -397,7 +413,11 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
         }
         Part::Rings => {
             // At the rope as long as that has not been pulled, and then at what is left.
-            let next = now.clock.next();
+            let next = if now.clock.knows()[0] {
+                now.clock.next()
+            } else {
+                Some(plan::KNOT)
+            };
             let to = next.unwrap_or(plan::CLOCK + Vec3::Y * 3.0);
             if now.clock.knows()[0] {
                 guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, to));
@@ -457,15 +477,17 @@ fn act(guest: &mut Casual, role: &Role, now: &Terminus, time: f32, hangs: Hangs)
             let at = now.shows().unwrap_or(role.at);
             // They turn one after the other, and not all of them have a finger for it.
             let turned = now.clock.count() == 0 || now.clock.since() > 2.2 + whim * 1.6;
-            if turned {
-                guest.go(role.at, 0.6, crate::zone::yaw_towards(role.at, at));
-            }
-            let does = if turned && long_sleeves(&role.wears) {
-                Act::Point(at)
+            let to = crate::zone::yaw_towards(role.at, at);
+            if turned && long_sleeves(&role.wears) {
+                // Half turned away from it, or from behind one would not see the arm for the back.
+                guest.go(role.at, 0.6, to + SIDEWAYS);
+                (None, Act::Point(at))
             } else {
-                Act::Rest
-            };
-            (Some(if turned { at } else { now.eye }), does)
+                if turned {
+                    guest.go(role.at, 0.6, to);
+                }
+                (Some(if turned { at } else { now.eye }), Act::Rest)
+            }
         }
         Part::Wonders => (
             Some(aloft(role.at)),

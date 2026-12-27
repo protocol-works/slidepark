@@ -15,6 +15,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   late. Once the padlock is open the water comes back by itself, and the line stays at "The slide is open." No keys fly
   about but the one that is meant. Nobody gets into the awning, no dots of light lie under the cutting table, and no
   black crescents on the lawn.
+- The Deep Sky: a star let go of while the goggles still turn counts for the side one turns to, and flies home.
+- The Deep Sky: "There it goes, home to her" comes when the star has left the hand, and not before.
+- The Deep Sky: the telescope on the picnic island can be turned; it swings to a missing star and a beam shows where.
+- The Deep Sky: by night a thin gold thread stands over each fallen star, and the objective says that one of them fell
+  down through the cloud.
+- The Deep Sky: everybody has a line to be read, and the one with the net and the net itself say what it is for and
+  whether something is in it. A star in the net no longer outshines the net.
+- The Deep Sky: an empty place is only spoken of where it can be seen from.
+- The Deep Sky: what a star leaves behind by night is gold dust; bubbles belong to the sea.
+- The Deep Sky: the moon stands far behind the whale and shines through her as no more than a glow.
+- The last visit to Terminus: the girl stands near the middle in a light of her own, clear of the tower, and waves until
+  her hand is clapped; the first hint names her.
+- Whoever points in 1988 points with a finger. On the last visit to Terminus the bathers do it half turned, so that the
+  arm is to be seen from behind as well, and point at the girl before anything else.
+- Everybody at Terminus has a line to be read by whoever looks at them, and nobody can be walked through.
+- Nobody at Terminus holds out an open cuff: whoever does something with a sleeve has a glove in it.
+- What one carries stays in the picture close to a wall and in the water, in every room.
+- Terminus, second visit: the outlines of the two missing steps show as soon as the stair stands.
+- Terminus, first visit: the rope is offered from three metres off, and the pole comes down before the eyes of whoever
+  pulls at it.
 - The depot of the last lap after a third player, who got out. One gets into the late tram at either end: both doors
   on that side open, and before each of them hang steps that go round, so that one gets up them from ahead and from
   both sides. The conductor stands between the doors, waves, and points to the nearer one. He gets in at the front,

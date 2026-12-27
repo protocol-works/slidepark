@@ -4,9 +4,12 @@
 //! A thing falls the way things fall on whichever side of the diamond one is, in a hand or out of it: what hangs in
 //! dry air pulls upwards as soon as the goggles are switched, and hangs again when they are switched back.
 
+mod opens;
+
 use relic::prelude::*;
 
 use super::ball::Afloat;
+use super::bodies::VISITS;
 use super::double::Hangs;
 use super::jelly::JELLIES;
 use super::lent::{Lies, Slab};
@@ -19,6 +22,7 @@ use super::thirds::Thirds;
 use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
 use crate::interact::spec::Pose3;
 use crate::player::Footing;
+pub use opens::{Leaf, Pole};
 
 /// The loose things, by index.
 pub const RING: usize = 0;
@@ -76,61 +80,9 @@ pub const STAIR: u32 = TOWER + TOWER_PARTS;
 pub const LINE: u32 = STAIR + STEPS as u32;
 
 /// The floor that moves which is none: what keeps everybody off the lid of the second mouth. It is one of those
-/// because there is no wall left to be had ([`LINE`] is the last there can be).
-pub const SHUTS: usize = 8;
-
-/// The trolley pole and what it has caught.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Pole {
-    /// It points at the sky, and something glints up there.
-    #[default]
-    Up,
-    /// The rope was pulled: it has been coming down for so many seconds.
-    Falls(f32),
-    /// What it caught comes to whoever looks at it, and has done so for so many seconds.
-    Gives(f32),
-    /// It has nothing any more.
-    Bare,
-}
-
-/// Something that opens once.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Leaf {
-    #[default]
-    Shut,
-    /// For so many seconds.
-    Opens(f32),
-    Open,
-}
-
-impl Leaf {
-    /// How far it is open after opening for `seconds`, eased.
-    pub fn open(self, seconds: f32) -> f32 {
-        match self {
-            Self::Shut => 0.0,
-            Self::Opens(t) => ease(t / seconds),
-            Self::Open => 1.0,
-        }
-    }
-
-    /// Whether it is not shut any more.
-    pub fn is_open(self) -> bool {
-        self != Self::Shut
-    }
-
-    /// Moves on. Returns whether it has just come to rest.
-    pub fn step(&mut self, dt: f32, seconds: f32) -> bool {
-        let Self::Opens(t) = self else {
-            return false;
-        };
-        *t += dt;
-        let there = *t >= seconds;
-        if there {
-            *self = Self::Open;
-        }
-        there
-    }
-}
+/// because there is no wall left to be had ([`LINE`] is the last there can be). Before it come everybody who waits
+/// ([`super::bodies`]), the steps that leap and the two that are lent.
+pub const SHUTS: usize = VISITS + stair::LEAP.len() + 2;
 
 /// Seconds the pole takes to come down and hang still, the diamond to reach the goggles, the basket to
 /// lift, and the hatch to open.
@@ -205,6 +157,8 @@ pub struct Terminus {
     pub potted: bool,
     /// Whether the tower, the clock and the mended stair are there, and nobody was in their way.
     pub stands: [bool; 3],
+    /// Whether everybody is there to be bumped into.
+    pub(super) solid: bool,
     /// What the great clock has heard.
     pub clock: Thirds,
     /// Seconds since the lid of the slide one comes by was let go.
@@ -266,6 +220,7 @@ impl Default for Terminus {
             strains: 0.0,
             potted: true,
             stands: [false; 3],
+            solid: false,
             clock: Thirds::default(),
             // Nobody has come by slide yet.
             capped: Some(60.0),
@@ -594,9 +549,11 @@ impl Machine for Terminus {
             let there = stair && self.stair == Stair::Mended || k + 1 == STEPS;
             acts.barrier(STAIR + k as u32, !there);
         }
+        self.bumps(acts);
         super::heard::heard(self, was, dt, acts);
         self.tells(acts);
         self.answers(acts);
+        self.talks(acts);
         self.fresh = false;
     }
 }

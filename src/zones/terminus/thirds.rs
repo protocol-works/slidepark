@@ -122,10 +122,16 @@ impl Thirds {
         self.count() == SOUNDS && self.since() > HEARS + TURNS
     }
 
-    /// The first of the sounds it has not heard, and where that is made.
+    /// Where the next of the sounds is made that it has not heard. The hand comes first: at the rope the conductor
+    /// stands, the child holds its ball out to the board, and nothing but the bathers says which hand is meant.
     pub fn next(&self) -> Option<Vec3> {
-        let at = [plan::KNOT, super::shelter::BOARD, super::people::PALMS[1]];
-        (self.heard.iter().zip(at)).find_map(|(heard, at)| heard.is_none().then_some(at))
+        let at = [
+            (2, super::people::PALMS[1]),
+            (1, super::shelter::BOARD),
+            (0, plan::KNOT),
+        ];
+        at.into_iter()
+            .find_map(|(k, at)| self.heard[k].is_none().then_some(at))
     }
 }
 

@@ -15,6 +15,9 @@ const TUGS: f32 = 0.16;
 /// Seconds from one time the swell lifts the basket to the next, how long it takes, and how far it gets.
 const STIRS: (f32, f32, f32) = (4.7, 1.7, 0.034);
 
+/// Seconds the pole takes to drop: long enough to be seen on its way.
+const DROPS: f32 = 1.15;
+
 /// Seconds from one knock of the knot against the tram to the next.
 const KNOCKS: f32 = 7.39;
 
@@ -28,10 +31,10 @@ impl Terminus {
             Pole::Gives(_) | Pole::Bare => (FALLS + 9.0, 0.0),
         };
         // It drops, catches on its spring and dies down.
-        let k = if t < 0.9 {
-            (t / 0.9) * (t / 0.9)
+        let k = if t < DROPS {
+            (t / DROPS) * (t / DROPS)
         } else {
-            1.0 - 0.13 * (-(t - 0.9) * 2.6).exp() * ((t - 0.9) * 7.0).sin()
+            1.0 - 0.13 * (-(t - DROPS) * 2.6).exp() * ((t - DROPS) * 7.0).sin()
         };
         // It gives to whoever pulls at its rope.
         let k = k.max(self.tug.gives());

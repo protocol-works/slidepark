@@ -22,6 +22,8 @@ impl ZoneRuntime {
                 (Place::Riding, Some(carrier)) => carrier.by.borrow().seat(),
                 _ => state.pose,
             };
+            let (at, size) =
+                (state.shown.filter(|_| state.is_held())).unwrap_or((pose.position, 1.0));
             if let Some(film) = &self.film {
                 let there = self.there(index) || film.traces.flickers(index);
                 for part in &item.parts {
@@ -32,8 +34,9 @@ impl ZoneRuntime {
             }
             for part in &item.parts {
                 if let Some(transform) = scene.transform_mut(*part) {
-                    transform.position = pose.position;
+                    transform.position = at;
                     transform.rotation = pose.rotation;
+                    transform.scale = Vec3::splat(size);
                 }
             }
         }

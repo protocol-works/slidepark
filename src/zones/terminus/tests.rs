@@ -1,5 +1,6 @@
 //! Terminus played in the game itself, by the script and off it.
 
+mod guests;
 mod later;
 mod naive;
 mod players;

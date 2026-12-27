@@ -123,6 +123,35 @@ pub const BOARD_FROM: f32 = 2.6;
 /// Half its width.
 pub const BOARD_HALF: f32 = 0.3;
 
+/// What the telescope turns about, on its post on the lookout.
+pub const SCOPE: Vec3 = Vec3::new(-11.7, 2.5, 2.7);
+
+/// Where the one with the pebble stands on the lawn, and the one with the net on their rock.
+pub const SHOWS: Vec3 = Vec3::new(3.3, 0.0, 16.2);
+pub const CATCHES: Vec3 = Vec3::new(14.15, 0.8, 17.05);
+/// How many swim in a ring, the middle of it, and how wide it is.
+pub const RING: usize = 6;
+pub const RING_MIDDLE: Vec3 = Vec3::new(9.6, 5.2, 15.2);
+pub const RING_WIDE: f32 = 2.3;
+
+/// Where number `k` of those six waits for the diving board by night.
+pub fn queue(k: usize) -> Vec3 {
+    let k = k as f32;
+    ISLANDS[TOWER].at + Vec3::new(1.5 + 0.35 * (k * 0.9).sin(), 0.0, 0.6 - 0.72 * k + 1.4)
+}
+
+/// Where the hand is of the one who hangs on a parasol, `k` of the way down: from behind her back, round her head
+/// and down into the cloud.
+pub fn floats(k: f32) -> Vec3 {
+    let a = -2.5 + 1.9 * k;
+    let stand = ISLANDS[STAND].at;
+    Vec3::new(
+        stand.x + 13.5 * (a + 0.6).cos(),
+        33.0 - 45.0 * k,
+        stand.z + 8.0 + 15.0 * a.sin().min(0.4),
+    )
+}
+
 /// The hole in the beach that the sand runs into.
 pub const FUNNEL: Vec3 = Vec3::new(-8.1, 28.6, -14.0);
 /// Half its width.

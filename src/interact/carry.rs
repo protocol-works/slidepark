@@ -6,6 +6,9 @@
 //! swept sphere keeps it on the player's side of walls and floors: the hold shortens rather
 //! than letting the item clip. Letting go turns it back into a rigid body with the speed it
 //! had in the hand.
+//!
+//! The picture shows it at arm's length all the same: where there is no room for that it is drawn
+//! nearer and as much smaller, which looks the same from the eye and is in no wall ([`Grip::seen`]).
 
 use relic::physics::{PhysicsWorld, SpringVec3};
 use relic::prelude::*;
@@ -40,6 +43,9 @@ const DROP_SPEED: f32 = 0.6;
 const THROW_SPEED: f32 = 5.5;
 /// The fastest an item may leave the hand, whatever the spring was doing.
 const MAX_RELEASE_SPEED: f32 = 7.5;
+/// The smallest something in the hand is drawn, and how often the room for it is measured.
+const LEAST: f32 = 0.12;
+const MEASURES: usize = 6;
 /// Largest sphere used to keep a carried item out of walls.
 const MAX_SWEEP_RADIUS: f32 = 0.26;
 
@@ -62,6 +68,8 @@ pub struct HoldView {
 #[derive(Clone, Copy, Debug)]
 pub struct Grip {
     spring: SpringVec3,
+    /// Where it would be if nothing were in the way.
+    free: SpringVec3,
     rotation: Quat,
 }
 
@@ -197,6 +205,7 @@ impl Grip {
     pub fn take(from: Pose3) -> Self {
         Self {
             spring: SpringVec3::critical(from.position, STIFFNESS),
+            free: SpringVec3::critical(from.position, STIFFNESS),
             rotation: from.rotation,
         }
     }
@@ -204,6 +213,32 @@ impl Grip {
     /// Where the item is.
     pub fn pose(&self) -> Pose3 {
         Pose3::new(self.spring.value, self.rotation)
+    }
+
+    /// Where the item is to be drawn for the eye at `eye`, and how large: `1.0` where there is room for it, and
+    /// otherwise as much nearer to the eye as it is smaller. `half` is what it reaches from its middle.
+    pub fn seen(&self, eye: Vec3, radius: f32, half: Vec3, world: &PhysicsWorld) -> (Vec3, f32) {
+        let out = self.free.value - eye;
+        let far = out.length();
+        if far < 1e-3 {
+            return (self.free.value, 1.0);
+        }
+        let radius = radius.min(MAX_SWEEP_RADIUS);
+        // Something long reaches further than the sphere that stands in for it.
+        let long = far + (half.length() - radius).max(0.0);
+        let room = |size: f32| {
+            let hit = world.sweep_sphere(eye, radius * size, out, long, None);
+            hit.map_or(1.0, |hit| (hit.distance - 0.01).max(0.0) / long)
+        };
+        // The smaller it is the further it gets, so half way between the two is always nearer to what fits.
+        let mut size = room(1.0);
+        if size < 1.0 {
+            for _ in 0..MEASURES {
+                size = 0.5 * (size + room(size.max(0.01)).min(1.0));
+            }
+        }
+        let size = size.max(LEAST);
+        (eye + out * size, size)
     }
 
     /// Advances the hold by `dt`. `radius` is the item's [`sweep_radius`], `hold` its carried
@@ -249,6 +284,9 @@ impl Grip {
 
     /// Pulls the item towards `to`, on the player's side of whatever is in `world`.
     fn follow(&mut self, dt: f32, view: &HoldView, to: Vec3, radius: f32, world: &PhysicsWorld) {
+        self.free.set_target(to);
+        self.free.value += view.velocity * (dt * FOLLOW);
+        self.free.step(dt);
         // The sweep starts at the chest side of the eye, so a low item is not cut off by the
         // sphere scraping the player's own sight line along a table edge.
         let (mut target, wall) = reachable(world, view.eye, to, radius);
@@ -365,6 +403,51 @@ mod tests {
                 to.z - MAX_SWEEP_RADIUS > -near - 0.02,
                 "{to} is in the wall"
             );
+        }
+    }
+
+    /// However near a wall one stands, what is held is drawn in the same corner of the picture and just as large, and
+    /// no part of it is in the wall.
+    #[test]
+    fn what_is_held_is_drawn_before_a_wall_as_anywhere() {
+        let world = room();
+        for half in [
+            Vec3::splat(0.1),
+            Vec3::splat(0.24),
+            Vec3::new(0.28, 0.065, 0.65),
+        ] {
+            let radius = sweep_radius(half);
+            for (near, turned) in [
+                (0.31_f32, 0.0_f32),
+                (0.31, -0.9),
+                (0.5, 0.5),
+                (0.9, 0.0),
+                (4.0, 0.0),
+            ] {
+                let v = view(Vec3::new(0.0, 1.62, -3.0 + near), turned, 0.0, Vec3::ZERO);
+                let mut grip = Grip::take(Pose3::new(v.eye - Vec3::Y * 0.8, Quat::IDENTITY));
+                for _ in 0..240 {
+                    grip.step(DT, &v, radius, Quat::IDENTITY, &world);
+                }
+                let (at, size) = grip.seen(v.eye, radius, half, &world);
+                let (own, free) = (at - v.eye, anchor(&v, radius) - v.eye);
+                assert!(
+                    own.normalize().dot(free.normalize()) > 0.9999,
+                    "{own} at {near}"
+                );
+                assert!(
+                    (own.length() / free.length() - size).abs() < 0.01,
+                    "as large as ever"
+                );
+                assert!(
+                    at.z - radius * size > -3.0 - 0.005,
+                    "{at} is in the wall at {near}"
+                );
+                assert!(
+                    size > 0.15 && (near < 3.0 || size == 1.0),
+                    "{size} at {near}"
+                );
+            }
         }
     }
 

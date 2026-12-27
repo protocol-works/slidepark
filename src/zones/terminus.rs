@@ -12,12 +12,13 @@
 //! `people.rs` and `cast.rs` the guests, `stills.rs` what they have in the air when time stands still, `drips.rs` the water round about, `leans.rs` what hangs
 //! towards the tower, and `props.rs` what can be taken and used. `third.rs` and `thirds.rs` are the rules
 //! of the last two visits, `hands.rs`, `lent.rs`, `ball.rs` and `rope.rs` say what becomes of what somebody takes, and `tells.rs` has every word that is said
-//! about any of it. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
+//! about any of it, but for what there is to be said about the guests, which is in `talk.rs`. `bodies.rs` keeps the player from walking through them. The tram, the landing with its lantern and the sky are the ride's own ([`crate::links::station`]).
 
 mod apse;
 mod arches;
 mod ball;
 mod board;
+mod bodies;
 mod cast;
 mod clock;
 mod clouds;
@@ -51,6 +52,7 @@ mod signs;
 mod stair;
 mod state;
 mod stills;
+mod talk;
 mod tells;
 #[cfg(test)]
 mod tests;

@@ -195,7 +195,7 @@ pub fn floors(stair: Stair, stopped: bool, feet: Option<Vec3>, time: f32, acts: 
             Stair::Lies => true,
             Stair::Mended => false,
         };
-        acts.decks[n] = if there { off } else { GONE };
+        acts.decks[super::bodies::VISITS + n] = if there { off } else { GONE };
     }
 }
 

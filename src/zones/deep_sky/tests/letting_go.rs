@@ -206,8 +206,14 @@ fn a_wrong_try_is_answered() {
             stars[index] = wet_star(at);
             stars[index].wet = own;
             stars[index].lets_go(Vec3::ZERO, &around);
-            assert_eq!(stars[index].wrong, Some(why));
             assert!(matches!(stars[index].at, At::Loose(_)));
+            if wet {
+                // For a moment it might be that the goggles are turning: then it was meant for the night.
+                assert_eq!(stars[index].wrong, None);
+                assert!(stars[index].parts(at));
+                stars[index].wrong = Some(why);
+            }
+            assert_eq!(stars[index].wrong, Some(why));
             // It is read at once where it goes, and the hints are about that star from there on.
             let mut told = Told::Nothing;
             let said = told.step(TICK, &stars).expect("something is said");

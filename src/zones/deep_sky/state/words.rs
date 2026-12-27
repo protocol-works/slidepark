@@ -1,14 +1,13 @@
 //! What the Deep Sky tells whoever plays it: the line for the state it is in, the three that the hint key
-//! gives one after the other about the star that matters now, and what there is to say about her empty
-//! places to somebody with a star in the hand.
+//! gives one after the other about the star that matters now.
 
 use relic::prelude::*;
 
-use super::super::plan::{self, LEAVES};
+use super::super::plan;
 use super::show::Show;
 use super::thing::{At, Thing, Wrong};
 use super::{FALLING, STARS, Sky, home};
-use crate::interact::film::{Acts, Facts, Remark};
+use crate::interact::film::{Acts, Facts};
 
 type Hints = [&'static str; 3];
 
@@ -102,12 +101,21 @@ const BACK: [&str; STARS] = [
     "It sails back to the net",
 ];
 
-/// How many are missing, and where to begin.
-const MISSING: [&str; STARS + 1] = [
-    "Three of her stars are missing. They fell somewhere near.",
-    "Two of her stars are missing. They fell somewhere near.",
-    "One of her stars is missing. It fell somewhere near.",
-    "She is awake.",
+/// How many are missing, and where to begin: by how many are hers, while one of them lies under the cloud, and once
+/// that one is found.
+const MISSING: [[&str; 2]; STARS] = [
+    [
+        "Three of her stars are missing. One fell down through the cloud.",
+        "Three of her stars are missing. A gold thread hangs over each.",
+    ],
+    [
+        "Two of her stars are missing. One fell down through the cloud.",
+        "Two of her stars are missing. A gold thread hangs over each.",
+    ],
+    [
+        "One of her stars is missing. It fell down through the cloud.",
+        "One of her stars is missing. A gold thread hangs over it.",
+    ],
 ];
 
 const LEAVING: Hints = [
@@ -120,7 +128,7 @@ const LEAVING: Hints = [
 const FELL: [Hints; STARS] = [
     [
         "The star in the pedal boat went down through the cloud.",
-        "The star in the pedal boat lies on the bottom of the sea, beside the lawn, where the bubbles start.",
+        "The star in the pedal boat lies on the bottom of the sea, beside the lawn, under its gold thread.",
         "Pedal boat: in the sea (V) look down beside the lawn, go forward along the bubbles to the glow, press E.",
     ],
     [
@@ -157,6 +165,10 @@ const HEAVY: Hints = [
     "The star in your hand has to have been in the sea. That makes it light.",
     "Press V for the sea, press V again until it is night, and let go of the star with Q.",
 ];
+
+/// The line while one is in the hand, and until it has left it: in the sea, and with the sea in it by night.
+const ASLEEP_LINE: &str = "That is one of hers. She sleeps in the sea, and wakes at night.";
+const HOME_LINE: &str = "It wants up to her. Let go of it, and it flies home.";
 
 const COMES: Hints = [
     "Nothing more to do but look, and be there.",
@@ -211,8 +223,8 @@ impl Sky {
         }
         if let Some((held, _)) = self.brings() {
             return match (self.wet, self.things[held].wet) {
-                (true, _) => "That is one of hers. She sleeps in the sea, and wakes at night.",
-                (_, true) => "It wants up to her. Let go of it, and it flies home.",
+                (true, _) => ASLEEP_LINE,
+                (_, true) => HOME_LINE,
                 _ => "One of hers. Taken at night it is heavy: the sea makes it light.",
             };
         }
@@ -228,10 +240,16 @@ impl Sky {
         if stars.iter().any(Thing::leaves) {
             return "A whale, drawn in stars. She is losing some.";
         }
+        if stars.iter().any(|star| star.parts(self.eye)) {
+            return if self.wet { ASLEEP_LINE } else { HOME_LINE };
+        }
         if stars.iter().any(Thing::goes) {
             return "There it goes, home to her.";
         }
-        MISSING[self.lit().min(STARS)]
+        let sunk = stars[0].hole().is_none();
+        MISSING
+            .get(self.lit())
+            .map_or("She is awake.", |says| says[usize::from(!sunk)])
     }
 
     /// What the hint key says.
@@ -268,26 +286,8 @@ impl Sky {
         } else {
             COMING
         });
-        let (Some((held, _)), Some(_)) = (self.brings(), facts.feet) else {
-            return;
-        };
-        let (filled, berth) = (self.filled(), self.berth());
-        for leaves in LEAVES {
-            if filled[leaves.hole] {
-                continue;
-            }
-            let says = match (self.wet, self.things[held].wet) {
-                (true, _) => "She sleeps in the sea. Her places open at night",
-                (_, true) => "Let go of it, and it goes in by itself",
-                _ => "Too heavy: it has never been in the sea",
-            };
-            acts.remarks.push(Remark {
-                of: "empty place",
-                says,
-                at: berth.place(plan::hole(leaves.hole).0),
-                radius: 1.7,
-                reach: 9.0,
-            });
+        if facts.feet.is_some() {
+            self.remarks(facts.eye, acts);
         }
     }
 }

@@ -5,17 +5,19 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
-use super::super::super::plan::{BEACH, FUNNEL, ISLANDS, JETTY, LAWN, MOUTH, NET, STAND, VIEW};
+use super::super::super::plan::{
+    BEACH, FUNNEL, ISLANDS, JETTY, LAWN, MOUTH, NET, SCOPE, STAND, VIEW,
+};
 use super::super::hash;
 use super::{Pile, UP};
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
 
-/// The lookout: a brass telescope on a post that looks up at the stars overhead, a second lamp post, still
-/// alight, and a picnic table. Returns where the lamp is.
+/// The lookout: a brass telescope on a post, which can be turned, a second lamp post, still alight, and a
+/// picnic table. Returns where the lamp is.
 pub fn view(pile: &mut Pile, colliders: &mut Vec<Collider>) -> Vec3 {
     let island = ISLANDS[VIEW].at;
-    let post = island + Vec3::new(-1.7, 0.0, 1.2);
+    let post = SCOPE - Vec3::Y * 1.30;
     pile.iron.turned(
         &[
             (0.0, -0.05),
@@ -32,15 +34,17 @@ pub fn view(pile: &mut Pile, colliders: &mut Vec<Collider>) -> Vec3 {
         post,
         UP,
     );
-    let eye = post + Vec3::Y * 1.30;
-    let aim = Vec3::new(-0.30, 0.86, -0.40).normalize();
-    let turn = Quat::from_rotation_arc(Vec3::Y, aim);
-    for side in [-0.085, 0.085] {
-        let side = Vec3::new(side, 0.0, 0.0);
-        pile.brass
-            .rod(post + side + Vec3::Y * 1.05, eye + side, 0.016, 8);
-    }
-    pile.brass.turned(
+    // It turns on a knob on top of the post, any way one likes.
+    pile.brass.cone(
+        post + Vec3::Y * 1.05,
+        post + Vec3::Y * 1.27,
+        0.040,
+        0.024,
+        12,
+    );
+    let tube = &mut pile.scope;
+    tube.bead(0.062, Vec3::ZERO, UP);
+    tube.turned(
         &[
             (0.0, -0.44),
             (0.026, -0.44),
@@ -59,11 +63,11 @@ pub fn view(pile: &mut Pile, colliders: &mut Vec<Collider>) -> Vec3 {
             (0.0, 0.60),
         ],
         26,
-        eye,
-        turn,
+        Vec3::ZERO,
+        UP,
     );
-    pile.brass.ring(eye + aim * 0.10, aim, 0.068, 0.006);
-    pile.brass.ring(eye + aim * 0.46, aim, 0.068, 0.006);
+    tube.ring(Vec3::Y * 0.10, Vec3::Y, 0.068, 0.006);
+    tube.ring(Vec3::Y * 0.46, Vec3::Y, 0.068, 0.006);
     colliders.push(Collider::cuboid(
         post + Vec3::Y * 0.6,
         Vec3::new(0.3, 1.2, 0.3),

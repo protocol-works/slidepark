@@ -108,9 +108,9 @@ pub fn in_turn(sparks: &[Spark], turn: impl Fn(usize) -> f32) -> MeshData {
     })
 }
 
-/// Uniform 0 = (seconds, how much there is of it, `1.0` for bubbles and `-1.0` for dust, seconds one
+/// Uniform 0 = (seconds, how much there is of it, `1.0` for what rises and `-1.0` for what falls, seconds one
 /// lasts), 1 = (how far it goes in that, how wide it starts, how wide it ends, size), 2 = the way the
-/// thing flies, times how long its tail is.
+/// thing flies, times how long its tail is, and `1.0` for bubbles or nought for gold dust.
 const TRAIL_WGSL: &str = r#"
 struct Bit {
     @builtin(position) clip_pos: vec4<f32>,
@@ -133,18 +133,18 @@ fn vs_main(v: VertIn) -> Bit {
     let right = normalize(cross(way, vec3<f32>(0.0, 1.0, 0.0)));
     let over = cross(right, way);
     let there = step(seed.z, how.y) * smoothstep(0.0, 0.08, life) * smoothstep(1.0, 0.75, life);
-    let size = far_it.w * (0.35 + 0.65 * fract(seed.x * 17.3 + seed.y * 5.1)) * there * select(1.0, 0.55 + 0.6 * life, how.z > 0.0);
+    let size = far_it.w * (0.35 + 0.65 * fract(seed.x * 17.3 + seed.y * 5.1)) * there * select(1.0, 0.55 + 0.6 * life, model.custom[2].w > 0.5);
     var out: Bit;
     out.clip_pos = scene.view_proj * vec4<f32>(p + (right * v.uv.x + over * v.uv.y) * size, 1.0);
     out.at = v.uv;
-    out.look = vec3<f32>(there, how.z, 0.6 + 0.4 * sin(how.x * 3.0 + round * 9.0));
+    out.look = vec3<f32>(there, model.custom[2].w, 0.6 + 0.4 * sin(how.x * 3.0 + round * 9.0));
     return out;
 }
 @fragment
 fn fs_main(in: Bit) -> @location(0) vec4<f32> {
     let r = length(in.at);
     if (r > 1.0) { discard; }
-    if (in.look.y > 0.0) {
+    if (in.look.y > 0.5) {
         // A bubble: its rim, a window in it above and the light from below.
         let rim = smoothstep(0.55, 0.93, r) * smoothstep(1.0, 0.94, r);
         let gleam = smoothstep(0.26, 0.10, length(in.at - vec2<f32>(-0.36, 0.42)));
@@ -166,6 +166,8 @@ pub struct Trail {
 /// How a [`Trail`] looks at one moment.
 #[derive(Clone, Copy, Debug)]
 pub struct Drift {
+    /// Whether it goes up, and whether it is bubbles, as there are in the sea, or gold dust.
+    pub rises: bool,
     pub bubbles: bool,
     /// How much there is of it, `0.0..=1.0`, and seconds one bit of it lasts.
     pub much: f32,
@@ -206,10 +208,10 @@ impl Trail {
             place.position = at;
         }
         if let Some(shader) = scene.shader_mut(self.node) {
-            let up = if how.bubbles { 1.0 } else { -1.0 };
+            let up = if how.rises { 1.0 } else { -1.0 };
             shader.uniforms[0] = [time, how.much, up, how.lasts];
             shader.uniforms[1] = [how.far, how.wide.0, how.wide.1, how.size];
-            shader.uniforms[2] = how.tail.extend(0.0).to_array();
+            shader.uniforms[2] = how.tail.extend(f32::from(u8::from(how.bubbles))).to_array();
         }
     }
 }

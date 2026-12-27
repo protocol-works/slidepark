@@ -16,6 +16,7 @@ use super::super::Bearing;
 use super::cloth::Piece;
 pub(in crate::zones::guests) use super::cloth::summer::Summer;
 use super::cloth::summer::{self as cloth, BLOUSON as NYLON, HEM, JERSEY};
+pub(in crate::zones::guests) use super::tailor::Fingers;
 use super::tailor::{self, Cloths, Grain};
 use super::Style;
 use crate::interact::kit::Parts;
@@ -487,10 +488,9 @@ pub(in crate::zones::guests) fn uniform() -> [Geometry; 2] {
     [done(jacket), done(cloths.cotton)]
 }
 
-/// A white glove, for either hand; `1.0` for the right one. Its fingers are bent by `curl`: hardly at `0.0`, and
-/// round what they hold at `1.0`.
-pub(in crate::zones::guests) fn glove(side: f32, curl: f32) -> Geometry {
+/// A white glove, for either hand; `1.0` for the right one.
+pub(in crate::zones::guests) fn glove(side: f32, fingers: Fingers) -> Geometry {
     let mut parts = Parts::new();
-    tailor::hand(&mut parts, Vec3::NEG_Y * super::super::ARM.1, side, curl);
+    tailor::hand(&mut parts, Vec3::NEG_Y * super::super::ARM.1, side, fingers);
     done(parts)
 }

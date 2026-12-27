@@ -2,6 +2,7 @@
 
 mod letting_go;
 mod newcomer;
+mod shown;
 
 use relic::prelude::*;
 
