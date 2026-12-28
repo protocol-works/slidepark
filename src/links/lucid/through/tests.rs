@@ -111,18 +111,21 @@ fn the_water_finds_its_own_way() {
     assert!(uneven.count() * 2 > halves.len());
 }
 
-/// Nobody sees where the tube begins: the cloud is as thick as it gets from before it is in sight until one is well within.
+/// Nobody sees where the tube begins: there is none of it before the cloud is as thick as it gets, and that thins once one is
+/// within.
 #[test]
 fn the_tube_begins_where_nothing_is_to_be_seen() {
     let air = Fog::new(0x263150, 30.0, 420.0);
     let sees = |off: f32| whitens(&air, thick(off)).far;
     for k in 0..=400 {
         let off = -39.0 + k as f32 * 0.12;
-        // Nothing comes or goes at once: at six metres a second it takes two seconds to thicken, one to thin.
+        // Nothing comes or goes at once: at six metres a second it takes a second or two to thicken, one to thin.
         assert!((thick(off + 0.1) - thick(off)).abs() < 0.04, "{off}");
     }
-    assert!((-5..=1).all(|off| sees(off as f32) < 1.0));
-    assert!(thick(-36.5) == 0.0);
+    // At its mouth one sees less than a metre, and further off never half of the way to it, from where there is any of it.
+    assert!((-2..=1).all(|off| sees(off as f32) < 1.0));
+    assert!((1..=THERE as i32).all(|before| sees(-before as f32) <= 0.5 * before as f32));
+    assert!(thick(-31.5) == 0.0);
     // Nor does the tube that comes after this one, which has no air of its own.
     let left = (1.0 - CLOSES) * rail().length() - AHEAD.0;
     assert!(thick(left) == 0.0, "it has cleared before the end: {left}");

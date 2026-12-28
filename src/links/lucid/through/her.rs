@@ -104,6 +104,39 @@ impl Her {
         self.skin(self.hole, 0.0, 0.0)
     }
 
+    /// What lies on her brow, `much` of the way up from within her, where nobody sees it.
+    pub fn lies(&self, much: f32) -> Transform {
+        let by = Vec3::new(0.98 + 0.02 * much, 0.90 + 0.10 * much, 0.90 + 0.10 * much);
+        Transform::from_translation(self.middle - self.middle * by).with_scale(by)
+    }
+
+    /// The way out of the hole.
+    pub fn up_there(&self) -> Vec3 {
+        Self::turned(body::normal(self.hole, 0.0))
+    }
+
+    /// What lies on her brow: from close by her skin there is too smooth and too near to be anybody's. A little under it,
+    /// for her skin thins out over it ([`BREATH_WGSL`](crate::zones::deep_sky::looks::whale::skins::BREATH_WGSL)). `uv` = how
+    /// far from the middle of the hole along her and round her, in half lengths and half widths of that.
+    pub fn brow(&self) -> MeshData {
+        let [hole, long, wide] = self.way_out();
+        let mut parts = Parts::new();
+        parts.sheet(72, 64, |u, v| {
+            let s = 0.004 + 0.222 * u;
+            let a = (v * 2.0 - 1.0) * 2.2;
+            // In heaps, but not where the water runs, nor at the hole.
+            let at = self.skin(s, a, 0.0);
+            let off = [(s - hole) / long, a / TAU / wide];
+            let beside = smooth(1.4, 3.2, (at.z - self.middle.z).abs())
+                * smooth(1.5, 2.8, Vec2::from(off).length());
+            let heaps = 0.6 * noise(at.x * 0.45, at.z * 0.45, 951)
+                + 0.3 * noise(at.x * 1.1 + 5.0, at.z * 1.1, 952);
+            let deep = 0.06 - 0.8 * beside * heaps + 1.6 * smooth(0.192, 0.226, s);
+            (self.skin(s, a, deep), off)
+        });
+        parts.mesh()
+    }
+
     /// Her sides: skin that bellies out between the ribs, in folds. The ride begins in her throat, which goes
     /// along with it for some metres ([`gullet::ring`]) and opens there. `uv` = how far along her, and turns round from
     /// her back.

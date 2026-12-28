@@ -305,10 +305,11 @@ fn fs_main(in: Wet) -> @location(0) vec4<f32> {
     let frays = smoothstep(0.0, 0.07, within + (lace - 0.5) * 0.16 * air);
     there *= mix(1.0, frays, air) * smoothstep(0.0, 1.6, s - bounds.w) * smoothstep(0.0, 5.0, bounds.z - s);
     // In the bank of cloud it is lost in the white of that, first what is broken of it.
-    let deep_in = smoothstep(38.0, 7.0, scene.fog_params.y) * step(0.01, scene.fog_params.y);
+    let deep_in = smoothstep(38.0, 12.0, scene.fog_params.y) * step(0.01, scene.fog_params.y);
     let pale = smoothstep(0.0, 1.0, deep_in * 1.7 - 0.55 * (1.0 - lace) - 0.35 * (1.0 - rim));
-    c = mix(c, scene.fog_color.rgb * (0.90 + 0.14 * lace), 0.92 * pale * mix(0.30, 1.0, veil(far)));
-    there = mix(there, there * smoothstep(0.0, 0.7, within + 0.2 * lace), deep_in);
+    c = mix(c, scene.fog_color.rgb * (0.90 + 0.14 * lace), 0.92 * pale * mix(0.30 + 0.45 * deep_in, 1.0, veil(far)));
+    // Its edge is the first of it to go.
+    there = mix(there, there * smoothstep(0.0, 1.0, within * 1.1 + 0.25 * (lace - 0.5)), deep_in);
     there *= 1.0 - smoothstep(0.55, 0.78, veil(far) + 0.12 * (lace - 0.5));
     if (there < 0.02) { discard; }
     return vec4<f32>(veiled(c, far), there * how.w);

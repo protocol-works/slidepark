@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The ride back to Terminus has no trough any more, neither in the whale nor outside: a stream carries the rider over the
   cloud. It finds its own way: it swells and narrows, laps up her flanks, frays into foam, runs off in drops, and is
   round where only her breath holds it. In the bank of cloud everything goes white and soft for a moment, and when that
-  thins one is already in the tube. Her mouth shuts behind whoever has gone in, and vapour lies on her brow.
+  thins one is already in the tube. Her mouth shuts behind whoever has gone in. The cloud she lies in lies on her brow, too,
+  the night comes up over the rim of her blowhole as one does, and over one's shoulder one looks back down into her.
 - The last ride has no tube at its end any more: the gilt channel sinks away into the still sea, one glides slower and
   slower towards the white door in the distance, and stands up in the shallow water before it. Behind one the valley
   lies mirrored in the sea until the morning mist has taken it.

@@ -188,12 +188,14 @@ pub struct Abroad {
 }
 
 impl Abroad {
-    /// `place` is where she is, and how large, and `hole` her blowhole, as [`skins::BREATH_WGSL`] tells it.
+    /// `place` is where she is, and how large, `hole` her blowhole, as [`skins::BREATH_WGSL`] tells it, and `into` what
+    /// [`skins::INTO_WGSL`] knows of it, with that.
     pub fn new(
         scene: &mut Scene,
         ctx: &mut BuildCtx<'_>,
         place: Transform,
         hole: [f32; 3],
+        into: &str,
     ) -> BuildResult<Self> {
         let [at, long, wide] = hole;
         let hole = format!("vec3<f32>({at:.5}, {long:.5}, {wide:.5})");
@@ -232,7 +234,7 @@ impl Abroad {
             if let Some(shader) = scene.shader_mut(node) {
                 let veiled =
                     (lost.iter()).fold(shader.wgsl.to_string(), |all, (a, b)| all.replace(a, b));
-                shader.wgsl = format!("{VEIL_WGSL}{veiled}").into();
+                shader.wgsl = format!("{into}{VEIL_WGSL}{veiled}").into();
             }
         }
         // From outside only what faces one is to be seen of her.
@@ -246,14 +248,14 @@ impl Abroad {
         Ok(Self { nodes, phase: 0.0 })
     }
 
-    pub fn show(&mut self, scene: &mut Scene, time: f32, dt: f32, there: bool) {
+    pub fn show(&mut self, scene: &mut Scene, time: f32, dt: f32, there: bool, clouded: f32) {
         self.phase = (self.phase + dt * 0.42) % (TAU * 100.0);
         for node in self.nodes {
             scene.set_visible(node, there);
             if let Some(shader) = scene.shader_mut(node) {
                 shader.uniforms[0] = [1.0, self.phase, 1.0, 0.0];
                 shader.uniforms[STROKE][1] = 0.22;
-                shader.uniforms[4] = [time, 0.45, 0.0, 0.0];
+                shader.uniforms[4] = [time, 0.45, clouded, 0.0];
             }
         }
     }

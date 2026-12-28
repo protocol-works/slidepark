@@ -5,7 +5,8 @@
 /// 0 = (how strongly the heart beats now, how far along her that is, between two ribs, seconds), 1 = her
 /// heart, 2 = her middle and how large she is, 3 = the blowhole: (how far along her, half its length and
 /// half its width in turns and lengths of her, how much light comes in). 1.w = how far she has swollen
-/// for whoever struck her ribs. 4.x = how far her mouth is open.
+/// for whoever struck her ribs. 4.x = how far her mouth is open, 5 = the middle of the hole and half its length in metres,
+/// 6 = the way out of it and half its width.
 pub const FLESH_WGSL: &str = r#"
 @vertex
 fn vs_main(v: VertIn) -> VertOut { return shown(v.pos, unpacked(v.normal_oct), v.uv); }
@@ -21,7 +22,16 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let hole = model.custom[3];
     let turn = min(in.uv.y, 1.0 - in.uv.y);
     let off = vec2<f32>((in.uv.x - hole.x) / hole.y, turn / hole.z);
-    if (dot(off, off) < 1.0) { discard; }
+    // Her throat is wider than her brow is high. Through the hole nothing of it is seen beyond the hole, and from outside
+    // nothing but what is in the hole. That is so for whoever has come to it: from her tongue its plane is under them.
+    let up = model.custom[6];
+    let mine = dot(scene.camera_pos.xyz - model.custom[5].xyz, up.xyz);
+    let its = dot(in.world_pos - model.custom[5].xyz, up.xyz);
+    let at = mix(scene.camera_pos.xyz, in.world_pos, clamp(mine / (mine - its), 0.0, 1.0)) - model.custom[5].xyz;
+    let by = vec2<f32>(length(at.xy) / model.custom[5].w, at.z / up.w);
+    let parted = its * mine < 0.0 && ((dot(by, by) < 1.0) == (mine < 0.0));
+    let there = model.custom[4].y > 0.0;
+    if (dot(off, off) < 1.0 || (there && (parted || (its > 0.0 && mine > 0.0)))) { discard; return vec4<f32>(0.0); }
     let away = in.world_pos - scene.camera_pos.xyz;
     let far = length(away);
     let v = away / max(far, 0.01);
@@ -332,6 +342,26 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let glow = (exp(-r * 4.2) * 0.42 + exp(-r * r * 34.0) * 0.25) * rays * smoothstep(1.0, 0.55, r);
     return vec4<f32>(vec3<f32>(1.0, 0.40, 0.17) * glow * much, 1.0);
 }
+"#;
+
+/// In place of [`VEIL_WGSL`](crate::zones::deep_sky::looks::sky::VEIL_WGSL) for what is outside: once one sees no further
+/// than a few metres it is as white as the air, and be it right before the eye.
+pub const LOST_WGSL: &str = r#"
+fn veil(far: f32) -> f32 {
+    let deep = scene.fog_params.y;
+    let there = smoothstep(30.0, 12.0, deep) * step(0.01, deep);
+    return there * max(clamp((far - scene.fog_params.x) / max(deep, 0.01), 0.0, 1.0), smoothstep(25.0, 6.5, deep));
+}
+fn veiled(color: vec3<f32>, far: f32) -> vec3<f32> { return mix(color, scene.fog_color.rgb, veil(far)); }
+"#;
+
+/// And for the tube: real mist, that takes the same share of what is left with every metre and ends nowhere.
+pub const THINS_WGSL: &str = r#"
+fn veil(far: f32) -> f32 {
+    let deep = scene.fog_params.y;
+    return smoothstep(30.0, 12.0, deep) * step(0.01, deep) * (1.0 - exp(-4.5 * max(far - scene.fog_params.x, 0.0) / max(deep, 0.01)));
+}
+fn veiled(color: vec3<f32>, far: f32) -> vec3<f32> { return mix(color, scene.fog_color.rgb, veil(far)); }
 "#;
 
 /// The mist that thickens about whoever goes into the bank: soft heads of it that drift past. `pos` = where one hangs, `uv` = the

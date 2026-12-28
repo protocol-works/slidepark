@@ -452,6 +452,16 @@ impl Heavens {
         self.sleeves = Some(scene.add(sleeves));
     }
 
+    /// Lays it on `mesh` as well, whose shader ends in `on` in place of its own.
+    pub fn lay(&self, scene: &mut Scene, mesh: MeshData, on: &str) -> Option<NodeId> {
+        let mut look = scene.shader_mut(self.cloud).cloned()?;
+        let wgsl = look.wgsl.replace(SHEET_WGSL, on);
+        // Under it the sheet itself is in a hollow; what lies here is a crest.
+        look.wgsl = wgsl.replace("h + pressed -", "h + pressed + 1.3 -").into();
+        look.double_sided = false;
+        Some(scene.add(unseen(Geometry::custom(mesh), look, "cloud-laid")))
+    }
+
     /// The light of one world or the other, and only what belongs to it.
     pub fn light(&mut self, scene: &mut Scene, wet: bool) {
         // Every time: a ride shows what is in its scene again before each picture.

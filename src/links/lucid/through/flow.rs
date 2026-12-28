@@ -15,6 +15,8 @@ use stream::Bed;
 const LIFTS: (f32, f32) = (8.0, 15.0);
 /// How long one piece of it is, metres: each is drawn in its turn, the furthest first.
 const PIECE: f32 = 13.0;
+/// The last of it, in metres, lies in the mist.
+const MISTY: f32 = 33.0;
 /// Drops to a metre.
 const DROPS: f32 = 44.0;
 /// Over how many metres from where they sit down the water takes notice of the rider: before that they are in the
@@ -99,7 +101,13 @@ impl Flow {
         let pieces = ends
             .map(|(from, to)| {
                 let mesh = Geometry::custom(stream::ribbon(from, to, lay));
-                let look = stream::look(from, heart, bounds);
+                let mut look = stream::look(from, heart, bounds);
+                if from > last - MISTY {
+                    // The mist about it is not cut off where it ends; and without its depth it would show its underside.
+                    look.depth_write = false;
+                    let under = ("if (below && air < 0.02)", "if (below)");
+                    look.wgsl = look.wgsl.replace(under.0, under.1).into();
+                }
                 let mesh = unseen(mesh, look, "her-water").with_frustum_culled(true);
                 (scene.add(mesh), (from, to))
             })
