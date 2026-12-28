@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   late. Once the padlock is open the water comes back by itself, and the line stays at "The slide is open." No keys fly
   about but the one that is meant. Nobody gets into the awning, no dots of light lie under the cutting table, and no
   black crescents on the lawn.
+- The Cutting Room: once the right wheel has been turned, the line says that the throw comes late until the key hangs there.
+- The Cutting Room: an amber bead on a scale over the rim of each wheel shows how far its take is from its end.
+- The Cutting Room: the wheels are named after what they wind: the dive, the gust and the throw.
+- The Cutting Room: whoever has got into the pool gets out wherever they walk at its edge, and past the first wheel.
+- The Cutting Room: the airbed glows softly from when it has come down until somebody is on it.
+- The Cutting Room: what hangs over the sun deck is told apart by colour; one is told to look round for the next step
+  behind one, and what is too high says so.
+- The Cutting Room: the line stays the task when one crosses the frame; what the goggles do there is said once.
+- The Cutting Room: the open slide takes whoever reaches out for it at once, and no longer holds its breath.
+- The Cutting Room: the lifeguard has sleeves and gloves, and no picture of the past stands in the frame or in the hall.
 - The Deep Sky: a star let go of while the goggles still turn counts for the side one turns to, and flies home.
 - The Deep Sky: "There it goes, home to her" comes when the star has left the hand, and not before.
 - The Deep Sky: the telescope on the picnic island can be turned; it swings to a missing star and a beam shows where.

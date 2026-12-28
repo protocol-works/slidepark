@@ -1,11 +1,13 @@
 //! What leads whoever is here up into the picture: how far they have got with the splash, the airbed and the gust, and
 //! what the picture shows them of the way once they have not found it by themselves.
 
+use std::f32::consts::TAU;
+
 use relic::prelude::*;
 
 use super::super::plan::{Bay, LEDGE};
 use super::super::{gust, take};
-use super::Cutting;
+use super::{Cutting, Hold};
 
 /// How long a splash stands there with nobody on it, and how long the gust hangs, before anything is said or shown.
 pub const STANDS: f32 = 15.0;
@@ -19,6 +21,8 @@ pub const LEAPS: u8 = 2;
 const LAST: usize = 3;
 /// How near to a moment the take stands there.
 pub const NEAR: f32 = 0.3;
+/// Seconds for which the glow of the airbed swells and fades again.
+const BREATH: f32 = 3.2;
 
 /// What somebody knows of the splash as a way up.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,6 +54,10 @@ pub struct Leads {
     pub leaps: u8,
     /// Whether they stand on it now.
     aboard: bool,
+    /// Which of the things that the goggles do have been said ([`super::hints`]).
+    pub told: [bool; 3],
+    /// How brightly the airbed calls for whoever has not been on it.
+    calls: f32,
     /// How much of the way it took shows, and how much of the way it will take.
     trail: f32,
     ahead: f32,
@@ -92,6 +100,9 @@ impl Cutting {
         };
         self.leads.trail = eased(self.leads.trail, trail);
         self.leads.ahead = eased(self.leads.ahead, ahead);
+        // From when it has come down until somebody is on it, or has been up.
+        let calls = down && !up && !self.leads.aboard && !matches!(self.hold, Hold::Boards(..));
+        self.leads.calls = eased(self.leads.calls, calls);
     }
 
     /// Goes by what somebody at `feet` does about the splash and the airbed.
@@ -129,6 +140,12 @@ impl Cutting {
     /// How much of the way that the airbed has come shows in the air.
     pub fn trail(&self) -> f32 {
         self.leads.trail
+    }
+
+    /// How brightly the airbed glows at `time`, `0.0..=1.0`: once it has come down, until somebody is on it. It
+    /// swells and fades as slowly as a breath.
+    pub fn calls(&self, time: f32) -> f32 {
+        self.leads.calls * (0.65 + 0.35 * (time * TAU / BREATH).sin())
     }
 
     /// How much of the way that it will take does, for whoever has let the gust hang there for long.

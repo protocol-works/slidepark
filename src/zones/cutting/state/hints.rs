@@ -6,9 +6,10 @@ use relic::prelude::*;
 
 use super::super::plan::{Bay, LEDGE, TOP};
 use super::super::{gust, take, tower};
-use super::leads::{Climb, HANGS, LEAPS, STANDS, TRIES, WAITS};
+use super::leads::{Climb, HANGS, LEAPS, NEAR, STANDS, TRIES, WAITS};
 use super::loans::Whose;
 use super::looks::Glance;
+use super::reel::moment;
 use super::{BALL, Cutting, Hold};
 
 /// How high the key can hang for somebody on the ground to reach it.
@@ -22,6 +23,8 @@ pub enum Next {
     Wheels,
     /// Down on the ground: the key is to be found.
     Key,
+    /// The same, and the right wheel has been turned, but not as far as to where somebody has it.
+    Throw,
     /// It hangs where one can reach it.
     Hangs,
     /// It has been put down somewhere.
@@ -73,6 +76,11 @@ impl Next {
             ],
             Self::Key => [
                 "The throw comes late. Wind the right wheel to its very end.",
+                "Somebody throws the key down to them from the tower. In the end it hangs on the lifeguard's chair.",
+                "Hold E on the right wheel and circle the mouse clockwise to its end. Take the key off the chair with E, with empty hands.",
+            ],
+            Self::Throw => [
+                "The bead over its rim has to get to the bar at the end.",
                 "Somebody throws the key down to them from the tower. In the end it hangs on the lifeguard's chair.",
                 "Hold E on the right wheel and circle the mouse clockwise to its end. Take the key off the chair with E, with empty hands.",
             ],
@@ -229,10 +237,42 @@ impl Cutting {
         self.below(left, has)
     }
 
-    /// The same for somebody on the ground.
+    /// Where the take of `bay` stands, or stood before somebody only looked back: what there is to do does not
+    /// change by that.
+    fn stood(&self, bay: Bay) -> Option<f32> {
+        match self.glances[bay as usize] {
+            Glance::From(to) => Some(moment(to, bay.moments())),
+            _ => self.stands(bay).then(|| self.t(bay)),
+        }
+    }
+
+    /// What the goggles do now for whoever is on the ground and does not go back with it: it runs back only to be
+    /// looked at, or not at all.
+    pub(super) fn aside(&self) -> Option<Next> {
+        let feet = self.feet?;
+        if feet.y > LEDGE - 0.3 || self.hold != Hold::Firm || self.over_bed(feet) {
+            None
+        } else if self.looks_beside && !self.beside {
+            Some(Next::Outside)
+        } else {
+            self.looks_back().then_some(Next::Looks)
+        }
+    }
+
+    /// The same as [`Self::next`] for somebody on the ground.
     fn below(&self, left: bool, has: bool) -> Next {
-        let crown = self.stands_at(Bay::Pool, take::CROWN);
-        let springs = self.stands_at(Bay::Pool, take::SPRING);
+        let stood = |bay: Bay, at: f32| self.stood(bay).is_some_and(|t| (t - at).abs() < NEAR);
+        let crown = stood(Bay::Pool, take::CROWN);
+        let springs = stood(Bay::Pool, take::SPRING);
+        let down = self.stood(Bay::Deck).is_some_and(Self::lies_at);
+        // It hangs there again as soon as nobody looks back any more.
+        let looks = matches!(self.glances[Bay::Tower as usize], Glance::From(_));
+        let key = if looks && !self.loans.key.is_kept() {
+            let key = self.stood(Bay::Tower).and_then(tower::key);
+            key.is_some_and(|key| key.position.y < REACH)
+        } else {
+            self.key_to_take().is_some()
+        };
         // Whoever has the key has to get up, and so has whoever has begun to.
         let up = has
             || match self.leads.climb {
@@ -240,22 +280,20 @@ impl Cutting {
                 Climb::Tries(_) => true,
                 Climb::Done => false,
             };
-        if self.looks_beside && !self.beside {
-            Next::Outside
-        } else if self.looks_back() {
-            Next::Looks
-        } else if left {
+        if left {
             Next::Left
-        } else if !has && self.key_to_take().is_some() {
+        } else if !has && key {
             Next::Hangs
         } else if !up {
             if self.used == [false; 3] {
                 Next::Wheels
+            } else if self.used[Bay::Tower as usize] {
+                Next::Throw
             } else {
                 Next::Key
             }
         } else {
-            match (crown, self.bed_is_down()) {
+            match (crown, down) {
                 (true, true) => Next::Rests,
                 (true, false) => Next::Splash,
                 (false, true) => Next::Airbed,
@@ -270,19 +308,32 @@ impl Cutting {
         (self.loans.key == Whose::Offered && key.y < REACH).then_some(key)
     }
 
+    /// What the goggles do, said the first time that it matters: of each of these once, and never in the place of the
+    /// line for what there is to do.
+    pub(super) fn tells(&mut self, aside: Next) -> Option<&'static str> {
+        let (index, says) = match aside {
+            Next::Looks if self.bed_has_gone() => {
+                (2, "It goes back where it came from, without us on it.")
+            }
+            Next::Looks => (1, "It all goes back where it came from."),
+            _ => (0, "It only runs back with us in the picture."),
+        };
+        let told = &mut self.leads.told[index];
+        (!std::mem::replace(told, true)).then_some(says)
+    }
+
     /// The line for what there is to do next: what it is about, and not how it is done.
     pub(super) fn says(&self, hold: bool) -> &'static str {
         let leads = &self.leads;
         match self.next {
             Next::Wheels => "The way out is up in the picture.",
             Next::Key => "The slide is chained up. The lifeguard gets the key.",
+            // Two turns are not all of it: an ice cream falls, and both arms go up for nothing yet.
+            Next::Throw => "The throw comes late. Wind the right wheel to its very end.",
             Next::Hangs => "There hangs the key, for whoever takes it.",
             Next::Left => "The key is still where we put it down.",
-            Next::Looks if self.bed_has_gone() => {
-                "It goes back where it came from, without us on it."
-            }
-            Next::Looks => "It all goes back where it came from.",
-            Next::Outside => "It only runs back with us in the picture.",
+            // These two are no task ([`Self::aside`]).
+            Next::Looks | Next::Outside => "",
             Next::Neither | Next::Splash if self.hangs_long() => {
                 "Turn the middle wheel on, and the airbed up there comes down."
             }
@@ -296,7 +347,7 @@ impl Cutting {
                 "Up to the chain on the tower, by way of the sun deck."
             }
             Next::Neither | Next::Splash => "The chain is up there, by way of the sun deck.",
-            Next::Airbed | Next::Rests => "That airbed came down from the sun deck.",
+            Next::Airbed | Next::Rests => "That airbed on the pool came down from the sun deck.",
             Next::Aboard if leads.waits > WAITS || leads.leaps >= LEAPS => {
                 "It goes back up when time runs back."
             }
@@ -411,8 +462,8 @@ mod tests {
         for (at, next) in [
             (tower::REACHED, Next::Hangs),
             (take::LONG, Next::Hangs),
-            (tower::MOMENTS[1], Next::Key),
-            (tower::MOMENTS[2], Next::Key),
+            (tower::MOMENTS[1], Next::Throw),
+            (tower::MOMENTS[2], Next::Throw),
         ] {
             let mut room = room([take::MOMENTS[0], gust::MOMENTS[0], at], FLOOR);
             room.loans.key = Whose::Offered;
@@ -425,6 +476,7 @@ mod tests {
         for next in [
             Next::Wheels,
             Next::Key,
+            Next::Throw,
             Next::Hangs,
             Next::Left,
             Next::Looks,
@@ -465,8 +517,37 @@ mod tests {
         assert_eq!(room.says(true), "This came from up there.");
         assert!(room.next.hints()[1].starts_with("Press V"));
         room.feet = Some(FLOOR);
+        let before = room.next(true);
         room.looks_beside = true;
-        assert_eq!(room.next(true), Next::Outside);
+        assert_eq!(room.aside(), Some(Next::Outside));
+        assert_eq!(room.next(true), before, "that is not what there is to do");
+        // It is said once.
+        assert!(
+            room.tells(Next::Outside)
+                .is_some_and(|says| says.contains("in the picture"))
+        );
+        assert_eq!(room.tells(Next::Outside), None);
+    }
+
+    #[test]
+    fn the_line_stays_while_somebody_only_looks_back() {
+        for (at, next) in [
+            (gust::DOWN, Next::Airbed),
+            (gust::MOMENTS[0], Next::Neither),
+        ] {
+            let mut room = room([take::MOMENTS[0], at, take::LONG], FLOOR);
+            room.loans.key = Whose::Kept;
+            assert_eq!(room.next(true), next);
+            // It is on its way back, and was there a moment ago.
+            room.glances[Bay::Deck as usize] = Glance::From(room.reels[1].turned());
+            room.reels[1] = Reel::at(at * 0.6);
+            assert_eq!(room.next(true), next, "{at}");
+        }
+        // The key as well, while nobody has it.
+        let mut room = room([take::MOMENTS[0], gust::MOMENTS[0], take::LONG], FLOOR);
+        room.glances[Bay::Tower as usize] = Glance::From(take::LONG);
+        room.reels[2] = Reel::at(5.0);
+        assert_eq!(room.next(false), Next::Hangs);
     }
 
     #[test]

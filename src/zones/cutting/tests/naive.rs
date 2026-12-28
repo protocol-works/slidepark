@@ -46,6 +46,15 @@ fn told(game: &Game, words: &str) {
     assert!(says.contains(words), "\"{says}\" and not \"{words}\"");
 }
 
+/// Whether it has said something with `words` in it a moment ago, besides that.
+fn told_once(game: &Game, words: &str) {
+    let toasts = &game.hud().toasts;
+    assert!(
+        toasts.iter().any(|toast| toast.text.contains(words)),
+        "{toasts:?}"
+    );
+}
+
 #[test]
 fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
     let bed = lies(CROWN);
@@ -58,10 +67,13 @@ fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
     // Round the table.
     play(game, walks_to(&[Vec3::new(-1.9, 0.0, 14.5), CLEAR]));
     play(game, vec![Step::Goggles, Step::Wait(2.0)]);
-    told(game, "only runs back with us in the picture");
+    told_once(game, "only runs back with us in the picture");
+    told(game, "up in the picture");
     play(game, walks_to(&[TILES[0], TILES[1]]));
     play(game, vec![Step::Wait(1.5)]);
-    told(game, "It all goes back");
+    told_once(game, "It all goes back");
+    // The line for what there is to do is the same on both sides of the frame.
+    told(game, "up in the picture");
     play(game, walks_to(&[TILES[0]]));
     play(game, vec![Step::Goggles, Step::Wait(2.5)]);
 
@@ -113,9 +125,11 @@ fn whoever_does_everything_wrong_first_is_led_up_and_gets_out() {
     play(game, walks_to(&TILES));
     play(
         game,
-        vec![Step::LookAt(bed), Step::Goggles, Step::Wait(10.0)],
+        vec![Step::LookAt(bed), Step::Goggles, Step::Wait(3.0)],
     );
-    told(game, "without us on it");
+    told_once(game, "without us on it");
+    play(game, vec![Step::Wait(7.0)]);
+    told(game, "came down from the sun deck");
     play(game, vec![Step::Goggles, Step::Wait(3.0)]);
     told(game, "came down from the sun deck");
 

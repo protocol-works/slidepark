@@ -331,14 +331,26 @@ fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
         ],
     );
     says(&game, "first step up");
+    // What hangs higher is no step from there, and is not called one.
+    play(
+        &mut game,
+        vec![
+            Step::LookAt(gust::flyer(gust::RUG, gust::GUST).position),
+            Step::Wait(0.2),
+        ],
+    );
+    says(
+        &game,
+        "Too high from here. The red airbed is the first step",
+    );
     let next = [
-        "The towel",
-        "The ring",
-        "other airbed",
-        "The chair",
-        "next towel",
-        "The parasol",
-        "jump from here",
+        "yellow towel",
+        "ring",
+        "blue airbed",
+        "chair",
+        "pink towel",
+        "parasol",
+        "jump",
     ];
     for (index, words) in next.into_iter().enumerate() {
         let top = gust::flyer(index, gust::GUST).position;
@@ -347,6 +359,15 @@ fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
         }
         play(&mut game, vec![Step::WalkTo(top), Step::Wait(0.3)]);
         says(&game, words);
+        if index == 0 {
+            // With one's back to it, too, one is told where to look.
+            let away = top * 2.0 - gust::flyer(1, gust::GUST).position;
+            play(
+                &mut game,
+                vec![Step::LookAt(away + Vec3::Y * 1.6), Step::Wait(0.1)],
+            );
+            says(&game, "Look round: the yellow towel");
+        }
     }
     let last = Vec3::new(4.75, TOP, -6.75);
     play(&mut game, vec![Step::Jump, Step::WalkTo(last)]);

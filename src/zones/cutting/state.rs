@@ -533,7 +533,9 @@ impl Machine for Cutting {
         acts.barrier(SURFACE, !self.stands(Bay::Pool) && !rides);
         for index in 0..PERCHES {
             let there = self.bears(index);
-            acts.deck(index as u32, there.is_none());
+            // Nor does it bar the way of whoever is in the pool under it.
+            let under = self.feet.is_some_and(|feet| feet.y < -0.15);
+            acts.deck(index as u32, there.is_none() || under);
             if let (Some((top, _)), Some(deck)) = (there, acts.decks.get_mut(index)) {
                 *deck = top - Vec3::Y * self.low(index);
             }

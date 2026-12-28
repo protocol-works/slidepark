@@ -24,6 +24,7 @@ use crate::zone::{Collider, Pose};
 use crate::zones::CUTTING;
 
 mod airbed;
+mod ladder;
 mod naive;
 mod open;
 mod rides;
@@ -547,8 +548,9 @@ fn the_water_and_the_open_chain_are_never_there_at_once_but_for_the_key() {
     let mut game = game();
     play(&mut game, until("water-again"));
     let at = game.item_at(KEY).expect("a key");
+    // As far out as a hand holds it over the wheel.
     assert!(
-        at.distance(game.player().feet + Vec3::Y * 1.4) < 1.0,
+        at.distance(game.player().feet + Vec3::Y * 1.4) < 1.3,
         "{at}"
     );
     let feet = play(
