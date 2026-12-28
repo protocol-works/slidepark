@@ -8,6 +8,7 @@ use relic::prelude::*;
 
 use super::bearer::Carrier;
 use super::current::Current;
+use super::film::FilmSet;
 use super::wheel::Wheel;
 use crate::puzzle::PuzzleDef;
 use crate::script::Step;
@@ -358,6 +359,8 @@ pub struct Gameplay {
     pub last_look: Option<&'static str>,
     /// What all of these do to the scene. At most one [`EffectKind::Show`] per node.
     pub effects: Vec<Effect>,
+    /// What the room has of the summer of 1936, if it is one of the third lap.
+    pub film: Option<FilmSet>,
     /// The puzzle.
     pub puzzle: PuzzleDef,
     /// Solid things the puzzle adds for good (a valve stand, a switchboard).

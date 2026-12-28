@@ -8,6 +8,7 @@ use slidepark::interact::spec::Pose3;
 
 use super::{AUTO_DETACH_DISTANCE, ortho};
 use crate::hands::flick::palm_world_pos;
+use crate::hands::mate::Mate;
 use crate::hands::motion::HapticQueue;
 use crate::hands::slot::FeedbackCue;
 use crate::hands::target::within_puzzle_envelope;
@@ -95,9 +96,45 @@ pub(super) fn begin_lever_attach(
     }
 }
 
-/// Steps [`HandState::AttachedLever`] for one frame: projects the real hand onto the lever's
-/// circular arc around `pivot`, previews the 3D scene mesh 1:1, latches at completion, and springs
-/// back cleanly if released early.
+/// How far along its travel (`0.0..=1.0`) the hand at `grip` would have the lever.
+pub(in crate::hands) fn lever_pull(
+    hand: XrHand,
+    grip: Pose3,
+    pivot: Vec3,
+    axis: Vec3,
+    angle: f32,
+    grip_offset: Vec3,
+) -> f32 {
+    let palm = palm_world_pos(hand, grip);
+    let base_planar = (grip_offset - axis * grip_offset.dot(axis)).normalize_or(ortho(axis));
+    let hand_rel = palm - pivot;
+    let hand_planar = (hand_rel - axis * hand_rel.dot(axis)).normalize_or(base_planar);
+    let sin_a = base_planar.cross(hand_planar).dot(axis);
+    let cos_a = base_planar.dot(hand_planar);
+    let hand_angle = sin_a.atan2(cos_a);
+    if angle.abs() > 1e-3 {
+        (hand_angle / angle).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Whether the lever of `owner` has been thrown since the hand took it: there is nothing left to pull.
+pub(in crate::hands) fn is_thrown(owner: LeverOwner, zone: usize, game: &Game) -> bool {
+    match owner {
+        LeverOwner::Fixture(fixture) => (game.world.zone(zone))
+            .and_then(|z| z.zone.gameplay.fixtures.get(fixture))
+            .is_some_and(|def| game.play().vr_is_step_done(zone, def.step)),
+        LeverOwner::Toy { index, start_state } => {
+            let state = game.play().vr_toy_turns(zone, index).round().rem_euclid(2.0);
+            (state > 0.5) != (start_state == 1)
+        }
+    }
+}
+
+/// Steps [`HandState::AttachedLever`] for one frame: takes the lever along its arc around `pivot` to
+/// `current_k`, as far as the hands on it have pulled it, previews the 3D scene mesh 1:1, latches at
+/// completion, and springs back cleanly if released early.
 #[expect(
     clippy::too_many_arguments,
     reason = "steps phase-valid AttachedLever fields directly without heap indirection"
@@ -111,24 +148,17 @@ pub(in crate::hands) fn step_attached_lever(
     axis: Vec3,
     angle: f32,
     grip_offset: Vec3,
+    current_k: f32,
     last_tick: i32,
     button: GrabButton,
     button_held: bool,
+    mate: Mate,
     game: &mut Game,
     haptics: &mut HapticQueue,
 ) -> (HandState, Option<FeedbackCue>) {
     let palm = palm_world_pos(hand, grip);
-    let base_planar = (grip_offset - axis * grip_offset.dot(axis)).normalize_or(ortho(axis));
-    let hand_rel = palm - pivot;
-    let hand_planar = (hand_rel - axis * hand_rel.dot(axis)).normalize_or(base_planar);
-    let sin_a = base_planar.cross(hand_planar).dot(axis);
-    let cos_a = base_planar.dot(hand_planar);
-    let hand_angle = sin_a.atan2(cos_a);
-    let current_k = if angle.abs() > 1e-3 {
-        (hand_angle / angle).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    // The other hand would show it where it has it: only the last one lets it spring back.
+    let alone = mate.pulls(owner).is_none();
 
     let mut next_tick = last_tick;
     let tick = (current_k * 6.0).round() as i32;
@@ -160,7 +190,9 @@ pub(in crate::hands) fn step_attached_lever(
                 );
             }
             if !button_held || palm.distance(handle_pos) > AUTO_DETACH_DISTANCE {
-                game.play_mut().vr_set_lever_preview(None);
+                if alone {
+                    game.play_mut().vr_set_lever_preview(None);
+                }
                 haptics.push(hand, 0.16, 0.02, 95.0);
                 return (HandState::Empty, None);
             }
@@ -193,7 +225,9 @@ pub(in crate::hands) fn step_attached_lever(
                 );
             }
             if !button_held || palm.distance(handle_pos) > AUTO_DETACH_DISTANCE {
-                game.play_mut().vr_set_lever_preview(None);
+                if alone {
+                    game.play_mut().vr_set_lever_preview(None);
+                }
                 haptics.push(hand, 0.14, 0.02, 100.0);
                 return (HandState::Empty, None);
             }

@@ -1,7 +1,8 @@
 use super::*;
 use crate::bake::BakeQuality;
+use crate::route::{Later, REELS, Route};
 use crate::vr::VrPreset;
-use crate::zones::{CINEMA, GREENHOUSE, HALL, OBSERVATORY};
+use crate::zones::{CINEMA, GREENHOUSE, HALL, HOUSE, OBSERVATORY};
 
 #[test]
 fn desired_window_stays_bounded_across_park_and_nine_mouth_hall() {
@@ -65,6 +66,67 @@ fn streaming_evicts_past_zones_and_preserves_solved_puzzle_state_on_reload() {
         game.hud().puzzles[OBSERVATORY].solved,
         "Observatory puzzle state must persist across eviction and reload"
     );
+}
+
+/// A room that is on the GPU has no pixels of its own left in main memory, and goes on.
+#[test]
+fn what_is_on_the_gpu_lets_go_of_its_pixels() {
+    let (world, mut streamer) = crisp_boot(HOUSE);
+    let mut game = Game::start_in_zone(world, HOUSE).expect("start in the picture house");
+    let size = |game: &Game| -> (usize, usize) {
+        let scene = &game.world.zone(HOUSE).expect("the house").zone.scene;
+        let full = scene.textures().iter().filter(|t| t.has_pixels());
+        (scene.textures().len(), full.count())
+    };
+    let (all, full) = size(&game);
+    assert_eq!(all, full);
+    // Nothing is on the GPU yet.
+    streamer.release_pixels(&mut game, Part::Zone(HOUSE), |_| false);
+    assert_eq!(size(&game), (all, all));
+    streamer.release_pixels(&mut game, Part::Zone(HOUSE), Texture2D::release_pixels);
+    let (still, left) = size(&game);
+    assert!(still == all && left < all / 2, "{left} of {all}");
+    // What later parts are built with is whole, and nothing is kept for the room itself.
+    let shared = streamer.join_assets.content();
+    let scene = &game.world.zone(HOUSE).expect("the house").zone.scene;
+    for texture in scene.textures() {
+        assert_eq!(shared.contains(&texture.content_id()), texture.has_pixels());
+    }
+    let dirs = streamer.keep_dirs(&game.world, &[Part::Zone(HOUSE)], &[]);
+    assert_eq!(dirs, ["links"]);
+    streamer.step(&mut game).expect("the next step");
+    game.step(0.01, &crate::input::Input::default());
+}
+
+/// On the headset the last reel is shown with nothing but the picture house in memory.
+#[test]
+fn after_the_last_reel_the_game_begins_again_in_the_observatory() {
+    let (world, mut streamer) = crisp_boot(HOUSE);
+    let mut game = Game::start_in_zone(world, HOUSE)
+        .expect("start in the picture house")
+        .at_later(Later::Summer(REELS as u8));
+    let (_, preheat) = windows_for_mode(game.mode(), game.route());
+    assert!(preheat.contains(&Part::Zone(OBSERVATORY)), "{preheat:?}");
+    game.encore();
+    game.rewind();
+    streamer
+        .ensure_zone_ready(OBSERVATORY, &mut game)
+        .expect("stream the observatory");
+    assert!(game.open_again());
+    streamer.step(&mut game).expect("evict the picture house");
+    assert_eq!(game.mode(), Mode::Walk { zone: OBSERVATORY });
+    assert_eq!(game.route(), Route::Park);
+    assert!(!game.goggles_found() && game.seen_it_all());
+    assert!(game.world.zone(HOUSE).is_none());
+    let scene = &game
+        .world
+        .zone(OBSERVATORY)
+        .expect("observatory")
+        .zone
+        .scene;
+    let ball = (scene.graph().iter()).find(|(_, node)| node.name == crate::zones::SKY_BALL);
+    let (_, ball) = ball.expect("a ball for the sky");
+    assert!(ball.transform.visible, "the ball is in the sky");
 }
 
 fn crisp_boot(zone: usize) -> (World, ZoneStreamer) {

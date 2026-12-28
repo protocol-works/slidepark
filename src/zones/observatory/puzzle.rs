@@ -68,6 +68,30 @@ pub struct Extras {
     pub grime: StandardMaterial,
 }
 
+/// The name of the ball that hangs in the sky once somebody has seen the end of the film.
+pub const SKY_BALL: &str = "sky-ball";
+
+/// Hangs that up, for the slit of the dome as it is seen from the title, and hides it.
+fn in_the_sky(scene: &mut Scene, stuff: &Stuff) {
+    let at = Pose3::new(
+        Vec3::new(-17.0, 12.6, 7.2),
+        Quat::from_euler(relic::glam::EulerRot::ZXY, 0.5, 0.45, 0.3),
+    );
+    let ball = things::beach_ball(scene, stuff, [0xc4341f, 0xd8a530], at);
+    for node in ball.parts {
+        if let Some(mut node) = scene.node_mut_by_id(node) {
+            node.set_scale(Vec3::splat(13.0));
+            node.set_cast_shadow(false);
+            node.set_name(SKY_BALL);
+        }
+        // The evening is bright out there, and this side of it is not in the sun.
+        if let Some(look) = scene.material_mut(node) {
+            look.emissive = 0.5;
+        }
+        scene.set_visible(node, false);
+    }
+}
+
 /// What lies about to be played with, what the goggles show, and the goggles themselves.
 fn loose_things(scene: &mut Scene, extras: &Extras, gameplay: &mut Gameplay) {
     let stuff = &extras.stuff;
@@ -82,6 +106,7 @@ fn loose_things(scene: &mut Scene, extras: &Extras, gameplay: &mut Gameplay) {
         at(-3.0, 1.75, -0.05, 0.6),
     );
     ball.nature.gravity = Nature::HOVERS.gravity;
+    in_the_sky(scene, stuff);
     gameplay.items.extend([
         ball,
         things::bucket(scene, stuff, at(-3.65, 0.13, -0.3, 0.9)),

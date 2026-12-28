@@ -11,21 +11,61 @@ fn sconce(glass: &mut Kit, brass: &mut Kit, at: Vec3, normal: Vec3, skew: f32) {
     let rot = Quat::from_rotation_arc(Vec3::Z, normal) * Quat::from_rotation_z(skew);
     let put = |kit: &mut Kit, c: Vec3, size: Vec3| kit.cuboid_rot(at + rot * c, size, rot);
     // Symmetrical stepped frosted-glass tiers: tall narrow inner core, mid tier, wide center bar.
-    put(glass, Vec3::new(0.0, 0.0, 0.085), Vec3::new(0.15, 0.76, 0.12));
-    put(glass, Vec3::new(0.0, 0.0, 0.095), Vec3::new(0.24, 0.52, 0.14));
-    put(glass, Vec3::new(0.0, 0.0, 0.105), Vec3::new(0.36, 0.22, 0.15));
+    put(
+        glass,
+        Vec3::new(0.0, 0.0, 0.085),
+        Vec3::new(0.15, 0.76, 0.12),
+    );
+    put(
+        glass,
+        Vec3::new(0.0, 0.0, 0.095),
+        Vec3::new(0.24, 0.52, 0.14),
+    );
+    put(
+        glass,
+        Vec3::new(0.0, 0.0, 0.105),
+        Vec3::new(0.36, 0.22, 0.15),
+    );
     // Stepped Art Deco brushed-brass backplate.
-    put(brass, Vec3::new(0.0, 0.0, 0.015), Vec3::new(0.22, 0.84, 0.028));
-    put(brass, Vec3::new(0.0, 0.0, 0.018), Vec3::new(0.32, 0.62, 0.03));
-    put(brass, Vec3::new(0.0, 0.0, 0.02), Vec3::new(0.44, 0.34, 0.032));
+    put(
+        brass,
+        Vec3::new(0.0, 0.0, 0.015),
+        Vec3::new(0.22, 0.84, 0.028),
+    );
+    put(
+        brass,
+        Vec3::new(0.0, 0.0, 0.018),
+        Vec3::new(0.32, 0.62, 0.03),
+    );
+    put(
+        brass,
+        Vec3::new(0.0, 0.0, 0.02),
+        Vec3::new(0.44, 0.34, 0.032),
+    );
     // Central brushed-brass vertical Art Deco fin + stepped horizontal wrap bands.
-    put(brass, Vec3::new(0.0, 0.0, 0.165), Vec3::new(0.044, 0.34, 0.06));
-    put(brass, Vec3::new(0.0, 0.0, 0.155), Vec3::new(0.088, 0.24, 0.05));
+    put(
+        brass,
+        Vec3::new(0.0, 0.0, 0.165),
+        Vec3::new(0.044, 0.34, 0.06),
+    );
+    put(
+        brass,
+        Vec3::new(0.0, 0.0, 0.155),
+        Vec3::new(0.088, 0.24, 0.05),
+    );
     for dy in [-0.115_f32, 0.115] {
-        put(brass, Vec3::new(0.0, dy, 0.115), Vec3::new(0.38, 0.026, 0.17));
+        put(
+            brass,
+            Vec3::new(0.0, dy, 0.115),
+            Vec3::new(0.38, 0.026, 0.17),
+        );
     }
     for dy in [-0.265_f32, 0.265] {
-        put(brass, Vec3::new(0.0, dy, 0.095), Vec3::new(0.26, 0.022, 0.15));
+        put(
+            brass,
+            Vec3::new(0.0, dy, 0.095),
+            Vec3::new(0.26, 0.022, 0.15),
+        );
     }
 }
 

@@ -10,7 +10,7 @@ use crate::hud::theme::{
     Halo, body, brass, cap, caption, cream, enamel, ink, pasted, plate, rule, sign, verdigris,
 };
 use crate::hud_state::{Chapter, STOP_COUNT};
-use crate::zones::{GREENHOUSE, OBSERVATORY, ZONES};
+use crate::zones::{GREENHOUSE, HOUSE, OBSERVATORY, ZONES};
 
 /// Width of the bar that fills while an action's key is held.
 pub const HOLD_WIDTH: f32 = 132.0;
@@ -52,10 +52,23 @@ const CARDS: [(&str, &str, &str); ZONES.len()] = [
     ),
     ("STOP TWO", "THE GREENHOUSE", "Mind your head"),
     ("STOP TWO", "THE GREENHOUSE", "No diving"),
+    ("SEASON 1936", "THE PICTURE HOUSE", MISSING[0]),
+    ("REEL EIGHT", "THE PIER", "The sea was painted on a Tuesday"),
+    (
+        "REEL NINE",
+        "THE HOTEL",
+        "Guests are asked to mind the floor",
+    ),
+    (
+        "REEL TEN",
+        "THE MINIATURE",
+        "Please do not lean on the park",
+    ),
 ];
 
 const CARD_KEYS: [&str; ZONES.len()] = [
-    "card-0", "card-1", "card-2", "card-3", "card-4", "card-5", "card-6", "card-7",
+    "card-0", "card-1", "card-2", "card-3", "card-4", "card-5", "card-6", "card-7", "card-8",
+    "card-9", "card-10", "card-11",
 ];
 
 fn rise(distance: f32) -> Transition {
@@ -138,9 +151,14 @@ pub fn progress(live: &HudLive) -> El {
         )
 }
 
+/// How far the shade behind the prompt goes beyond its words, to the sides and up and down.
+pub const PROMPT_PAD: (f32, f32) = (11.0, 6.0);
+
 /// The prompt beside the reticle: the key cap (the controller's A, or the on-screen Use button
-/// for the `device` used last), verb and object, or why the action is not possible.
-pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
+/// for the `device` used last), verb and object, or why the action is not possible. A reason that is
+/// longer than the `room` to the edge of the screen goes below, on as many lines as it takes.
+pub fn prompt(prompt: PromptView, live: &HudLive, device: Device, room: f32) -> El {
+    let long = prompt.object.len() as f32 * 8.6 + 21.0 + prompt.reason.len() as f32 * 7.6 > room;
     let line = if prompt.available {
         row()
             .items_center()
@@ -164,6 +182,24 @@ pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
                     .font(body(16.0, 420.0))
                     .color(cream(0.92))
                     .halo(),
+            )
+    } else if long {
+        col()
+            .gap(4.0)
+            .w(room.min(330.0))
+            .child(
+                text(prompt.object)
+                    .font(body(16.0, 600.0))
+                    .color(cream(0.9))
+                    .halo(),
+            )
+            .child(
+                text(prompt.reason)
+                    .font(body(15.0, 420.0))
+                    .color(brass(1.0))
+                    .halo()
+                    .w_full()
+                    .wrap(),
             )
     } else {
         row()
@@ -189,6 +225,11 @@ pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
             prompt.verb, prompt.object, prompt.available
         ))
         .gap(8.0)
+        .px(PROMPT_PAD.0)
+        .py(PROMPT_PAD.1)
+        .radius(9.0)
+        // White walls and lit screens are behind it as often as the dark.
+        .fill(ink(0.46))
         .transition(Transition::offset(-8.0, 0.0).combined(Transition::opacity()))
         .transition_motion(GLIDE, Spring::new(0.14, 0.0))
         .child(line);
@@ -201,10 +242,10 @@ pub fn prompt(prompt: PromptView, live: &HudLive, device: Device) -> El {
             Device::Pad => "the stick",
             Device::Touch => "a finger",
         };
-        let way = if wheel.clockwise {
-            "clockwise"
-        } else {
-            "anticlockwise"
+        let way = match wheel.clockwise {
+            Some(true) => "clockwise",
+            Some(false) => "anticlockwise",
+            None => "one way or the other",
         };
         let how = format!("Hold, and go round {way} with {with}");
         block = block.child(text(how).font(body(13.0, 420.0)).color(cream(0.78)).halo());
@@ -233,7 +274,7 @@ pub fn objective(words: &'static str, fresh: bool) -> El {
                 .child(rule(34.0).opacity(0.7)),
         );
     }
-    let (size, strength) = if fresh { (19.0, 1.0) } else { (15.0, 0.72) };
+    let (size, strength) = if fresh { (19.0, 1.0) } else { (15.0, 0.94) };
     block.child(
         el().key("objective-words").size(520.0, 26.0).child(
             text(words)
@@ -261,6 +302,14 @@ const FAREWELL: (&str, &str, &str) = (
     "THANK YOU FOR YOUR VISIT",
     "The park opens again tomorrow at ten",
 );
+
+/// The same at the picture house, by the reels that are back: the last of them has yet to be shown.
+const MISSING: [&str; 4] = [
+    "The Last Summer, in ten reels. Three are missing.",
+    "The Last Summer, in ten reels. Two are missing.",
+    "The Last Summer, in ten reels. One is missing.",
+    "The Last Summer, in ten reels. Tonight they are all here.",
+];
 
 /// The last card: a few lines in the corner of the picture, as at the end of a film.
 pub fn end_card() -> El {
@@ -301,16 +350,29 @@ pub fn end_card() -> El {
         ))
 }
 
-/// The title card shown on arrival in `zone`.
-pub fn title_card((zone, chapter): (usize, Chapter)) -> El {
-    let (number, name, line) = match (zone, chapter) {
+/// What the title card says on arrival in `zone`, with so many `reels` of the film back: the stop,
+/// the name and a line under it.
+pub fn title_words(
+    (zone, chapter): (usize, Chapter),
+    reels: u8,
+) -> (&'static str, &'static str, &'static str) {
+    match (zone, chapter) {
         (OBSERVATORY, Chapter::Astray) => WELCOME_BACK,
         (GREENHOUSE, Chapter::Home) => HOME,
-        _ => CARDS[zone.min(CARDS.len() - 1)],
-    };
+        _ => {
+            let (number, name, line) = CARDS[zone.min(CARDS.len() - 1)];
+            let missing = MISSING[usize::from(reels).min(MISSING.len() - 1)];
+            (number, name, if zone == HOUSE { missing } else { line })
+        }
+    }
+}
+
+/// The title card shown on arrival in `zone`, with so many `reels` of the film back.
+pub fn title_card((zone, chapter): (usize, Chapter), reels: u8) -> El {
+    let (number, name, line) = title_words((zone, chapter), reels);
     // The rooms under the hill have the stop's name pasted over their own.
     let name = text(name).font(sign(40.0, 560.0));
-    let name = if zone >= STOP_COUNT {
+    let name = if (STOP_COUNT..HOUSE).contains(&zone) {
         pasted(name, -0.014, [26.0, 3.0])
     } else {
         name.color(cream(1.0)).halo()
@@ -423,10 +485,18 @@ pub fn carried(item: &'static str, device: Device) -> El {
 /// the two buttons that do it.
 fn put_down(device: Device) -> El {
     let keys = row().items_center().gap(7.0);
+    let word = |word| text(word).font(body(13.0, 450.0)).color(cream(0.8));
+    let (drop, throw) = match device {
+        Device::Pad => ("B", "RT"),
+        _ => ("Q", "RIGHT CLICK"),
+    };
     match device {
         Device::Keys | Device::Pad => keys
-            .child(cap(if device == Device::Pad { "B" } else { "Q" }, device))
-            .child(text("Drop").font(body(13.0, 450.0)).color(cream(0.8))),
+            .child(cap(drop, device))
+            .child(word("Drop"))
+            .child(el().size(5.0, 1.0))
+            .child(cap(throw, device))
+            .child(word("Throw")),
         Device::Touch => keys.child(cap("DROP", device)).child(cap("THROW", device)),
     }
 }

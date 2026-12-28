@@ -77,17 +77,20 @@ pub fn add_leaf(
 ) -> BuildResult<Leaf> {
     let rotation = Quat::from_rotation_y(door.through.x.atan2(door.through.z));
     let slide = rotation * Vec3::X * (SIZE.x + 0.04);
-    let existing = parent.is_none().then(|| {
-        scene
-            .graph()
-            .iter()
-            .find(|(_, n)| {
-                n.parent.is_none()
-                    && n.name == "door-leaf"
-                    && n.transform.position.distance_squared(door.sill) < 1e-4
-            })
-            .map(|(id, _)| id)
-    }).flatten();
+    let existing = parent
+        .is_none()
+        .then(|| {
+            scene
+                .graph()
+                .iter()
+                .find(|(_, n)| {
+                    n.parent.is_none()
+                        && n.name == "door-leaf"
+                        && n.transform.position.distance_squared(door.sill) < 1e-4
+                })
+                .map(|(id, _)| id)
+        })
+        .flatten();
     if let Some(existing) = existing {
         let leaf = Leaf {
             node: existing,

@@ -6,6 +6,8 @@ use slidepark::interact::spec::Pose3;
 
 /// Maximum physical throw speed (m/s).
 const MAX_THROW_SPEED: f32 = 7.5;
+/// No hand is this fast (m/s): the tracked space was turned or moved under it.
+const JUMPS: f32 = 16.0;
 
 /// A Touch Plus haptic pulse emitted by the interaction step.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,7 +57,18 @@ pub(super) struct PoseRing {
 }
 
 impl PoseRing {
+    /// Forgets where the hand has been: what comes next has nothing to do with it.
+    pub(super) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
     pub(super) fn record(&mut self, pose: Pose3, dt: f32) {
+        let last = (self.cursor + self.samples.len() - 1) % self.samples.len();
+        if let Some((before, _)) = self.samples[last]
+            && before.position.distance(pose.position) > JUMPS * dt.max(1e-4)
+        {
+            self.clear();
+        }
         self.samples[self.cursor] = Some((pose, dt.max(1e-4)));
         self.cursor = (self.cursor + 1) % self.samples.len();
     }

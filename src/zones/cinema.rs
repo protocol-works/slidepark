@@ -16,13 +16,16 @@ mod lamps;
 mod loose;
 mod meshkit;
 mod puzzle;
-mod reel;
-mod seats;
+pub(super) mod reel;
+pub(super) mod seats;
 mod shell;
 mod slide;
 mod stage;
 mod tears;
 mod wreckage;
+
+pub(super) use loose::{Fresh, RUIN, as_new};
+pub(super) use meshkit::{hash, shash, sheet};
 
 use relic::prelude::*;
 
@@ -51,7 +54,7 @@ const Z_BACK: f32 = 11.0;
 /// Ceiling height above the front of the stalls.
 const CEIL: f32 = 9.0;
 /// Height of the stage floor.
-const STAGE_Y: f32 = 1.1;
+pub(super) const STAGE_Y: f32 = 1.1;
 /// Half the width and the top of the proscenium opening.
 const OPEN: (f32, f32) = (4.4, 5.9);
 /// The front edge of the balcony and its soffit height.
@@ -78,7 +81,7 @@ const BOARDS: Surface = Surface::grain(Grain::Wood, 0.83, 0.35, 0.5);
 const CONCRETE: Surface = Surface::grain(Grain::Stone, 0.61, 0.35, 0.6);
 
 /// Height of the stalls floor at `z`.
-fn floor_y(z: f32) -> f32 {
+pub(super) fn floor_y(z: f32) -> f32 {
     ((z - Z_RAKE.0) / (Z_RAKE.1 - Z_RAKE.0)).clamp(0.0, 1.0) * RISE
 }
 
@@ -276,7 +279,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // the projector beam so the breaching teal slide, curtains, and stage catch patterned light.
     let atlas = ctx
         .assets
-        .texture("cinema/film_atlas.jpg", crate::assets::TexKind::Color)?;
+        .pixels("cinema/film_atlas.jpg", crate::assets::TexKind::Color)?;
     let (aw, ah) = (atlas.width() as usize, atlas.height() as usize);
     let (gw, gh) = ((aw / 4).max(1), (ah / 2).max(1));
     let src = atlas.rgba();
@@ -364,6 +367,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         .material(&mut zone.scene, "reel", 1.0)?
         .with_rim(0.0)
         .with_roughness(0.55);
+    let fresh = Fresh::load(ctx, &mut zone.scene)?;
     zone.puzzle = Some(puzzle::plan(puzzle::Projector {
         rust,
         brass,
@@ -372,6 +376,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         spot,
         print,
         stuff,
+        fresh,
     }));
     zone.bake = BakeSpec::default().with_texels_per_unit(6.5).with_volume(
         Vec3::new(-HW + 0.5, 1.62, Z_STAGE_BACK + 0.6),

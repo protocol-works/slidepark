@@ -3,15 +3,18 @@
 
 use std::process::Command;
 
+use relic_xr::XrLayerSharpening;
 use slidepark::links::LINKS;
+use slidepark::route::{Later, REELS};
 use slidepark::vr::{
     MirrorMode, VrConfig, VrFinish, VrFoveation, VrPreset, VrShadowQuality, WaterMode,
 };
 use slidepark::world::{link_index, zone_index};
 use slidepark::zone::BuildResult;
+use slidepark::zones::OBSERVATORY;
 
 use crate::locomotion::{LocomotionConfig, MoveMode, TurnMode};
-use crate::trial::{self, Part};
+use crate::trial::{self, FilmTrial, Part};
 
 /// The properties, read once at start-up.
 #[derive(Clone, Debug)]
@@ -28,16 +31,34 @@ pub struct Settings {
     pub apply_vr_scene: bool,
     /// `script`: `1` plays the scripted route by itself, for measuring without a player.
     pub script: bool,
-    /// `lap_two` / `pick`: start on the second lap (`Some(0..=4)` for choices 1..=5).
-    pub lap_two: Option<u8>,
+    /// `lap_two` / `pick`: start on the second lap (choices 1 to 5), or `reels`: in the picture
+    /// house of the third lap with so many of its reels (0 to 3).
+    pub later: Option<Later>,
     /// `then`: `1` starts with the then-and-now goggles worn and settled on `1988`.
     pub then: bool,
     /// `mute`: `1` starts silent.
     pub mute: bool,
-    /// `still`: `1` ignores how the head moves, so that every run draws the same view.
+    /// `still`: `1` ignores how the headset lies and moves, so that every run draws the same view.
+    /// Only the head stands still: the game, its lamps and `SpaceWarp` go on.
     pub still: bool,
+    /// `flip`: changes the year every so many seconds, for measuring what that costs.
+    pub flip: Option<f32>,
     /// `without`: parts of the scene to leave out, for measuring (see [`crate::trial`]).
     pub without: Vec<Part>,
+    /// `film`: what to do to the grey picture of 1936, for measuring (see [`trial::FilmTrial`]).
+    pub film: Option<FilmTrial>,
+    /// `lamps`: most lamps that burn at once in a room of the third lap, for measuring.
+    pub lamps: Option<usize>,
+    /// `clusters`: whether the lamps are sorted into parts of the picture, for measuring.
+    pub clusters: bool,
+    /// `occlusion`: what the GPU leaves out by itself, for measuring (see
+    /// [`crate::draw::Painter::with_occlusion`]). By itself nothing: it saves next to no time here, and
+    /// an Adreno shows nothing of a mesh whose instances the GPU has counted in the same frame.
+    /// `1` also turns off the foveation, whose coarser depth cannot be drawn first.
+    pub occlusion: Option<bool>,
+    /// `sharpen`: how the compositor sharpens the picture as it enlarges it: `0` not at all, `1` its
+    /// cheap filter, `2`, as it is by itself, its best.
+    pub sharpen: XrLayerSharpening,
     /// VR locomotion and comfort preferences (`turn`, `move`, `comfort`).
     pub locomotion: LocomotionConfig,
     /// `streaming`: whether resident-window background zone streaming is active.
@@ -45,6 +66,12 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// The zone the player starts in, unless on a `link`.
+    pub fn start_zone(&self) -> usize {
+        self.zone
+            .unwrap_or(self.later.map_or(OBSERVATORY, Later::starts_in))
+    }
+
     /// Reads the properties. An unknown value is an error that names it.
     pub fn read() -> BuildResult<Self> {
         let zone = match property("zone")? {
@@ -177,6 +204,9 @@ impl Settings {
         if let Some(v) = opt_bool("cull_lamps")? {
             vr.cull_specular_only_lamps = v;
         }
+        if let Some(v) = opt_bool("thin")? {
+            vr.thin = v;
+        }
         if let Some(v) = opt_bool("decals")? {
             vr.decal_overlays = v;
         }
@@ -185,6 +215,24 @@ impl Settings {
         if without.contains(&Part::Prepass) {
             vr.depth_prepass = false;
         }
+
+        let occlusion = Some(opt_bool("occlusion")?.unwrap_or(false));
+        if occlusion == Some(true) {
+            vr.foveation = VrFoveation::Off;
+        }
+
+        let sharpen = match property("sharpen")?.as_deref() {
+            Some("0") => XrLayerSharpening::Off,
+            Some("1") => XrLayerSharpening::Normal,
+            None | Some("2") => XrLayerSharpening::Quality,
+            Some(other) => return Err(format!("unknown sharpen '{other}'").into()),
+        };
+
+        let film = property("film")?
+            .map(|text| FilmTrial::parse(&text))
+            .transpose()?;
+
+        let lamps = opt_number("lamps")?.map(|count| count.max(0.0) as usize);
 
         let mut locomotion = LocomotionConfig::default();
         if let Some(name) = property("turn")? {
@@ -199,17 +247,26 @@ impl Settings {
             locomotion.comfort_vignette = flag;
         }
 
-        let mut lap_two = if opt_bool("lap_two")?.unwrap_or(false) {
-            Some(0)
-        } else {
-            None
-        };
+        let mut later = opt_bool("lap_two")?
+            .unwrap_or(false)
+            .then_some(Later::LapTwo(0));
         if let Some(pick) = opt_number("pick")? {
             let pick = pick as u8;
             if !(1..=5).contains(&pick) {
                 return Err("debug.slidepark.pick expects 1 to 5".into());
             }
-            lap_two = Some(pick - 1);
+            later = Some(Later::LapTwo(pick - 1));
+        }
+        if let Some(reels) = property("reels")? {
+            let reels = (reels.parse::<u8>().ok())
+                .filter(|&reels| usize::from(reels) <= REELS)
+                .ok_or_else(|| format!("debug.slidepark.reels '{reels}': expected 0 to {REELS}"))?;
+            let start = Later::Summer(reels);
+            if zone.is_some_and(|zone| zone != start.starts_in()) {
+                // The other rooms of the film each have their own number of reels.
+                return Err("debug.slidepark.reels goes with zone=house or no zone".into());
+            }
+            later = Some(start);
         }
         let then = opt_bool("then")?.unwrap_or(false);
 
@@ -228,11 +285,17 @@ impl Settings {
             vr,
             apply_vr_scene,
             script,
-            lap_two,
+            later,
             then,
             mute: opt_bool("mute")?.unwrap_or(false),
             still: opt_bool("still")?.unwrap_or(false),
+            flip: opt_number("flip")?,
             without,
+            film,
+            lamps,
+            clusters: opt_bool("clusters")?.unwrap_or(true),
+            occlusion,
+            sharpen,
             locomotion,
             streaming,
         })

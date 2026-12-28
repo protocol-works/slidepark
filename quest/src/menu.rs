@@ -5,7 +5,7 @@
 //! Preset (`Performance`/`Crisp`/`Balanced`/`Fidelity`), MSAA (`1×`/`2×`/`4×`), Render Scale,
 //! Turn Mode (`Snap 30°`/`Snap 45°`/`Smooth`), Move Mode (`Smooth`/`Teleport`), Comfort Vignette,
 //! Audio Mute, 3D Diegetic Puzzle Hints (`Off`/`On`), Live Telemetry `Stats` (`Off`/`On`), Zone
-//! Jump across all 8 rooms, Reset Position, and a Touch Plus VR Controls Reference.
+//! Jump across all 12 rooms, Reset Position, and a Touch Plus VR Controls Reference.
 
 mod layout;
 
@@ -28,7 +28,7 @@ use layout::{ButtonRect, build_layout, command_for, is_active};
 /// Width of the VR Settings Menu quad texture in pixels.
 pub const MENU_WIDTH_PX: u32 = 896;
 /// Height of the VR Settings Menu quad texture in pixels.
-pub const MENU_HEIGHT_PX: u32 = 640;
+pub const MENU_HEIGHT_PX: u32 = 680;
 /// Physical width of the floating Settings Menu quad in metres.
 pub const MENU_WIDTH_M: f32 = 0.88;
 /// Physical height of the floating Settings Menu quad in metres.
@@ -62,7 +62,7 @@ pub struct MenuValues {
     pub stats: bool,
     /// Quantized live frame telemetry shown in the menu header.
     pub telemetry: VrStatsSnapshot,
-    /// Current zone registry index (`0..8`).
+    /// Current zone registry index.
     pub active_zone: usize,
 }
 
@@ -87,7 +87,7 @@ pub enum MenuCommand {
     SetHints(bool),
     /// Enable or disable the live in-play render statistics badge.
     SetStats(bool),
-    /// Jump immediately to a zone (`0..8`).
+    /// Jump immediately to a zone, by registry index.
     JumpZone(usize),
     /// Reset the player to the current zone's spawn point.
     ResetPosition,
@@ -374,16 +374,16 @@ impl VrMenu {
         }
         self.canvas.draw_hline(40.0, 222.0, w - 80.0, BRASS, 0.26);
         self.canvas.draw_hline(40.0, 398.0, w - 80.0, BRASS, 0.26);
-        self.canvas.draw_hline(40.0, 500.0, w - 80.0, BRASS, 0.30);
+        self.canvas.draw_hline(40.0, 540.0, w - 80.0, BRASS, 0.30);
 
         // Touch Plus Controls legend (VR parity with desktop `hud::overlay::PAD_CONTROLS`).
         self.canvas
-            .fill_rounded_rect([44.0, 510.0, w - 88.0, 54.0], 8.0, INK, 0.62);
+            .fill_rounded_rect([44.0, 550.0, w - 88.0, 54.0], 8.0, INK, 0.62);
         self.canvas.draw_text_centered(
             &self.font,
             "TOUCH PLUS:  L-STICK Walk (Click = Run)  ·  R-STICK Turn  ·  GRIP / TRIGGER Grab, Fit & Turn",
             w * 0.5,
-            531.0,
+            571.0,
             11.5,
             0.4,
             CREAM,
@@ -392,9 +392,9 @@ impl VrMenu {
         );
         self.canvas.draw_text_centered(
             &self.font,
-            "A Jump   ·   X Puzzle Hints   ·   Y / Touch Temple 1988 Goggles   ·   Reach Chest Grab Torch",
+            "A Jump   ·   X Puzzle Hints   ·   Y / Touch Temple Goggles   ·   Reach Chest Grab Torch",
             w * 0.5,
-            552.0,
+            592.0,
             11.5,
             0.4,
             BRASS,

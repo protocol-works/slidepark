@@ -119,8 +119,8 @@ fn proscenium(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     for k in 0..11 {
         let frac = k as f32 / 10.0;
         let angle = (frac - 0.5) * 2.55;
-        let len = if k % 2 == 1 { 1.38 } else { 1.12 }
-            * (0.72 + 0.28 * (1.0 - (frac - 0.5).abs() * 2.0));
+        let len =
+            if k % 2 == 1 { 1.38 } else { 1.12 } * (0.72 + 0.28 * (1.0 - (frac - 0.5).abs() * 2.0));
         let dir = Vec3::new(angle.sin(), angle.cos(), 0.0);
         let ray_rot = Quat::from_rotation_z(-angle);
         crest.cuboid_rot(
@@ -472,14 +472,14 @@ fn curtains(set: &mut Set) {
         Mat4::IDENTITY,
         false,
     );
-    // The right one has come off most of its runners and sags to the floor.
+    // The right one has come off its last runners and sags at the edge. It is drawn well back: the
+    // slide ends right in front of it, and whoever comes down there looks past it.
     let fallen = |u: f32| {
-        let hang = ((u - 0.38) / 0.62).clamp(0.0, 1.0);
-        let slack = 1.0 - hang.powf(0.55);
-        top - 3.9 * slack - 0.25 * (u * 9.0).sin().abs() * (1.0 - hang)
+        let hang = (u / 0.45).clamp(0.0, 1.0);
+        top - 0.9 * (1.0 - hang).powi(2)
     };
     cloth.append(
-        &drape((2.5, 5.6), STAGE_Y + 0.01, 6.0, 9.0, 2.1, fallen),
+        &drape((4.25, 5.7), STAGE_Y + 0.01, 5.0, 8.0, 2.1, fallen),
         Mat4::IDENTITY,
         false,
     );

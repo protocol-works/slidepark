@@ -34,6 +34,11 @@ leads to: the map's on the first lap, the rides under the hill on the second.
 | `slide-cistern-hall` | Back through iron whose drops fall up, a brick bore where a stream leaves the floor and takes the crown, and under an open hatch. |
 | `slide-deep-end-hall` | Back through a tiled length, with a duck, a ball and a ring that are going down too, and ducklings that come up to meet her. |
 | `slide-hall-greenhouse` | The way out: sickly yellow turning to the park's own coral. |
+| `slide-greenhouse-house` | The third lap's first slide: the park's own way to the cinema, ninety years early. |
+| `film-house-pier` | To the Pier: the slide flakes away into a strip of film, which opens between painted houses, rears up and becomes a wave. From here on the player sits on a trolley, which stays level whatever the walls do. |
+| `corridor-house-hotel` | To the Hotel: the tube squares off into a hotel corridor that turns over round the rider, waiter and all. |
+| `model-house-miniature` | To the Miniature: the hillside of the first lap again, whose trees turn to sponge and whose bolts grow. |
+| `beam-pier-house`, `beam-hotel-house`, `beam-miniature-house` | Back: up the beam of the projector and out through its lens, with the reel just found playing in it. The third time the film jams, and burns. |
 
 ## How a link is built
 

@@ -190,8 +190,16 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
     } else if in_play && let Some(prompt) = model.prompt {
         layer = layer.child(
             el().key("prompt-anchor")
-                .absolute(width / 2.0 + 30.0, height / 2.0 - 12.0)
-                .child(field::prompt(prompt, live, model.overlays.device)),
+                .absolute(
+                    width / 2.0 + 30.0 - field::PROMPT_PAD.0 + 4.0,
+                    height / 2.0 - 12.0 - field::PROMPT_PAD.1,
+                )
+                .child(field::prompt(
+                    prompt,
+                    live,
+                    model.overlays.device,
+                    width / 2.0 - 2.0 * field::PROMPT_PAD.0 - 50.0,
+                )),
         );
     }
 
@@ -271,7 +279,7 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
             el().key("card-anchor")
                 .pin(Some(0.0), Some(height * from_top), Some(0.0), None)
                 .center()
-                .child(field::title_card(card)),
+                .child(field::title_card(card, model.story.1)),
         );
     }
 

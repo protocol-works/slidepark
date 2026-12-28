@@ -184,9 +184,10 @@ def transcode_one(astcenc: str, assets_dir: Path, entry: tuple[str, str, str, in
         return (group, path, url, orig_bytes, 0, 0, False)
 
     vk_format, block, mode, max_texels = spec
-    st = src_file.stat()
+    # By content: a fresh checkout or a WebP written again finds what was encoded before.
+    content = hashlib.sha256(src_file.read_bytes()).hexdigest()
     key = hashlib.sha256(
-        f"v2|{path}|{st.st_size}|{st.st_mtime_ns}|{vk_format}|{block}|{max_texels}".encode()
+        f"v3|{content}|{vk_format}|{block}|{max_texels}".encode()
     ).hexdigest()[:24]
     cached = CACHE_DIR / f"{key}.ktx2"
 

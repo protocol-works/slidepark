@@ -18,19 +18,24 @@ use js_sys::{Array, Function, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 
 use crate::app::boot::{self, Progress, Source, Start};
+use crate::assets::shrink::TextureSize;
 use crate::files::{Bytes, Files};
+use crate::quality::starting_preset;
 
 /// Starts the game in the page.
 pub fn run() {
     // A phone or tablet (as the page tells it) renders fewer pixels and keeps its textures
     // smaller: the whole park must fit in a mobile browser's memory.
-    let mobile = crate::quality::host_hints().mobile;
+    // Low, asked for or found to be right for the device, also means smaller textures.
+    let hints = crate::quality::host_hints();
+    let mobile = hints.mobile;
+    // `?quality=low|balanced|high|auto` on the page's address; automatic otherwise.
+    let quality = crate::quality::host_choice().flatten();
     let start = Start {
         pixel_budget: crate::quality::web_pixel_budget(mobile),
-        max_texels: mobile.then_some(crate::assets::shrink::MOBILE_TEXELS),
+        textures: TextureSize::of(mobile, starting_preset(quality, &hints)),
         mute: false,
-        // `?quality=low|balanced|high|auto` on the page's address; automatic otherwise.
-        quality: crate::quality::host_choice().flatten(),
+        quality,
         // `?taa=off|native|upscaled`; upscaled otherwise.
         taa: crate::quality::host_temporal(),
         home_hint: crate::quality::device_field("homeScreenHint").is_some_and(|v| v.is_truthy()),
@@ -40,7 +45,11 @@ pub fn run() {
             .and_then(|name| crate::world::zone_index(name.trim()))
             .unwrap_or(0),
     };
-    boot::app(Box::new(PageSource), start).run();
+    match boot::app(Box::new(PageSource), start) {
+        Ok(app) => app.run(),
+        // The page shows it in the place of the loading screen.
+        Err(e) => wasm_bindgen::throw_str(&e.to_string()),
+    }
 }
 
 /// The player closed the Home Screen card: the page remembers it for later visits.

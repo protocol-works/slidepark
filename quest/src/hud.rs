@@ -7,6 +7,7 @@
 
 pub mod banner;
 pub(crate) mod canvas;
+mod lines;
 pub mod pins;
 mod strip_draw;
 pub mod tracker;
@@ -22,23 +23,29 @@ use slidepark::script::wrap_angle;
 
 pub use canvas::UiFont;
 use canvas::{BRASS, CREAM, ENAMEL, INK, UiCanvas, VERDIGRIS};
+use lines::{GAP, wrap};
 use tracker::TrackedHud;
+
+use crate::hands::Cue;
 
 /// Width of the peripheral VR HUD quad texture in pixels.
 pub const HUD_WIDTH_PX: u32 = 832;
 /// Height of the peripheral VR HUD quad texture in pixels.
-pub const HUD_HEIGHT_PX: u32 = 272;
+pub const HUD_HEIGHT_PX: u32 = 320;
 /// Physical width of the peripheral VR HUD quad in metres.
 pub const HUD_WIDTH_M: f32 = 0.64;
 /// Physical height of the peripheral VR HUD quad in metres.
 pub const HUD_HEIGHT_M: f32 = HUD_WIDTH_M * (HUD_HEIGHT_PX as f32 / HUD_WIDTH_PX as f32);
 
+/// Where the strip is at least, and how high.
+const STRIP_TOP: f32 = 66.0;
+const STRIP_HEIGHT: f32 = 78.0;
 const STEP_X: f32 = 164.0;
 const ROUNDEL_R: f32 = 8.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct WheelKey {
-    clockwise: bool,
+    clockwise: Option<bool>,
     held: bool,
     angle_step: u8,
 }
@@ -49,6 +56,8 @@ struct HudKey {
     zone_index: usize,
     map_stop: usize,
     chapter: Chapter,
+    /// Reels of the film brought back, in the summer of 1936.
+    reels: u8,
     seen: [bool; STOP_COUNT],
     puzzles: [PuzzleProgress; STOP_COUNT],
     signs: Signs,
@@ -57,6 +66,8 @@ struct HudKey {
     ride_step: u8,
     objective: &'static str,
     fresh_objective: bool,
+    lesson: Option<&'static str>,
+    cue: Cue,
     prompt_verb: &'static str,
     prompt_obj: &'static str,
     prompt_avail: bool,
@@ -64,7 +75,8 @@ struct HudKey {
     hold_step: u8,
     wheel: Option<WheelKey>,
     carrying: Option<&'static str>,
-    now_reminder: bool,
+    /// The year the goggles would show, while they do not.
+    goggles: Option<&'static str>,
     toasts: [(&'static str, u8); MAX_TOASTS],
     toast_count: u8,
     bare: bool,
@@ -78,7 +90,7 @@ impl HudKey {
                     let w = p.wheel.map(|turning| {
                         let angle = turning.hand.unwrap_or(0.0).rem_euclid(std::f32::consts::TAU);
                         WheelKey {
-                            clockwise: turning.way < 0.0,
+                            clockwise: (turning.way != 0.0).then_some(turning.way < 0.0),
                             held: turning.hand.is_some(),
                             angle_step: ((angle / std::f32::consts::TAU) * 24.0).round() as u8 % 24,
                         }
@@ -108,16 +120,23 @@ impl HudKey {
         }
 
         let objective = if tracked.bare { "" } else { hud.objective };
-        let now_reminder = hud.phase == Phase::Playing
-            && hud.viewer == Viewer::Now
-            && hud.chapter != Chapter::Home
-            && !tracked.bare;
+        let on_foot = hud.phase == Phase::Playing && !tracked.bare;
+        let summer = hud.chapter == Chapter::Summer;
+        let goggles = (on_foot && hud.chapter != Chapter::Home)
+            .then_some(match hud.viewer {
+                Viewer::Now if summer => "1936",
+                Viewer::Now => "THEN",
+                Viewer::Film => "TODAY",
+                _ => "",
+            })
+            .filter(|year| !year.is_empty());
 
         Self {
             phase: hud.phase,
             zone_index: hud.zone_index,
             map_stop: tracked.map_stop,
             chapter: hud.chapter,
+            reels: if summer { hud.depth } else { 0 },
             seen: tracked.seen,
             puzzles: hud.puzzles,
             signs: tracked.signs,
@@ -130,6 +149,8 @@ impl HudKey {
             },
             objective,
             fresh_objective: tracked.fresh_objective,
+            lesson: tracked.told.lesson.filter(|_| on_foot),
+            cue: tracked.told.cue,
             prompt_verb,
             prompt_obj,
             prompt_avail,
@@ -137,7 +158,7 @@ impl HudKey {
             hold_step,
             wheel,
             carrying: if tracked.bare { None } else { hud.carrying },
-            now_reminder,
+            goggles,
             toasts,
             toast_count: toast_count as u8,
             bare: tracked.bare,
@@ -153,7 +174,8 @@ impl HudKey {
             || !self.prompt_verb.is_empty()
             || !self.prompt_obj.is_empty()
             || self.carrying.is_some()
-            || self.now_reminder
+            || self.goggles.is_some()
+            || self.lesson.is_some()
             || self.toast_count > 0
     }
 }
@@ -287,30 +309,32 @@ impl VrHud {
         self.canvas.clear();
         let w = HUD_WIDTH_PX as f32;
 
-        // 1. Top band: Interact Prompt + Hold Bar + Wheel-Turning Guide (`y = 6..74`), right where
-        //    the lower peripheral glance lands while reaching for a fixture or item.
-        self.render_prompt(key, w);
+        // From the bottom up: what is carried and how to switch the goggles, how something is done by
+        // hand, and the objective.
+        let mut floor = HUD_HEIGHT_PX as f32 - 8.0;
+        let chips = self.render_bottom_chips(key, w, floor);
+        floor = if chips < floor { chips - GAP } else { floor };
+        let lesson = self.render_lesson(key, w, floor);
+        floor = if lesson < floor { lesson - GAP } else { floor };
+        floor = self.render_objective(key, w, floor) - GAP;
 
-        // 2. Middle band: Stacked fading Toasts (`y = 80..150`) OR/AND Auto-hiding 4-Stop Strip.
-        if key.show_strip {
-            self.render_strip(key, w, 82.0);
+        // From the top down: the prompt, right where the lower peripheral glance lands while reaching
+        // for something, then the strip if there is room for it, and the toasts.
+        let mut top = self.render_prompt(key, w) + GAP;
+        if key.show_strip && top.max(STRIP_TOP) + STRIP_HEIGHT <= floor {
+            top = top.max(STRIP_TOP);
+            self.render_strip(key, w, top);
+            top += STRIP_HEIGHT + GAP;
         }
         if key.toast_count > 0 {
-            let base_y = if key.show_strip { 166.0 } else { 88.0 };
-            self.render_toasts(key, w, base_y);
+            self.render_toasts(key, w, top, floor);
         }
-
-        // 3. Bottom peripheral strip: Objective (`fresh` vs quiet) + Carried Item chip + Then cue.
-        if !key.show_strip || key.toast_count == 0 {
-            let obj_y = if key.show_strip { 176.0 } else { 170.0 };
-            self.render_objective(key, w, obj_y);
-        }
-        self.render_bottom_chips(key, w, 224.0);
     }
 
-    fn render_prompt(&mut self, key: &HudKey, w: f32) {
+    /// The prompt. Returns where it ends.
+    fn render_prompt(&mut self, key: &HudKey, w: f32) -> f32 {
         if key.prompt_verb.is_empty() && key.prompt_obj.is_empty() {
-            return;
+            return 8.0;
         }
         let text = if key.prompt_avail || key.prompt_reason.is_empty() {
             if key.prompt_obj.is_empty() {
@@ -329,13 +353,20 @@ impl VrHud {
         } else {
             0.0
         };
-        let cap_w = if key.prompt_avail { 68.0 } else { 0.0 };
-        let txt_w = UiCanvas::measure_text(&self.font, &text, 16.0, 0.8);
-        let pill_h = if key.wheel.is_some() && key.prompt_avail {
-            64.0
+        let word = key.cue.word();
+        let cap = UiCanvas::measure_text(&self.font, word, 11.5, 1.4) + 18.0;
+        let cap_w = if key.prompt_avail { cap + 12.0 } else { 0.0 };
+        let room = w - 48.0 - cap_w - wheel_extra - 44.0;
+        let lines = if key.wheel.is_some() {
+            [text.as_str(), ""]
         } else {
-            46.0
+            wrap(&self.font, &text, 16.0, 0.8, room)
         };
+        let txt_w = (lines.iter())
+            .map(|line| UiCanvas::measure_text(&self.font, line, 16.0, 0.8))
+            .fold(0.0, f32::max);
+        let second = !lines[1].is_empty() || (key.wheel.is_some() && key.prompt_avail);
+        let pill_h = if second { 64.0 } else { 46.0 };
         let pill_w = (cap_w + txt_w + wheel_extra + 44.0).clamp(210.0, w - 48.0);
         let px = 0.5 * (w - pill_w);
 
@@ -352,13 +383,13 @@ impl VrHud {
         let mut tx = px + 20.0;
         if key.prompt_avail {
             self.canvas
-                .fill_rounded_rect([tx, 18.0, 56.0, 24.0], 6.0, INK, 0.85);
+                .fill_rounded_rect([tx, 18.0, cap, 24.0], 6.0, INK, 0.85);
             self.canvas
-                .stroke_rounded_rect([tx, 18.0, 56.0, 24.0], 6.0, 1.1, BRASS, 0.78);
+                .stroke_rounded_rect([tx, 18.0, cap, 24.0], 6.0, 1.1, BRASS, 0.78);
             self.canvas.draw_text_centered(
                 &self.font,
-                "GRAB",
-                tx + 28.0,
+                word,
+                tx + 0.5 * cap,
                 34.5,
                 11.5,
                 1.4,
@@ -366,25 +397,27 @@ impl VrHud {
                 0.98,
                 false,
             );
-            tx += 68.0;
+            tx += cap + 12.0;
         }
-        self.canvas.draw_text(
-            &self.font,
-            &text,
-            tx,
-            36.0,
-            16.0,
-            0.8,
-            if key.prompt_avail { CREAM } else { BRASS },
-            0.98,
-            false,
-        );
+        for (row, line) in lines.iter().enumerate() {
+            self.canvas.draw_text(
+                &self.font,
+                line,
+                tx,
+                36.0 + 20.0 * row as f32,
+                16.0,
+                0.8,
+                if key.prompt_avail { CREAM } else { BRASS },
+                0.98,
+                false,
+            );
+        }
 
         if let Some(wheel) = key.wheel.filter(|_| key.prompt_avail) {
-            let way = if wheel.clockwise {
-                "Hold & turn clockwise"
-            } else {
-                "Hold & turn anticlockwise"
+            let way = match wheel.clockwise {
+                Some(true) => "Hold & turn clockwise",
+                Some(false) => "Hold & turn anticlockwise",
+                None => "Hold & turn either way",
             };
             self.canvas
                 .draw_text(&self.font, way, tx, 56.0, 12.5, 0.4, CREAM, 0.80, false);
@@ -409,6 +442,7 @@ impl VrHud {
                 0.98,
             );
         }
+        8.0 + pill_h
     }
 }
 

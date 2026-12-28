@@ -68,8 +68,8 @@ fn at_home() -> Game {
     game
 }
 
-/// The way out is shut from the moment the player is home until the goodbye, for feet and on the
-/// HUD, and opens by itself after it.
+/// The way out is shut from the moment the player is home until the lens of 1936 is in the
+/// goggles, for feet and on the HUD, and opens by itself after it.
 #[test]
 fn the_greenhouses_slide_waits_for_the_last_look() {
     let mut game = at_home();
@@ -91,11 +91,41 @@ fn the_greenhouses_slide_waits_for_the_last_look() {
     let card = until_the_card(&mut game, 80.0, 0.0, |tick, _| tick == 30);
     assert!(card.is_some());
     assert!(game.hud().toasts.is_empty(), "nothing over the last card");
-    // The chain comes down.
-    until_the_card(&mut game, 0.1, 0.0, |_, _| false);
+    assert!(!rides(&mut game), "open before the lens is found");
+    // It glints, falls, comes up again and hangs there to be taken.
+    let lens = game.world.zone(GREENHOUSE).expect("loaded");
+    let lens = lens.zone.gameplay.film.as_ref().and_then(|film| film.lens);
+    let lens = lens.expect("the lens is in the greenhouse");
+    // Nobody looks up here, and it does not wait for ever.
+    let falls = (0..(40.0 / TICK) as u32).any(|_| {
+        game.step(TICK, &Input::default());
+        game.hud().objective.contains("pool")
+    });
+    assert!(falls, "the lens comes by itself");
+    for _ in 0..(6.0 / TICK) as u32 {
+        game.step(TICK, &Input::default());
+    }
+    let at = game.play.item_at(GREENHOUSE, lens).expect("it is there");
+    assert!((0.8..1.6).contains(&at.y), "it hangs over the water: {at}");
+    let feet = at.with_y(0.0) + relic::glam::Vec3::new(0.9, 0.0, 1.0);
+    game.player = Player::at(Pose::facing(feet, at));
+    for _ in 0..30 {
+        let to = game.play.item_at(GREENHOUSE, lens).expect("there") - game.player.eye();
+        game.player.yaw = (-to.x).atan2(-to.z);
+        game.player.pitch = to.y.atan2(to.with_y(0.0).length());
+        game.step(TICK, &Input::default());
+    }
+    game.step(
+        TICK,
+        &Input {
+            interact: true,
+            ..Input::default()
+        },
+    );
     for _ in 0..(4.0 / TICK) as u32 {
         game.step(TICK, &Input::default());
     }
+    assert!(game.route.summer(), "the lens is in the goggles");
     assert!(rides(&mut game), "still shut after the goodbye");
 }
 

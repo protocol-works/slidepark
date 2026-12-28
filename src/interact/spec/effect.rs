@@ -61,9 +61,33 @@ pub enum Trigger {
     },
     /// While the hall is being kind to a player who keeps missing.
     Mercy,
+    /// While the goggles show either summer: for what was as new in 1936 as in 1988.
+    Past,
+    /// While they show neither.
+    Present,
+    /// While the goggles show the summer of 1936.
+    Film,
+    /// While they do not: whatever else they show.
+    Unfilmed,
+    /// While the room's machine has this flag up ([`crate::interact::film::Acts::flags`]).
+    Flag(u32),
+    /// While this spot of the film set is in colour, its own or leaked.
+    Warm(usize),
+    /// While this spot of the film set has colour of its own.
+    Given(usize),
+    /// While the two of this swap have changed places.
+    Swapped(usize),
 }
 
 impl Trigger {
+    /// Whether it holds when somebody first comes in, without the goggles.
+    pub const fn is_today(self) -> bool {
+        matches!(
+            self,
+            Self::Now | Self::Present | Self::Park | Self::Unfilmed
+        )
+    }
+
     /// Whether it is a state that holds or does not, rather than a moment. An effect on one runs
     /// forwards while it holds and back again when it stops.
     pub const fn is_state(self) -> bool {
@@ -72,6 +96,8 @@ impl Trigger {
             Self::Toy { .. }
                 | Self::Then
                 | Self::Now
+                | Self::Past
+                | Self::Present
                 | Self::Park
                 | Self::Astray
                 | Self::Unbarred
@@ -82,6 +108,12 @@ impl Trigger {
                 | Self::Lit(_)
                 | Self::Wrong { .. }
                 | Self::Mercy
+                | Self::Film
+                | Self::Unfilmed
+                | Self::Flag(_)
+                | Self::Warm(_)
+                | Self::Given(_)
+                | Self::Swapped(_)
         )
     }
 }

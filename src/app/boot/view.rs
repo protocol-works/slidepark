@@ -48,6 +48,22 @@ pub fn screen(loading: &Loading, window: (f32, f32)) -> El {
     )
 }
 
+/// What takes the game's place when the browser has taken the GPU device away.
+pub fn lost(window: (f32, f32)) -> El {
+    layout(
+        &Shown {
+            fraction: 0.0,
+            loaded: 0,
+            total: 0,
+            status: "",
+            item: "",
+            scenes: (0, 0),
+            failure: Some("The browser took the graphics device away, and the pictures with it."),
+        },
+        window,
+    )
+}
+
 /// The finished screen, fading off the title as the game starts.
 pub fn curtain(opacity: &Live<f32>, total: u64, scenes: usize, window: (f32, f32)) -> El {
     el().key("curtain")
@@ -145,9 +161,13 @@ fn layout(shown: &Shown<'_>, window: (f32, f32)) -> El {
             .items_center()
             .gap(6.0)
             .child(
-                text("THE PARK COULD NOT OPEN")
-                    .font(label(11.0))
-                    .color(brass(1.0)),
+                text(if shown.scenes.1 == 0 {
+                    "THE PARK HAS HAD TO CLOSE"
+                } else {
+                    "THE PARK COULD NOT OPEN"
+                })
+                .font(label(11.0))
+                .color(brass(1.0)),
             )
             .child(
                 text(why.to_owned())

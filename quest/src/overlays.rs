@@ -12,17 +12,18 @@ use slidepark::audio::Audio;
 use slidepark::game::{Game, Mode, Stage};
 use slidepark::hud::model::MARKERS;
 use slidepark::links::LINKS;
-use slidepark::streaming::{StreamEvent, ZoneStreamer};
+use slidepark::streaming::ZoneStreamer;
 use slidepark::zone::BuildResult;
+use slidepark::zones::OBSERVATORY;
 
 use crate::draw::Painter;
 use crate::drs::DrsGovernor;
-use crate::hands::HapticQueue;
+use crate::hands::{HapticQueue, Told};
 use crate::hud::banner::{BANNER_HEIGHT_PX, BANNER_WIDTH_PX, VrBanner};
 use crate::hud::pins::{
     EXIT_PIN_HEIGHT_PX, EXIT_PIN_WIDTH_PX, HINT_PIN_HEIGHT_PX, HINT_PIN_WIDTH_PX, VrPins,
 };
-use crate::hud::tracker::{VrHudTracker, VrStatsSnapshot};
+use crate::hud::tracker::{TrackedHud, VrHudTracker, VrStatsSnapshot};
 use crate::hud::{HUD_HEIGHT_PX, HUD_WIDTH_PX, UiFont, VrHud};
 use crate::menu::{MENU_HEIGHT_PX, MENU_WIDTH_PX, MenuCommand, MenuValues, VrMenu};
 use crate::play::Player;
@@ -167,17 +168,25 @@ impl VrOverlays {
 
     /// Updates [`VrHudTracker`], [`VrPins`], [`VrHud`], [`VrBanner`], and [`VrMenu`] from `game`,
     /// uploads dirty RGBA8 buffers, and refreshes all OpenXR `XrQuadLayer` placements for `frame`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one caller, which has every part of the frame apart"
+    )]
     pub fn sync_layers(
         &mut self,
         dt: f32,
         frame: &XrFrame,
         stage_origin: XrPose,
         telemetry: VrStatsSnapshot,
+        told: Told,
         game: &Game,
         xr: &mut OpenXrBackend,
     ) {
         let suppressed = self.menu.is_open();
-        let tracked = self.tracker.step(dt, game.hud());
+        let tracked = TrackedHud {
+            told,
+            ..self.tracker.step(dt, game.hud())
+        };
         let ride_progress = game.ride_progress().unwrap_or(0.0);
 
         self.pins.step(
@@ -346,14 +355,9 @@ impl VrOverlays {
                 self.stats_enabled = on;
             }
             MenuCommand::JumpZone(zone) => {
-                if let Some(streamer) = streamer {
-                    let events = streamer.ensure_zone_ready(zone, player.game_mut())?.to_vec();
-                    install_stream_events(player, &events);
-                }
+                make_ready(player, streamer.as_mut(), zone)?;
                 if player.jump_to_zone(zone) {
-                    self.last_active_zone = zone;
-                    self.hud.snap_to_head();
-                    self.banner.snap_to_head();
+                    self.arrive(zone);
                 }
             }
             MenuCommand::ResetPosition => {
@@ -366,17 +370,38 @@ impl VrOverlays {
         }
         Ok(())
     }
+
+    /// The film is over, and the picture opens again on the observatory.
+    pub fn open_again(
+        &mut self,
+        player: &mut Player,
+        streamer: Option<&mut ZoneStreamer>,
+    ) -> BuildResult<()> {
+        player.game_mut().rewind();
+        make_ready(player, streamer, OBSERVATORY)?;
+        if player.open_again() {
+            self.arrive(OBSERVATORY);
+        }
+        Ok(())
+    }
+
+    /// The player is in `zone` all of a sudden, and the panels are in front of them there.
+    fn arrive(&mut self, zone: usize) {
+        self.last_active_zone = zone;
+        self.hud.snap_to_head();
+        self.banner.snap_to_head();
+    }
 }
 
-/// Installs VR hand, toolbelt, and comfort-vignette overlay nodes onto newly streamed-in scenes
-/// and forgets those of evicted ones.
-pub fn install_stream_events(player: &mut Player, events: &[StreamEvent]) {
-    for &ev in events {
-        match ev {
-            StreamEvent::ZoneInstalled(z) => player.install_streamed_zone_visuals(z),
-            StreamEvent::LinkInstalled(l) => player.install_streamed_link_visuals(l),
-            StreamEvent::ZoneEvicted(z) => player.evict_streamed_visuals(Some(z), None),
-            StreamEvent::LinkEvicted(l) => player.evict_streamed_visuals(None, Some(l)),
-        }
+/// Loads `zone` and what leads out of it, where rooms are streamed.
+fn make_ready(
+    player: &mut Player,
+    streamer: Option<&mut ZoneStreamer>,
+    zone: usize,
+) -> BuildResult<()> {
+    if let Some(streamer) = streamer {
+        let events = streamer.ensure_zone_ready(zone, player.game_mut())?.to_vec();
+        player.install_streamed(&events);
     }
+    Ok(())
 }

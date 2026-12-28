@@ -2,6 +2,7 @@
 
 use relic::prelude::*;
 
+use super::film::state::Story;
 use super::spec::{Effect, EffectKind, Trigger};
 use crate::route::Clue;
 
@@ -21,6 +22,10 @@ pub struct Signals {
     pub last_look: bool,
     /// What the Landing Hall shows.
     pub clue: Option<Clue>,
+    /// The goggles are on, and show the summer of 1936.
+    pub film: bool,
+    /// How far the story has come, for the rooms of the third lap.
+    pub story: Story,
 }
 
 impl Signals {
@@ -43,6 +48,8 @@ impl Signals {
             Trigger::Solved => solved,
             Trigger::Then => self.then,
             Trigger::Now => !self.then,
+            Trigger::Past => self.then || self.film,
+            Trigger::Present => !(self.then || self.film),
             Trigger::Park => !self.astray,
             Trigger::Astray => self.astray,
             Trigger::Drowned => self.home && self.then,
@@ -52,11 +59,17 @@ impl Signals {
             Trigger::Right { pick, mouth } => clue(pick).is_some_and(|c| c.mouth == mouth),
             Trigger::Lit(mouth) => self.clue.is_some_and(|c| c.mouth == mouth),
             Trigger::Wrong { pick, mouth } => clue(pick).is_some_and(|c| c.mouth != mouth),
+            Trigger::Film => self.film,
+            Trigger::Unfilmed => !self.film,
             Trigger::Mercy => self.clue.is_some_and(|c| c.mercy),
             Trigger::Holding(_)
             | Trigger::Struck(_)
             | Trigger::Used(_)
             | Trigger::Splash(_)
+            | Trigger::Flag(_)
+            | Trigger::Warm(_)
+            | Trigger::Given(_)
+            | Trigger::Swapped(_)
             | Trigger::Toy { .. } => false,
         }
     }

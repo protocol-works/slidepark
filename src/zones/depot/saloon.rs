@@ -87,7 +87,12 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             }
             let z = -BULKHEAD + bay * (i as f32 + 0.5) + if wreck { rng.jitter(0.05) } else { 0.0 };
             let (u, w, t, h) = if wreck {
-                (rng.range(0.0, 0.6), rng.range(0.25, 0.4), rng.range(0.05, 0.6), 0.3)
+                (
+                    rng.range(0.0, 0.6),
+                    rng.range(0.25, 0.4),
+                    rng.range(0.05, 0.6),
+                    0.3,
+                )
             } else {
                 let col = (i % 2) as f32 * 0.5;
                 let row = ((i / 2) % 3) as f32 * 0.33;
@@ -279,23 +284,48 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
         let c = v(-0.26, FLOOR, cz);
         // Flared cast-iron floor flange + cylindrical controller column + brass collar bands.
         on!(iron).tube(c, c + Vec3::Y * 0.055, 0.19, 0.165, 18, true);
-        on!(iron).tube(c + Vec3::Y * 0.055, c + Vec3::Y * 0.78, 0.132, 0.128, 18, true);
+        on!(iron).tube(
+            c + Vec3::Y * 0.055,
+            c + Vec3::Y * 0.78,
+            0.132,
+            0.128,
+            18,
+            true,
+        );
         for y in [0.14_f32, 0.74] {
-            on!(brass).tube(c + Vec3::Y * y, c + Vec3::Y * (y + 0.045), 0.144, 0.144, 18, true);
+            on!(brass).tube(
+                c + Vec3::Y * y,
+                c + Vec3::Y * (y + 0.045),
+                0.144,
+                0.144,
+                18,
+                true,
+            );
         }
         // D-shaped brass top quadrant plate with raised detent notches around the arc.
-        on!(brass).tube(c + Vec3::Y * 0.785, c + Vec3::Y * 0.855, 0.175, 0.17, 20, true);
-        on!(brass).bx(
-            c + v(0.0, 0.82, -end * 0.065),
-            v(0.32, 0.068, 0.17),
+        on!(brass).tube(
+            c + Vec3::Y * 0.785,
+            c + Vec3::Y * 0.855,
+            0.175,
+            0.17,
+            20,
+            true,
         );
+        on!(brass).bx(c + v(0.0, 0.82, -end * 0.065), v(0.32, 0.068, 0.17));
         for n in 0..9 {
             let a = -0.9 + n as f32 * 0.225;
             let p = c + v(a.sin() * 0.145, 0.86, end * a.cos() * 0.145);
             on!(brass).bx(p, v(0.012, 0.012, 0.018));
         }
         // Central brass spindle + S-curved throttle crank + turned hardwood vertical grip.
-        on!(brass).tube(c + Vec3::Y * 0.855, c + Vec3::Y * 0.925, 0.042, 0.032, 12, true);
+        on!(brass).tube(
+            c + Vec3::Y * 0.855,
+            c + Vec3::Y * 0.925,
+            0.042,
+            0.032,
+            12,
+            true,
+        );
         let elbow = c + v(0.11, 0.92, -end * 0.06);
         let grip = c + v(0.22, 0.955, -end * 0.12);
         on!(brass).beam(c + Vec3::Y * 0.91, elbow, 0.028, 0.015);
@@ -309,13 +339,17 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
         // Handbrake column, vertical ratchet bar, and 5-spoke brass handbrake wheel.
         on!(iron).tube(hb, hb + Vec3::Y * 0.06, 0.075, 0.055, 12, true);
         on!(iron).rod(hb, hb + Vec3::Y * 0.88, 0.022, 10);
-        on!(brass).bx(
-            hb + v(-0.065, 0.43, 0.0),
-            v(0.016, 0.36, 0.022),
-        );
+        on!(brass).bx(hb + v(-0.065, 0.43, 0.0), v(0.016, 0.36, 0.022));
         let wheel = hb + Vec3::Y * 0.89;
         on!(brass).torus(wheel, Vec3::Y, 0.175, 0.016, (22, 7));
-        on!(brass).tube(wheel - Vec3::Y * 0.02, wheel + Vec3::Y * 0.03, 0.036, 0.028, 12, true);
+        on!(brass).tube(
+            wheel - Vec3::Y * 0.02,
+            wheel + Vec3::Y * 0.03,
+            0.036,
+            0.028,
+            12,
+            true,
+        );
         for k in 0..5 {
             let a = k as f32 * 2.0 * PI / 5.0;
             let r = v(a.cos() * 0.17, 0.0, a.sin() * 0.17);

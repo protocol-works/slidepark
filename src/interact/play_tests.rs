@@ -1,5 +1,8 @@
 use super::*;
 use crate::bake::BakeQuality;
+use crate::interact::carry::Grip;
+use crate::interact::film::Year;
+use crate::player::Player;
 use crate::world::LoadOptions;
 
 /// Every loose thing in every zone lies where it was put: let go exactly at home, it
@@ -27,7 +30,15 @@ fn every_item_rests_where_it_is_authored() {
         // What falls upwards may lie on the floor until it is first touched.
         let stays = |item: &spec::Item| item.nature.gravity >= 0.0;
         // And what rides on something is not there to be let go.
-        let lies = |i: &usize| stays(&gameplay.items[*i]) && gameplay.carrier(*i).is_none();
+        // Neither is what has yet to come, or is in the other summer.
+        let here = |i: usize| {
+            (gameplay.film.as_ref()).is_none_or(|film| {
+                let thing = film.thing(i);
+                !thing.waits && thing.year == Year::Today
+            })
+        };
+        let lies =
+            |i: &usize| stays(&gameplay.items[*i]) && gameplay.carrier(*i).is_none() && here(*i);
         for index in (0..gameplay.items.len()).filter(lies) {
             let from = runtime.pick_up(index).expect("loose at the start");
             runtime.release(gameplay, index, from, Vec3::ZERO, Vec3::ZERO);
@@ -36,7 +47,7 @@ fn every_item_rests_where_it_is_authored() {
             runtime.step(1.0 / 120.0, gameplay, None);
         }
         for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
-            if gameplay.carrier(index).is_some() {
+            if gameplay.carrier(index).is_some() || !here(index) {
                 continue;
             }
             let drift = (state.pose.position - item.home.position).length();
@@ -57,8 +68,8 @@ fn every_item_rests_where_it_is_authored() {
 #[test]
 fn a_game_is_dressed_before_it_is_first_drawn() {
     use crate::game::Game;
-    use crate::zones::{HALL, OBSERVATORY};
-    for zone in [OBSERVATORY, HALL] {
+    use crate::zones::{GREENHOUSE, HALL, OBSERVATORY};
+    for zone in [OBSERVATORY, GREENHOUSE, HALL] {
         let world = World::load(&LoadOptions {
             quality: BakeQuality::Off,
             cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
@@ -73,9 +84,13 @@ fn a_game_is_dressed_before_it_is_first_drawn() {
             let loaded = &game.world.zone(zone).expect("loaded").zone;
             (loaded.gameplay.effects.iter())
                 .filter_map(|effect| match (effect.kind, effect.trigger) {
-                    (spec::EffectKind::Show(node), spec::Trigger::Now | spec::Trigger::Then)
-                        if effect.also.is_none() =>
-                    {
+                    (
+                        spec::EffectKind::Show(node),
+                        spec::Trigger::Now
+                        | spec::Trigger::Then
+                        | spec::Trigger::Past
+                        | spec::Trigger::Present,
+                    ) if effect.also.is_none() => {
                         let node = loaded.scene.graph().node(node)?;
                         Some((effect.trigger, node.transform.visible))
                     }
@@ -87,7 +102,7 @@ fn a_game_is_dressed_before_it_is_first_drawn() {
         let first = shown(&game);
         assert!(!first.is_empty(), "zone {zone} never changes");
         for (trigger, visible) in &first {
-            assert_eq!(*visible, *trigger == spec::Trigger::Now, "zone {zone}");
+            assert_eq!(*visible, trigger.is_today(), "zone {zone}");
         }
         game.restart();
         game.prepare_frame();
@@ -239,4 +254,38 @@ fn a_hand_on_a_wheel_keeps_the_head_still() {
     assert!(play.hud().puzzles[OBSERVATORY].solved, "the water runs");
     assert!((yaw - looked.0).abs() < 1e-4 && (pitch - looked.1).abs() < 1e-4);
     assert!((feet - stood).with_y(0.0).length() < 0.02);
+}
+
+/// A press of E with nothing under the reticle leaves what is held in the hand: Q puts it down.
+#[test]
+fn what_is_held_is_put_down_with_its_own_key_only() {
+    use crate::zones::OBSERVATORY;
+    const DT: f32 = 1.0 / 60.0;
+    let mut world = observatory();
+    let mut play = Play::new(&mut world);
+    let spawn = world.zone(OBSERVATORY).expect("loaded").zone.spawn;
+    let mut player = Player::at(spawn);
+    player.pitch = 1.4;
+    let pose = play.zones[OBSERVATORY]
+        .as_mut()
+        .and_then(|runtime| runtime.pick_up(0))
+        .expect("something loose");
+    play.hands = Hands::Carrying {
+        item: 0,
+        grip: Grip::take(pose),
+    };
+    let mut press = |input: Input| {
+        play.walk(DT, &input, OBSERVATORY, &player, &mut world);
+        (play.target, play.hands.item())
+    };
+    let e = Input {
+        interact: true,
+        ..Input::default()
+    };
+    assert_eq!(press(e), (Target::None, Some(0)));
+    let q = Input {
+        drop: true,
+        ..Input::default()
+    };
+    assert_eq!(press(q).1, None);
 }

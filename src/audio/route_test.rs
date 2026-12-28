@@ -9,6 +9,8 @@ use super::director::Director;
 use super::observe::{MAX_ITEMS, snapshot};
 use crate::app::playthrough::{Playthrough, Route};
 use crate::bake::BakeQuality;
+use crate::game::Stage;
+use crate::links::MATINEE;
 use crate::world::{LoadOptions, World};
 
 #[test]
@@ -52,7 +54,8 @@ fn the_full_route_cues_every_moment_once_and_nothing_every_frame() {
             *max = max.max(level.gain);
         }
         frames += 1;
-        if tick.done {
+        // The third lap has tests of its own.
+        if tick.done || run.game.stage() == Stage::Link(MATINEE) {
             break;
         }
     }
@@ -149,10 +152,83 @@ fn the_full_route_cues_every_moment_once_and_nothing_every_frame() {
     );
     // The rides' loops and the valve's squeal were heard.
     for (sound, max) in LOOPS.iter().zip(loudest) {
-        if *sound != Sound::LoopProjector || n(Sound::ProjectorStart) > 0 {
+        let heard = match sound {
+            Sound::LoopProjector => n(Sound::ProjectorStart) > 0,
+            // The script does not go on into the third lap: see below.
+            Sound::LoopGloves
+            | Sound::LoopApplause
+            | Sound::LoopGate
+            | Sound::LoopRoll
+            | Sound::LoopWaltz => false,
+            _ => true,
+        };
+        if heard {
             assert!(max > 0.0, "{sound:?} never played");
         }
     }
     // A handful of cues in the busiest frame, never a flood.
     assert!(busiest.1.len() <= 4, "too many in one frame: {busiest:?}");
+}
+
+/// Every evening at the picture house, played by its script: whatever its machine calls out is heard,
+/// and on the last one they clap until the picture closes.
+#[test]
+fn the_evenings_at_the_picture_house_are_heard_and_the_last_has_its_applause() {
+    use crate::route::Later;
+    use crate::zones::HOUSE;
+    for reels in 0..=3 {
+        let world = World::load(&LoadOptions {
+            quality: BakeQuality::Off,
+            cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+            only_zone: Some(HOUSE),
+            only_link: None,
+            ..LoadOptions::default()
+        })
+        .expect("the zone builds");
+        let mut run = Playthrough::new(world, Route::Zone(HOUSE))
+            .expect("starts")
+            .at_later(Some(Later::Summer(reels)));
+        let mut director = Director::default();
+        let mut called: Vec<&str> = Vec::new();
+        let (mut count, mut busiest, mut film_on) = (0, 0, 0);
+        // By second: how loud the few and all of them are.
+        let mut claps: Vec<(f32, f32)> = Vec::new();
+        for frame in 0.. {
+            let tick = run.advance().expect("it does not get stuck");
+            run.game.prepare_frame();
+            let snap = snapshot(&run.game);
+            if snap.zone_name == "house" {
+                called.extend(snap.heard.score.since(count).map(|cue| cue.name));
+                count = snap.heard.score.count;
+            }
+            let mix = director.step(&snap);
+            busiest = busiest.max(mix.cues.len());
+            film_on += mix.cues.iter().filter(|c| c.sound == Sound::FilmOn).count();
+            if frame % 60 == 0 {
+                let level = |sound| {
+                    let index = LOOPS.iter().position(|s| *s == sound);
+                    index.map_or(0.0, |i| mix.loops[i].gain)
+                };
+                claps.push((level(Sound::LoopGloves), level(Sound::LoopApplause)));
+            }
+            if tick.done {
+                break;
+            }
+        }
+        called.dedup();
+        println!("{reels} reels, busiest {busiest}: {called:?}");
+        assert!(film_on > 0 && !called.is_empty());
+        assert!(busiest <= 8, "{busiest} in one frame");
+        let loudest = claps.iter().map(|c| c.1).fold(0.0, f32::max);
+        if reels < 3 {
+            assert_eq!(loudest, 0.0, "nobody claps yet");
+            continue;
+        }
+        println!("{claps:.1?}");
+        assert!(loudest > 0.9, "{claps:?}");
+        for name in ["colour-comes", "applause", "flowers-fly", "iris"] {
+            assert!(called.contains(&name), "{name}: {called:?}");
+        }
+        assert_eq!(claps.last(), Some(&(0.0, 0.0)), "it ends");
+    }
 }

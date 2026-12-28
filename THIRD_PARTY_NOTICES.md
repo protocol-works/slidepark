@@ -39,7 +39,8 @@ The HUD fonts' license texts are kept beside them in `assets/hud/`.
 
 ## Sounds
 
-Every sound in `assets/audio/` was generated with Stable Audio 3 Small-SFX. The model weights and
+The sounds in `assets/audio/` were generated with Stable Audio 3 Small-SFX, except for the waltz and
+the piano's notes, which a script of this repository computes. The model weights and
 their outputs are covered by the Stability AI Community License (see the model card); the
 inference code is MIT-licensed. What that license allows for the generated sounds needs
 confirming before they are redistributed. Prompts, seeds and processing are recorded

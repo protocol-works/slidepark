@@ -42,12 +42,16 @@ impl Play {
         };
         for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
             let note = match state.place {
-                Place::Loose(_) => "Pick up",
+                Place::Loose(_) | Place::Resting { .. } => "Pick up",
                 // The same wherever the player stands: whether it lies still for them.
                 Place::Riding => runtime
                     .withheld(gameplay, index, Vec3::Y * f32::INFINITY)
                     .map_or("Pick up", |_| "Out of reach"),
-                Place::Held | Place::Placed { .. } => continue,
+                Place::Held
+                | Place::Placed { .. }
+                | Place::Elsewhen
+                | Place::Away
+                | Place::Driven => continue,
             };
             if wanted(index) {
                 f(Marker {

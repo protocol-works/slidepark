@@ -9,10 +9,11 @@ use relic_xr::XrHand;
 use slidepark::game::Game;
 use slidepark::hud_state::{Prompt, Turning};
 
-use super::{HandState, LeverOwner, VrHands, VrTarget, WheelOwner};
+use super::{Cue, HandState, LeverOwner, VrHands, VrTarget, WheelOwner};
 
 impl VrHands {
-    pub(super) fn sync_vr_hud(&self, zone: usize, head_eye: Vec3, game: &mut Game) {
+    /// Puts what the hands do into the HUD. Returns what the cap of the prompt says.
+    pub(super) fn sync_vr_hud(&self, zone: usize, head_eye: Vec3, game: &mut Game) -> Cue {
         let then = game.goggles_on();
         let can_ride = game.play().vr_can_ride(zone, &game.world);
         let carried = [XrHand::Right, XrHand::Left]
@@ -122,8 +123,20 @@ impl VrHands {
                     _ => None,
                 });
 
+        // What the thing in a hand is about to be used on, with the other button.
+        let using = [XrHand::Right, XrHand::Left].into_iter().find_map(|hand| {
+            let HandState::HoldingItem { item, button, .. } = self.state(hand) else {
+                return None;
+            };
+            let target = self.slot(hand).uses?;
+            let prompt = game.play().vr_prompt(zone, &game.world, target, item)?;
+            Some((prompt, Cue::other(button)))
+        });
+        // Looking at something says what to do with what is held.
+        let looks = Cue::looking_at(game.play().vr_looks_at(), carried.is_some());
+
         // Priority 2: Either VR hand hovering a target (proximity or distance ray).
-        let hover_prompt = operating_prompt.or_else(|| {
+        let hovers = || {
             [XrHand::Right, XrHand::Left]
                 .into_iter()
                 .find_map(|hand| match self.state(hand) {
@@ -133,15 +146,25 @@ impl VrHands {
                     }
                     _ => None,
                 })
-        });
+        };
+        let (hands_prompt, cue) = if let Some(prompt) = operating_prompt {
+            (Some(prompt), Cue::Grab)
+        } else if let Some((prompt, cue)) = using {
+            (Some(prompt), cue)
+        } else if let Some(prompt) = hovers() {
+            (Some(prompt), Cue::Grab)
+        } else {
+            (None, looks)
+        };
 
         let hud = game.play_mut().hud_mut();
         if let Some((_, item_name)) = carried {
             hud.carrying = Some(item_name);
         }
-        if let Some(prompt) = hover_prompt {
+        if let Some(prompt) = hands_prompt {
             hud.prompt = Some(prompt);
         }
+        cue
     }
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::film::{Film, Filmed};
 use crate::vr::VrPreset;
 use crate::zone::blank_scene;
 
@@ -215,7 +216,10 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     }
     assert!(cistern.graph().world_visible(near_dapple));
     assert!(!cistern.graph().world_visible(outer_dapple));
-    if let Geometry::Custom(mesh) = &cistern.mesh_mut(outer_dapple).expect("outer dapple").geometry
+    if let Geometry::Custom(mesh) = &cistern
+        .mesh_mut(outer_dapple)
+        .expect("outer dapple")
+        .geometry
     {
         assert!(mesh.indices.is_empty());
         assert!(mesh.vertices.is_empty());
@@ -335,8 +339,11 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
             .with_name("near-wood"),
     );
     let gh_frame = tram.add(
-        Mesh::new(BoxGeometry::cube(12.0), StandardMaterial::from_hex(0x334433))
-            .with_name("greenhouse-frame"),
+        Mesh::new(
+            BoxGeometry::cube(12.0),
+            StandardMaterial::from_hex(0x334433),
+        )
+        .with_name("greenhouse-frame"),
     );
     let leaf_cards = MeshData::new(
         vec![Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 2]); 40],
@@ -384,14 +391,28 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
         .config()
         .apply_to_scene(&mut tram, "tram-depot-observatory");
     assert_eq!(tram.directional_light.csm_max_distance, 15.0);
-    assert!(!tram.shader_mut(depot_glass_ext).expect("depot-glass").double_sided);
-    assert!(tram.shader_mut(tram_glass_cab).expect("tram-glass").double_sided);
+    assert!(
+        !tram
+            .shader_mut(depot_glass_ext)
+            .expect("depot-glass")
+            .double_sided
+    );
+    assert!(
+        tram.shader_mut(tram_glass_cab)
+            .expect("tram-glass")
+            .double_sided
+    );
     let meadow_inst = tram.instanced_mesh_mut(meadow).expect("meadow");
     assert!(!meadow_inst.material.alpha_to_coverage);
     assert_eq!(meadow_inst.material.wind_sway, 0.0);
     assert_eq!(meadow_inst.instance_count(), 5);
     assert!(!tram.mesh_mut(near_wood).expect("near-wood").cast_shadow);
-    assert!(!tram.mesh_mut(gh_frame).expect("greenhouse-frame").cast_shadow);
+    assert!(
+        !tram
+            .mesh_mut(gh_frame)
+            .expect("greenhouse-frame")
+            .cast_shadow
+    );
     let sprays_entry = tram.mesh_mut(near_sprays).expect("near-sprays");
     assert!(!sprays_entry.material.alpha_to_coverage);
     assert_eq!(sprays_entry.material.wind_sway, 0.0);
@@ -516,9 +537,19 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     assert!(!whale.mesh_mut(wall).expect("wall").cast_shadow);
     assert!(whale.mesh_mut(wall).expect("wall").receive_shadow);
     assert!(whale.mesh_mut(beams).expect("beams").cast_shadow);
-    assert!(!whale.mesh_mut(roof_boards).expect("roof-boards").receive_shadow);
+    assert!(
+        !whale
+            .mesh_mut(roof_boards)
+            .expect("roof-boards")
+            .receive_shadow
+    );
     assert!(whale.skinned_mesh(core).expect("core").cast_shadow);
-    assert!(!whale.skinned_mesh(loose_board).expect("loose-board").cast_shadow);
+    assert!(
+        !whale
+            .skinned_mesh(loose_board)
+            .expect("loose-board")
+            .cast_shadow
+    );
     assert!(!whale.skinned_mesh(film).expect("film").receive_shadow);
     assert!(!whale.spot_lights()[1].cast_shadow);
     assert_eq!(whale.spot_lights()[1].range, 14.0);
@@ -578,11 +609,87 @@ fn cistern_and_depot_decals_and_fog_cull_strip_overlays_without_touching_puddles
     );
     cfg.apply_to_scene(&mut hall_1988, "hall");
     cfg.clamp_frame_lights(&mut hall_1988);
-    assert!(!hall_1988.mesh_mut(sunday_towels).expect("sunday-towels").cast_shadow);
+    assert!(
+        !hall_1988
+            .mesh_mut(sunday_towels)
+            .expect("sunday-towels")
+            .cast_shadow
+    );
     let intensities: Vec<f32> = hall_1988
         .point_lights()
         .iter()
         .map(|l| l.intensity)
         .collect();
     assert_eq!(intensities, vec![0.0, 0.0, 0.0, 2.1, 0.0]);
+}
+
+/// The light of 1936 and the lamps it is made of are never both in the picture.
+#[test]
+fn baked_lamps_burn_or_are_baked_with_every_preset() {
+    use crate::bake::FilmLight;
+    use crate::vr::lamps::Dimmer;
+
+    let mut culls_none = VrPreset::Quest3Crisp.config();
+    culls_none.cull_specular_only_lamps = false;
+    for (config, baked) in [
+        (VrPreset::Quest3Crisp.config(), true),
+        (VrPreset::Quest3Fidelity.config(), false),
+        (culls_none, false),
+    ] {
+        let mut scene = blank_scene(0);
+        scene.add_point_light(PointLight::new(Vec3::ZERO, 0xffffff, 1.5, 3.4));
+        let mut light = FilmLight::with_lamps_of(&scene);
+        let mut dimmer = Dimmer::default();
+        for film in [true, true, false] {
+            let with = Some((&mut light, film));
+            config.clamp_scene_lights(&mut scene, "hotel", Vec3::ZERO, with, &mut dimmer);
+            let burns = scene.point_lights()[0].intensity > 0.0;
+            assert_eq!((light.is_shown(), burns), (baked && film, !(baked && film)));
+        }
+    }
+}
+
+/// Another preset is chosen in the menu while a room is there: it has what the game gave it again,
+/// and the guests that were gathered still come and go with the year.
+#[test]
+fn a_room_keeps_nothing_of_the_preset_it_was_built_with() {
+    use crate::vr::lamps::Dimmer;
+
+    let crisp = VrPreset::Quest3Crisp.config();
+    let fidelity = VrPreset::Quest3Fidelity.config();
+    for film in [false, true] {
+        let mut scene = blank_scene(0);
+        let shape = Geometry::custom(BoxGeometry::cube(1.0).to_mesh_data());
+        let guests = [0.0, 3.0].map(|x| {
+            let guest = Mesh::new(shape.clone(), StandardMaterial::from_hex(0x808080))
+                .with_name("hotel-guest")
+                .with_position(Vec3::X * x);
+            scene.add(guest)
+        });
+        for at in 0..24 {
+            let place = Vec3::X * (at as f32 * 4.0);
+            scene.add_point_light(PointLight::new(place, 0xffffff, 1.5, 3.4));
+        }
+        crisp.apply_to_scene(&mut scene, "hotel");
+        assert_eq!(scene.skinned_meshes().len(), 1);
+        let gathered = scene.skinned_meshes()[0].node;
+        let mut dimmer = Dimmer::default();
+        let mut draw = |scene: &mut Scene, config: &VrConfig, film: bool| {
+            scene.set_film(film.then(Film::default));
+            for guest in guests {
+                scene.set_visible(guest, film);
+            }
+            config.clamp_scene_lights(scene, "hotel", Vec3::ZERO, None, &mut dimmer);
+            assert_eq!(scene.graph().world_visible(gathered), film);
+        };
+        draw(&mut scene, &crisp, film);
+        assert!(scene.fog.is_some() && scene.point_lights()[23].intensity == 0.0);
+        for year in [film, !film, film] {
+            draw(&mut scene, &fidelity, year);
+            assert!(scene.fog.is_none());
+            assert!(scene.point_lights().iter().all(|l| l.intensity == 1.5));
+        }
+        draw(&mut scene, &crisp, film);
+        assert!(scene.fog.is_some() && scene.point_lights()[23].intensity == 0.0);
+    }
 }

@@ -8,6 +8,8 @@ kind:
   loop    a continuous sound made into a seamless loop of `loop` seconds
   shot    a one-shot, trimmed to its sound and faded out
   steps   a recording of several footsteps, sliced into `keep` single steps
+
+`rate` is the sample rate of the file: 22050 for what has nothing above 11 kHz to lose.
 """
 
 MODEL = "small-sfx"
@@ -30,7 +32,8 @@ TARGET = {
 MIN_DURATION = 3.0
 
 
-def s(name, kind, cat, prompt, duration, seeds, keep=1, loop=None, mono=True, max_len=None):
+def s(name, kind, cat, prompt, duration, seeds, keep=1, loop=None, mono=True, max_len=None,
+      rate=44100):
     duration = max(duration, MIN_DURATION)
     return dict(
         name=name,
@@ -43,6 +46,7 @@ def s(name, kind, cat, prompt, duration, seeds, keep=1, loop=None, mono=True, ma
         loop=loop,
         mono=mono,
         max_len=max_len,
+        rate=rate,
     )
 
 
@@ -346,6 +350,54 @@ SOUNDS = [
       "Wet seaweed dragged slowly along a big pane of glass under water, soft rubbing and squeaking, "
       "small bubbles rising",
       6, [801, 802, 803], max_len=5.0),
+
+    # --- The summer of 1936 --------------------------------------------------------------
+    # What needs a recording. The applause, the waltz and the film's own crackle are made from
+    # these and from notes by film.py.
+    s("clap_glove", "steps", "body",
+      "One person clapping slowly with thick soft gloves on, single muffled padded claps with "
+      "silence between them, dry close indoor recording",
+      6, [901, 902, 903, 904], keep=3, rate=22050),
+    s("loop_roll", "loop", "machine",
+      "A gigantic hollow rubber ball rolling slowly over a big wooden stage, deep soft continuous "
+      "rumble with a slow wobble",
+      12, [921, 922, 923], loop=6, rate=22050),
+    s("film_on", "shot", "puzzle",
+      "An old cinema projector clacked into gear with a lever, film leader ticking through, motor "
+      "spinning up quickly",
+      3, [931, 932, 933], max_len=1.8, rate=22050),
+    s("film_off", "shot", "puzzle",
+      "An old film projector switched off, motor spinning down, the loose end of the film "
+      "flapping slower and slower",
+      3, [941, 942, 943], max_len=2.0, rate=22050),
+    s("sea_rise", "shot", "puzzle",
+      "A whole sea rising in a big hall, one enormous slow wave swelling up from nothing, deep "
+      "water surging and foaming, then settling",
+      10, [951, 952, 953], max_len=9.0, rate=22050),
+    s("canvas_rips", "shot", "puzzle",
+      "A huge painted canvas theatre backdrop ripping open from top to bottom, long loud tearing "
+      "of heavy cloth",
+      4, [961, 962, 963], max_len=3.0, rate=22050),
+    s("thunder_sheet", "shot", "puzzle",
+      "A theatre thunder sheet, a big hanging sheet of thin steel shaken by hand, wobbling "
+      "metallic thunder rolling and dying away",
+      5, [971, 972, 973], max_len=4.6, rate=22050),
+    s("piano_groan", "shot", "puzzle",
+      "The wooden frame of a grand piano creaking slowly under its own weight, all its strings "
+      "humming softly in sympathy",
+      4, [981, 982, 983], max_len=3.2, rate=22050),
+    s("piano_crash", "shot", "puzzle",
+      "A grand piano dropped from a great height onto an iron safe, one enormous wooden crash and "
+      "all the strings ringing out in a long jangling chord",
+      6, [991, 992, 993, 994], max_len=5.4, rate=22050),
+    s("piano_knock", "shot", "impact",
+      "A grand piano bumping against a wall, one hollow heavy wooden thud and its bass strings "
+      "ringing for a moment",
+      3, [1001, 1002, 1003, 1004], keep=2, max_len=1.9, rate=22050),
+    s("bed_springs", "shot", "puzzle",
+      "Something very heavy landing on an old mattress, rusty bed springs boinging and squeaking "
+      "to a rest",
+      3, [1011, 1012, 1013], max_len=1.9, rate=22050),
 
     # --- Title ---------------------------------------------------------------------------
     s("title_sting", "shot", "title",

@@ -2,6 +2,8 @@
 //! Half-Life: Alyx gravity-glove flick arc (`DistanceLock -> InFlight -> HoldingItem`), physical
 //! wheel rim attachment (`AttachedWheel`), hinged lever drag (`AttachedLever`), and button pokes.
 
+mod both;
+mod buttons;
 mod lap_two_cistern;
 mod lap_two_hall_deep;
 mod lap_two_whale;
@@ -28,9 +30,9 @@ use super::slot::{FeedbackCue, HandSlot, is_at_temple};
 use super::*;
 use crate::toolbelt::Toolbelt;
 
-pub(super) fn load_zone_game(zone: usize) -> Game {
+pub(crate) fn load_zone_world(zone: usize) -> World {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
-    let world = World::load(&LoadOptions {
+    World::load(&LoadOptions {
         quality: BakeQuality::Off,
         cache_dir: std::env::temp_dir().join("slidepark-vr-hands-tests"),
         only_zone: Some(zone),
@@ -38,7 +40,11 @@ pub(super) fn load_zone_game(zone: usize) -> Game {
         files: Files::disk(&assets),
         ..LoadOptions::default()
     })
-    .expect("test zone loads");
+    .expect("test zone loads")
+}
+
+pub(super) fn load_zone_game(zone: usize) -> Game {
+    let world = load_zone_world(zone);
     let mut game = Game::start_in_zone(world, zone).expect("game starts in zone");
     game.play_mut().enable_vr_mode();
     game
@@ -56,6 +62,10 @@ fn pose_ring_estimates_throw_and_flick_velocity() {
     assert!(ang.length() < 1e-3);
     let (flick_lin, _) = ring.flick_velocity();
     assert!((flick_lin.z + 3.0).abs() < 0.05);
+    // The player snaps round: that moves the hand, but it is no swing.
+    ring.record(Pose3::new(Vec3::new(0.6, 1.0, 0.1), Quat::IDENTITY), 1.0 / 60.0);
+    ring.record(Pose3::new(Vec3::new(0.6, 1.0, 0.1), Quat::IDENTITY), 1.0 / 60.0);
+    assert!(ring.velocity().0.length() < 1e-3);
 }
 
 #[test]

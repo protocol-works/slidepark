@@ -16,6 +16,8 @@ pub struct StepDef {
     pub objective: &'static str,
     /// What to do about it, for a player who has been stuck for a while; `""` for nothing more.
     pub plainly: &'static str,
+    /// Seconds without getting any further after which that is said.
+    pub patience: u16,
     /// Bit mask of the steps that must be done before this one can be.
     pub needs: u8,
     /// Shown in the prompt when the step is tried too early ("The valve has no handwheel").
@@ -30,6 +32,7 @@ impl StepDef {
         Self {
             objective,
             plainly: "",
+            patience: PATIENCE,
             needs: 0,
             blocked: "",
             toast: "",
@@ -46,6 +49,12 @@ impl StepDef {
     /// Sets the plainer objective for whoever is stuck.
     pub const fn plainly(mut self, plainly: &'static str) -> Self {
         self.plainly = plainly;
+        self
+    }
+
+    /// Whoever is stuck is told after so many `seconds` already.
+    pub const fn within(mut self, seconds: u16) -> Self {
+        self.patience = seconds;
         self
     }
 
@@ -112,6 +121,11 @@ impl PuzzleState {
         step < MAX_STEPS && self.done & (1 << step) != 0
     }
 
+    /// Bit mask of the steps done.
+    pub fn mask(self) -> u8 {
+        self.done
+    }
+
     /// Number of steps done.
     pub fn count(self) -> usize {
         self.done.count_ones() as usize
@@ -142,27 +156,38 @@ impl PuzzleState {
         }
     }
 
-    /// The objective to show: that of the first open step whose prerequisites are met, else
-    /// of the first open step, else the solved objective. Whoever is `stuck` is told more plainly.
-    pub fn objective(self, def: &PuzzleDef, stuck: bool) -> &'static str {
+    /// What there is to do next: the first open step whose prerequisites are met, else the first
+    /// open one.
+    fn next(self, def: &PuzzleDef) -> Option<&StepDef> {
         let open = |i: &usize| !self.is_done(*i);
         (0..def.len())
             .filter(open)
             .find(|i| self.blocked(def, *i).is_none())
             .or_else(|| (0..def.len()).find(open))
             .and_then(|i| def.steps.get(i))
-            .map_or(def.solved_objective, |s| {
-                if stuck && !s.plainly.is_empty() {
-                    s.plainly
-                } else {
-                    s.objective
-                }
-            })
+    }
+
+    /// The objective to show: that of the next step, else the solved objective. Whoever is `stuck`
+    /// is told more plainly.
+    pub fn objective(self, def: &PuzzleDef, stuck: bool) -> &'static str {
+        self.next(def).map_or(def.solved_objective, |s| {
+            if stuck && !s.plainly.is_empty() {
+                s.plainly
+            } else {
+                s.objective
+            }
+        })
+    }
+
+    /// Seconds without getting any further after which the player counts as stuck.
+    pub fn patience(self, def: &PuzzleDef) -> f32 {
+        self.next(def).map_or(PATIENCE, |s| s.patience).into()
     }
 }
 
-/// Seconds in a room without getting any further after which its objective is put more plainly.
-const PATIENCE: f32 = 150.0;
+/// Seconds in a room without getting any further after which its objective is put more plainly,
+/// unless the step has its own.
+const PATIENCE: u16 = 90;
 
 /// How long the player has been in a room without getting any further.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -173,8 +198,9 @@ pub struct Pondering {
 }
 
 impl Pondering {
-    /// Another `dt` in `zone` with `done` steps behind the player; whether that is being stuck.
-    pub fn step(&mut self, dt: f32, zone: usize, done: usize) -> bool {
+    /// Another `dt` in `zone` with `done` steps behind the player; whether that is being stuck, which
+    /// it is after `patience` seconds.
+    pub fn step(&mut self, dt: f32, zone: usize, done: usize, patience: f32) -> bool {
         if self.at != (zone, done) {
             *self = Self {
                 at: (zone, done),
@@ -182,7 +208,7 @@ impl Pondering {
             };
         }
         self.seconds += dt;
-        self.seconds > PATIENCE
+        self.seconds > patience
     }
 }
 
@@ -242,16 +268,28 @@ mod tests {
         let mut said = |state: PuzzleState, seconds: usize| {
             let mut stuck = false;
             for _ in 0..seconds {
-                stuck = pondering.step(1.0, 4, state.count());
+                stuck = pondering.step(1.0, 4, state.count(), state.patience(&def));
             }
             state.objective(&def, stuck)
         };
-        assert_eq!(said(state, 100), "Find the handwheel");
+        assert_eq!(said(state, 60), "Find the handwheel");
         assert_eq!(said(state, 60), "The handwheel hangs by the door");
         state.complete(&valve(), 0);
         // A step with nothing plainer to say keeps its words.
         assert_eq!(said(state, 1), "Turn the valve");
         assert_eq!(said(state, 400), "Turn the valve");
+    }
+
+    #[test]
+    fn a_step_can_be_put_more_plainly_sooner() {
+        let mut def = valve();
+        def.steps[0] = def.steps[0].within(45);
+        let mut state = PuzzleState::default();
+        assert_eq!(state.patience(&def), 45.0);
+        state.complete(&def, 0);
+        assert_eq!(state.patience(&def), 90.0);
+        state.complete(&def, 1);
+        assert_eq!(state.patience(&def), 90.0);
     }
 
     #[test]
@@ -343,7 +381,7 @@ mod tests {
     fn a_zone_without_a_puzzle_is_open() {
         assert!(Session::default().can_ride(2, &PuzzleDef::default()));
         assert_eq!(
-            Session::default().complete(9, &valve(), 0),
+            Session::default().complete(crate::zones::ZONES.len(), &valve(), 0),
             Outcome::Nothing
         );
     }

@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use slidepark::app::playthrough::Route;
 use slidepark::bake::BakeQuality;
 use slidepark::quality::{QualityPreset, TemporalAa, TemporalChoice};
+use slidepark::route::Later;
 use slidepark::world::{LoadOptions, World};
 use slidepark::zone::BuildResult;
 use slidepark::{app, assets, game, links, quality, world, zones};
@@ -51,6 +52,8 @@ Modes
                       print how long the frames of each scene take
   --hud-tour DIR      write one image per HUD element and state to DIR (with --size and --dpr
                       a phone's screen: --size 2532x1170 --dpr 3)
+  --by-word DIR       play from lines on standard input, each answered with a picture in DIR:
+                      see src/app/by_word.rs for what can be said
 
 Web & VR build
   --export-web DIR    bake every scene at final quality (or take it from the cache) and write
@@ -67,10 +70,13 @@ Web & VR build
 
 Scope
   --zone NAME         load only this zone (observatory, greenhouse, cinema, depot, hall,
-                      whale, cistern, deep-end); with --site, load all and start on foot there
+                      whale, cistern, deep-end, house, pier, hotel, miniature); with --site,
+                      load all and start on foot there
   --lap-two           start on the second lap, once the tram has been round
   --pick N            start on the second lap with the Landing Hall at its choice 1 to 4,
-                      or with 5 at its end, back from under the hill
+                      or with 5 at its end, in the greenhouse with the evening still to come
+  --reels N           start in the picture house of the third lap with N of its reels, 0 to 3,
+                      and go on from there; with --zone house, that one visit only
   --link NAME         load only this link (see src/links/mod.rs for the names)
 
 Lighting
@@ -105,6 +111,7 @@ enum RunMode {
     Shots(PathBuf),
     Seams(PathBuf),
     HudTour(PathBuf),
+    ByWord(PathBuf),
     ExportWeb(PathBuf),
     BakeVr(PathBuf),
     Icons(PathBuf),
@@ -120,7 +127,7 @@ struct Args {
     auto_quit: Option<f32>,
     hud: bool,
     film: bool,
-    lap_two: Option<u8>,
+    later: Option<Later>,
     then: bool,
     vsync: bool,
     skip_title: bool,
@@ -142,7 +149,7 @@ fn parse_args() -> BuildResult<Option<Args>> {
         auto_quit: None,
         hud: false,
         film: false,
-        lap_two: None,
+        later: None,
         then: false,
         vsync: true,
         skip_title: false,
@@ -160,18 +167,26 @@ fn parse_args() -> BuildResult<Option<Args>> {
             "--playthrough" => args.mode = RunMode::Playthrough(PathBuf::from(value()?)),
             "--shots" => args.mode = RunMode::Shots(PathBuf::from(value()?)),
             "--seams" => args.mode = RunMode::Seams(PathBuf::from(value()?)),
+            "--by-word" => args.mode = RunMode::ByWord(PathBuf::from(value()?)),
             "--hud-tour" => args.mode = RunMode::HudTour(PathBuf::from(value()?)),
             "--pace" => args.mode = RunMode::Pace,
             "--hud" => args.hud = true,
             "--film" => args.film = true,
             "--then" => args.then = true,
-            "--lap-two" => args.lap_two = args.lap_two.or(Some(0)),
+            "--lap-two" => args.later = args.later.or(Some(Later::LapTwo(0))),
             "--pick" => {
                 let pick = value()?.parse::<u8>()?;
                 if !(1..=5).contains(&pick) {
                     return Err("--pick expects 1 to 5".into());
                 }
-                args.lap_two = Some(pick - 1);
+                args.later = Some(Later::LapTwo(pick - 1));
+            }
+            "--reels" => {
+                let reels = value()?.parse::<u8>()?;
+                if reels > 3 {
+                    return Err("--reels expects 0 to 3".into());
+                }
+                args.later = Some(Later::Summer(reels));
             }
             "--export-web" => args.mode = RunMode::ExportWeb(PathBuf::from(value()?)),
             "--bake-vr" => args.mode = RunMode::BakeVr(PathBuf::from(value()?)),
@@ -268,7 +283,10 @@ fn main() -> BuildResult<()> {
                 mute: args.mute,
                 quality: args.render,
                 taa: args.taa,
-                max_texels,
+                textures: assets::shrink::TextureSize::of(
+                    args.mobile,
+                    quality::starting_preset(args.render, &quality::host_hints()),
+                ),
                 home_hint: false,
                 zone: args.zone.unwrap_or(0),
             };
@@ -311,7 +329,7 @@ fn main() -> BuildResult<()> {
             &out,
             args.size,
             capture_quality,
-            (args.film, args.lap_two),
+            (args.film, args.later),
         ),
         RunMode::Playthrough(out) => app::capture::playthrough(
             world,
@@ -319,7 +337,7 @@ fn main() -> BuildResult<()> {
             &out,
             args.size,
             capture,
-            (args.film, args.lap_two),
+            (args.film, args.later),
         ),
         RunMode::HudTour(out) => app::hud_capture::tour(world, &out, args.size, args.dpr),
         RunMode::Shots(out) => app::capture::shots(world, &out, args.size, capture, args.then),
@@ -328,18 +346,21 @@ fn main() -> BuildResult<()> {
         | RunMode::BakeVr(_)
         | RunMode::Icons(_)
         | RunMode::Site(_) => Ok(()),
-        RunMode::Pace => app::pace::pace(world, route, args.size, capture, args.lap_two),
-        RunMode::Window => {
+        RunMode::Pace => app::pace::pace(world, route, args.size, capture, args.later),
+        RunMode::Window | RunMode::ByWord(_) => {
             let game = match route {
                 Route::Link(link) => game::Game::start_on_link(world, link),
                 Route::Zone(zone) => game::Game::start_in_zone(world, zone),
                 Route::Full => game::Game::start_in_zone(world, 0),
             }
             .ok_or("the starting scene is not loaded")?;
-            let game = match args.lap_two {
-                Some(found) => game.on_lap_two(found),
+            let game = match args.later {
+                Some(later) => game.at_later(later),
                 None => game,
             };
+            if let RunMode::ByWord(out) = &args.mode {
+                return app::by_word::play(game, out, args.size, capture_quality);
+            }
             let game = if args.skip_title {
                 game
             } else {

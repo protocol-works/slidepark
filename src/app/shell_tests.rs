@@ -29,6 +29,7 @@ fn runtime_with(setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
         .expect("the observatory is loaded")
         .with_title();
     let mut rt = window::app(setup(Shell::play(game, (1280, 720), None)))
+        .expect("the app")
         .headless_runtime((1280.0, 720.0), Env::default());
     rt.frame(0.0);
     rt
@@ -143,7 +144,8 @@ fn the_view_is_not_rebuilt_while_nothing_on_the_hud_changes() {
     // Let the arrival card come and go, the line of stops after it, and the way on grow faint.
     run(&mut rt, 12.0);
     assert!(rt.find("card-0").is_none(), "the title card has left");
-    let builds = rt.state.meter.view_builds.get();
+    // In a debug build Rune builds the view once more after the key, to check that `live_only` was true.
+    let builds = rt.state.meter.view_builds.get() + u32::from(cfg!(debug_assertions));
     // Walk and look around: the scene changes every frame, the HUD's structure does not.
     rt.key(typed("d"));
     for _ in 0..120 {

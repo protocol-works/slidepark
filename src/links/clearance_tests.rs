@@ -209,3 +209,36 @@ fn tram_rail_is_clear_of_exterior_walls_and_portal() {
         }
     }
 }
+
+/// The trestle under the teal slide holds it up from outside.
+#[test]
+fn the_trestle_of_the_cinema_stays_outside_its_slide() {
+    let index = crate::zones::ZONES
+        .iter()
+        .position(|zone| zone.name == "cinema")
+        .expect("there is a cinema");
+    let mut assets = crate::assets::Assets::new();
+    let mut ctx = crate::zone::BuildCtx {
+        assets: &mut assets,
+        dir: "cinema",
+    };
+    let room = (crate::zones::ZONES[index].build)(&mut ctx).expect("the cinema builds");
+    let gates = super::seam::Gates::of("cinema", &room);
+    let crate::zone::Gate::Chute(chute) = &gates.way_in else {
+        panic!("one arrives there by a slide");
+    };
+    let steel = collect_meshes(&room.scene, &["slide-steel"]);
+    assert!(!steel.is_empty(), "expected the trestle");
+    for pair in chute.path.windows(2) {
+        let way = pair[1] - pair[0];
+        let right = way.cross(Vec3::Y).normalize();
+        let up = right.cross(way).normalize();
+        for k in 0..24 {
+            let a = k as f32 / 24.0 * TAU;
+            let off = (right * a.cos() + up * a.sin()) * 0.76;
+            let hit = first_hit(&steel, pair[0] + off, pair[1] + off)
+                .or_else(|| first_hit(&steel, pair[0], pair[0] + off));
+            assert!(hit.is_none(), "it comes through at {hit:?}");
+        }
+    }
+}

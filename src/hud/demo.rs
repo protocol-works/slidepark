@@ -135,6 +135,17 @@ pub fn stages() -> Vec<Stage> {
     });
     out.push(s);
 
+    let mut explained = blocked.clone();
+    explained.prompt = Some(Prompt {
+        verb: "Touch",
+        object: "picture on the wall",
+        available: false,
+        reason: "The film of a way out. It is only as colourful as the park on the table",
+        hold: 0.0,
+        wheel: None,
+    });
+    out.push(stage("05-prompt-explains", explained, 0, 2, 1.6));
+
     let mut holding = blocked.clone();
     holding.objective = "Open the sluice valve";
     holding.carrying = Some("Handwheel");

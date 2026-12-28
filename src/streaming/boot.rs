@@ -7,12 +7,12 @@ use crate::assets::Assets;
 use crate::game::{Mode, Stage};
 use crate::links::LINKS;
 use crate::links::seam::{self, Gates, Lining};
-use crate::route::{MOUTHS, Route};
+use crate::route::{Later, MOUTHS, REELS, Route};
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
 use crate::world::{LoadOptions, Part, World, build_link_alone, build_zone_single};
 use crate::zone::BuildResult;
-use crate::zones::{HALL, ZONES};
+use crate::zones::{HALL, HOUSE, OBSERVATORY, ZONES};
 
 use super::{WarmStatus, ZoneStreamer};
 
@@ -32,22 +32,20 @@ pub struct StreamingBoot {
 }
 
 impl StreamingBoot {
-    /// Plans the initial resident window for starting at `start_zone` (or `start_link`) on
-    /// `lap_two`.
+    /// Plans the initial resident window for starting at `start_zone` (or `start_link`), or where
+    /// `later` starts.
     pub fn new(
         options: LoadOptions,
         vr: Option<VrConfig>,
         start_zone: Option<usize>,
         start_link: Option<usize>,
-        lap_two: Option<u8>,
+        later: Option<Later>,
     ) -> Self {
-        let route = match lap_two {
-            Some(found) => Route::lap_two(found),
-            None => Route::starting(start_zone.unwrap_or(0) >= crate::hud_state::STOP_COUNT),
-        };
+        let start = start_zone.unwrap_or(later.map_or(OBSERVATORY, Later::starts_in));
+        let route = later.map_or_else(|| Route::starting(start), Route::later);
         let stage = match start_link {
             Some(l) => Stage::Link(l),
-            None => Stage::Zone(start_zone.unwrap_or(0)),
+            None => Stage::Zone(start),
         };
         let desired = desired_window(stage, route);
         let total_steps = (desired.len() as u32).max(1);
@@ -101,7 +99,7 @@ impl StreamingBoot {
             Part::Link(l) => {
                 let mut link = build_link_alone(l, &self.options, &mut self.assets, None, None)?;
                 if let Some(vr) = &self.vr {
-                    vr.apply_to_scene_with_bakes(&mut link.link.scene, LINKS[l].name, &self.bakes);
+                    vr.apply_to_link(&mut link.link, LINKS[l].name, &self.bakes);
                 }
                 let loaded = super::join_and_adapt(
                     l,
@@ -220,6 +218,10 @@ pub(super) fn lookahead_preheat(stage: Stage, route: Route, desired: &[Part]) ->
                 links.push(link_part);
             }
         }
+    }
+    // After the last reel the game begins again where it began.
+    if stage == Stage::Zone(HOUSE) && usize::from(route.reels()) >= REELS {
+        zones.push(Part::Zone(OBSERVATORY));
     }
     zones.into_iter().chain(links).collect()
 }

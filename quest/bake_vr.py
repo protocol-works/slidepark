@@ -2,6 +2,9 @@
 """Pre-bakes offline procedural VR lookup textures on Mac into git-ignored `cache/vr-bake/` and
 stages them into `OUT_DIR/assets/vr/` before `quest/transcode_astc.py` compresses them to ASTC KTX2.
 
+Also stages the second light of the rooms that have a 1936 (`quest/light/`, written by the example
+`film_light`) beside the shipped bakes, and lists it in `OUT_DIR/assets/manifest.txt`.
+
 usage: quest/bake_vr.py OUT_DIR
 """
 
@@ -15,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BAKE_SRC = ROOT / "src" / "vr" / "bake.rs"
 CACHE_DIR = ROOT / "cache" / "vr-bake"
+SECOND_LIGHT = ROOT / "quest" / "light"
 EXPECTED = ("caustic_lut.png", "deep_end_grime.png")
 
 
@@ -50,6 +54,20 @@ def ensure_bakes() -> None:
     stamp.write_text(src_hash + "\n")
 
 
+def stage_second_light(assets: Path) -> None:
+    manifest = assets / "manifest.txt"
+    lines = [line for line in manifest.read_text().splitlines() if "-1936" not in line]
+    for source in sorted(SECOND_LIGHT.glob("*-1936*")):
+        if source.suffix == ".txt":  # what it was made of, for a test
+            continue
+        path = f"bake/{source.name}"
+        (assets / "bake").mkdir(exist_ok=True)
+        shutil.copy2(source, assets / path)
+        room = source.name.split("-1936")[0]
+        lines.append(f"{room}\t{path}\t{path}\t{source.stat().st_size}")
+    manifest.write_text("\n".join(lines) + "\n")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -58,6 +76,7 @@ def main() -> None:
     dst_dir.mkdir(parents=True, exist_ok=True)
     for name in EXPECTED:
         shutil.copy2(CACHE_DIR / name, dst_dir / name)
+    stage_second_light(dst_dir.parent)
 
 
 if __name__ == "__main__":

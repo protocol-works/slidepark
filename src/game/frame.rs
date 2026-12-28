@@ -211,6 +211,7 @@ impl Game {
             .into_iter()
             .flatten()
         {
+            self.roll_film(stage);
             match stage {
                 Stage::Zone(zone) => {
                     let (eye, dir) = (self.player.eye(), self.player.look_dir());

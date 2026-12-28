@@ -4,7 +4,7 @@
 
 use relic::prelude::*;
 
-use super::loose::loose_things;
+use super::loose::{Fresh, loose_things};
 use super::reel;
 use super::shell::DOOR;
 use super::{DOOR_Z, HW, RISE, STAGE_Y, Z_BACK, floor_y};
@@ -35,13 +35,15 @@ pub struct Projector {
     pub print: StandardMaterial,
     /// Grain for the loose things.
     pub stuff: Stuff,
+    /// The plaster of the house as it was.
+    pub fresh: Fresh,
 }
 
 /// The plan for the cinema's interactive things.
 pub fn plan(projector: Projector) -> PuzzleBuilder {
     Box::new(move |scene: &mut Scene| {
         let mut gameplay = build(scene, projector);
-        loose_things(scene, &projector.stuff, &mut gameplay);
+        loose_things(scene, &projector.stuff, &projector.fresh, &mut gameplay);
         gameplay
     })
 }
@@ -289,7 +291,7 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
         Vec3::new(0.5, STAGE_Y + reel::THICK + 0.002, -8.75),
         Quat::from_rotation_y(0.4),
     );
-    let reel = reel::build(scene, &projector, home);
+    let reel = reel::build(scene, &projector.stuff, projector.print, home);
     let lifted = Vec3::Y * (top - 1.05);
     let mut effects = vec![
         Effect::new(

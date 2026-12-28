@@ -1,6 +1,6 @@
 # Zones
 
-The four buildings in route order, the four rooms under the hill, and how to build one. Commands run from the repository root.
+The four buildings in route order, the four rooms under the hill, the four rooms of 1936, and how to build one. Commands run from the repository root.
 How zones fit into the game is in [ARCHITECTURE.md](../../ARCHITECTURE.md#zones-and-the-zone-contract).
 
 ```bash
@@ -37,6 +37,19 @@ to that.
 Each building lives in `src/zones/<name>.rs` (with submodules in `src/zones/<name>/`, its puzzle
 in `puzzle.rs`) and `assets/<name>/`. The registry in `src/zones/mod.rs` lists them in route
 order. The rides between them are in the [links guide](../links/README.md).
+
+## The rooms of 1936
+
+The third lap. What the goggles show here is the set of a film, in black and white, and things can be
+carried from one year to the other. The rules are in the header of `src/interact/film.rs`. The room
+shows every step somewhere before it is needed, and its headless guests look at whatever matters next.
+
+| `--zone` | The room | Its puzzle |
+| --- | --- | --- |
+| `house` | The Picture House: the cinema again, with an audience that grows at every visit. | First the beach ball gives the sandbags on the shutter's rope their weight and the painted door its colour. Each later visit begins with the reel, which goes up in the hoist. Then a door has to be fetched out of the film, an audience in front of it given something to pass along, and at the last visit the evening takes its course. |
+| `pier` | The Pier: a film studio with a dry tank, and in 1936 a sea of plywood under a moon on a wire. | Something of today's makes the painted water wet. The ball's colour lights the lighthouse, and the grey ball changes places with the moon. Carried up the lighthouse, the moon brings the sea along, and with it the boat to the seam in the sky. |
+| `hotel` | The Hotel: a set round one tall stairwell, a ruin today, in which every room of 1936 has a down of its own. | A coconut planted in 1936 is a palm to be climbed today. The doors of the rooms are set by levers, and then colour gives the piano its weight. |
+| `miniature` | The Miniature: a loft with the park as a model on its table, and outside the window the same park twenty times as big. | A ball dropped into the model lands outside as well; tilt the table, and it frees the tram. The tram brings a cartwheel, which is the image of the tiny cinema's reel, and a can of colour for the hills. |
 
 ## Building a zone
 

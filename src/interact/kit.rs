@@ -68,6 +68,14 @@ impl Parts {
         )
     }
 
+    /// A small ball of radius `r`, such as a knuckle or a rivet, with few corners.
+    pub fn bead(&mut self, r: f32, at: Vec3, rotation: Quat) -> &mut Self {
+        self.add(
+            &sphere_mesh(1.0, 6, 10),
+            Mat4::from_scale_rotation_translation(Vec3::splat(r), rotation, at),
+        )
+    }
+
     /// A solid turned on a lathe: `profile` lists `(radius, height)` from the bottom up, standing
     /// at `at` with its axis turned from `+Y` by `rotation` (metre UVs).
     pub fn turned(
@@ -382,6 +390,15 @@ pub fn only(scene: &Scene, name: &str, state: Trigger) -> Vec<Effect> {
 /// built (the water in a slide mouth, a lamp) without the zone handing it over.
 pub fn find(scene: &Scene, name: &str) -> Vec<NodeId> {
     find_all(scene, |called| called == name)
+}
+
+/// Lets the light through what is called by a name that `wanted` accepts.
+pub fn lets_light_through(scene: &mut Scene, wanted: impl Fn(&str) -> bool) {
+    for node in find_all(scene, wanted) {
+        if let Some(mesh) = scene.mesh_mut(node) {
+            mesh.cast_shadow = false;
+        }
+    }
 }
 
 /// Every node whose name `wanted` accepts.

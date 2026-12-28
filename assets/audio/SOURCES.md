@@ -1,6 +1,6 @@
 # Sound sources
 
-Every sound here was generated locally with **Stable Audio 3 Small-SFX**
+Every sound in the first table was generated locally with **Stable Audio 3 Small-SFX**
 (`stabilityai/stable-audio-3-small-sfx`, model id `small-sfx`, 44.1 kHz stereo), run offline
 on the CPU from a local checkout of Stability AI's `stable-audio-3` repository, with 8 sampling
 steps and the fixed seeds below. The model weights and their outputs are covered by the
@@ -12,6 +12,8 @@ Stability AI Community License (see the model card); the inference code is MIT-l
 (equal-power crossfade of the end into the start), downmixes positional and one-shot sounds
 to mono, levels them (BS.1770 loudness per category, peaks at most -1 dBFS) and encodes
 16-bit FLAC with ffmpeg. Footstep variants are single steps cut from one generated walk.
+What belongs to the summer of 1936 is at 22.05 kHz: nothing in it is higher, and it is half
+the size. With names after REPORT.json only those are made, and their rows are printed.
 
 Regenerate (about 15 minutes on an Apple laptop CPU):
 
@@ -131,5 +133,42 @@ HF_HUB_OFFLINE=1 .venv/bin/python <slidepark>/assets/audio/tools/generate.py RAW
 | `pool_whistle.flac` | A lifeguard blowing a plastic pea whistle once, one loud shrill trilling blast in a big empty tiled swimming hall, echoing away | 814 | 3 | 1.804 | -21.0 LUFS | -15.4 dBFS |
 | `castors.flac` | A plastic mop bucket on four small castor wheels rolling a short way over rough concrete, rattling and slowing to a stop | 821 | 3 | 2.2 | -25.0 LUFS | -6.3 dBFS |
 | `glass_brush.flac` | Wet seaweed dragged slowly along a big pane of glass under water, soft rubbing and squeaking, small bubbles rising | 802 | 6 | 5 | -25.0 LUFS | -12.9 dBFS |
+| `clap_glove_1.flac` | One person clapping slowly with thick soft gloves on, single muffled padded claps with silence between them, dry close indoor recording | 903 | 6 | 0.5 | -25.9 LUFS | -1.0 dBFS |
+| `clap_glove_2.flac` | One person clapping slowly with thick soft gloves on, single muffled padded claps with silence between them, dry close indoor recording | 903 | 6 | 0.446 | -25.5 LUFS | -1.0 dBFS |
+| `clap_glove_3.flac` | One person clapping slowly with thick soft gloves on, single muffled padded claps with silence between them, dry close indoor recording | 903 | 6 | 0.5 | -26.8 LUFS | -1.0 dBFS |
+| `loop_roll.flac` | A gigantic hollow rubber ball rolling slowly over a big wooden stage, deep soft continuous rumble with a slow wobble | 922 | 12 | loop, 6 | -24.0 LUFS | -6.4 dBFS |
+| `film_on.flac` | An old cinema projector clacked into gear with a lever, film leader ticking through, motor spinning up quickly | 932 | 3 | 1.8 | -21.0 LUFS | -2.4 dBFS |
+| `film_off.flac` | An old film projector switched off, motor spinning down, the loose end of the film flapping slower and slower | 941 | 3 | 2 | -21.0 LUFS | -3.7 dBFS |
+| `sea_rise.flac` | A whole sea rising in a big hall, one enormous slow wave swelling up from nothing, deep water surging and foaming, then settling | 952 | 10 | 9 | -21.0 LUFS | -7.8 dBFS |
+| `canvas_rips.flac` | A huge painted canvas theatre backdrop ripping open from top to bottom, long loud tearing of heavy cloth | 963 | 4 | 2.464 | -21.0 LUFS | -3.4 dBFS |
+| `thunder_sheet.flac` | A theatre thunder sheet, a big hanging sheet of thin steel shaken by hand, wobbling metallic thunder rolling and dying away | 971 | 5 | 4.404 | -21.0 LUFS | -7.7 dBFS |
+| `piano_groan.flac` | The wooden frame of a grand piano creaking slowly under its own weight, all its strings humming softly in sympathy | 982 | 4 | 3.2 | -21.0 LUFS | -5.7 dBFS |
+| `piano_crash.flac` | A grand piano dropped from a great height onto an iron safe, one enormous wooden crash and all the strings ringing out in a long jangling chord | 992 | 6 | 4.644 | -21.0 LUFS | -6.7 dBFS |
+| `piano_knock_1.flac` | A grand piano bumping against a wall, one hollow heavy wooden thud and its bass strings ringing for a moment | 1001 | 3 | 0.904 | -22.0 LUFS | -1.4 dBFS |
+| `piano_knock_2.flac` | A grand piano bumping against a wall, one hollow heavy wooden thud and its bass strings ringing for a moment | 1004 | 3 | 0.804 | -22.0 LUFS | -1.6 dBFS |
+| `bed_springs.flac` | Something very heavy landing on an old mattress, rusty bed springs boinging and squeaking to a rest | 1013 | 3 | 1.9 | -22.2 LUFS | -1.0 dBFS |
 | `title_sting.flac` | A soft warm low resonant swell with a gentle shimmering chime, calm and nostalgic, fading out | 283 | 7 | 5.354 | -24.0 LUFS | -16.5 dBFS |
 | `title_whoosh.flac` | A soft slow whoosh of air, gentle airy swoosh passing by | 286 | 3 | 2.024 | -24.0 LUFS | -14.3 dBFS |
+
+## Computed
+
+These are not generated but computed by `tools/film.py` (NumPy, fixed seeds, 22.05 kHz), which runs
+after `process.py` and reads two of the sounds above:
+
+```bash
+.venv/bin/python <slidepark>/assets/audio/tools/film.py <slidepark>/assets/audio
+```
+
+The waltz was written for this game, sixteen bars in F that stand as a table in that script; it is no
+known tune, and no recording of anybody's playing is in it. The loops are laid out on a circle, so
+they have no seam.
+
+| File | What it is | Final (s) | Loudness | Peak |
+| --- | --- | --- | --- | --- |
+| `amb_film.flac` | The projector (`loop_projector.flac`) through the wall of its booth, hiss, and synthetic dust and scratches | loop, 16 | -28.0 LUFS | -15.1 dBFS |
+| `loop_gate.flac` | Film running through a gate, 24 pictures a second: synthetic claw, plate and flutter | loop, 6 | -24.0 LUFS | -5.5 dBFS |
+| `loop_gloves.flac` | Six people in gloves who clap, mixed from `clap_glove_1..3.flac` | loop, 6 | -26.0 LUFS | -2.9 dBFS |
+| `loop_applause.flac` | Ninety-five of them, more than half at the back of the house, mixed from the same | loop, 9 | -23.0 LUFS | -9.2 dBFS |
+| `loop_waltz.flac` | The waltz on a synthetic piano, from a worn gramophone record | loop, 29.76 | -24.0 LUFS | -11.6 dBFS |
+| `piano_waltz.flac` | Its first two bars by the piano itself, and a last chord | 5.62 | -21.0 LUFS | -8.4 dBFS |
+| `piano_note.flac` | One low key of the same piano | 3.4 | -21.0 LUFS | -10.0 dBFS |

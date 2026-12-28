@@ -39,6 +39,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
   (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
   synchronization for clean Horizon OS launches. See `quest/README.md`.
+- The third lap on the headset: `zone=house|pier|hotel|miniature` and `reels=0..3` start in its rooms,
+  and its four rooms and seven slides are made lighter while they load, without a change to the flat
+  game: triangles go where nobody can see that they are missing, audiences and seats get coarser with
+  distance, and the lamps nearby burn while the others fade, so no lamp switches in sight. It is
+  played with the hands: raised to the brow a hand switches the goggles and takes along what it
+  holds, its other button gives colour or puts a thing where it belongs, and a thing held up over its
+  double changes places with it. The HUD counts the reels and says how each is done the first time,
+  and a room that was unloaded comes back as the player left it. Wheels, levers and buttons can be
+  worked from afar, so that everything is in reach for somebody who sits.
+- On the headset the lamps of 1936 are baked into a second light that takes the place of today's when
+  the goggles go on, with reflections of its own, so that hardly a lamp has to be worked out for
+  every pixel. That goes for the lamp over the model and for the picture house with its lamps down,
+  too, whose ceiling stays as dark as it is on the desktop. The park on the table keeps the shadows
+  of its buildings, tubes and trees, and rough walls in dark corners stay as smooth as the lamps
+  would show them.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.
@@ -104,6 +119,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   low sun follows it into the house from the ridge to the pool. It leaves beads on the panes, drips from
   the ivy, kelp over a rib and a starfish on the stone, and an ordinary evening. Until then the slide
   to the cinema is chained off and dry, and the HUD says to put the goggles on, and with which key.
+- A third lap, "The Last Summer". On the evening the second lap ends with, a lens drops into the
+  greenhouse's pool and comes up in a red and white swim ring, which stays in the hand. In the
+  goggles it shows the summer of 1936, when a film of this park was shot half a century before there
+  was one: black and white, grain and all, and full of polite people without heads. The slide to the
+  cinema opens, and three missing reels are to be brought back.
+- 1936 has rules of its own. What is held while the goggles are switched comes along. Whatever is from
+  today keeps its colour there, and the colour leaks: a painted sea turns wet round a lifebuoy, a
+  sandbag gets its weight, popcorn that hung in the air falls down. Colour can be given away, which
+  leaves the giver grey, and what is grey changes places with whatever looks like it from here: it
+  rises until it covers its double, there is a cut, and it is the other that comes down into the hand.
+- The Picture House, the cinema on an evening it has waited ninety years for, is visited four times,
+  and more seats are taken every time. The audience looks at what matters next, lifts its hats to
+  colour, passes a beach ball along over its heads and, on opening night, comes into bloom row by row.
+- The Pier: a film studio with a sea of plywood on rollers, a painted lighthouse and a moon of
+  papier-mâché. The sea goes wherever the moon is carried: it climbs the lighthouse behind the player,
+  foam, plywood, gulls and all, and the steps just taken go under. The lighthouse keeps the colour it
+  is given, plywood fish leap once they are in real water, and a sheet of tin makes the weather. Red
+  paint is good for a wave or for somebody's hat, a gentleman holds whatever he is handed up to the
+  moon and throws it back, and whoever falls in climbs out where they are. What is said there follows
+  what one holds and has given away, in whatever order.
+- The Hotel: a ruined set round a stairwell in which every room has a down of its own, a palm that
+  takes ninety years to grow, and a grand piano to be sent through all of it: into a bed, onto a cloud,
+  to a band whose conductor stands on the trapdoor for as long as there is no waltz, and at last past
+  the gallery at the end of its rope. It feels colour coming: the rope creaks before the piano falls. It
+  wakes a sleeper in a bed on the wall, who puts the light on, and the conductor waltzes round it.
+  A guest waters the pot in which nothing grows yet, next to a label that says what would, and a
+  sunflower lifts its head for whatever has a colour. Each lever has a lamp at its door and one beside
+  it, and the lever nobody may pull says who stands on that door. A ball falls through the whole house
+  and is thrown back up.
+- The Miniature: a loft with the whole park as a model on its table, and the same park outside the
+  window, twenty times as big. What is done to the one happens to the other: a ball rolls a tree off the
+  tram's rails, the floorboards rise into the model's hill, the curtain leaves by the window and is
+  clouds, paint poured from a can falls out of the sky, somebody in a yellow raincoat out there lifts an
+  arm when one does, and a tap on the tiny loft's roof is a gloved finger on one's own. The way out is a
+  projected picture, which stands still until a reel no larger than a button is on the projector.
+  Whatever is dropped on the table counts, in either year; the tram bumps against the little tree on
+  its rails until something rolls it away; and a guest shows the slow how it is done, with a ball.
+- Six rides on a trolley between them: a strip of film that rears up into a wave, a hotel corridor that
+  turns over with a waiter on its ceiling, the park's hillside becoming a toy, and the beam of the
+  projector back through a full house, with the reel just found playing in it. On the last of them the
+  film jams and burns, and the way on is through the hole. In 1936 there are people at work behind it,
+  and a house that gets up for the rider and raises its hats; today only the hats are left. A suitcase
+  with the labels of hotels that never were rides along, and the keys of all the rooms swing at the
+  end of the corridor.
+- Where something of today lies that is of use in 1936, its colour shows through there: a warm patch on
+  the grey floor that breathes, and the thing itself, but for the frames in which it is not there. Looked at, it says what lies there. The beach ball of
+  the Pier lies at the end of the jetty, by the boat, and whoever crosses without it is shown where it
+  is. Plain hints come sooner, and say where to look today. Places that hold things, and pictures that things
+  can be held up to, say what they want to whoever comes without it, and what has its colour already
+  takes another one, so that the wrong order leaves nobody stuck.
+- `--reels N` starts at the Picture House with N reels brought back, with the whole park round it; with
+  `--zone house` it loads that one room. `--pick 5` starts in the greenhouse, where the second lap ends.
 - The Landing Hall is another room at every return. Its air has a surface at hip height, where
   rings, chairs and balls float and whatever crosses it, the player too, sends a ring across the room
   that bends the sight of the floor. The next time the whole floor is a still mirror. Then the hall
@@ -137,6 +204,104 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The ride home goes down a seaside street at the bottom of the sea, all its lamps lit. The sea sinks
   past the windows as the rider goes on, until the trough runs out over the water into the evening,
   between the lamps and their gulls, in the colour the slide should have been all along.
+- During the third lap the strip at the foot of the picture counts the ten reels of the film, and the
+  key back to today stands beside the goggles' "1936".
+- What has given its colour away weighs nothing in 1936: let go of, it hangs in the air, and makes way
+  for whoever walks into it.
+- What is held goes down before a wall instead of up to the eyes, the card of what is carried says how
+  to throw it as well, prompts have a shade behind them, and a slide only offers itself to whoever
+  looks at it.
+- A thing that looks like another is "held up to" it: what comes of that is for the player to see.
+- After a slide the head turns level to where it is going, so the horizon no longer tilts.
+- The summer of 1936 can be heard: with the lens in the goggles a projector's whirr and the crackle of
+  old film lie over every room, and are gone with them. The shutter, the popcorn, the sea of plywood
+  that stands up, the thunder sheet, the piano that falls sideways and the giant ball outside all have
+  a sound of their own; a gramophone plays a waltz in the hotel, written for it. On opening night one
+  pair of gloves begins to clap, and the house joins in row by row with the colour. The rides through
+  the film rattle like a gate, and on the last one the projector slows down and stops.
+- The picture house of 1936 up close: velvet with piping on seats that are round at the shoulders, a
+  popcorn cart of chipped enamel with a gilt sign, a brass tray for the hoist, a fire shutter that
+  rolls up into its riveted hood, birches that the house has given collars, name plates and lamps, and
+  one design of the door from the screen to the wall. The door off the screen is a toy: its desert is
+  behind it wherever it is held, and the sand runs out. The guests come in coats, dinner jackets and
+  gowns, and some of them are children.
+- The guests help: a reel thrown to them goes from glove to glove over their hats to the hoist, and on
+  opening night the full house passes it back row by row. When the ball has given its colour away,
+  one can see the colour go, and somebody mimes with both gloves that one should take the goggles off.
+  A bouquet thrown to the player can be given back.
+- An ovation at the picture house: two hundred guests clap at the chest or over their heads, wave their
+  hats, throw them up and catch them, the children jump, and a few only get up once somebody is on the
+  stage.
+- A reel pays off: whatever is on it is run first, with the lamps of the house down. After the Pier the
+  player's own ball hangs over the painted sea where the moon was, after the Hotel the piano comes
+  through the floors, and only then does the door stand in the desert. The last reel runs from the
+  dark into its colour, and the lamps come up again for the bow.
+- Whoever comes to 1936 with empty hands is shown where colour comes from: a guest gets up, takes off
+  goggles they have not got, and points to a patch of the stage that has its colour already. In
+  today's house the ball lies there, under the lamp of the booth. The first line on the screen says
+  that today is not grey, and what to do about that is put plainly after 45 seconds, not 150.
+- The guests wear herringbone with folds in it, with shade under their hats, arms and lapels and
+  between the rows.
+- The white flowers of the last evening belong to somebody: a lady in yellow comes forward out of the
+  front row, throws them, and waits in a soft light with both hands out. Everybody else says whose they
+  are, and passes them on if they get them; what is said gets plainer, down to where she stands; and
+  the picture waits until she has them back, or lets the player keep them. The first six rows bow
+  together when it is said that they do. Gowns have a round neck with a white edge, and shirts a collar
+  with wings.
+- On the second visit the reel is heard in the slide and comes out when somebody looks there, and those
+  in the front row, the gentleman by the door and the booth's lamp show the wall as soon as there is a
+  door for it, and not before.
+- The last evening at the picture house leads to the bow: a light falls on the boards in the middle of
+  the stage, the man in the coat bows first and the front row after him, and a plush cord closes the
+  steps that lead behind the slide. A bow counts in front of the audience only, and the picture waits
+  with its end until somebody looks at it. On the second visit the lady in the front row gets up, turns
+  round and holds her programme out in the light of the booth; on the third the crowd walks off up the
+  side aisle, clear of the door. Guests lift their hats to whoever turns to them. What to do is said in
+  steps: first what is wrong, and only after a while how to help it.
+- At the Pier a ball or a lifebuoy with its colour lights the lighthouse wherever it hits it, tower, stairs
+  or rock. The boat rings its bell when it is there, and the guests turn to it. The gentleman throws
+  whatever he is handed out to sea, and back again once there is one. The kite and the ring round it
+  keep quiet until the moon is in the hand, rope rails keep whoever climbs the stairs on them, and at
+  high water boards lead from the end of the jetty to the bridge.
+- In the Hotel a small plan beside the levers shows where the next fall ends, with a line that changes as
+  they are pulled, and a lamp burns at OPEN or SHUT. A piano that has been hauled up comes down again by
+  itself, creaking first, and says where it landed; colour that only came near it says so. The
+  conductor stamps at whatever is not a piano, and the gallery has its carpet.
+- In the Miniature the table tilts at the first touch of its wheel, one way or the other, and balls
+  roll at once. The little tree goes over with a crack, dust and shaking lamps; if a ball merely leans
+  on it, that is said, and the wheel does the rest. The film starts with a leader that counts down from
+  three and waits until somebody looks. The paint can slips off its hook and is an empty can from then
+  on, the reel rolls ahead down the slide, and the giant outside wears the player's own rucksack.
+- Whoever stops with a foot on the edge of a low step can walk on from there, at any frame rate.
+- On the Pier the sea washes the colour off whatever falls into it once the lighthouse is lit, and brings
+  ball, lifebuoy and moon back within reach.
+  Whoever has let go of the grey ball is told where it lies.
+- Things of today that show through in 1936 stutter, and no longer seem to be gone.
+- At the Pier the seam in the sky is only offered once the boat reaches it, the moon stays where it is
+  put down, sails along in the boat and comes back over a rail, and the lighthouse is climbed without
+  catching on its corners.
+- The hoist in the picture house no longer asks for a reel once it has taken one up.
+- In the Miniature the dust sheet says why it stays where it is, and the reel on the tiny cinema
+  glows softly for as long as one holds the wheel that looks like it.
+- E with nothing under the reticle keeps what is held in the hand; Q, B or the button on the screen puts
+  it down. An explanation too long for the space beside the reticle goes on in the next line.
+- What hangs in the scenery to be hit is offered as a target only once its time has come, and a wheel
+  that turns both ways says so.
+- Nobody gets stuck in the picture house. The lady in the front row always has a fresh programme; what
+  rolls under the seats or into a corner comes back, and in 1936 a guest picks it up and hands it on or
+  throws it back; a ball thrown at anybody goes to those in front of the door, and a reel to the hoist,
+  even if it only lands at their feet. The reel one brings rolls into the first picture, and what there
+  is to do follows from what the player holds and where the rest of it lies.
+- What plays no part on an evening says so in a few dry words: the bowl, the sandbags, the popcorn, the
+  hook, the film cans. The sandbags wait to be looked at before they sink and the shutter goes up. The
+  title card shows which of the ten reels is the one just brought, and how many are missing.
+- The first reel for the picture house does not wait: it rolls off the stage and up the aisle to the
+  hoist with the lamp of the booth on it, and turns round to see where one is.
+- The houses of 1988 and 1936 have plaster without a crack, coffers with their gilt, and waxed boards on
+  the stage. In 1936 somebody sits in a deck chair in the flooded greenhouse, with a drink on a tray
+  that floats.
+- The lens of the goggles lets itself be found: a glint runs along the vault of the greenhouse, waits
+  to be looked at, falls, and the ring and the ducks ride its waves.
 - Puzzle props worth a closer look: a slate switchboard with a voltmeter that comes up to 560 volts
   in the depot, and a spoked reel with the film wound on it in the cinema.
 - Sound for all of it: a bed for every new room, splashes, bounces, bells, dials and the goggles, and
@@ -235,6 +400,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `21c272b` (up to PR #147): sunlight no longer leaks through thin walls in the tram
+  and the slides, the greenhouse is up to 5 % darker, and textures can stay on the graphics
+  card alone, which keeps the page within its memory in a browser.
 - Updated Relic to `ddbb412` (PR #115 Wave 7: mixed-precision `f16` PBR + adapter-masked
   `subgroups` scalarized light loop + automatic `CoatedSurface` specialization, opt-in
   `water-ripples` 2D shallow-water sim, opt-in `grass-blades`, and opt-in `lens-flare`):
@@ -370,6 +538,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On the headset two hands on one wheel or lever work together instead of undoing each other's turn, a
+  thing that fits counts in either hand, and what a hand holds falls once its controller has been gone
+  for a second and a half.
+- On the headset a change of preset leaves nothing behind of the one before: the hotel's guests, the haze
+  and the lamps are those of the year on show.
+- On the headset the light on the miniature's model is ready before the year changes, and
+  varnish, cloth and plaster are as smooth in the light of 1936 as the lamps themselves show them.
+- On the headset a ride no longer turns the room round where it drops straight down, and turns it
+  smoothly elsewhere.
+- On the headset a scene lets go of the unpacked pixels of its textures once they are on the GPU, and
+  shadows are not drawn again because the player looks round.
+- On the headset a held thing no longer flies off when it is let go behind the menu or out of sight of
+  the cameras, a missed catch no longer counts as a throw, closing the whole hand on something that is
+  still on its way no longer uses it, the pull that closes the menu does nothing else, and two held
+  things no longer hand their colour there and back.
+- On the headset a ride begun while looking down faces along the slide.
+- On the headset the picture house keeps its frame rate better on its last evening: its hundred guests and
+  their seats have fewer triangles, and the picture is a little smaller while the house is full, and
+  the light of the screen over the applause is baked instead of two lamps that reach every guest.
+- The Picture House is lit again after a jump from its ending.
+- In the miniature the coat of the giant outside no longer hangs into the loft when the player stands
+  at the table: on the headset it covered half the view.
+- Shapes that were missing a strip because one corner was not a number are whole: the slats of the
+  Picture House's fire shutter, one eave of the tram's roof, one side of the Pier's boat, the cages of
+  the Cistern's lamps, its net floats, and the lamp outside its slide. A test looks for such corners
+  in every room and on every ride.
+- The browser version loads again instead of running out of memory: the pictures move to the
+  graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
+  search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the
+  page's address loads smaller textures. If the browser takes the graphics card away, a
+  screen says so and asks to reload the page.
+- The trestle under the cinema's teal slide no longer comes up through its floor.
+- Coming down the teal slide into the cinema one no longer goes through the sagging curtain: it is drawn
+  aside, clear of the end of the slide.
 - Quest VR interactions on the second lap across Phase Two, the Cistern, the Landing Hall, and the
   Deep End: Phase Two's three pipe-clamp handwheels now resolve to the clamp wheel hubs rather than
   the auxiliary pipe-straightening `TurnItem` inside the gap (and check line-of-sight to the live

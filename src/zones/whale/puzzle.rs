@@ -2,8 +2,8 @@
 //! Nothing today says which goes where; through the goggles the run is finished, and every length
 //! of it has its colour and its name. Then the valve, and the water runs gap by gap to the slide.
 
-use std::f32::consts::TAU;
 use crate::shared::Shared;
+use std::f32::consts::TAU;
 
 use relic::prelude::*;
 

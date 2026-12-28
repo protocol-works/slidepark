@@ -6,7 +6,10 @@ use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
 use crate::assets::Assets;
-use crate::bake::{BakeQuality, BakedLight, LightStore, light_scene_with_predecoded};
+use crate::bake::{
+    BakeQuality, BakedLight, FilmLight, LightStore, SecondLight, light_model,
+    light_scene_with_predecoded,
+};
 use crate::clock::Stopwatch;
 use crate::files::Files;
 use crate::links::seam::{self, Ends, Gates, Laid, Lining};
@@ -14,6 +17,10 @@ use crate::links::{LINKS, Link};
 use crate::player::collision_world;
 use crate::zone::{BuildCtx, BuildResult, Zone};
 use crate::zones::ZONES;
+
+mod meshes;
+#[cfg(test)]
+mod shape_tests;
 
 /// A zone that is ready to play.
 pub struct LoadedZone {
@@ -25,6 +32,8 @@ pub struct LoadedZone {
     pub physics: PhysicsWorld,
     /// Index of the player's flashlight among the scene's spot lights.
     pub flashlight: usize,
+    /// The light of 1936, when [`LoadOptions::second_light`] asks for one and the room has it.
+    pub film_light: Option<FilmLight>,
 }
 
 // The streaming worker builds zones and links off the game thread and hands them over whole.
@@ -33,6 +42,15 @@ const _: fn() = || {
     is_send::<LoadedZone>();
     is_send::<LoadedLink>();
 };
+
+impl LoadedZone {
+    /// The scenes to keep on the GPU while this zone may be entered: its own, and what stands for the
+    /// light of the year that is not shown.
+    pub fn scenes(&self) -> impl Iterator<Item = &Scene> {
+        let hidden = self.film_light.iter().flat_map(FilmLight::hidden);
+        std::iter::once(&self.zone.scene).chain(hidden)
+    }
+}
 
 /// A link that is ready to ride.
 pub struct LoadedLink {
@@ -59,6 +77,8 @@ pub struct LoadOptions {
     pub files: Files,
     /// Also write every final bake here, for the web build (`--export-web`).
     pub export: Option<PathBuf>,
+    /// Whether rooms get the lamps of their 1936 as a second bake, as on a headset.
+    pub second_light: SecondLight,
     /// Halve every texture over this many texels at load (a phone or tablet, see
     /// [`crate::assets::shrink`]); `None` loads them whole.
     pub max_texels: Option<u32>,
@@ -79,6 +99,7 @@ impl Default for LoadOptions {
             only_link: None,
             files: Files::default(),
             export: None,
+            second_light: SecondLight::Off,
             max_texels: None,
             data_max_texels: None,
             anisotropy: 8,
@@ -157,6 +178,8 @@ pub struct Builder {
     links: Vec<Option<LoadedLink>>,
     /// Every tube lining the links have built into the zones so far.
     linings: Vec<Lining>,
+    /// The meshes of the scenes built so far.
+    meshes: meshes::SharedMeshes,
     /// Index into [`Part::all`] of the next part.
     next: usize,
 }
@@ -175,6 +198,7 @@ impl Builder {
             zones: Vec::new(),
             links: Vec::new(),
             linings: Vec::new(),
+            meshes: meshes::SharedMeshes::default(),
             next: 0,
         }
     }
@@ -218,6 +242,27 @@ impl Builder {
         Ok(None)
     }
 
+    /// The scene of `part`, once it is built.
+    pub fn scene_mut(&mut self, part: Part) -> Option<&mut Scene> {
+        match part {
+            Part::Zone(index) => {
+                let zone = self.zones.get_mut(index)?.as_mut()?;
+                Some(&mut zone.zone.scene)
+            }
+            Part::Link(index) => {
+                let link = self.links.get_mut(index)?.as_mut()?;
+                Some(&mut link.link.scene)
+            }
+        }
+    }
+
+    /// Lets go of the pixels of every texture that is held for later scenes and that `keep` keeps
+    /// a copy of elsewhere ([`Assets::release`]). What the rides paint themselves they hold for
+    /// every world there is: [`crate::links::release_textures`].
+    pub fn release_textures(&mut self, keep: impl FnMut(&mut Texture2D) -> bool) {
+        self.assets.release(keep);
+    }
+
     /// The world, once [`Self::step`] has returned `None`.
     pub fn finish(self) -> World {
         crate::links::clear_build_caches();
@@ -235,18 +280,28 @@ impl Builder {
     }
 
     fn build_zone(&mut self, index: usize) -> BuildResult<LoadedZone> {
-        build_zone_single(index, &self.options, &mut self.assets, None)
+        let mut loaded = build_zone_single(index, &self.options, &mut self.assets, None)?;
+        self.meshes.share(&mut loaded.zone.scene);
+        Ok(loaded)
     }
 
     fn build_link(&mut self, index: usize) -> BuildResult<LoadedLink> {
-        build_link_single(
+        let mut loaded = build_link_single(
             index,
             &self.options,
             &mut self.assets,
             &mut self.linings,
             &mut self.zones,
             None,
-        )
+        )?;
+        self.meshes.share(&mut loaded.link.scene);
+        // Joining the ride has added to the zones at its ends.
+        for end in [LINKS[index].from, LINKS[index].to] {
+            if let Some(Some(end)) = self.zones.get_mut(end) {
+                self.meshes.share(&mut end.zone.scene);
+            }
+        }
+        Ok(loaded)
     }
 }
 
@@ -266,9 +321,10 @@ pub(crate) fn build_zone_single(
     let mut zone = (def.build)(&mut ctx).map_err(|e| format!("zone '{}': {e}", def.name))?;
     let store = LightStore {
         export: options.export.as_deref(),
+        second: &options.second_light,
         ..LightStore::new(&options.cache_dir, &options.files)
     };
-    let report = light_scene_with_predecoded(
+    let (report, mut film_light) = light_scene_with_predecoded(
         def.name,
         &mut zone.scene,
         &zone.baked,
@@ -285,7 +341,19 @@ pub(crate) fn build_zone_single(
     // Puzzle props are added after the bake too: they move, and the bake cache stays
     // valid whatever the puzzle looks like.
     crate::interact::install(&mut zone);
-    optimize_scene_meshes(&mut zone.scene, SceneMark::default());
+    if let Some(light) = &mut film_light {
+        let how = (&zone.baked, &zone.bake);
+        light_model(
+            def.name,
+            &mut zone.scene,
+            how,
+            light,
+            options.quality,
+            &store,
+        )
+        .map_err(|e| format!("zone '{}': {e}", def.name))?;
+    }
+    meshes::settle(&mut zone.scene, SceneMark::default());
     let physics = collision_world(&zone.colliders);
     println!(
         "zone {:<12} {:>4} meshes  {:>3} colliders  lightmap {}x{}{}  {:.1}s",
@@ -302,6 +370,7 @@ pub(crate) fn build_zone_single(
         zone,
         physics,
         flashlight,
+        film_light,
     })
 }
 
@@ -392,7 +461,7 @@ pub(crate) fn build_link_alone(
         .map(|(from, to)| seam::lay(&mut ctx, &mut link, Some(from), Some(to)))
         .transpose()
         .map_err(|e| format!("link '{}': {e}", def.name))?;
-    optimize_scene_meshes(&mut link.scene, SceneMark::default());
+    meshes::settle(&mut link.scene, SceneMark::default());
     println!(
         "link {:<30} {:>4} meshes  {:.0} m  {:.1}s{}",
         def.name,
@@ -434,7 +503,7 @@ pub(crate) fn join_link(
         None => seam::join(&mut ctx, linings, index, def, &mut link, zones),
     }
     .map_err(|e| format!("link '{}': {e}", def.name))?;
-    optimize_scene_meshes(&mut link.scene, joined.link);
+    meshes::settle(&mut link.scene, joined.link);
     println!(
         "link {:<30} joined  {:.0} m  {:.3}s",
         def.name,
@@ -447,25 +516,6 @@ pub(crate) fn join_link(
         ends,
     };
     Ok((loaded, joined))
-}
-
-/// Reorders triangle indices on large custom meshes (`> 256` triangles) with Forsyth's
-/// post-transform vertex-cache optimizer. Runs after lightmap baking so UV2 unwrapping and
-/// cache keys remain bit-identical.
-fn optimize_scene_meshes(scene: &mut Scene, from: SceneMark) {
-    let nodes: Vec<NodeId> = (scene.meshes().get(from.meshes..).unwrap_or_default().iter())
-        .filter_map(|m| match &m.geometry {
-            Geometry::Custom(mesh) if mesh.indices.len() > 256 * 3 => Some(m.node),
-            _ => None,
-        })
-        .collect();
-    for node in nodes {
-        if let Some(entry) = scene.mesh_mut(node)
-            && let Geometry::Custom(mesh) = &mut entry.geometry
-        {
-            std::sync::Arc::make_mut(mesh).optimize_vertex_cache();
-        }
-    }
 }
 
 /// The registry index of the zone called `name`.

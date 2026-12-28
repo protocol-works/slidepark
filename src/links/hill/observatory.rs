@@ -61,11 +61,7 @@ fn drum(o: Vec3, stones: &mut Batch, details: &mut Batch) {
     let face = TAU * RADIUS / FACES as f32;
     for k in 0..FACES {
         let bay = k / 8;
-        let mut cut = if k % 8 < 2 {
-            openings(bay)
-        } else {
-            Vec::new()
-        };
+        let mut cut = if k % 8 < 2 { openings(bay) } else { Vec::new() };
         if super::portal::inside_mouth(o + out(k as f32 + 0.5) * RADIUS) {
             cut.push((0.0, 5.2));
         }
@@ -231,7 +227,12 @@ fn mouldings(o: Vec3, stones: &mut Batch, skip: &dyn Fn(Vec3) -> bool) {
                         o + n1 * radius + Vec3::Y * (y + height),
                         o + n0 * radius + Vec3::Y * (y + height),
                     ],
-                    [[u0, 0.0], [u1, 0.0], [u1, radius - RADIUS], [u0, radius - RADIUS]],
+                    [
+                        [u0, 0.0],
+                        [u1, 0.0],
+                        [u1, radius - RADIUS],
+                        [u0, radius - RADIUS],
+                    ],
                     Vec3::Y,
                 );
             }

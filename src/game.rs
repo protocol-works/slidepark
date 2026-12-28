@@ -11,6 +11,7 @@
 
 mod ending;
 mod eye;
+mod film;
 mod frame;
 #[cfg(test)]
 mod ground_tests;
@@ -34,14 +35,16 @@ use crate::links::join::Placement;
 use crate::links::seam::{DoorEnd, End, TubeEnd};
 use crate::links::{LINKS, Rider};
 use crate::player::{self, Player};
-use crate::route::Route;
+use crate::route::{Later, Route};
 use crate::title::{Logo, Title};
 use crate::world::World;
 use crate::zone::yaw_forward;
-use crate::zones::GREENHOUSE;
+use crate::zones::{GREENHOUSE, HOUSE, OBSERVATORY, SKY_BALL};
 
 /// Seconds a fade from black takes when the game starts.
 const FADE_IN_SECONDS: f32 = 0.7;
+/// And when it starts over after the last picture.
+const ENCORE_SECONDS: f32 = 3.2;
 /// Seconds a passenger takes from the tram's door to the seat, or back.
 const AISLE_SECONDS: f32 = 3.4;
 /// Seconds a passenger takes from the tram's door into the room.
@@ -132,6 +135,8 @@ pub enum Event {
     /// The player entered the slide mouth but the link is not loaded (`--zone`): the walk
     /// through the zone is complete.
     ZoneCompleted(usize),
+    /// The last picture has closed, and the title is up again.
+    Ended,
 }
 
 /// Which scene is on screen.
@@ -185,6 +190,8 @@ pub struct Game {
     hiding: Vec<(Stage, NodeId)>,
     /// Scratch for `dress`: the water in each zone's hidden bends, and whether to show it.
     pools: Vec<(usize, NodeId, bool)>,
+    /// Whether the last reel has been shown: the ball is in the sky from then on.
+    encore: bool,
     /// By zone, the ride that last arrived there.
     came_by: Vec<Option<usize>>,
     /// Times the point of view has jumped ([`Self::cuts`]).
@@ -216,11 +223,12 @@ impl Game {
             peeks: peek::Peek::all(&world),
             world,
             mode: Mode::Walk { zone },
-            route: Route::starting(zone >= STOP_COUNT),
+            route: Route::starting(zone),
             goggles: Self::goggles_at(zone),
             player: Player::at(spawn),
             time: 0.0,
             fade: 0.0,
+            encore: false,
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
@@ -280,11 +288,12 @@ impl Game {
                 exit: 0,
                 rider,
             },
-            route: Route::starting(beneath >= STOP_COUNT),
+            route: Route::starting(beneath),
             goggles: Self::goggles_at(beneath),
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
             time: 0.0,
             fade: 0.0,
+            encore: false,
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
@@ -295,6 +304,24 @@ impl Game {
         Some(game)
     }
 
+    /// Puts the player into `zone`, on foot where one arrives, if it is loaded and they are on foot.
+    fn stand_in(&mut self, zone: usize) {
+        if !matches!(self.mode, Mode::Walk { .. }) {
+            return;
+        }
+        let Some(loaded) = self.world.zone(zone) else {
+            return;
+        };
+        self.player = Player::at(loaded.zone.arrival);
+        self.mode = Mode::Walk { zone };
+        if self.title.take().is_some() {
+            // The title belongs to the room the game would have begun in.
+            let hud = self.play.hud_mut();
+            (hud.phase, hud.title_fade) = (Phase::Playing, 0.0);
+        }
+        self.cut();
+    }
+
     /// Puts the game on its second lap with `found` of the hall's right mouths behind the player,
     /// for looking at it without playing the first.
     pub fn on_lap_two(mut self, found: u8) -> Self {
@@ -302,15 +329,29 @@ impl Game {
         if self.route.home() {
             // Out of the last slide, where there is nothing left to do but look round.
             self.goggles = Goggles::worn();
-            if let Mode::Walk { zone } = self.mode
-                && let Some(loaded) = self.world.zone(zone)
-            {
-                self.player = Player::at(loaded.zone.arrival);
-            }
+            self.stand_in(Later::LapTwo(found).starts_in());
         }
         for stop in 0..STOP_COUNT {
             self.play.finish(stop, &mut self.world);
         }
+        self.settle();
+        self
+    }
+
+    /// Puts the game wherever in the story `later` is, and the player into the room it starts in if
+    /// that is loaded.
+    pub fn at_later(mut self, later: Later) -> Self {
+        let reels = match later {
+            Later::LapTwo(found) => return self.on_lap_two(found),
+            Later::Summer(reels) => reels,
+        };
+        self.route = Route::later(later);
+        self.goggles = Goggles::worn();
+        self.stand_in(later.starts_in());
+        // What was done on the visits before: two steps on each.
+        let done = (0..usize::from(reels) * 2).fold(0, |mask, step| mask | 1 << step);
+        self.settle();
+        self.play.finish_steps(HOUSE, done, reels, &mut self.world);
         self.settle();
         self
     }
@@ -440,7 +481,7 @@ impl Game {
             self.player = Player::at(loaded.zone.spawn);
             self.mode = Mode::Walk { zone };
             self.goggles = Self::goggles_at(zone);
-            self.route = Route::starting(zone >= STOP_COUNT);
+            self.route = Route::starting(zone);
             self.fade = 0.0;
             // Back to the start moment, if this game has one.
             if let (Some(spot), true) = (loaded.zone.gameplay.title, self.logo.is_some()) {
@@ -449,6 +490,41 @@ impl Game {
             }
         }
         self.settle();
+    }
+
+    /// The film is over, and the game is back where it began, but for the ball in the sky.
+    pub(crate) fn encore(&mut self) {
+        self.encore = true;
+        self.restart();
+        // The picture opens again out of the dark it closed to.
+        self.fade = 0.0;
+        self.hang_the_ball();
+    }
+
+    /// Shows the ball in the observatory's sky, where it is once the film is over.
+    fn hang_the_ball(&mut self) {
+        if let Some(scene) = (self.world.zones.get_mut(OBSERVATORY))
+            .and_then(Option::as_mut)
+            .map(|loaded| &mut loaded.zone.scene)
+        {
+            let ball: Vec<NodeId> = (scene.graph().iter())
+                .filter(|(_, node)| node.name == SKY_BALL)
+                .map(|(id, _)| id)
+                .collect();
+            for node in ball {
+                scene.set_visible(node, true);
+            }
+        }
+    }
+
+    /// Whether the last reel has been shown.
+    pub fn seen_it_all(&self) -> bool {
+        self.encore
+    }
+
+    /// The world it is played in.
+    pub fn world(&self) -> &World {
+        &self.world
     }
 
     /// Ends the game and gives its world back.
@@ -464,6 +540,14 @@ impl Game {
     /// The player (meaningful while walking).
     pub fn player(&self) -> &Player {
         &self.player
+    }
+
+    /// Where item `index` of the zone is that the player is in.
+    pub fn item_at(&self, index: usize) -> Option<Vec3> {
+        match self.mode {
+            Mode::Walk { zone } => self.play.item_at(zone, index),
+            _ => None,
+        }
     }
 
     /// Whether the player's torch is on.

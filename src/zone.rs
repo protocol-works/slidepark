@@ -387,6 +387,31 @@ pub struct BakeSpec {
     /// Whether the scene's fog is tinted by the irradiance volume, so fog in a dark corner is
     /// dark (default `true`). The fog colour is then the colour it has in full light.
     pub fog_takes_probe_light: bool,
+    /// Sets the lamps of 1936 that never move as they are when the player comes in, and puts out
+    /// all others, for a second bake (see `src/bake/film.rs`). Returns how much of today's baked light
+    /// the room leaves on then. A room where a puzzle puts lamps out has one more for the rest of
+    /// them, a room without that year has none.
+    pub film_lamps: &'static [fn(&mut Scene) -> f32],
+    /// Where things stand in front of the volume, beyond its smallest `Z`, that those lamps shine on.
+    /// Out there everything has the light of one place, this one.
+    pub film_beyond: Option<Vec3>,
+    /// Finds what stands still on something small that the game puts up in 1936, to be baked by
+    /// itself and finer than the room (see `src/bake/model.rs`).
+    pub film_model: Option<fn(&Scene) -> FilmModel>,
+}
+
+/// Something small that gets the light of 1936 by itself.
+#[derive(Clone, Debug, Default)]
+pub struct FilmModel {
+    /// What of it wears the light, and throws shadows on the rest.
+    pub wears: Vec<NodeId>,
+    /// Instanced meshes that only throw shadows.
+    pub stands: Vec<NodeId>,
+    /// How many times as fine as the room it is baked.
+    pub fine: f32,
+    /// The mesh of those that has the paint for deep shadow, and the corners of that paint on its
+    /// sheet.
+    pub painted: Option<(NodeId, [Vec2; 2])>,
 }
 
 impl Default for BakeSpec {
@@ -398,6 +423,9 @@ impl Default for BakeSpec {
             probe_spacing: 1.25,
             probe_lit: Vec::new(),
             fog_takes_probe_light: true,
+            film_lamps: &[],
+            film_beyond: None,
+            film_model: None,
         }
     }
 }
@@ -424,11 +452,13 @@ impl BakeSpec {
     }
 }
 
-/// What a script for the second lap has to know.
+/// What a script for a later lap has to know.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Visit {
     /// What the Landing Hall shows.
     pub clue: Option<Clue>,
+    /// Reels of the film brought back so far.
+    pub reels: u8,
     /// The way out to take.
     pub take: usize,
 }
@@ -466,6 +496,9 @@ pub struct Zone {
     pub post: PostProcessConfig,
     /// How much further the goggles' camera is turned up here: more than `1.0` in a dark room.
     pub then_gain: f32,
+    /// How hard the film of 1936 is: the contrast of its grey, `1.0` for none. A bright room takes a
+    /// lot of it, in a dark one everybody in the shade would be lost.
+    pub film_contrast: f32,
     /// Lights that exist only in the bake.
     pub baked: BakedLights,
     /// Bake settings.
@@ -498,6 +531,7 @@ impl Zone {
             shots: Vec::new(),
             post: crate::look::base(),
             then_gain: 1.0,
+            film_contrast: crate::look::FILM_CONTRAST,
             baked: BakedLights::default(),
             bake: BakeSpec::default(),
             script: Vec::new(),

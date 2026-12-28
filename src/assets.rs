@@ -60,7 +60,7 @@ pub struct Assets {
     /// Loaded textures, with how many times each was halved to fit [`Self::max_texels`].
     textures: HashMap<(String, TexKind), (Texture2D, u32)>,
     derived: HashMap<(String, u32), Texture2D>,
-    /// Normal maps with the height in their alpha, by normal-map path or derived key.
+    /// Normal maps with the height in their alpha, by texture set (`<dir>/<name>`).
     relief: HashMap<String, Texture2D>,
     /// Grain textures, drawn once.
     grains: HashMap<Grain, Texture2D>,
@@ -128,6 +128,28 @@ impl Assets {
         self.texture_halved(rel, kind).map(|(texture, _)| texture)
     }
 
+    /// [`Self::texture`] for whoever reads its pixels or changes it into another texture. In the
+    /// browser a texture that is on the GPU has let go of them ([`Self::release`]), and then this
+    /// decodes the file again; that copy is not kept, and must not be drawn itself.
+    pub fn pixels(&mut self, rel: &str, kind: TexKind) -> BuildResult<Texture2D> {
+        let texture = self.texture(rel, kind)?;
+        if texture.has_pixels() {
+            return Ok(texture);
+        }
+        self.decode_halved(rel, kind).map(|(texture, _)| texture)
+    }
+
+    /// Lets go of the pixels of every texture that `keep` keeps a copy of elsewhere, releasing the
+    /// handle it is given, and forgets the textures it does not keep: sources of others, and
+    /// pictures no scene has taken. What a later scene still needs of those is decoded again.
+    pub fn release(&mut self, mut keep: impl FnMut(&mut Texture2D) -> bool) {
+        let mut kept = |texture: &mut Texture2D| !texture.has_pixels() || keep(texture);
+        self.textures.retain(|_, (texture, _)| kept(texture));
+        self.derived.retain(|_, texture| kept(texture));
+        self.relief.retain(|_, texture| kept(texture));
+        self.grains.retain(|_, texture| kept(texture));
+    }
+
     /// [`Self::texture`], with how many times it was halved to fit the texel budget.
     fn texture_halved(&mut self, rel: &str, kind: TexKind) -> BuildResult<(Texture2D, u32)> {
         if let Some(loaded) = self.textures.get(&(rel.to_owned(), kind)) {
@@ -140,9 +162,11 @@ impl Assets {
 
     /// Decodes `rel` (halved to `max_texels` if set) without inserting it into [`Self::textures`],
     /// so intermediate source images (`_height`, `_normalgl`) are dropped as soon as their derived
-    /// maps are built. Reuses an existing cached copy if one is already present.
+    /// maps are built. Reuses an existing cached copy if one that still has its pixels is present.
     fn decode_halved(&self, rel: &str, kind: TexKind) -> BuildResult<(Texture2D, u32)> {
-        if let Some(loaded) = self.textures.get(&(rel.to_owned(), kind)) {
+        if let Some(loaded) = self.textures.get(&(rel.to_owned(), kind))
+            && loaded.0.has_pixels()
+        {
             return Ok(loaded.clone());
         }
         // Prefer a pre-compressed sibling `.ktx2` (e.g. ASTC for Quest 3) when packed alongside
@@ -281,7 +305,12 @@ impl Assets {
             .with_albedo_map(register(scene, &albedo))
             .with_uv_scale(tile, tile);
         let mut surface = surface;
-        if let Some(normal) = self.normal_for(dir, name, 2.5)? {
+        let set = format!("{dir}/{name}");
+        if surface.wants_height()
+            && let Some(packed) = self.relief.get(&set)
+        {
+            material = material.with_normal_map(register(scene, packed));
+        } else if let Some(normal) = self.normal_for(dir, name, 2.5)? {
             let normal = if surface.wants_height() {
                 if normal.compressed().is_some() {
                     // Block-compressed KTX2 normal maps have no CPU RGBA8 buffer to pack height
@@ -337,16 +366,12 @@ impl Assets {
             )
             .into());
         };
-        let key = format!("{rel}#{}", normal.content_id());
-        if let Some(texture) = self.relief.get(&key) {
-            return Ok(texture.clone());
-        }
         let (height, _) = self.decode_halved(&rel, TexKind::Data)?;
         let height = detail::height_for_alpha(&height, normal.width(), normal.height());
         let packed = normal.with_height_in_alpha(&height).ok_or_else(|| {
             format!("material '{name}': height {rel} does not fit its normal map")
         })?;
-        self.relief.insert(key, packed.clone());
+        self.relief.insert(format!("{dir}/{name}"), packed.clone());
         Ok(packed)
     }
 }
@@ -542,7 +567,9 @@ mod tests {
     fn ktx2_astc_texture_is_preferred_and_keeps_compressed_payload() {
         // Minimal valid 4x4 ASTC 4x4 UNORM (vkFormat 157) KTX2 with 1 void-extent block (16 B).
         let mut ktx2 = Vec::with_capacity(80 + 24 + 16);
-        ktx2.extend_from_slice(&[0xAB, b'K', b'T', b'X', b' ', b'2', b'0', 0xBB, 0x0D, 0x0A, 0x1A, 0x0A]);
+        ktx2.extend_from_slice(&[
+            0xAB, b'K', b'T', b'X', b' ', b'2', b'0', 0xBB, 0x0D, 0x0A, 0x1A, 0x0A,
+        ]);
         for word in [157_u32, 1, 4, 4, 0, 0, 1, 1, 0] {
             ktx2.extend_from_slice(&word.to_le_bytes());
         }

@@ -12,12 +12,11 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use relic::prelude::*;
-use relic::render::{
-    ShadowQuality, SpaceWarpMotionTarget, StereoMultiviewAttachments, TargetFormats,
-};
+use relic::render::{ShadowQuality, SpaceWarpMotionTarget, TargetFormats};
 use relic_xr::{Renderer, StereoTarget, XrStereoViews, wgpu};
 use slidepark::interact::kit::Parts;
 
+use crate::layers::EyeLayers;
 use crate::rig::Head;
 
 /// Number of discrete progress segments around the antique-brass loading dial.
@@ -72,7 +71,7 @@ pub struct LoadingScreen {
     anchor: Option<(Vec3, Quat)>,
     phase: f32,
     renderer: Option<Renderer>,
-    multiview: Option<StereoMultiviewAttachments>,
+    multiview: Option<EyeLayers>,
 }
 
 impl Default for LoadingScreen {
@@ -212,11 +211,10 @@ impl LoadingScreen {
         formats: TargetFormats,
         views: &XrStereoViews,
     ) {
-        let attachments = self.multiview.get_or_insert_with(|| {
-            StereoMultiviewAttachments::new(device, extent[0], extent[1], formats)
-        });
-        attachments.ensure_size(device, extent[0], extent[1], formats);
-        let target = attachments.target(color_array);
+        let layers =
+            (self.multiview).get_or_insert_with(|| EyeLayers::new(device, extent, formats, false));
+        layers.ensure(device, extent, formats);
+        let target = layers.target(color_array);
         let renderer = self
             .renderer
             .get_or_insert_with(|| new_renderer(device, formats));
@@ -256,6 +254,8 @@ impl LoadingScreen {
     }
 }
 
+/// The dial has a scene of its own and never shows the park, so this renderer does without the film
+/// ([`slidepark::film::Stock`]) and is ready the sooner.
 fn new_renderer(device: &wgpu::Device, formats: TargetFormats) -> Renderer {
     let mut r = Renderer::new(device, formats);
     r.set_depth_prepass(false);

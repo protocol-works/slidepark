@@ -11,9 +11,9 @@ use crate::app::touch::TouchButton;
 use crate::goggles::Viewer;
 use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
 use crate::hud::strip::{self, Signs};
-use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT};
+use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
 use crate::quality::{QualityPreset, TemporalAa};
-use crate::zones::{GREENHOUSE, ZONES};
+use crate::zones::{HOUSE, ZONES};
 
 /// Seconds a zone's title card stays up after arrival.
 const CARD_SECONDS: f64 = 5.5;
@@ -29,8 +29,8 @@ const FLAP_SECONDS: f64 = 0.09;
 pub struct WheelView {
     /// A hand is on it.
     pub held: bool,
-    /// The way it opens, as the player sees it.
-    pub clockwise: bool,
+    /// The way it opens, as the player sees it, if it opens one way only.
+    pub clockwise: Option<bool>,
 }
 
 /// The interaction prompt as drawn.
@@ -325,11 +325,7 @@ impl ModelTracker {
         let set = |changed: &mut bool, differs: bool| *changed |= differs;
 
         let on_foot = hud.phase == Phase::Playing;
-        let zone = if hud.zone_index < STOP_COUNT {
-            hud.zone_index
-        } else {
-            GREENHOUSE
-        };
+        let zone = map_stop(hud.zone_index);
         if hud.phase == Phase::Title {
             self.announced = [None; ZONES.len()];
         }
@@ -347,7 +343,10 @@ impl ModelTracker {
                 && *last != Some(chapter)
             {
                 *last = Some(chapter);
-                self.card_window = Some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
+                // The first look at 1936 speaks for itself, and only its own rooms have a card.
+                let silent = chapter == Chapter::Summer && index < HOUSE;
+                self.card_window =
+                    (!silent).then_some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
             }
         }
         let card = self
@@ -364,7 +363,7 @@ impl ModelTracker {
             holds: p.hold > 0.0,
             wheel: p.wheel.map(|wheel| WheelView {
                 held: wheel.hand.is_some(),
-                clockwise: wheel.way < 0.0,
+                clockwise: (wheel.way != 0.0).then_some(wheel.way < 0.0),
             }),
         });
         let strip = self.strip(hud, signs, now);

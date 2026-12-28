@@ -15,6 +15,7 @@
 //!   change of scene cannot be seen.
 //! - `slides.rs`: the three slide links, each a curve handed to the tube builder.
 //! - `under.rs`: the rides under the hill, closed from end to end.
+//! - `reels.rs`: the rides of the third lap, which are pieces of film.
 //! - `whale.rs`: the whale that keeps pace with one of them, and is met again.
 //! - `tram.rs`: the tram ride from the depot back to the observatory.
 
@@ -25,6 +26,7 @@ mod hill;
 pub mod join;
 mod meshkit;
 mod rail;
+mod reels;
 pub mod seam;
 mod slides;
 mod sweep;
@@ -40,11 +42,20 @@ use relic::prelude::*;
 pub use rail::{Rail, RideSpec, Rider};
 
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
-use crate::zones::{CINEMA, CISTERN, DEEP_END, DEPOT, GREENHOUSE, HALL, OBSERVATORY, WHALE};
+use crate::zones::{
+    CINEMA, CISTERN, DEEP_END, DEPOT, GREENHOUSE, HALL, HOTEL, HOUSE, MINIATURE, OBSERVATORY, PIER,
+    WHALE,
+};
 
 /// Drops temporary CPU caches retained across link builds once world loading finishes.
 pub(crate) fn clear_build_caches() {
     hill::clear_build_caches();
+}
+
+/// Lets go of the pixels of every texture that is held for later rides and that `keep` keeps a
+/// copy of elsewhere, releasing the handle it is given.
+pub(crate) fn release_textures(keep: &mut dyn FnMut(&mut Texture2D) -> bool) {
+    hill::release_textures(keep);
 }
 
 /// A screenshot taken during the scripted playthrough when the ride passes a point.
@@ -65,6 +76,8 @@ pub struct Bore {
     pub colors: (u32, u32),
     /// The rider's scripted glances as `(metres along the course, yaw, pitch)`.
     pub gaze: &'static [(f32, f32, f32)],
+    /// What there is of the ride in the closed tube on either side of it.
+    pub(in crate::links) signs: Option<reels::Signs>,
 }
 
 /// One ride, as returned by its `build` function.
@@ -108,7 +121,7 @@ pub struct LinkDef {
 
 /// The rides. The first to leave each zone is the one on the park's own map, so the first four
 /// are the park's loop; [`crate::route`] decides when a way out leads anywhere else.
-pub const LINKS: [LinkDef; 13] = [
+pub const LINKS: [LinkDef; 20] = [
     LinkDef {
         name: "slide-observatory-greenhouse",
         from: OBSERVATORY,
@@ -187,7 +200,57 @@ pub const LINKS: [LinkDef; 13] = [
         to: GREENHOUSE,
         build: under::hall_to_greenhouse,
     },
+    LinkDef {
+        name: "slide-greenhouse-house",
+        from: GREENHOUSE,
+        to: HOUSE,
+        build: slides::greenhouse_to_cinema,
+    },
+    LinkDef {
+        name: "film-house-pier",
+        from: HOUSE,
+        to: PIER,
+        build: reels::house_to_pier,
+    },
+    LinkDef {
+        name: "beam-pier-house",
+        from: PIER,
+        to: HOUSE,
+        build: reels::pier_to_house,
+    },
+    LinkDef {
+        name: "corridor-house-hotel",
+        from: HOUSE,
+        to: HOTEL,
+        build: reels::house_to_hotel,
+    },
+    LinkDef {
+        name: "beam-hotel-house",
+        from: HOTEL,
+        to: HOUSE,
+        build: reels::hotel_to_house,
+    },
+    LinkDef {
+        name: "model-house-miniature",
+        from: HOUSE,
+        to: MINIATURE,
+        build: reels::house_to_miniature,
+    },
+    LinkDef {
+        name: "beam-miniature-house",
+        from: MINIATURE,
+        to: HOUSE,
+        build: reels::miniature_to_house,
+    },
 ];
+
+/// Registry index of the slide out of the greenhouse on the third lap.
+pub const MATINEE: usize = 13;
+/// Registry indices of the rides out of the picture house, by reels brought back, and of those
+/// that bring a reel back.
+pub const AWAY: [usize; 3] = [14, 16, 18];
+/// See [`AWAY`].
+pub const BACK: [usize; 3] = [15, 17, 19];
 
 /// Registry index of the tram.
 pub const TRAM: usize = 3;

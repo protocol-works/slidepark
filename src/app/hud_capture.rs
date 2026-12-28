@@ -21,6 +21,7 @@ use crate::hud::model::Device;
 use crate::hud::theme::MARGIN;
 use crate::quality::Quality;
 use crate::render::write_png;
+use crate::route::Later;
 use crate::world::World;
 use crate::zone::BuildResult;
 
@@ -28,17 +29,21 @@ use crate::zone::BuildResult;
 const TOUR_STEP: f64 = 1.0 / 30.0;
 
 /// A headless stepper writing `size` pixels at `dpr` pixels per point.
-fn stepper(shell: Shell, size: (u32, u32), dpr: f32) -> BuildResult<HeadlessStepper<Shell>> {
+pub(super) fn stepper(
+    shell: Shell,
+    size: (u32, u32),
+    dpr: f32,
+) -> BuildResult<HeadlessStepper<Shell>> {
     let config = HeadlessStepperConfig {
         size: Some((size.0 as f32 / dpr, size.1 as f32 / dpr)),
         scale: dpr,
         gpu_timestamps: false,
         ..HeadlessStepperConfig::default()
     };
-    Ok(window::app(shell).headless_stepper(config)?)
+    Ok(window::app(shell)?.headless_stepper(config)?)
 }
 
-fn save(stepper: &mut HeadlessStepper<Shell>, path: &Path) -> BuildResult<()> {
+pub(super) fn save(stepper: &mut HeadlessStepper<Shell>, path: &Path) -> BuildResult<()> {
     let frame = stepper.read_rgba_buffer()?;
     write_png(path, frame.width, frame.height, &frame.bytes)
 }
@@ -51,11 +56,11 @@ pub fn playthrough(
     out: &Path,
     size: (u32, u32),
     quality: Quality,
-    (film, lap_two): (bool, Option<u8>),
+    (film, later): (bool, Option<Later>),
 ) -> BuildResult<()> {
     let run = Playthrough::new(world, route)?
         .with_film(film)
-        .on_lap_two(lap_two);
+        .at_later(later);
     let shell = Shell::scripted(run, size).with_quality(quality);
     let mut stepper = stepper(shell, size, 1.0)?;
     let mut count = 0;

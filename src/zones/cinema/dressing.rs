@@ -230,7 +230,13 @@ fn decals(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             &stalls,
         );
     }
-    rot.add(&mut set.scene, cutout(rot_map, 0.5), "carpet-rot");
+    for node in rot.add(&mut set.scene, cutout(rot_map, 0.5), "carpet-rot") {
+        // A few millimetres over the carpet: the bake would leave a black patch under it, which is
+        // there for good in the years that have no rot.
+        if let Some(mut rot) = set.scene.node_mut_by_id(node) {
+            rot.set_cast_shadow(false);
+        }
+    }
 
     // Water stains running down from the cornice.
     let grime_map = ctx.texture(&mut set.scene, "grime_albedo.png", TexKind::Color)?;
@@ -349,7 +355,11 @@ fn projector(set: &mut Set) -> NodeId {
     // Cast-iron pedestal base under the mechanism.
     body.rod(head - Vec3::Y * 0.2, head - Vec3::Y * 0.72, 0.08, 12);
     body.rod(head - Vec3::Y * 0.72, head - Vec3::Y * 0.78, 0.24, 16);
-    let nodes = body.add(&mut set.scene, plain(0x141413, 0.45).with_metallic(0.55), "projector");
+    let nodes = body.add(
+        &mut set.scene,
+        plain(0x141413, 0.45).with_metallic(0.55),
+        "projector",
+    );
     set.probe_lit.extend(nodes);
     let bnodes = brass_kit.add(&mut set.scene, set.mats.brass, "projector-brass");
     set.probe_lit.extend(bnodes);

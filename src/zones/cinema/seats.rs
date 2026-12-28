@@ -7,6 +7,10 @@ use super::meshkit::{Kit, hash, shash, sheet};
 use super::{FALL, Set, floor_y};
 use crate::zone::Collider;
 
+mod whole;
+
+pub use whole::{Cloth, sit, whole};
+
 /// Distance between seat centres along a row.
 const PITCH: f32 = 0.53;
 /// Seats in each block of a row.
@@ -476,4 +480,40 @@ pub(super) fn build(set: &mut Set) {
     ) {
         set.probe_lit.push(node);
     }
+}
+
+/// The nodes of the seats as they are, broken and all.
+pub const WORN: [&str; 5] = [
+    "seat-backs",
+    "seat-cushions",
+    "seat-shells",
+    "seat-standards",
+    "seat-armrests",
+];
+
+/// The middle of each stretch of floor that lost its seats, and half its size.
+pub fn cleared() -> [(Vec3, Vec2); CLEARED.len()] {
+    CLEARED.map(|(row, side)| {
+        let z = -3.3 + row as f32 * 0.92;
+        let half = PITCH * PER_BLOCK as f32 * 0.5;
+        let x = side * (BLOCK_X + half);
+        (Vec3::new(x, floor_y(z), z + 0.03), Vec2::new(half, 0.36))
+    })
+}
+
+/// Where somebody sits in seat `index` of the block on `side` in `row`: the floor under them.
+pub fn place(row: u32, side: f32, index: u32) -> Vec3 {
+    let z = -3.3 + row as f32 * 0.92;
+    let x = side * (BLOCK_X + PITCH * (index as f32 + 0.5));
+    Vec3::new(x, floor_y(z), z - 0.1)
+}
+
+/// Every seat of the stalls that still has its place, as `(row, side, index)`.
+pub fn all() -> impl Iterator<Item = (u32, f32, u32)> {
+    (0..13).flat_map(|row| {
+        [-1.0_f32, 1.0]
+            .into_iter()
+            .filter(move |side| !CLEARED.contains(&(row, *side)))
+            .flat_map(move |side| (0..PER_BLOCK).map(move |index| (row, side, index)))
+    })
 }

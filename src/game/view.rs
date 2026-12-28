@@ -93,7 +93,7 @@ impl Game {
 
     /// How far the look of the picture has moved from the zone's (`0.0`) to the link's
     /// (`1.0`) at the end of `link` in `zone`; `0.5` is the moment the scenes are exchanged.
-    fn crossing(&self) -> Option<(usize, usize, f32)> {
+    pub(super) fn crossing(&self) -> Option<(usize, usize, f32)> {
         let ramp = |a: f32, b: f32, x: f32| ((x - a) / (b - a).max(1e-3)).clamp(0.0, 1.0);
         match self.mode {
             Mode::Walk { .. } => None,
@@ -246,7 +246,7 @@ impl Game {
                 // of dipping under the water and the edge of the pool it lands in.
                 let lowest = from.at.y.min(to.at.y) - 0.15;
                 at.y = soft_floor(at.y, lowest, 0.2);
-                Some(from.turned(&to, ease(k), at))
+                Some(from.turned_level(&to, ease(k), at))
             }
         }
     }
@@ -290,9 +290,22 @@ impl Game {
         {
             post = post.with_outline(OutlineConfig::gold(2.0));
         }
+        // The lens of 1936 is before the camera on the rides as well, and goes over from a room's
+        // to the ride's like the rest of the look.
+        if self.route.summer() {
+            let of = |zone: usize| Some(self.world.zone(zone)?.zone.then_gain);
+            let gain = match (self.crossing(), stage) {
+                (Some((zone, _, k)), _) => of(zone).map_or(1.0, |gain| gain + (1.0 - gain) * k),
+                (None, Stage::Zone(zone)) => of(zone)?,
+                (None, Stage::Link(_)) => 1.0,
+            };
+            post = self.goggles.film(post, self.time, gain);
+        }
         if let Stage::Zone(zone) = stage {
-            let gain = self.world.zone(zone)?.zone.then_gain;
-            post = self.goggles.picture(post, self.time, gain);
+            if !self.route.summer() {
+                let gain = self.world.zone(zone)?.zone.then_gain;
+                post = self.goggles.picture(post, self.time, gain);
+            }
             if matches!(self.mode, Mode::Walk { .. }) {
                 eye.turn *= Quat::from_rotation_x(self.goggles.jump());
             }

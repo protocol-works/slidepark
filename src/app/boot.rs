@@ -7,26 +7,32 @@
 //! state: the loading screen, then the game's [`Shell`] with the loading screen fading off it.
 
 mod source;
+mod upload;
 mod view;
 
 pub use source::{FolderSource, Progress, SOUND_GROUP, Source, parse_manifest};
 
 use relic::prelude::WarmBudget;
-use relic_rune::{RelicCompositor, RelicConfig, RelicFrame};
+use relic_rune::{RelicConfig, RelicFrame};
 use rune::{App, AppSpec, Cx, El, KeyEvent, Live, Mods, Tx, el};
 
+use self::upload::{Device, Upload};
 use crate::app::shell::{self, Host, Shell};
 use crate::app::window::{self, FONTS, ParkCompositor, WINDOW_SIZE, WarmQueue};
+use crate::assets::TexKind;
+use crate::assets::shrink::TextureSize;
 use crate::audio::{Bank, BankLoader};
 use crate::bake::BakeQuality;
 use crate::files::Files;
+use crate::film::Stock;
 use crate::game::Game;
-use crate::hud_state::STOP_COUNT;
+use crate::hud_state::map_stop;
 use crate::links::LINKS;
 use crate::look;
 use crate::quality::{Quality, QualityPreset, TemporalChoice};
 use crate::world::{Builder, LoadOptions, Part, World};
-use crate::zones::{GREENHOUSE, ZONES};
+use crate::zone::BuildResult;
+use crate::zones::ZONES;
 
 /// Seconds the loading screen takes to fade off the title.
 const CURTAIN_SECONDS: f32 = 1.4;
@@ -40,11 +46,26 @@ const LOADING_WARM_BUDGET: WarmBudget = WarmBudget {
     max_pipelines: 6,
 };
 
-/// Files of one scene that a later one decodes again, as another kind of map or with another
-/// relief. The decoded textures of a scene outlive it, its files do not, apart from these.
+/// Most scenes the browser builds before it has a GPU to upload them to: a few may start while it
+/// takes its time to hand one out, but memory does not hold the textures of all.
+const MAX_WAITING: usize = 3;
+
+/// Files of one scene that a later one decodes again: as another kind of map, with another
+/// relief, or because the first scene only made something else of them. The decoded textures that
+/// a scene shows outlive it, its files do not, apart from these.
 const KEPT: &[&str] = &[
+    "cinema/film_atlas.jpg",
     "cistern/brick_height.jpg",
+    "cistern/floor_height.jpg",
+    "cistern/hull_albedo.jpg",
     "cistern/hull_height.jpg",
+    "deep-end/deck_normal.jpg",
+    "deep-end/pool_normal.jpg",
+    "depot/brick_height.jpg",
+    "greenhouse/sky.jpg",
+    "hall/ceiling_albedo.jpg",
+    "hall/ceiling_height.jpg",
+    "observatory/ashlar_normal.jpg",
     "whale/ply_height.jpg",
     "whale/sawn_height.jpg",
 ];
@@ -66,6 +87,12 @@ enum Stage {
         /// The scene named on screen this frame and built on the next, so the name is
         /// showing while the frame stalls on the build.
         announced: Option<Part>,
+    },
+    /// The scene just built goes to the GPU, a few textures per frame, and lets go of their
+    /// pixels, before the next one is built. Not without a GPU.
+    Uploading {
+        builder: Box<Builder>,
+        upload: Upload,
     },
     /// Every scene is built; the sounds are decoded a few per frame once they are in.
     Sound {
@@ -99,6 +126,16 @@ pub struct Loading {
     /// What is happening, for the screen.
     pub status: String,
     start: Start,
+    /// The device that has the only copy of textures, once there is one ([`Device::now`]).
+    kept_on: Option<u32>,
+    /// Whether the screen is drawn on a GPU yet. The browser takes its time to hand one out, and
+    /// a run without a window may do without.
+    has_gpu: bool,
+    /// The scenes built and not uploaded yet: those from before there was a GPU, and the last.
+    waiting: Vec<Part>,
+    /// Whether this is the browser, whose memory does not hold the park without a GPU to put the
+    /// textures on.
+    in_page: bool,
 }
 
 impl Loading {
@@ -108,7 +145,8 @@ impl Loading {
         let options = LoadOptions {
             quality: BakeQuality::Shipped,
             files: files.clone(),
-            max_texels: start.max_texels,
+            max_texels: start.textures.max_texels(TexKind::Color),
+            data_max_texels: start.textures.max_texels(TexKind::Data),
             ..LoadOptions::default()
         };
         let builder = Builder::new(options, None);
@@ -124,6 +162,10 @@ impl Loading {
             scenes: (0, total),
             status: "Opening the gates".to_owned(),
             start,
+            kept_on: None,
+            has_gpu: false,
+            waiting: Vec::new(),
+            in_page: cfg!(target_arch = "wasm32"),
         }
     }
 
@@ -163,13 +205,47 @@ impl Loading {
         self.stage = self.advance(stage);
     }
 
-    /// Incrementally pre-warms every zone, link and PostFX pipeline on the GPU while
-    /// [`Stage::Warm`] is active behind the loading screen.
-    fn warm_initial_scene(&mut self, frame: &mut RelicFrame<'_>) {
-        if let Stage::Warm { world, queue, .. } = &mut self.stage
-            && !queue.is_complete()
-        {
-            queue.step(world, frame, LOADING_WARM_BUDGET);
+    /// The frame's work on the GPU, `device`, behind the loading screen: a few textures of the
+    /// scene just built while [`Stage::Uploading`], and the next of every zone, link and PostFX
+    /// pipeline while [`Stage::Warm`].
+    fn draw_ahead(&mut self, frame: &mut RelicFrame<'_>, device: u32) {
+        self.has_gpu = true;
+        match &mut self.stage {
+            Stage::Uploading { builder, upload } => {
+                self.kept_on.get_or_insert(device);
+                let (gpu, queue) = (frame.device(), frame.queue());
+                let viewport = frame.pool_mut().viewport_mut(gpu, shell::VIEWPORT_SLOT);
+                upload.step(builder, viewport, (gpu, queue));
+                if upload.is_done() {
+                    let renderer = viewport.renderer_mut();
+                    crate::links::release_textures(&mut |texture| renderer.keep_texture(texture));
+                }
+            }
+            Stage::Warm { world, queue, .. } if !queue.is_complete() => {
+                queue.step(world, frame, LOADING_WARM_BUDGET);
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether building goes on only once there is a GPU to take the scenes that wait for one.
+    fn needs_gpu_now(&self, builder: &Builder) -> bool {
+        self.in_page
+            && !self.has_gpu
+            && (self.waiting.len() >= MAX_WAITING
+                || (!self.waiting.is_empty() && builder.remaining().next().is_none()))
+    }
+
+    /// What follows once `builder` has built a scene or got one onto the GPU: the upload of those
+    /// that wait for it, then the next scene.
+    fn after_scene(&mut self, builder: Box<Builder>) -> Stage {
+        if self.has_gpu && !self.waiting.is_empty() {
+            let upload = Upload::after(self.waiting.drain(..));
+            return Stage::Uploading { builder, upload };
+        }
+        Stage::Scenes {
+            builder,
+            announced: None,
         }
     }
 
@@ -184,13 +260,26 @@ impl Loading {
                     if let Part::Zone(_) = part {
                         drop_files(&self.files, part.name());
                     }
-                    Stage::Scenes {
-                        builder,
-                        announced: None,
-                    }
+                    self.waiting.push(part);
+                    self.after_scene(builder)
                 }
                 Err(e) => Stage::Failed(format!("{}: {e}", scene_title(part))),
             },
+            Stage::Uploading { builder, upload } if upload.is_done() => self.after_scene(builder),
+            Stage::Scenes {
+                builder,
+                announced: None,
+            } if self.has_gpu && !self.waiting.is_empty() => self.after_scene(builder),
+            Stage::Scenes {
+                builder,
+                announced: None,
+            } if self.needs_gpu_now(&builder) => {
+                self.status = "Waiting for the graphics card".to_owned();
+                Stage::Scenes {
+                    builder,
+                    announced: None,
+                }
+            }
             Stage::Scenes {
                 builder,
                 announced: None,
@@ -229,8 +318,8 @@ impl Loading {
                             self.status = "Ready".to_owned();
                             Stage::Done(world, bank)
                         } else {
-                            let queue =
-                                WarmQueue::for_world(&world, self.start.max_texels.is_none());
+                            let phone = self.start.textures == TextureSize::Phone;
+                            let queue = WarmQueue::for_world(&world, !phone);
                             self.status = queue.current().map_or_else(
                                 || "Ready".to_owned(),
                                 |p| format!("Warming {}", scene_title(p)),
@@ -269,7 +358,7 @@ fn next_ready(builder: &Builder, source: &dyn Source) -> Option<(Part, bool)> {
 /// A scene's name as the loading screen says it. The rooms under the hill are not on the park's
 /// map, and it does not give them away.
 fn scene_title(part: Part) -> String {
-    let place = |zone: usize| ZONES[if zone < STOP_COUNT { zone } else { GREENHOUSE }].name;
+    let place = |zone: usize| ZONES[map_stop(zone)].name;
     match part {
         Part::Zone(zone) => format!("the {}", place(zone)),
         Part::Link(index) => {
@@ -294,14 +383,43 @@ pub enum Park {
         fade: Fade,
         /// What the curtain shows: the bytes and the scenes loaded.
         loaded: (u64, usize),
+        /// The device that has the only copy of the textures, if one has.
+        kept_on: Option<u32>,
     },
+    /// The browser took the GPU device away, and with it the only copy of the textures. A screen
+    /// says so; only loading the page again brings them back.
+    Lost {
+        /// Whether the screen is up yet.
+        shown: bool,
+    },
+}
+
+impl Park {
+    /// The game to draw on `device`, if there is one. This is asked before anything is drawn, so
+    /// that no frame shows the park without its textures.
+    fn shell_on(&mut self, device: u32) -> Option<&mut Shell> {
+        self.check_device(device);
+        self.shell_mut()
+    }
+
+    /// Gives the game up if the textures were kept on a device other than `device`.
+    fn check_device(&mut self, device: u32) {
+        let kept_on = match self {
+            Self::Loading(loading) => loading.kept_on,
+            Self::Playing { kept_on, .. } => *kept_on,
+            Self::Lost { .. } => None,
+        };
+        if kept_on.is_some_and(|kept_on| kept_on != device) {
+            *self = Self::Lost { shown: false };
+        }
+    }
 }
 
 impl Host for Park {
     fn shell_mut(&mut self) -> Option<&mut Shell> {
         match self {
             Self::Playing { shell, .. } => Some(shell),
-            Self::Loading(_) => None,
+            Self::Loading(_) | Self::Lost { .. } => None,
         }
     }
 }
@@ -346,9 +464,8 @@ pub struct Start {
     pub quality: Option<QualityPreset>,
     /// Temporal anti-aliasing.
     pub taa: TemporalChoice,
-    /// Halve textures over this many texels at load (a phone or tablet); `None` keeps them
-    /// whole.
-    pub max_texels: Option<u32>,
+    /// How large the textures are decoded.
+    pub textures: TextureSize,
     /// Offer, once, to add the park to the Home Screen (the page asks this of an iPhone browser
     /// outside the installed app).
     pub home_hint: bool,
@@ -372,6 +489,7 @@ fn start_if_ready(park: &mut Park) {
         return;
     };
     let loaded = (loading.progress.total, loading.scenes.1);
+    let kept_on = loading.kept_on;
     let mut shell = Shell::play(game.with_title(), start.pixel_budget, None)
         .with_sound_on_gesture(bank, start.mute)
         .with_pad(crate::app::pad::Pad::open())
@@ -383,6 +501,7 @@ fn start_if_ready(park: &mut Park) {
         curtain: Live::new(1.0),
         fade: Fade::Pending,
         loaded,
+        kept_on,
     };
 }
 
@@ -390,11 +509,13 @@ fn view(park: &Park, cx: &mut Cx<Park>) -> El {
     let window = cx.window_size();
     match park {
         Park::Loading(loading) => view::screen(loading, window),
+        Park::Lost { .. } => view::lost(window),
         Park::Playing {
             shell,
             curtain,
             fade,
             loaded,
+            ..
         } => {
             let game = window::play_view::<Park>(shell, shell::Screen::of(cx));
             if *fade == Fade::Over {
@@ -430,6 +551,7 @@ fn poll(park: &mut Park, now: f64, tx: &mut Tx) -> bool {
             *fade = next;
             rebuild || (next == Fade::Over && was != Fade::Over)
         }
+        Park::Lost { shown } => !std::mem::replace(shown, true),
     }
 }
 
@@ -456,30 +578,37 @@ fn on_focus(park: &mut Park, focused: bool, tx: &mut Tx) {
 }
 
 /// The app: the loading screen over `source`, then the game.
-pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
+pub fn app(source: Box<dyn Source>, start: Start) -> BuildResult<App<Park>> {
     let mut spec = AppSpec::without_init("slidepark", WINDOW_SIZE, view);
     spec.min_size = Some((640.0, 360.0));
     spec.fonts = &FONTS;
     spec.families = ("Inter Variable", "IBM Plex Mono");
     spec.poll = Some(poll);
-    let relic = RelicCompositor::with_config(
+    let device = Device::default();
+    let (watched, drawn_on) = (device.clone(), device.clone());
+    let relic = Stock::load()?.compositor(
         RelicConfig::web()
             .features(relic::render::GPU_TIMING_FEATURES)
             .with_hdr_compact(true)
             .with_shader_f16(true)
             .with_subgroups(true)
             .post_processing(Some(look::base()))
-            .on_prewarm(|park: &mut Park, frame| match park {
-                Park::Loading(loading) => loading.warm_initial_scene(frame),
-                Park::Playing { shell, .. } => window::prewarm_scene(shell, frame),
+            .on_release_gpu(move || watched.changed())
+            .on_prewarm(move |park: &mut Park, frame| {
+                park.check_device(device.now());
+                match park {
+                    Park::Loading(loading) => loading.draw_ahead(frame, device.now()),
+                    Park::Playing { shell, .. } => window::prewarm_scene(shell, frame),
+                    Park::Lost { .. } => {}
+                }
             })
-            .on_frame(|park: &mut Park, frame| {
-                if let Park::Playing { shell, .. } = park {
+            .on_frame(move |park: &mut Park, frame| {
+                if let Some(shell) = park.shell_on(drawn_on.now()) {
                     window::draw_scene(shell, frame);
                 }
             }),
     );
-    App::new(spec)
+    Ok(App::new(spec)
         .with_state(Park::Loading(Box::new(Loading::new(source, start))))
         .on_key_capture(on_key_down)
         .on_key_up_capture(on_key_up)
@@ -488,110 +617,9 @@ pub fn app(source: Box<dyn Source>, start: Start) -> App<Park> {
         .compositor(ParkCompositor::new(relic, |park: &Park| match park {
             Park::Loading(_) => true,
             Park::Playing { shell, fade, .. } => !shell.overlays.paused || *fade != Fade::Over,
-        }))
+            Park::Lost { shown } => !shown,
+        })))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::files::Bytes;
-    use std::path::Path;
-
-    /// Everything the site ships, from this checkout, as if it had all arrived at once.
-    struct Arrived;
-
-    impl Source for Arrived {
-        fn poll(&mut self, files: &Files) -> Result<Progress, String> {
-            let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-            if files.exists("bake/observatory.bin") {
-                return Ok(Progress::default());
-            }
-            let list = std::fs::read_to_string(root.join("web/files.txt"))
-                .map_err(|e| format!("web/files.txt: {e}"))?;
-            let paths = list.lines().filter_map(|line| line.split_once('\t'));
-            for (group, path) in paths.filter(|(group, _)| *group != SOUND_GROUP) {
-                let folder = if path.starts_with("bake/") {
-                    "web"
-                } else {
-                    "assets"
-                };
-                let bytes = std::fs::read(root.join(folder).join(path))
-                    .map_err(|e| format!("{group}: {path}: {e}"))?;
-                files.insert(path.to_owned(), Bytes::from(bytes));
-            }
-            Ok(Progress::default())
-        }
-
-        fn group_done(&self, group: &str) -> bool {
-            group != SOUND_GROUP
-        }
-    }
-
-    /// The browser drops a zone's files once its scene is built, which no native run does: every
-    /// later scene must do without them.
-    #[test]
-    fn every_scene_of_the_site_builds_after_the_files_of_the_ones_before_are_dropped() {
-        let start = Start {
-            pixel_budget: (1600, 900),
-            mute: true,
-            quality: None,
-            taa: TemporalChoice::Automatic,
-            max_texels: Some(64),
-            home_hint: false,
-            zone: 0,
-        };
-        let mut loading = Loading::new(Box::new(Arrived), start);
-        while matches!(loading.stage, Stage::Scenes { .. }) {
-            loading.step();
-        }
-        assert_eq!(
-            loading.failure(),
-            None,
-            "a file that a later scene decodes again belongs in KEPT"
-        );
-        assert_eq!(loading.scenes.0, loading.scenes.1);
-    }
-
-    #[test]
-    fn the_curtain_lifts_once_over_its_time_and_stays_lifted() {
-        let (start, fade) = Fade::Pending.at(10.0);
-        assert!((start - 1.0).abs() < 1e-6 && fade == Fade::Since(10.0));
-        let (half, fade) = fade.at(10.0 + f64::from(CURTAIN_SECONDS) / 2.0);
-        assert!((half - 0.5).abs() < 1e-3, "{half}");
-        let (gone, fade) = fade.at(10.0 + f64::from(CURTAIN_SECONDS));
-        assert!(gone == 0.0 && fade == Fade::Over);
-        assert_eq!(fade.at(99.0), (0.0, Fade::Over));
-    }
-
-    #[test]
-    fn scenes_are_named_for_people() {
-        assert_eq!(scene_title(Part::Zone(1)), "the greenhouse");
-        assert_eq!(scene_title(Part::Link(0)), "the slide to the greenhouse");
-        assert_eq!(scene_title(Part::Link(3)), "the tram to the observatory");
-        let deep = LINKS.iter().position(|l| l.name == "slide-hall-deep-end");
-        let deep = deep.expect("the ride to the Deep End");
-        assert_eq!(scene_title(Part::Link(deep)), "the slide to the greenhouse");
-        assert_eq!(scene_title(Part::Zone(LINKS[deep].to)), "the greenhouse");
-    }
-
-    #[test]
-    fn bank_loader_decodes_incrementally_in_small_batches() {
-        let files = Files::default();
-        let mut loader = BankLoader::new();
-        let (done, total) = loader.progress();
-        assert_eq!(done, 0);
-        assert!(total > SOUNDS_PER_FRAME);
-
-        let finished = loader.step(&files, SOUNDS_PER_FRAME).expect("first batch");
-        assert!(!finished);
-        assert_eq!(loader.progress().0, SOUNDS_PER_FRAME);
-
-        let mut steps = 1;
-        while !loader.step(&files, SOUNDS_PER_FRAME).expect("next batch") {
-            steps += 1;
-        }
-        assert_eq!(loader.progress(), (total, total));
-        assert!(steps > 1);
-        let _bank = loader.finish();
-    }
-}
+mod tests;

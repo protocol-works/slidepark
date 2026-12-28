@@ -8,7 +8,7 @@ use crate::hud_state::STOP_COUNT;
 use crate::interact::kit;
 use crate::player::Player;
 use crate::route::Route;
-use crate::zones::GREENHOUSE;
+use crate::zones::{GREENHOUSE, OBSERVATORY};
 
 impl Game {
     /// Overrides the zone flashlight's position, direction, and state (used by VR toolbelt torch).
@@ -53,11 +53,27 @@ impl Game {
         if zone >= STOP_COUNT && !self.goggles.found() {
             self.goggles = Goggles::worn();
         }
-        if zone >= STOP_COUNT && matches!(self.route, Route::Park) {
-            self.route = Route::starting(true);
-        }
+        self.route = self.route.moved_to(zone);
         self.cut();
         self.settle();
+        true
+    }
+
+    /// After the last reel, with only the rooms around the player in memory: the game goes back to
+    /// the first lap at once, so that the observatory is what is streamed in next.
+    pub fn rewind(&mut self) {
+        self.route = Route::starting(OBSERVATORY);
+    }
+
+    /// Opens the picture again in the observatory, which has streamed in. `false` when it has not.
+    pub fn open_again(&mut self) -> bool {
+        self.rewind();
+        if !self.jump_to_zone(OBSERVATORY) {
+            return false;
+        }
+        self.goggles = Self::goggles_at(OBSERVATORY);
+        // Out of the dark it closed to.
+        self.fade = 0.0;
         true
     }
 
@@ -98,6 +114,9 @@ impl Game {
             });
         if zone == GREENHOUSE {
             self.cue = Self::cue_in(&self.world);
+        }
+        if zone == OBSERVATORY && self.encore {
+            self.hang_the_ball();
         }
         self.refresh_streamed_peeks();
     }

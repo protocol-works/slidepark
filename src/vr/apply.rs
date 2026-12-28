@@ -1,8 +1,13 @@
 //! Applies a [`VrConfig`] to a loaded [`World`] or [`Scene`].
 
+mod gather;
 mod geometry;
+mod grain;
+mod levels;
 mod lights;
 mod overdraw;
+mod shapes;
+mod summer;
 
 use relic::core::LightmapFilter;
 use relic::prelude::*;
@@ -10,6 +15,7 @@ use relic::prelude::*;
 use super::bake::VrBakedTextures;
 use super::{MirrorMode, VrConfig, WaterMode};
 use crate::files::Files;
+use crate::links::Link;
 use crate::world::{SceneMark, World};
 
 impl VrConfig {
@@ -47,7 +53,7 @@ impl VrConfig {
             self.apply_to_scene_with_bakes(&mut zone.zone.scene, zone.name, bakes);
         }
         for link in world.links.iter_mut().flatten() {
-            self.apply_to_scene_with_bakes(&mut link.link.scene, link.name, bakes);
+            self.apply_to_link(&mut link.link, link.name, bakes);
         }
     }
 
@@ -74,6 +80,14 @@ impl VrConfig {
         self.apply_lights(scene, scene_name);
         self.apply_overdraw(scene, scene_name);
         self.apply_foliage_and_props(scene, scene_name);
+        if self.simplify_micro_props {
+            summer::prune(scene, scene_name);
+            summer::paint(scene, scene_name);
+            if self.thin {
+                shapes::thin_room(scene, scene_name);
+            }
+            gather::gather(scene, scene_name);
+        }
         if self.simplify_shaders {
             super::shaders::optimize_scene_shaders(scene);
             super::shaders::apply_baked_luts_to_scene(scene, bakes);
@@ -91,6 +105,15 @@ impl VrConfig {
         }
     }
 
+    /// Applies this configuration to the ride called `name`, and to its scene everything that
+    /// [`Self::apply_to_scene_with_bakes`] does.
+    pub fn apply_to_link(&self, link: &mut Link, name: &str, bakes: &VrBakedTextures) {
+        self.apply_to_scene_with_bakes(&mut link.scene, name, bakes);
+        if self.thin {
+            shapes::thin_ride(&mut link.scene, name, &link.rail);
+        }
+    }
+
     fn apply_materials(&self, scene: &mut Scene, scene_name: &str, from: SceneMark) {
         // Skinned meshes are only ever adapted with the whole scene.
         let skinned_from = if from == SceneMark::default() {
@@ -98,7 +121,7 @@ impl VrConfig {
         } else {
             usize::MAX
         };
-        let nodes: Vec<(NodeId, bool, bool)> = scene
+        let nodes: Vec<(NodeId, bool, bool, bool)> = scene
             .meshes()
             .get(from.meshes..)
             .unwrap_or_default()
@@ -139,10 +162,15 @@ impl VrConfig {
                             | "meadow"
                     )
                 });
-                (node, is_instanced, is_foliage_name)
+                // The boards of the trolley lie before the rider on every slide of the third lap.
+                let is_close =
+                    (scene.graph().node(node)).is_some_and(|n| n.name == "trolley-boards");
+                (node, is_instanced, is_foliage_name, is_close)
             })
             .collect();
-        for (node, is_instanced, is_foliage_name) in nodes {
+        let is_summer = super::lamps::are_chosen(scene_name);
+        let mut pictures = grain::Pictures::new();
+        for (node, is_instanced, is_foliage_name, is_close) in nodes {
             let Some(m) = scene.material_mut(node) else {
                 continue;
             };
@@ -165,7 +193,10 @@ impl VrConfig {
             if !self.parallax {
                 m.parallax = None;
             }
-            if !self.detail_maps {
+            // In the third lap some timber has no other picture than that of its grain.
+            let is_all_there_is = is_summer && m.albedo_map.is_none();
+            let grain_only = is_all_there_is && m.detail_map.is_some();
+            if !self.detail_maps && !is_close && !is_all_there_is {
                 m.detail_map = None;
             }
             if !self.hex_tiling {
@@ -209,6 +240,9 @@ impl VrConfig {
                         m.ior = 1.5;
                     }
                 }
+            }
+            if grain_only && !self.detail_maps && from == SceneMark::default() {
+                grain::as_a_picture(scene, node, &mut pictures);
             }
         }
         if !self.clearcoat_wetness {

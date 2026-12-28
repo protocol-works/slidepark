@@ -3,7 +3,11 @@
 
 use relic::prelude::*;
 
+use super::super::lamps::{self, Dimmer};
 use super::{VrConfig, WaterMode};
+use crate::bake::FilmLight;
+use crate::game::{Game, Stage};
+use crate::interact::film::Year;
 
 /// Maximum simultaneous active runtime lights in VR (`3 < MIN_CLUSTERED_LIGHTS = 5`), keeping
 /// lit meshes on direct ALU shading without excess unculled per-pixel point lights.
@@ -14,6 +18,61 @@ impl VrConfig {
     /// active runtime light count (`<= 3` total active lights and zeroing Whale's secondary static
     /// wall flood reset) before rendering.
     pub fn clamp_frame_lights(&self, scene: &mut Scene) {
+        self.clamp_frame(scene, self.cull_specular_only_lamps);
+    }
+
+    /// [`Self::clamp_scene_lights`] for what `game` has on screen. Returns its scene.
+    pub fn clamp_stage_lights<'a>(
+        &self,
+        game: &'a mut Game,
+        eye: Vec3,
+        dimmer: &mut Dimmer,
+    ) -> Option<&'a mut Scene> {
+        match game.stage() {
+            Stage::Zone(zone) => {
+                let film = (game.play().film(zone)).is_some_and(|film| film.year() == Year::Film);
+                let loaded = game.world.zones.get_mut(zone)?.as_mut()?;
+                let baked = loaded.film_light.as_mut().map(|light| (light, film));
+                let scene = &mut loaded.zone.scene;
+                self.clamp_scene_lights(scene, loaded.name, eye, baked, dimmer);
+                Some(scene)
+            }
+            Stage::Link(link) => {
+                let loaded = game.world.links.get_mut(link)?.as_mut()?;
+                let scene = &mut loaded.link.scene;
+                self.clamp_scene_lights(scene, loaded.name, eye, None, dimmer);
+                Some(scene)
+            }
+        }
+    }
+
+    /// Like [`Self::clamp_frame_lights`] for the zone or link called `name` and a player with the
+    /// eyes at `eye`: in the scenes of the third lap `dimmer` chooses the lamps. `baked` is the light
+    /// of 1936 if there is one, and whether it is that year. It is shown only if its lamps are taken
+    /// out of the scene, that is, if lamps are chosen at all.
+    pub fn clamp_scene_lights(
+        &self,
+        scene: &mut Scene,
+        name: &'static str,
+        eye: Vec3,
+        baked: Option<(&mut FilmLight, bool)>,
+        dimmer: &mut Dimmer,
+    ) {
+        let chosen = self.cull_specular_only_lamps && lamps::are_chosen(name);
+        self.clamp_frame(scene, self.cull_specular_only_lamps && !chosen);
+        if chosen {
+            dimmer.choose(scene, name, eye, baked);
+        } else {
+            // The preset may have changed since the room was built.
+            dimmer.release(scene, name);
+            if let Some((light, _)) = baked {
+                light.show(scene, false, (eye, dimmer.dt));
+            }
+        }
+        super::gather::follow(scene);
+    }
+
+    fn clamp_frame(&self, scene: &mut Scene, cull: bool) {
         if let Some(fog) = &mut scene.fog {
             fog.probe_light = false;
         }
@@ -38,7 +97,6 @@ impl VrConfig {
             self.apply_water(scene);
         }
         // One pass over the spot lights, writing only what changes: this runs every frame.
-        let cull = self.cull_specular_only_lamps;
         if sun_shadows_only || cull {
             for lamp in scene.spot_lights_mut() {
                 if sun_shadows_only && lamp.cast_shadow {
@@ -81,7 +139,7 @@ impl VrConfig {
                 lamp.cast_shadow = false;
             }
         }
-        if self.cull_specular_only_lamps {
+        if self.cull_specular_only_lamps && !lamps::are_chosen(scene_name) {
             match scene_name {
                 // Observatory's 2 point lights exist only for specular highlights; their diffuse
                 // bounce is already baked into the lightmap.

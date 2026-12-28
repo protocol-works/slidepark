@@ -5,10 +5,12 @@
 //! ([`rig`], [`play`]) and draws its scenes once per eye ([`draw`]). Build and run it with
 //! `quest/run.sh`; `examples/stereo.rs` draws the same pictures without a headset.
 
+pub mod acting;
 pub mod draw;
 pub mod drs;
 pub mod hands;
 pub mod hud;
+pub mod layers;
 pub mod loading;
 pub mod locomotion;
 pub mod menu;
@@ -18,6 +20,8 @@ pub mod rig;
 pub mod toolbelt;
 pub mod trial;
 pub mod visuals;
+pub mod warm;
+pub mod weigh;
 
 #[cfg(target_os = "android")]
 mod overlays;

@@ -118,6 +118,8 @@ fn walked(zone: usize, finished: bool) -> (usize, Vec<String>) {
         game.play.finish(zone, &mut game.world);
     }
     game.settle();
+    // The machine of a room of the film moves its walls in the first tick.
+    game.step(TICK, &Input::default());
     game.prepare_frame();
     let loaded = game.world.zone(zone).expect("loaded");
     let (solid, seen) = (&loaded.physics, seen(&loaded.zone.scene));

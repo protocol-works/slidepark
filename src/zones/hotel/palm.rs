@@ -1,0 +1,347 @@
+//! The palm: a coconut in a pot in 1936, and ninety years later a trunk one can walk up, with the
+//! banister of the painted stairs grown into it.
+
+mod crown;
+
+use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
+
+use relic::core::Vertex;
+use relic::prelude::*;
+
+use super::fall::smooth;
+use super::kit::hash;
+use super::plan::{CROWN, EDGE, GALLERY, GAP, HOLLOW, SOUTH, TREAD, TRUNK, WIDE};
+use super::state::BURIED;
+use crate::interact::film::Deck;
+use crate::interact::kit::Parts;
+use crate::interact::spec::Pose3;
+use crate::zone::Collider;
+pub use crown::crown;
+use crown::{Plume, boots, bunch, plume};
+
+/// The trunk as it is to be seen: the way on top of it, and past that to the crown.
+fn spine() -> CatmullRomCurve3 {
+    let mut points = TRUNK[..10].to_vec();
+    points.extend([
+        Vec3::new(5.35, 4.72, 1.35),
+        Vec3::new(5.95, 5.05, 3.0),
+        Vec3::new(6.38, 5.46, 4.3),
+        CROWN + Vec3::new(0.07, 0.24, -0.1),
+    ]);
+    CatmullRomCurve3::new(points)
+}
+
+/// How thick the trunk is at `t`, as a share of its full width.
+fn girth(t: f32) -> f32 {
+    let root = 0.35 + 0.75 * smooth(t * 5.0);
+    root * (1.0 - 0.42 * smooth((t - 0.62) / 0.38))
+}
+
+/// The trunk.
+fn trunk() -> MeshData {
+    let curve = spine();
+    let (rings, sides) = (260_u32, 26_u32);
+    let mut parts = Parts::new();
+    let length = 23.0;
+    parts.sheet(sides, rings, |u, v| {
+        let p = curve.point(v);
+        let way = (curve.point((v + 0.002).min(1.0)) - curve.point((v - 0.002).max(0.0)))
+            .normalize_or(Vec3::Z);
+        let side = way.cross(Vec3::Y).normalize_or(Vec3::X);
+        let up = side.cross(way);
+        let k = girth(v);
+        // Rings, each a little cup over the one below.
+        let ring = (v * length / 0.21).fract();
+        let scar = 0.035 * (1.0 - ring).powi(3) - 0.012;
+        let a = -u * TAU;
+        let (s, c) = a.sin_cos();
+        let wide = (TREAD + 0.06 + scar) * k;
+        let high = (0.40 + scar) * k;
+        // Trodden flat on top.
+        let y = if s > 0.0 { s.powf(0.45) * 0.36 } else { s };
+        let flat = high * 0.36;
+        let at =
+            p + side * (c.signum() * c.abs().powf(0.86) * wide) + up * (y * high - flat + 0.012);
+        (at, [u * 2.6, -v * length])
+    });
+    parts.mesh()
+}
+
+/// The nodes of the palm.
+#[derive(Clone, Debug)]
+pub struct Palm {
+    /// Today's, once it was planted.
+    pub today: Vec<NodeId>,
+    /// The sprout of 1936, which grows.
+    pub sprout: Vec<NodeId>,
+}
+
+/// The surfaces it takes.
+pub struct Coat {
+    pub bark: StandardMaterial,
+    pub coir: StandardMaterial,
+    pub leaf: StandardMaterial,
+    pub wood: StandardMaterial,
+    pub boards: StandardMaterial,
+}
+
+/// A curve beside the way up, `aside` metres to the right of it and `over` metres above.
+fn beside(aside: f32, over: f32, t: f32) -> Vec3 {
+    let curve = super::plan::trunk();
+    let p = curve.point(t);
+    let way = curve.point((t + 0.004).min(1.0)) - curve.point((t - 0.004).max(0.0));
+    let side = way.with_y(0.0).cross(Vec3::Y).normalize_or(Vec3::X);
+    p + side * aside + Vec3::Y * over
+}
+
+/// Builds it.
+pub fn build(scene: &mut Scene, coat: &Coat) -> Palm {
+    let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
+    let mut wood = Parts::new();
+    wood.add(&trunk(), Mat4::IDENTITY);
+    // Roots over the rim of the pot and down to the floor.
+    for k in 0..9_u32 {
+        let a = k as f32 / 9.0 * TAU + hash(k, 5);
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        let pot = HOLLOW.with_y(0.0);
+        let far = 0.85 + 0.7 * hash(k, 6);
+        wood.bent(
+            &[
+                pot + out * 0.15 + Vec3::Y * 0.80,
+                pot + out * 0.52 + Vec3::Y * 0.78,
+                pot + out * 0.66 + Vec3::Y * 0.38,
+                pot + out * far + Vec3::Y * 0.03,
+                pot + out * (far + 0.5) - Vec3::Y * 0.03,
+            ],
+            0.045 + 0.03 * hash(k, 7),
+            10,
+        );
+    }
+    let (mut leaves, mut coir) = (Parts::new(), Parts::new());
+    // The trunk ends in a shaggy knob that the fronds come out of, with a bunch of nuts under them.
+    let foot = CROWN + Vec3::new(0.07, 0.3, -0.12);
+    let front = Vec3::new(-0.93, 0.0, 0.36);
+    let along = Quat::from_rotation_z(0.10) * Quat::from_rotation_x(0.12);
+    boots(&mut coir, foot, along, 0.36);
+    bunch(&mut leaves, &mut coir, foot, front);
+    let room = |way: Vec3| {
+        let far = |gap: f32, speed: f32| if speed > 0.01 { gap / speed } else { f32::MAX };
+        far(WIDE - 0.12 - foot.x, way.x).min(far(SOUTH - 0.12 - foot.z, way.z))
+    };
+    let grown = Plume {
+        count: 21,
+        long: 1.95,
+        leaflets: 34,
+        salt: 1500,
+        free: front,
+        room: &room,
+    };
+    plume(&mut leaves, foot + along * (Vec3::Y * 0.33), &grown);
+    // A few along the trunk, where it had second thoughts.
+    for (k, t) in [0.33_f32, 0.52, 0.7].into_iter().enumerate() {
+        let side = if k % 2 == 0 { -0.5 } else { 0.5 };
+        let young = Plume {
+            count: 5,
+            long: 0.55,
+            leaflets: 13,
+            salt: 1550 + 70 * k as u32,
+            free: Vec3::ZERO,
+            room: &|_| f32::MAX,
+        };
+        plume(&mut leaves, beside(side, -0.15, t), &young);
+    }
+
+    // The banister: turned wood at the foot of the stairs, bark by the time it is up.
+    let (mut rail, mut grown) = (Parts::new(), Parts::new());
+    let aside = TREAD + 0.1;
+    let newel = Vec3::new(-4.55, 0.0, 1.32);
+    rail.block(
+        Vec3::new(0.16, 1.05, 0.16),
+        0.02,
+        newel + Vec3::Y * 0.52,
+        Quat::IDENTITY,
+    )
+    .egg(Vec3::splat(0.1), newel + Vec3::Y * 1.13, Quat::IDENTITY);
+    for side in [-1.0_f32, 1.0] {
+        let from = 0.20;
+        let to = if side > 0.0 { 0.86 } else { 0.95 };
+        let count = 34;
+        let points: Vec<Vec3> = (0..=count)
+            .map(|k| {
+                let t = from + (to - from) * k as f32 / count as f32;
+                let sag = 0.035 * (k as f32 * 1.9).sin();
+                beside(side * (aside + 0.5 * sag), 0.93 + sag, t)
+            })
+            .collect();
+        let middle = count / 2;
+        rail.bent(&points[..=middle], 0.034, 10);
+        grown.bent(&points[middle..], 0.036, 10);
+        for (k, top) in points.iter().enumerate() {
+            let t = from + (to - from) * k as f32 / count as f32;
+            let foot = beside(side * (aside - 0.05), -0.12, t);
+            if k < middle {
+                rail.cone(foot, *top, 0.022, 0.016, 8);
+            } else {
+                // Shoots, by now, and no two alike.
+                let lean = Vec3::new(hash(k as u32, 8) - 0.5, 0.0, hash(k as u32, 9) - 0.5) * 0.2;
+                grown.bent(&[foot, foot.lerp(*top, 0.5) + lean, *top], 0.017, 7);
+            }
+        }
+        if side < 0.0 {
+            // From the newel of the stairs into the rail.
+            rail.bent(
+                &[
+                    newel + Vec3::Y * 1.0,
+                    newel.lerp(points[0], 0.45).with_y(1.12),
+                    points[0],
+                ],
+                0.034,
+                10,
+            );
+        }
+    }
+    let mut bridge = Parts::new();
+    let (a, b) = (
+        Vec3::new(5.2, 4.72, 1.5),
+        Vec3::new(5.0, GALLERY, EDGE + 0.12),
+    );
+    for k in 0..3_u8 {
+        let x = (f32::from(k) - 1.0) * 0.34;
+        let way = Quat::from_rotation_arc(Vec3::Z, (b - a).normalize());
+        bridge.block(
+            Vec3::new(0.32, 0.045, a.distance(b) + 0.12 * f32::from(k)),
+            0.008,
+            (a + b) * 0.5 + Vec3::new(x, -0.02 - 0.006 * f32::from(k % 2), 0.0),
+            way,
+        );
+    }
+    let today = vec![
+        wood.spawn(scene, coat.bark, "palm-trunk", origin),
+        leaves.spawn(scene, coat.leaf, "palm-crown", origin),
+        coir.spawn(scene, coat.coir, "palm-coir", origin),
+        rail.spawn(scene, coat.wood, "palm-banister", origin),
+        grown.spawn(scene, coat.bark, "palm-shoots", origin),
+        bridge.spawn(scene, coat.boards, "palm-bridge", origin),
+    ];
+
+    let there = Pose3::new(HOLLOW, Quat::IDENTITY);
+    let mut stem = Parts::new();
+    stem.bent(
+        &[
+            Vec3::new(0.0, -0.1, 0.0),
+            Vec3::new(0.02, 0.18, 0.01),
+            Vec3::new(-0.03, 0.42, 0.0),
+        ],
+        0.035,
+        10,
+    );
+    let mut green = Parts::new();
+    let first = Plume {
+        count: 8,
+        long: 0.72,
+        leaflets: 17,
+        salt: 1850,
+        free: Vec3::ZERO,
+        room: &|_| f32::MAX,
+    };
+    plume(&mut green, Vec3::new(-0.03, 0.4, 0.0), &first);
+    let sprout = vec![
+        stem.spawn(scene, coat.bark, "sprout", there),
+        green.spawn(scene, coat.leaf, "sprout-fronds", there),
+    ];
+    Palm { today, sprout }
+}
+
+impl Palm {
+    /// Lets the sprout come out of its pot.
+    pub fn draw(&self, scene: &mut Scene, sprout: f32) {
+        // It overshoots, as if it had been waiting.
+        let k = sprout.clamp(0.0, 1.0);
+        let grown = 1.0 - (1.0 - k).powi(3) * (k * PI * 2.6).cos();
+        for node in &self.sprout {
+            if let Some(mut node) = scene.node_mut_by_id(*node) {
+                node.set_scale(Vec3::new(grown, grown, grown).max(Vec3::splat(0.02)));
+                node.set_rotation(Quat::from_rotation_y((1.0 - k) * 2.2));
+            }
+        }
+    }
+}
+
+/// The floor on top of the trunk with a wall on either side, which waits under the room until the
+/// palm has grown.
+pub fn deck() -> Deck {
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
+    let count = 72_u16;
+    let last = TREAD + 0.12;
+    for k in 0..=count {
+        let t = f32::from(k) / f32::from(count);
+        // The way starts and ends level with a floor, wide open to it.
+        for (aside, over) in [
+            (-last, 1.4_f32),
+            (-last, 0.0),
+            (last, 0.0),
+            (last, 1.4),
+            (last + 0.06, 1.4),
+            (last + 0.06, -0.55),
+            (-last - 0.06, -0.55),
+            (-last - 0.06, 1.4),
+        ] {
+            // Where the banister begins, and too high to get up on from the pot.
+            let low = t < 0.2;
+            let over = if over > 0.5 && low { 0.02 } else { over };
+            let mut at = beside(aside, over, t);
+            if low && over < 0.0 {
+                at.y = at.y.max(-0.3);
+            }
+            mesh.vertices.push(Vertex::new(
+                (at - Vec3::Y * BURIED).to_array(),
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0],
+            ));
+        }
+    }
+    let ring = 8;
+    for k in 0..count {
+        for side in 0..ring {
+            let a = k * ring + side;
+            let b = k * ring + (side + 1) % ring;
+            let (c, d) = (a + ring, b + ring);
+            mesh.indices.extend([a, b, c, b, d, c]);
+        }
+    }
+    // Both ends are closed, so that nobody gets in between the walls.
+    for base in [0, count * ring] {
+        for (a, b, c) in [
+            (1, 2, 5),
+            (1, 5, 6),
+            (0, 1, 7),
+            (1, 6, 7),
+            (2, 3, 4),
+            (2, 4, 5),
+        ] {
+            mesh.indices.extend([base + a, base + b, base + c]);
+        }
+    }
+    let foot = Vec3::Y * -BURIED * 3.0;
+    Deck {
+        solids: vec![
+            // What the shared code takes for the way to stand on. It does not move with anybody.
+            Collider::cuboid(foot, Vec3::splat(0.1)),
+            Collider::Mesh {
+                mesh: Arc::new(mesh),
+                position: Vec3::ZERO,
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            },
+        ],
+    }
+}
+
+/// What closes the gap in the balustrade while there is no palm.
+pub fn gap() -> Collider {
+    Collider::aabb(
+        Vec3::new(GAP.0, GALLERY, EDGE - 0.07),
+        Vec3::new(GAP.1, GALLERY + 1.03, EDGE + 0.13),
+    )
+}

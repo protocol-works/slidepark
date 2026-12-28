@@ -66,7 +66,7 @@ const SITE_BYTES_PER_FRAME: u64 = 6_000_000;
 /// Plays a built site from its folder in a window, through the loading screen.
 pub fn play_site(site: &Path, start: Start, vsync: bool) -> BuildResult<()> {
     let source = FolderSource::open(site, SITE_BYTES_PER_FRAME)?;
-    boot::app(Box::new(source), start)
+    boot::app(Box::new(source), start)?
         .vsync(vsync)
         .args(Vec::new())
         .try_run()
@@ -88,7 +88,7 @@ pub fn loading_shots(site: &Path, out: &Path, start: Start, size: (u32, u32)) ->
         gpu_timestamps: false,
         ..HeadlessStepperConfig::default()
     };
-    let mut stepper = boot::app(Box::new(source), start).headless_stepper(config)?;
+    let mut stepper = boot::app(Box::new(source), start)?.headless_stepper(config)?;
     let mut count = 0;
     let mut save =
         |stepper: &mut rune::tooling::HeadlessStepper<Park>, name: &str| -> BuildResult<()> {
@@ -106,6 +106,7 @@ pub fn loading_shots(site: &Path, out: &Path, start: Start, size: (u32, u32)) ->
         let failure = match stepper.state() {
             Park::Loading(loading) => loading.failure().map(str::to_owned),
             Park::Playing { .. } => break,
+            Park::Lost { .. } => Some("the graphics device was lost".to_owned()),
         };
         if let Some(why) = failure {
             save(&mut stepper, "failed")?;

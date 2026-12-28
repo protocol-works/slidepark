@@ -115,6 +115,12 @@ pub fn bed(zone: &str) -> usize {
         "cistern" => 7,
         "deep-end" => 8,
         "sea" => 9,
+        // The rooms of the third lap, as they are today: the cinema itself, a studio hall like the
+        // depot, a ruin with birds and drips in it, and a loft with the wind at the window.
+        "house" => 2,
+        "pier" => 3,
+        "hotel" => 1,
+        "miniature" => 0,
         _ => HILLSIDE_BED,
     }
 }
@@ -122,6 +128,11 @@ pub fn bed(zone: &str) -> usize {
 /// Whether `zone` is one of the rooms under the hill.
 pub fn under(zone: &str) -> bool {
     bed(zone) >= HALL_BED
+}
+
+/// Whether `zone` is one of the rooms of the third lap, which have a second year.
+pub fn filmed(zone: &str) -> bool {
+    matches!(zone, "house" | "pier" | "hotel" | "miniature")
 }
 
 /// Height of the greenhouse's standing water above its floor (`WATER_Y` in the zone).
@@ -250,6 +261,8 @@ pub fn solved(zone: &str) -> &'static [Timed] {
         "whale" => WHALE,
         "cistern" => CISTERN,
         "deep-end" => DEEP_END,
+        // Their machines say themselves what there is to be heard.
+        _ if filmed(zone) => &[],
         _ => OTHER,
     }
 }
@@ -292,10 +305,13 @@ pub fn impact(item: &str) -> Sound {
         | "iron weight"
         | "lantern"
         | "length of pipe"
-        | "wheel of the sluice" => Sound::ImpactMetal,
-        "flume section" | "offcut" | "decoy" => Sound::ImpactWood,
+        | "wheel of the sluice"
+        | "fire bucket"
+        | "can" => Sound::ImpactMetal,
+        "flume section" | "offcut" | "decoy" | "coconut" | "small door" | "plywood fish"
+        | "cartwheel" => Sound::ImpactWood,
         "paint tin" | "tin can" => Sound::ImpactTin,
-        "flowerpot" | "fuse" | "bottle" | "brick" => Sound::ImpactCeramic,
+        "flowerpot" | "fuse" | "bottle" | "brick" | "jug" | "snow globe" => Sound::ImpactCeramic,
         "beach ball" | "water polo ball" | "playball" => Sound::ImpactBall,
         "rubber ring" | "rubber duck" | "kickboard" | "chair" | "lifebuoy" | "diving brick"
         | "hard hat" | "cone" | "mop bucket" | "dive ring" | "dive stick" | "torpedo buoy" => {
@@ -307,18 +323,28 @@ pub fn impact(item: &str) -> Sound {
 
 #[cfg(test)]
 mod tests {
+    use super::super::cue::FILM_BED;
     use super::*;
+    use crate::zone::ZoneDef;
     use crate::zones::ZONES;
 
     #[test]
     fn every_zone_has_its_own_bed_and_a_solve() {
-        let mut beds: Vec<usize> = ZONES.iter().map(|z| bed(z.name)).collect();
-        beds.dedup();
-        assert_eq!(beds.len(), ZONES.len(), "a bed per zone");
-        assert!(!beds.contains(&HILLSIDE_BED));
+        // The rooms of the third lap borrow theirs, but no two of them the same.
+        let (film, rest): (Vec<&ZoneDef>, Vec<&ZoneDef>) =
+            ZONES.iter().partition(|z| filmed(z.name));
+        for rooms in [&film, &rest] {
+            let mut beds: Vec<usize> = rooms.iter().map(|z| bed(z.name)).collect();
+            beds.sort_unstable();
+            beds.dedup();
+            assert_eq!(beds.len(), rooms.len(), "a bed per zone");
+            assert!(!beds.contains(&HILLSIDE_BED) && !beds.contains(&FILM_BED));
+        }
+        assert_eq!(film.len(), 4);
         let park = &ZONES[..crate::hud_state::STOP_COUNT];
-        assert!(park.iter().all(|z| !under(z.name)));
-        assert!(ZONES[park.len()..].iter().all(|z| under(z.name)));
+        assert!(park.iter().chain(film).all(|z| !under(z.name)));
+        let below = rest[park.len()..].iter();
+        assert!(below.clone().count() > 0 && below.copied().all(|z| under(z.name)));
         for zone in park {
             assert!(!solved(zone.name).is_empty(), "{}", zone.name);
             assert!(running(zone.name).is_some(), "{}", zone.name);

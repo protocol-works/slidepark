@@ -1,8 +1,8 @@
 //! What floats on the air of the hall, and what stirs it: the loose things, the rings whose cords
 //! have gone, tiles off the ceiling, and whoever wades about down there.
 
-use std::f32::consts::{FRAC_PI_2, PI};
 use crate::shared::Shared;
+use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 

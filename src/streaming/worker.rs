@@ -151,7 +151,7 @@ impl Worker {
             Err(e) => return vec![Built::Failed(Part::Link(l), e.to_string())],
         };
         if let Some(vr) = &self.vr {
-            vr.apply_to_scene_with_bakes(&mut alone.link.scene, LINKS[l].name, &self.bakes);
+            vr.apply_to_link(&mut alone.link, LINKS[l].name, &self.bakes);
         }
         crate::links::clear_build_caches();
         let mut sent = Vec::new();

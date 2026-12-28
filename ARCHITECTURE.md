@@ -12,7 +12,7 @@ and Rune is pinned to the revision `relic-rune` uses, with Rune's own `[patch.cr
 
 ```mermaid
 flowchart LR
-    zones["src/zones<br/>four buildings, four rooms<br/>under the hill"]
+    zones["src/zones<br/>four buildings, four rooms<br/>under the hill, four of 1936"]
     links["src/links<br/>slides, tram, hillside"]
     world["world + bake<br/>load, light, join"]
     game["game<br/>player, interact, puzzle, title"]
@@ -31,11 +31,12 @@ flowchart LR
 
 | Part | Owns |
 | --- | --- |
-| `src/zone.rs`, `src/zones/` | The zone contract, the four buildings and the four rooms under the hill, each in its own file and asset folder ([guide](src/zones/README.md)) |
+| `src/zone.rs`, `src/zones/` | The zone contract, the four buildings, the four rooms under the hill and the four rooms of 1936, each in its own file and asset folder ([guide](src/zones/README.md)) |
 | `src/links/` | The rides: rails, the tube builder, the shared hillside, the seams where a ride meets a building ([guide](src/links/README.md)) |
 | `src/world.rs`, `src/bake.rs` | Loading: build every scene, bake or load its light, add the puzzle props, join the rides to the buildings |
 | `src/game.rs`, `src/player.rs`, `src/interact.rs`, `src/puzzle.rs`, `src/title.rs` | The game state and everything it steps |
 | `src/route.rs`, `src/goggles.rs` | Where each way out leads at this point of the story, and the then-and-now goggles |
+| `src/film.rs`, `src/film/` | The black-and-white film of 1936: its shader, and `film::Stock`, which makes every renderer that draws the park |
 | `src/sea.rs` | The sea that the rooms under the hill have for a sky |
 | `src/assets.rs`, `src/look.rs`, `src/render.rs` | Textures and materials, the shared post-processing look, the headless render path |
 | `src/hud_state.rs`, `src/hud/` | What the HUD shows, as plain data, and the Rune view that draws it |
@@ -91,6 +92,21 @@ room is dark. A wall or a tube that was once freshly painted is a twin of today'
 material (`interact::kit::swap`), made after the bake, so both share one lightmap. Where such a mesh
 stands in a slide, the ride hides it and its twin while the rider is inside, and the effects leave
 alone whatever a ride hides.
+
+The third lap is `Route::Summer`, which counts the reels brought back. It begins with the lens that
+falls into the greenhouse's pool, and from then on the goggles show 1936 (`Viewer::Film`) in place of
+1988. Here the goggles do change what is solid. A room of this lap has a `FilmSet` as data in its
+`Gameplay` and a `Machine` of its own (`interact/film.rs`, whose header has the rules); the shared state
+of the two years, which thing is in which, where the colour is and what it reaches, is in
+`interact/film/state.rs`. The grey itself is a shader of the game's (`src/film/film.wgsl`), which the
+engine calls as a colour hook wherever it draws something: every surface is graded in its place,
+except in up to eight round patches of colour, so it needs no post-processing and works in a headset.
+`game/film.rs` gives a scene its film for the frame, with `film::Filmed::set_film`; how hard the film
+is a zone says with `film_contrast`. A renderer without the shader would show 1936 in colour and say
+nothing, so whatever draws the park is made by `film::Stock` (viewports, the bridge to Rune, the
+headset's renderer), and a test fails for one that is not. What post-processing adds is not graded:
+the shafts of light take the colour of their lamps, which a room makes white for the film, and the
+flares of the lens are off in it (`Goggles::film`).
 
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the
@@ -151,7 +167,9 @@ same difference a tick earlier. The [links guide](src/links/README.md) lists the
 1. bakes its light, or loads the bake from `cache/`;
 2. adds what must not be baked: the player's flashlight and the puzzle props, which move;
 3. joins each ride to the rooms at its ends (`links::seam::join`), which adds only things that
-   light themselves.
+   light themselves;
+4. packs its meshes without spare room and shares each mesh that an earlier scene already has
+   (`world/meshes.rs`), because neighbouring rides are built over the same hillside.
 
 The bake (`bake.rs`) uses Relic's CPU path tracer. It writes a lightmap atlas for static meshes
 and an irradiance volume of probes for everything else. Lights listed in `Zone::baked` are baked
@@ -294,9 +312,12 @@ plain tables: its beds, loops and solved puzzle in `audio/zones.rs`, and what an
 step by step in time with the animation, in `audio/answers.rs`. What goes by on a slide under the hill
 is in `audio/passing.rs`, by how far along the ride it is and not by the clock, so that it fits
 however fast the rider is; in the same way `audio/winding.rs` has what a wheel does on its way round
-under the hand. Every file is decoded at start-up. Only the windowed game opens a device;
-headless runs and tests never do. The sounds
-were generated with Stable Audio 3 Small-SFX ([sources](assets/audio/SOURCES.md)).
+under the hand. The film sets of 1936 call out what can be heard by a name (`Acts::cue`); what each
+name sounds like is in `audio/voices.rs`, and a test there fails for a name without a sound. The film
+over those rooms and the applause of opening night are in `audio/director/film.rs`, and
+`audio/reels.rs` has the rides between them. Every file is decoded at start-up. Only the windowed
+game opens a device; headless runs and tests never do. Most of the sounds were generated with Stable
+Audio 3 Small-SFX, and a few computed by a script ([sources](assets/audio/SOURCES.md)).
 
 ## One frame
 
@@ -330,6 +351,20 @@ build and adds the page and the assets. What differs in the browser:
   (`web/index.html`) shows the loading screen while the wasm downloads, then fetches the files
   in manifest order on six connections; the game builds each scene as soon as its files are
   in, so downloading and building overlap.
+- **One scene's pixels at a time.** A page has 4 GiB for everything, and the park's textures
+  decode to 3 GB. Each scene's textures go to the GPU as soon as the scene is built
+  (`app/boot/upload.rs`), the renderer keeps its copies for good (`Renderer::keep_textures`), and
+  the scene and the asset cache let go of the pixels before the next scene is built. Until the
+  browser has handed out a GPU it builds no more than three scenes. So code that
+  *reads* a texture's pixels asks for `Assets::pixels`, which decodes the file again if need be,
+  and a file read again after its scene is built stands in `KEPT` (`app/boot.rs`). Nothing can
+  upload a kept texture again: if the browser takes the GPU device away, a screen says so and asks
+  to reload the page. Nor can it be made smaller, so the size is settled when the page starts
+  (`assets/shrink.rs`): a page that starts on Low, by `?quality=low` or because the device calls
+  for it, decodes every texture halved until it has no more than 1024 x 1024 texels. A change to
+  or from Low later, by the player or the governor, leaves the textures as they are; the page has
+  to be loaded again for that. The test `the_site_loads_scene_by_scene_within_its_memory` holds every
+  scene and the park to a budget.
 - **The loading screen** (`app/boot`) is Rune, in the HUD's style: bytes loaded of the total,
   one pip per scene, and what it is fetching or building. It lifts into the title.
 - **Sound** decodes from memory and opens on the first click or key, as browsers require.
@@ -338,8 +373,8 @@ build and adds the page and the assets. What differs in the browser:
   preset's scale (a computer: 1600 x 900), however dense the screen, and load every texture
   halved by 2x2 averaging until it has no more than 512 x 512 texels, or a quarter of that for
   relief and roughness maps (`assets/shrink.rs`). At full size the park's textures decode to
-  about 2 GB of pixels, which a mobile browser tab cannot hold; halved they come to about
-  300 MB. The site ships one set of files, so nothing is
+  about 3 GB of pixels, which a mobile browser tab cannot hold; halved they come to about
+  600 MB. The site ships one set of files, so nothing is
   downloaded twice, and the shipped bakes still apply. `--mobile` loads textures the same way in
   the window, to see what a phone sees.
 - **The mouse** is captured with Rune's declarative pointer lock (`Capture::Element`): a click

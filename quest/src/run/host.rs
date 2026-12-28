@@ -1,7 +1,8 @@
 //! Android activity lifecycle pumping, APK asset reading, and rolling frame telemetry.
 
+use std::cell::Cell;
 use std::ffi::CString;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use android_activity::ndk::asset::AssetManager;
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
@@ -62,6 +63,56 @@ pub(super) fn pump(app: &AndroidApp, wait: Duration) -> bool {
         _ => {}
     });
     going
+}
+
+/// A frame that takes longer is told about on its own: nobody misses it with a headset on.
+const LONG_FRAME: Duration = Duration::from_millis(40);
+
+/// When the parts of drawing one frame were done: the picture was there to draw to, the scene was drawn,
+/// and its motion. All of it only recorded; what comes after is the driver's and the headset's.
+pub(super) struct Laps {
+    began: Instant,
+    laps: [Cell<Duration>; 3],
+}
+
+impl Laps {
+    pub(super) fn since(began: Instant) -> Self {
+        Self {
+            began,
+            laps: Default::default(),
+        }
+    }
+
+    pub(super) fn lap(&self, at: usize) {
+        self.laps[at].set(self.began.elapsed());
+    }
+
+    /// Prints what took how long if the frame took too long, of which the game was `prepared`, the next
+    /// scenes warmed, and all of it `done` so long after it began.
+    pub(super) fn tell(
+        &self,
+        [prepared, warmed, done]: [Duration; 3],
+        painter: &Painter,
+        now: &Game,
+    ) {
+        if done < LONG_FRAME {
+            return;
+        }
+        let ms = |time: Duration| time.as_secs_f32() * 1000.0;
+        let [there, drawn, moved] = [0, 1, 2].map(|at| self.laps[at].get());
+        println!(
+            "slidepark: a long frame, {:.0} ms: game {:.0}, warming {:.0}, waiting for the picture {:.0}, scene {:.0}, motion {:.0}, handing in {:.0}, {} draws, {:?}",
+            ms(done),
+            ms(prepared),
+            ms(warmed.saturating_sub(prepared)),
+            ms(there.saturating_sub(warmed)),
+            ms(drawn.saturating_sub(there)),
+            ms(moved.saturating_sub(drawn)),
+            ms(done.saturating_sub(moved.max(warmed))),
+            painter.stats().draw_calls,
+            now.stage(),
+        );
+    }
 }
 
 /// Frame statistics, printed to the log and exposed as a quantized live snapshot for `VrMenu`.
@@ -144,7 +195,7 @@ impl Report {
         let per_frame = |time: Duration| time.as_secs_f32() * 1000.0 / self.frames as f32;
         let stats = painter.stats();
         println!(
-            "slidepark: {:.1} fps, {} late of {}, cpu game {:.1} ms draw {:.1} ms, {} draws, {} k triangles, max game {:.1} ms draw {:.1} ms cpu {:.1} ms gap {:.1} ms, {:?}",
+            "slidepark: {:.1} fps, {} late of {}, cpu game {:.1} ms draw {:.1} ms, {} draws, {} k triangles, {} lamps ({} sorted), {} of {} shadows kept, left out by the GPU: {}, max game {:.1} ms draw {:.1} ms cpu {:.1} ms gap {:.1} ms, {:?}",
             self.frames as f32 / self.seconds,
             self.late,
             self.frames,
@@ -152,6 +203,11 @@ impl Report {
             per_frame(self.draw),
             stats.draw_calls,
             stats.triangles / 1000,
+            stats.active_lights,
+            stats.clustered_lights,
+            stats.cached_shadow_tiles,
+            stats.shadow_tiles,
+            painter.occlusion(),
             self.max_game.as_secs_f32() * 1000.0,
             self.max_draw.as_secs_f32() * 1000.0,
             self.max_cpu.as_secs_f32() * 1000.0,

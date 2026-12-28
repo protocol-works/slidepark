@@ -163,6 +163,7 @@ impl Player {
             eye: self.eye(),
             yaw: self.yaw,
             pitch: self.pitch,
+            item: None,
         }
     }
 
@@ -223,8 +224,9 @@ impl Player {
                 if rise > 0.02 {
                     let over = slide(up.position, wanted);
                     if flat_distance(start, over.position) > progress + 1e-4
-                        && let Some((landed, hit)) = drop_vertical(world, over.position, rise + 0.02)
-                        && landed.y > start.y + 0.005
+                        && let Some((landed, hit)) =
+                            drop_vertical(world, over.position, rise + 0.02)
+                        && landed.y > start.y + 0.0005
                         && is_walkable_support(world, landed, hit)
                     {
                         pos = landed;
@@ -437,9 +439,14 @@ mod tests {
     /// A 3-step staircase matching the cinema stage steps (0.30 m tread, 0.275 m rise) leading
     /// to a landing at y = 0.825 m.
     fn staircase_world() -> PhysicsWorld {
+        staircase(0.275)
+    }
+
+    /// Three steps of `rise` and the landing above them.
+    fn staircase(rise: f32) -> PhysicsWorld {
         let mut colliders = vec![Collider::floor(0.0, 0.0, 20.0, 20.0, 0.0)];
         for k in 0..3 {
-            let top = 0.275 * (k + 1) as f32;
+            let top = rise * (k + 1) as f32;
             let z_front = -2.0 - 0.30 * k as f32;
             colliders.push(Collider::aabb(
                 Vec3::new(-2.0, 0.0, z_front - 0.30),
@@ -448,7 +455,7 @@ mod tests {
         }
         colliders.push(Collider::aabb(
             Vec3::new(-2.0, 0.0, -8.0),
-            Vec3::new(2.0, 0.825, -2.90),
+            Vec3::new(2.0, 3.0 * rise, -2.90),
         ));
         collision_world(&colliders)
     }
@@ -503,6 +510,41 @@ mod tests {
             player.feet.y
         );
         assert_eq!(airborne, 0, "left ground while descending stairs");
+    }
+
+    /// The faster the ticks, the less of a step one tick gets up from a standstill: the window
+    /// ticks at 120 Hz, a headset at 72 or 90.
+    #[test]
+    fn walks_on_from_wherever_one_has_stopped_on_the_stairs() {
+        let ahead = Input {
+            forward: 1.0,
+            ..Input::default()
+        };
+        let mut stuck = Vec::new();
+        for rise in [0.08, 0.12, 0.16, 0.20, 0.24, 0.275] {
+            let world = staircase(rise);
+            for rate in [60.0_f32, 72.0, 90.0, 120.0] {
+                for k in 0..150 {
+                    let z = -1.6 - 0.0086 * k as f32;
+                    let yaw = [0.0, 0.3, 0.45][k % 3];
+                    let mut player = Player::at(Pose::new(Vec3::new(0.0, 0.9, z), yaw));
+                    settle(&mut player, &world);
+                    let stood = player.feet;
+                    for _ in 0..(1.2 * rate) as usize {
+                        player.step(1.0 / rate, &ahead, &world);
+                    }
+                    if player.feet.y < 3.0 * rise - 0.03 {
+                        stuck.push((rise, rate, stood, player.feet));
+                    }
+                }
+            }
+        }
+        assert!(
+            stuck.is_empty(),
+            "{} stuck: {:?}",
+            stuck.len(),
+            stuck.first()
+        );
     }
 
     #[test]

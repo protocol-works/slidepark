@@ -2,25 +2,33 @@
 
 use relic::prelude::*;
 use relic::render::{
-    ShadowQuality, SpaceWarpMotionTarget, StereoMultiviewAttachments, TargetFormats, WarmBudget,
+    GpuOcclusionStats, ShadowQuality, SpaceWarpMotionTarget, TargetFormats, WarmBudget, WarmProgress,
 };
 use relic_xr::{Renderer, StereoComposer, StereoTarget, XrStereoViews, wgpu};
+use slidepark::film::Stock;
 use slidepark::quality::QualityPreset;
 use slidepark::render::FrameView;
 pub use slidepark::vr::VrFinish as Finish;
 use slidepark::vr::VrShadowQuality;
+use slidepark::zone::BuildResult;
+
+use crate::layers::EyeLayers;
+use crate::warm::Warming;
 
 /// Stereo scene painter backed by a single shared [`Renderer`] across all zones and links.
 pub struct Painter {
+    stock: Stock,
     finish: Finish,
     prepass: bool,
+    clusters: bool,
+    occlusion: Option<bool>,
     shadow_quality: ShadowQuality,
     shadow_atlas_size: u32,
     water_scene_capture: bool,
     texture_lod_bias: f32,
     renderer: Option<Renderer>,
     composers: Option<StereoComposer>,
-    multiview: Option<StereoMultiviewAttachments>,
+    multiview: Option<EyeLayers>,
     hidden_left: Option<(Vec<[f32; 2]>, Vec<u32>)>,
     hidden_right: Option<(Vec<[f32; 2]>, Vec<u32>)>,
     last_slot: Option<usize>,
@@ -41,10 +49,13 @@ pub struct Canvas<'a> {
 
 impl Painter {
     /// A painter finishing its pictures as `finish` says.
-    pub fn new(finish: Finish) -> Self {
-        Self {
+    pub fn new(finish: Finish) -> BuildResult<Self> {
+        Ok(Self {
+            stock: Stock::load()?,
             finish,
             prepass: true,
+            clusters: true,
+            occlusion: None,
             shadow_quality: ShadowQuality::High,
             shadow_atlas_size: 4096,
             water_scene_capture: true,
@@ -56,13 +67,31 @@ impl Painter {
             hidden_right: None,
             last_slot: None,
             stats: RenderStats::default(),
-        }
+        })
     }
 
     /// Whether depth is drawn before the colours (it is unless told otherwise).
     #[must_use]
     pub fn with_prepass(mut self, prepass: bool) -> Self {
         self.prepass = prepass;
+        self
+    }
+
+    /// Whether the lamps are sorted into parts of the picture, so that each part is lit by its own
+    /// only (they are unless told otherwise). The picture is the same either way.
+    #[must_use]
+    pub fn with_clusters(mut self, clusters: bool) -> Self {
+        self.clusters = clusters;
+        self
+    }
+
+    /// Whether the GPU leaves out what cannot be seen. `None`: as the engine does by itself, which
+    /// without depth drawn first is only what lies beside the picture, and only of meshes with many
+    /// instances. `true`: also what lies behind something else, for which depth is drawn first and
+    /// read again (not possible in foveated pictures). `false`: the CPU does it all, as before.
+    #[must_use]
+    pub fn with_occlusion(mut self, occlusion: Option<bool>) -> Self {
+        self.occlusion = occlusion;
         self
     }
 
@@ -134,54 +163,33 @@ impl Painter {
         }
     }
 
-    /// Pre-uploads textures, geometry batches, and render pipelines for `view` on the shared
-    /// renderer while loading so the first gameplay frame avoids lazy upload/compile spikes.
+    /// Puts what `scene` needs on the GPU, as much of it as `budget` allows, for a frame that will be
+    /// drawn like those `to` is for. What is there already stays there.
     pub fn warm_scene(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        formats: TargetFormats,
-        view: &FrameView<'_>,
-        multiview: bool,
-    ) {
-        let _ = self.warm_scene_raw(
-            device,
-            queue,
-            formats,
-            view.scene,
-            view.post.exposure,
-            multiview,
-            WarmBudget::unlimited(),
-        );
-    }
-
-    /// Staged GPU pre-warming / keepalive touch for a background-streamed `scene`. Returns `true`
-    /// once all textures, geometry batches, and pipelines for `scene` are resident on the GPU.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "device + queue + formats + scene + exposure + multiview + budget"
-    )]
-    pub fn warm_scene_raw(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        formats: TargetFormats,
+        to: Warming<'_>,
         scene: &Scene,
         exposure: f32,
-        multiview: bool,
         budget: WarmBudget,
-    ) -> bool {
+    ) -> WarmProgress {
         let direct = matches!(self.finish, Finish::Direct);
-        let renderer = self.ensure_renderer(device, formats);
+        let renderer = self.ensure_renderer(to.device, to.formats);
         if direct {
             renderer.set_direct_exposure(exposure);
-            if multiview
-                && renderer.can_encode_stereo_multiview_with_samples(device, scene, formats.samples)
+            let samples = to.formats.samples;
+            if to.multiview
+                && renderer.can_encode_stereo_multiview_with_samples(to.device, scene, samples)
             {
-                renderer.configure_stereo_multiview(device, formats);
+                renderer.configure_stereo_multiview(to.device, to.formats);
             }
         }
-        renderer.warm_scene(device, queue, scene, budget).complete
+        renderer.warm_scene(to.device, to.queue, scene, budget)
+    }
+
+    /// Keeps `texture` on the GPU until its last handle is dropped, and releases the pixels of this
+    /// one. `false`, and nothing is done, while it is not all there.
+    pub fn keep_texture(&mut self, texture: &mut Texture2D) -> bool {
+        (self.renderer.as_mut()).is_some_and(|renderer| renderer.keep_texture(texture))
     }
 
     /// Returns `true` when `view` can be drawn in a single `VK_KHR_multiview` pass (Direct
@@ -219,13 +227,13 @@ impl Painter {
     ) {
         let slot_changed = self.last_slot.replace(view.slot) != Some(view.slot);
         let _ = self.ensure_renderer(device, formats);
-        let attachments = self.multiview.get_or_insert_with(|| {
-            StereoMultiviewAttachments::new(device, extent[0], extent[1], formats)
-        });
-        attachments.ensure_size(device, extent[0], extent[1], formats);
+        let read_depth = self.occlusion == Some(true);
+        let layers = (self.multiview)
+            .get_or_insert_with(|| EyeLayers::new(device, extent, formats, read_depth));
+        layers.ensure(device, extent, formats);
         let target = match viewport {
-            Some([vw, vh]) => attachments.target(color_array).with_viewport(vw, vh),
-            None => attachments.target(color_array),
+            Some([vw, vh]) => layers.target(color_array).with_viewport(vw, vh),
+            None => layers.target(color_array),
         };
         let Some(renderer) = &mut self.renderer else {
             return;
@@ -255,8 +263,10 @@ impl Painter {
     }
 
     fn ensure_renderer(&mut self, device: &wgpu::Device, formats: TargetFormats) -> &mut Renderer {
-        let (prepass, shadow_quality, shadow_atlas_size, water_scene_capture, lod_bias) = (
-            self.prepass,
+        let occlusion = self.occlusion;
+        let (prepass, clusters, shadow_quality, shadow_atlas_size, water_scene_capture, lod_bias) = (
+            self.prepass || occlusion == Some(true),
+            self.clusters,
             self.shadow_quality,
             self.shadow_atlas_size,
             self.water_scene_capture,
@@ -264,9 +274,15 @@ impl Painter {
         );
         let hidden_left = self.hidden_left.as_ref();
         let hidden_right = self.hidden_right.as_ref();
+        let stock = &self.stock;
         self.renderer.get_or_insert_with(|| {
-            let mut renderer = Renderer::new(device, formats);
+            let mut renderer = stock.renderer(device, formats);
             renderer.set_depth_prepass(prepass);
+            renderer.set_light_culling(clusters);
+            if let Some(on) = occlusion {
+                let config = renderer.gpu_occlusion_config();
+                renderer.set_gpu_occlusion_config(config.with_enabled(on));
+            }
             renderer.set_shadow_quality(shadow_quality);
             renderer.set_shadow_atlas_size(shadow_atlas_size);
             renderer.set_water_scene_capture(water_scene_capture);
@@ -336,6 +352,30 @@ impl Painter {
         let stats = renderer.stats();
         self.composers = composers;
         self.stats = stats;
+    }
+
+    /// What the GPU leaves out by itself, for the log. How many draws it left out only the GPU knows
+    /// (see [`Self::read_occlusion`]).
+    pub fn occlusion(&self) -> &'static str {
+        let Some(renderer) = &self.renderer else {
+            return "nothing drawn";
+        };
+        match renderer.hiz_pyramid() {
+            _ if !renderer.gpu_culling() => "off",
+            Some(depths) if depths.source_dimensions().is_some() => "what is behind something",
+            Some(_) => "instances beside the picture",
+            None => "nothing to leave out",
+        }
+    }
+
+    /// What the GPU left out of the last frame. Waits for the GPU, so not for the headset.
+    pub fn read_occlusion(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<GpuOcclusionStats> {
+        let renderer = self.renderer.as_ref()?;
+        renderer.read_gpu_occlusion_stats(device, queue).ok()
     }
 
     /// What the last frame drew, both eyes together.
