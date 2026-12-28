@@ -130,8 +130,11 @@ fn fs_main(in: Glass) -> @location(0) vec4<f32> {
     }
     // The paler the evening, the more it is only light.
     let pale = model.custom[1].x;
-    color = mix(color, vec3<f32>(1.25, 0.92, 0.66), pale * 0.75);
-    return vec4<f32>(color, 1.0 - smoothstep(0.45, 0.92, pale));
+    let plain = vec3<f32>(1.25, 0.92, 0.66) + vec3<f32>(2.6, 1.9, 1.2) * exp(-5.0 * r * r) * smoothstep(0.30, 0.70, pale);
+    color = mix(color, plain, min(0.75 * pale + 0.7 * smoothstep(0.45, 0.72, pale), 1.0));
+    // It goes from its rim inwards, slowly and without an edge, and the plain sun is what is left of it.
+    let left = mix(1.4, -0.05, smoothstep(0.36, 0.90, pale));
+    return vec4<f32>(color, 1.0 - smoothstep(left - 0.40, left, r));
 }
 "#;
 

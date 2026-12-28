@@ -38,9 +38,10 @@ fn surface(flow: f32) -> WaterSurface {
         .with_shoreline_foam(0.42)
 }
 
-/// How far the water at `s` is under where it would be.
+/// How far the water at `s` is under where it would be: the sea comes into the channel while there is still a rim on
+/// both sides of that, so that nowhere there is an end of the river to be seen.
 pub fn dips(way: &Way, s: f32) -> f32 {
-    0.3 * smooth(way.stops.sea - 16.0, way.stops.sea, s)
+    0.3 * smooth(way.stops.sea - 46.0, way.stops.sea - 24.0, s)
 }
 
 /// The water from the mouth of the tube to the sea, piece by piece.
@@ -77,7 +78,8 @@ const HULL: [(f32, f32, f32); 4] = [
 /// The meshes of a strip under the river all along it, through the places that `line` tells.
 fn strip(way: &Way, line: &[(f32, f32, f32)], down: bool) -> MeshData {
     let stops = &way.stops;
-    let (from, to) = (stops.mouth - 0.6, stops.sea);
+    // It ends where the water over it is as deep as that nobody sees it.
+    let (from, to) = (stops.mouth - 0.6, stops.sea - 8.0);
     let rows = ((to - from) / SECTION).ceil() as usize;
     let place = |s: f32| -> Vec<(Vec3, f32)> {
         let (at, _, right) = way.water(s);

@@ -29,15 +29,21 @@ pub fn evening() -> Hour {
 const AWAY: f32 = 870.0;
 const HORIZON: f32 = -0.05;
 
-/// The painted sky of the rides, but without a disc: the rose is where the sun is. Uniforms: 0 =
+/// What of the sky is to be seen along `dir` at the moment, for the sky itself and for all that mirrors it or
+/// is lost in it: the painted sky of the rides, but without a disc: the rose is where the sun is. Uniforms: 0 =
 /// towards the rose, and how large it looks (the tangent of its half); 1 = gain, and the azimuth of the
 /// picture's middle; 3 = light, and seconds; 4 = how pale it is, and how near
 /// the last door one is.
-const SKY_WGSL: &str = r#"
-@fragment
-fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
-    let dir = normalize(in.world_pos - scene.camera_pos.xyz);
+const NOW_WGSL: &str = r#"
+fn sky_now(dir: vec3<f32>) -> vec3<f32> {
     let sun = model.custom[0].xyz;
+    let pale = model.custom[4].x;
+    let there = model.custom[4].y;
+    // The dawn, whose sun is where the rose is.
+    let over = normalize(vec3<f32>(dir.x, max(dir.y, 0.006 - there), dir.z));
+    let dawn = dawn_there(over, sun, model.custom[3].w, there);
+    // Of the evening there is less left by then than one can see.
+    if (pale > 0.95) { return dawn; }
     let u = fract((atan2(dir.z, dir.x) - model.custom[1].w) / 6.2831853 + 0.5);
     // Under the horizon it is as it is just over it: there the water ends.
     let elevation = max(asin(clamp(dir.y, -1.0, 1.0)), 0.015);
@@ -66,19 +72,26 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let front = smoothstep(0.02, 0.4, dot(dir, sun)) * (1.0 - model.custom[4].x);
     let hem = exp(-outside * 2.6) * 0.75 + exp(-outside * 0.55) * 0.30 * rays;
     color += (vec3<f32>(1.0, 0.42, 0.36) * exp(-outside * 1.8) * 0.5 + model.custom[3].rgb * hem) * front;
-    // The dawn, whose sun is where the rose is.
-    let pale = model.custom[4].x;
-    let there = model.custom[4].y;
-    let over = normalize(vec3<f32>(dir.x, max(dir.y, 0.006 - there), dir.z));
-    color = mix(color, dawn_there(over, sun, model.custom[3].w, there), smoothstep(0.0, 1.0, pale));
-    return vec4<f32>(color, 1.0);
+    return mix(color, dawn, smoothstep(0.0, 1.0, pale));
 }
 "#;
+/// Which uniforms that needs. Whoever uses it as well has the others.
+const NOW: [usize; 4] = [0, 1, 3, 4];
+
+const SKY_WGSL: &str = r"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(sky_now(normalize(in.world_pos - scene.camera_pos.xyz)), 1.0);
+}
+";
 
 /// The sky.
 pub struct Sky {
     /// What the river mirrors, as the root of its light over [`BRIGHTEST`].
     pub mirrored: TextureId,
+    /// What a shader needs that asks for the sky: the painted one, and `sky_now`.
+    painted: TextureId,
+    now: String,
     dome: NodeId,
     hour: Hour,
     /// Towards the sun of the last door.
@@ -179,6 +192,11 @@ fn mirrored(picture: &Texture2D, hour: &Hour) -> (EnvironmentMap, Texture2D) {
     )
 }
 
+/// A stuff with the shader `own` in which there is `sky_now`.
+fn under(now: &str, own: &str, painted: TextureId) -> ShaderMaterial {
+    ShaderMaterial::from_fragment(format!("{now}{own}")).with_texture(0, painted)
+}
+
 impl Sky {
     /// Lights `scene`, in which the last door stands at `door`, and puts the sky round it.
     pub fn new(
@@ -195,18 +213,22 @@ impl Sky {
         let texture = register(scene, &panorama);
         let warm = tint(hour.sun_color, 1.0);
         let [r, g, b] = hour.sky_gain;
-        let look =
-            ShaderMaterial::from_fragment(format!(
-                "const HORIZON = {HORIZON:.4}; const DUSK = vec3<f32>({}, {}, {}); const FLUSH = vec3<f32>({}, {}, {});{DAWN_WGSL}{}{SKY_WGSL}",
-                DUSK.x, DUSK.y, DUSK.z, FLUSH.x, FLUSH.y, FLUSH.z, dawn_there(door)
-            ))
-                .with_uniform(0, [0.0, 0.0, 1.0, 0.2])
-                .with_uniform(1, [r, g, b, PI * 0.5])
-                .with_uniform(3, [warm[0], warm[1], warm[2], 0.0])
-                .with_uniform(4, [0.0; 4])
-                .with_texture(0, texture)
-                .with_depth_write(false)
-                .with_double_sided(true);
+        let now = format!(
+            "const HORIZON = {HORIZON:.4}; const DUSK = vec3<f32>({}, {}, {}); const FLUSH = vec3<f32>({}, {}, {});{DAWN_WGSL}{}{NOW_WGSL}",
+            DUSK.x,
+            DUSK.y,
+            DUSK.z,
+            FLUSH.x,
+            FLUSH.y,
+            FLUSH.z,
+            dawn_there(door)
+        );
+        let look = under(&now, SKY_WGSL, texture)
+            .with_uniform(0, [0.0, 0.0, 1.0, 0.2])
+            .with_uniform(1, [r, g, b, PI * 0.5])
+            .with_uniform(3, [warm[0], warm[1], warm[2], 0.0])
+            .with_depth_write(false)
+            .with_double_sided(true);
         let dome = scene.add(
             Mesh::from_shader(SphereGeometry::new(AWAY, 32), look)
                 .with_name("again-sky")
@@ -217,10 +239,29 @@ impl Sky {
         );
         Ok(Self {
             mirrored,
+            painted: texture,
+            now,
             dome,
             hour: *hour,
             sun: door.rotation * SUN.normalize(),
         })
+    }
+
+    /// The stuff of something in whose `own` shader there is `sky_now`. It has to be told of the sky by [`Self::tell`].
+    pub fn stuff(&self, own: &str) -> ShaderMaterial {
+        under(&self.now, own, self.painted)
+    }
+
+    /// Tells `node`, which is made of such a [`Self::stuff`], how the sky is now.
+    pub fn tell(&self, scene: &mut Scene, node: NodeId) {
+        let Some(sky) = scene.shader_mut(self.dome).map(|sky| sky.uniforms) else {
+            return;
+        };
+        if let Some(shader) = scene.shader_mut(node) {
+            for k in NOW {
+                shader.uniforms[k] = sky[k];
+            }
+        }
     }
 
     /// Goes with the rider `at`, and glows round the sun, which is towards `to` and looks so `large`. So far

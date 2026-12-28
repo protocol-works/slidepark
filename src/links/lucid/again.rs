@@ -9,7 +9,8 @@
 //! - `again/ground.rs`: the valley, and where everything in it grows; `again/caps.rs`: mushrooms;
 //!   `again/palms.rs`: palms;
 //! - `again/rose.rs`: the sun, a rose of glass; `again/sky.rs`: the evening; `again/sea.rs`: the sea, with
-//!   the door in it; `again/mist.rs`: what takes the valley in the end.
+//!   the door in it; `again/wake.rs`: what the water does about whoever it carries; `again/mist.rs`: what takes the
+//!   valley in the end.
 
 mod calm;
 mod caps;
@@ -22,6 +23,7 @@ mod river;
 mod rose;
 mod sea;
 mod sky;
+mod wake;
 
 use relic::prelude::*;
 
@@ -39,6 +41,7 @@ use mist::{HIDES, Mist};
 use rose::Rose;
 use sea::Sea;
 use sky::{Sky, evening};
+use wake::Wake;
 
 /// The tube the ride begins in, open towards the river.
 fn tube(scene: &mut Scene, ctx: &mut BuildCtx<'_>, way: &Way, look: &TubeStyle) -> BuildResult<()> {
@@ -85,15 +88,26 @@ fn tube(scene: &mut Scene, ctx: &mut BuildCtx<'_>, way: &Way, look: &TubeStyle) 
 }
 
 /// What there still is of the ride when the valley is not.
-const OF_THE_SEA: [&str; 4] = ["again-sky", "again-veil", "again-calm", "again-mist"];
+const OF_THE_SEA: [&str; 5] = [
+    "again-sky",
+    "again-veil",
+    "again-calm",
+    "again-mist",
+    "again-wake",
+];
 
 /// What the sea has to do with the valley.
 #[derive(Clone, Copy, PartialEq)]
 enum Valley {
     /// One is still in it, and the sea mirrors only the sky.
     Ahead,
-    /// The sea lies between, and it is to be seen in that as well.
+    /// One is out of the last bend: from here on it is to be seen in the sea as well, before the rims sink away and there
+    /// is more of the sea before it.
+    Beside,
+    /// The rims have sunk too low to throw a shadow on anything.
     Behind,
+    /// The river lies where nobody can turn to, and only the hills are still to be seen.
+    Left,
     /// The mist has taken all of it.
     Gone,
 }
@@ -108,8 +122,8 @@ fn marks(way: &Way) -> Vec<RideMark> {
         (s.bends[2], "their-light-goes-out"),
         (s.bends[3], "the-last-bend"),
         (s.bends[4] + 20.0, "out-to-the-sea"),
-        (s.sea + 12.0, "still-water"),
-        (s.tail, "a-door"),
+        (s.sea - 4.0, "still-water"),
+        (s.tail + 1.0, "a-door"),
         (s.end - 4.0, "over-the-shallows"),
     ]
     .into_iter()
@@ -143,8 +157,9 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let river = river::lay(&mut scene, ctx, way)?;
     let calm = Calm::new(&mut scene, way, sky.mirrored);
     let rim = rim::raise(&mut scene, way);
-    let sea = Sea::new(&mut scene, ctx, way)?;
-    let mist = Mist::new(&mut scene, way);
+    let sea = Sea::new(&mut scene, ctx, way, &sky)?;
+    let wake = Wake::new(&mut scene, &sky);
+    let mist = Mist::new(&mut scene, way, &sky);
     // The river sees none of the valley in the sea before it: what stands there is too far away from that.
     let land: Vec<NodeId> = (scene.meshes().iter().map(|entry| entry.node))
         .chain(scene.instanced_meshes().iter().map(|entry| entry.node))
@@ -163,14 +178,9 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         }
     };
     mirrored(&mut scene, &land, false);
-    // Of the channel, and of what is small, there is nothing to be seen in the sea from there.
-    let shore: Vec<NodeId> = (land.iter().copied())
-        .filter(|node| {
-            (scene.graph().node(*node))
-                .is_some_and(|n| matches!(n.name.as_str(), "again-hill" | "again-caps"))
-        })
-        .collect();
-    let skins: Vec<NodeId> = (["again-veil", "again-calm"].iter())
+    // Only the hills are to be seen in the sea from there: everything else is too small, or behind them.
+    let shore = find(&scene, "again-hill");
+    let skins: Vec<NodeId> = (["again-veil", "again-calm", "again-wake"].iter())
         .flat_map(|name| find(&scene, name))
         .collect();
     mirrored(&mut scene, &skins, false);
@@ -179,7 +189,12 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         .filter(|entry| entry.mesh.cast_shadow && rim_nodes.contains(&entry.node))
         .map(|entry| entry.node)
         .collect();
-    let out = stops.sea - 6.0;
+    let (beside, out) = (stops.bends[4] - 12.0, stops.sea - 20.0);
+    let left = stops.sea + 5.0;
+    let channel: Vec<NodeId> = (["again-rim", "again-bed", "again-calm"].iter())
+        .flat_map(|name| find(&scene, name))
+        .chain([river])
+        .collect();
     let rose = Rose::new(&mut scene);
     let carriage = scene.add_group(RIDER, Transform::from_translation(way.rail.position(0.0)));
 
@@ -192,24 +207,30 @@ pub fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
         let sun = rose::stands(dawn, pale);
         sky.show(scene, at, sun, (pale, near), time);
         rose.show(scene, at, sun, pale, time);
-        sea.show(scene, sun.0, (pale, near), time);
+        sea.show(scene, &sky, (way.runs_on(s), near), time);
+        wake.show(scene, &sky, way, s);
         let leaves = way.leaves(s);
-        mist.show(scene, sun.0, leaves, time);
+        mist.show(scene, &sky, leaves);
         let now = match s {
             _ if leaves >= HIDES => Valley::Gone,
+            _ if s > left => Valley::Left,
             _ if s > out => Valley::Behind,
+            _ if s > beside => Valley::Beside,
             _ => Valley::Ahead,
         };
         if now != valley {
             valley = now;
-            mirrored(scene, &shore, now == Valley::Behind);
+            mirrored(scene, &shore, !matches!(now, Valley::Ahead | Valley::Gone));
             for node in &rims {
                 if let Some(mut node) = scene.node_mut_by_id(*node) {
-                    node.set_cast_shadow(now == Valley::Ahead);
+                    node.set_cast_shadow(matches!(now, Valley::Ahead | Valley::Beside));
                 }
             }
-            for node in land.iter().chain([&river]) {
+            for node in &land {
                 scene.set_visible(*node, now != Valley::Gone);
+            }
+            for node in &channel {
+                scene.set_visible(*node, !matches!(now, Valley::Left | Valley::Gone));
             }
         }
         river::pale(scene, river, pale);

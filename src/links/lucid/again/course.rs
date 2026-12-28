@@ -1,12 +1,14 @@
 //! The way of the last slide, and how fast it goes where.
 //!
 //! It is laid out in plan as straights and arcs like the slides of the first lap, and its height is
-//! given for itself: from the height of the clouds down a hillside to the sea. Everything on the way is told by metres along it: [`way`] has the [`Stops`].
+//! given for itself: from the height of the clouds down a hillside to the sea. Everything on the way is told by metres
+//! along it: [`way`] has the [`Stops`].
 
 use std::sync::LazyLock;
 
 use relic::prelude::*;
 
+use super::mist::{HIDES, MISSES};
 #[cfg(test)]
 use crate::input::Input;
 use crate::interact::spec::Pose3;
@@ -46,8 +48,8 @@ const LEGS: [Leg; 9] = [
     Round(60.0, -88.0),
     Round(60.0, 88.0),
     Round(60.0, -44.0),
-    On(72.0), // the river has reached the sea
-    On(40.0), // out on the open sea
+    On(72.0), // the river has gone over into the sea
+    On(10.0), // out on the open sea
     On(22.0), // the shallows, and there one gets up
 ];
 
@@ -135,8 +137,9 @@ fn heights(stops: &Stops) -> [(f32, f32); 8] {
         (stops.bends[1], 37.0),
         (stops.bends[2], 22.0),
         (stops.bends[3], 12.5),
-        (stops.bends[4], 6.5),
-        (stops.sea - EASES - 6.0, LEVEL),
+        (stops.bends[4], 6.0),
+        // Its last metres are as level as the sea is.
+        (stops.sea - EASES - 20.0, LEVEL),
     ]
 }
 
@@ -160,7 +163,7 @@ pub struct Way {
 }
 
 /// How fast it goes where: metres along the rail, metres per second.
-fn paces(stops: &Stops) -> [(f32, f32); 9] {
+fn paces(stops: &Stops) -> [(f32, f32); 8] {
     [
         (0.0, 4.5),
         (stops.mouth + 20.0, 8.0),
@@ -168,10 +171,9 @@ fn paces(stops: &Stops) -> [(f32, f32); 9] {
         (stops.bends[2], 12.5),
         (stops.bends[4], 11.0),
         (stops.sea - 8.0, 7.5),
-        (stops.sea + 14.0, 6.0),
         // Slower and slower, until one stands.
-        (stops.tail, 4.0),
-        (stops.end, 1.3),
+        (stops.tail, 5.0),
+        (stops.end, 1.6),
     ]
 }
 
@@ -249,22 +251,27 @@ impl Way {
                 (stops.mouth + 26.0, 1.6),
                 (stops.bends[0] + 50.0, 2.9),
                 (stops.bends[4] - 10.0, 3.2),
-                (stops.sea - 14.0, 8.5),
-                (stops.sea, 10.0),
+                (stops.sea - 52.0, 4.1),
+                (stops.sea - 36.0, 6.0),
+                (stops.sea - 22.0, 8.8),
+                (stops.sea, 14.0),
             ],
             s,
         )
     }
 
-    /// How far everything has lost its colours at `s`: nothing at first, and all of it by the sea.
+    /// How far everything has lost its colours at `s`: nothing at first, and all of it before the door. It takes nearly
+    /// all of the way, so that there is no moment at which one could see it happen.
     pub fn pale(&self, s: f32) -> f32 {
         let stops = &self.stops;
         along(
             &[
                 (stops.bends[0] + 30.0, 0.0),
                 (stops.bends[2], 0.26),
-                (stops.bends[4], 0.62),
-                (stops.sea, 1.0),
+                (stops.bends[4], 0.56),
+                (stops.sea - 20.0, 0.80),
+                (stops.tail, 0.95),
+                (stops.end - 7.0, 1.0),
             ],
             s,
         )
@@ -286,7 +293,24 @@ impl Way {
 
     /// How far everything is as it is before the last door, `0.0..=1.0`.
     pub fn near(&self, s: f32) -> f32 {
-        smooth(self.stops.sea + 4.0, self.stops.tail + 6.0, s)
+        smooth(self.stops.bends[4] - 22.0, self.stops.end - 7.0, s)
+    }
+
+    /// How much of the river there still is in the sea, `0.0..=1.0`: it goes while one comes to where it ends.
+    pub fn runs_on(&self, s: f32) -> f32 {
+        smooth(self.stops.tail + 9.0, self.stops.tail + 1.0, s)
+    }
+
+    /// How much one sees of what the water does about whoever it carries, `0.0..=1.0`: all of it once there is nothing
+    /// else to be seen of the river, and nothing any more when one has come to rest.
+    pub fn ripples(&self, s: f32) -> f32 {
+        let stops = &self.stops;
+        smooth(stops.sea - 40.0, stops.sea - 14.0, s) * smooth(stops.end - 4.5, stops.tail + 3.0, s)
+    }
+
+    /// How fast one goes at `s`, in metres per second.
+    pub fn speed(&self, s: f32) -> f32 {
+        along(&paces(&self.stops), s)
     }
 
     /// How far the mist has taken the valley, `0.0..=1.0`.
@@ -295,9 +319,10 @@ impl Way {
         // It rises where one has just been, and slowly at first.
         along(
             &[
-                (stops.sea + 18.99, 0.0),
-                (stops.sea + 19.0, 0.06),
-                (stops.tail + 7.0, 0.62),
+                (stops.sea - MISSES - 0.01, 0.0),
+                (stops.sea - MISSES, 0.06),
+                (stops.tail + 2.0, 0.66),
+                (stops.tail + 9.0, HIDES),
                 (stops.end - 7.0, 1.0),
             ],
             s,
@@ -396,8 +421,9 @@ mod tests {
         assert!((48.0..58.0).contains(&way.when(s.end)));
         let down = way.when(s.bends[4]) - way.when(s.bends[0]);
         assert!((20.0..27.0).contains(&down), "{down}");
+        // Nothing but water, but not for long: from where the rims have left the picture.
         let still = way.when(s.end) - way.when(s.sea);
-        assert!((13.0..19.0).contains(&still), "{still}");
+        assert!((9.0..14.0).contains(&still), "{still}");
         assert!((way.rail.position(s.sea).y - way.rail.position(s.tail).y).abs() < 0.02);
         // The river only ever goes down.
         for k in 0..way.rail.length() as u32 {
@@ -449,13 +475,35 @@ mod tests {
     fn in_the_end_there_is_only_the_sea() {
         let way = way();
         let s = &way.stops;
-        assert_eq!((way.near(s.sea), way.leaves(s.sea)), (0.0, 0.0));
+        assert_eq!((way.near(s.bends[3]), way.leaves(s.sea - 20.0)), (0.0, 0.0));
         assert_eq!((way.near(s.end - 7.0), way.leaves(s.end - 7.0)), (1.0, 1.0));
+        assert_eq!(
+            (way.runs_on(s.end - 5.0), way.ripples(s.end - 4.0)),
+            (0.0, 0.0)
+        );
         let door = way.door();
         let (at, on) = (way.rail.position(s.end), way.rail.tangent(s.end));
         let ahead = door.position - at;
         assert!(ahead.with_y(0.0).normalize().dot(on) > 0.999, "{ahead}");
         assert!((17.0..20.0).contains(&ahead.length()), "{ahead}");
+    }
+
+    /// The evening turns into that morning so slowly that there is no moment at which one could see it.
+    #[test]
+    fn the_light_goes_over_unseen() {
+        let way = way();
+        let s = &way.stops;
+        let (mut most, mut all) = ([0.0_f32; 2], 0);
+        for from in s.mouth as u32..s.end as u32 {
+            let from = from as f32;
+            let time = (way.when(from + 6.0) - way.when(from)).max(0.1);
+            let gone =
+                [Way::pale, Way::near].map(|of| (of(way, from + 6.0) - of(way, from)) / time);
+            most = [0, 1].map(|k| most[k].max(gone[k]));
+            all += 1;
+        }
+        println!("at most {most:?} a second, over {all} m");
+        assert!(most[0] < 0.06 && most[1] < 0.13, "{most:?}");
     }
 
     /// The eye is looked after for, not thrown about.
