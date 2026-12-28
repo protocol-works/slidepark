@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   round where only her breath holds it. In the bank of cloud everything goes white and soft for a moment, and when that
   thins one is already in the tube. Her mouth shuts behind whoever has gone in. The cloud she lies in lies on her brow, too,
   and the night comes up over the rim of her blowhole as one does.
+- The last ride: no dark bars flash up in the distant sea any more while one comes down the valley.
 - The last ride has no tube at its end any more: the river spreads and turns into the still sea between the rims of its
   channel, which sink away, and one glides slower and slower towards the white door in the distance, with nothing but a
   soft ripple before one to tell that the water carries one, until one stands up in the shallows. The evening turns into

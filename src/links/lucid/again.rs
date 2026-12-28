@@ -304,6 +304,46 @@ mod tests {
         assert!(faces < 6_000_000, "{faces}");
     }
 
+    /// The sand before the door lies so close under the water that from high up, or from far away, now one of them is
+    /// drawn on top and now the other: it is there only once one is low over the water, and then where it belongs.
+    #[test]
+    fn there_is_no_sand_under_the_sea_from_afar() {
+        let mut assets = crate::assets::Assets::new().with_max_texels(Some(8));
+        let mut ctx = BuildCtx {
+            assets: &mut assets,
+            dir: "links",
+        };
+        let mut link = build(&mut ctx).expect("it stands");
+        let way = way();
+        let mut animate = link.animate.take().expect("it moves");
+        let rider = link.carriage.expect("somebody rides");
+        let sand = find(&link.scene, "shallows")[0];
+        let door = way.door().position;
+        let mut lies = None;
+        for s in 0..=way.stops.end as usize {
+            let at = way.rail.position(s as f32);
+            if let Some(t) = link.scene.transform_mut(rider) {
+                t.position = at;
+            }
+            animate(&mut link.scene, way.when(s as f32));
+            let away = at.distance(door);
+            let there = link.scene.graph().world_visible(sand);
+            assert!(!there || at.y - door.y < 1.1 && away < 90.0, "at {s} m");
+            if away < 70.0 {
+                assert!(there, "none at {s} m");
+                let deep = link
+                    .scene
+                    .transform_mut(sand)
+                    .map(|t| t.position.y - door.y);
+                assert_eq!(*lies.get_or_insert(deep), deep, "it moves at {s} m");
+            }
+        }
+        assert!(
+            lies.flatten().is_some_and(|y| (-0.13..-0.11).contains(&y)),
+            "{lies:?}"
+        );
+    }
+
     /// What of it there is to draw at one moment and the next, in the picture or for the shadows in it.
     #[test]
     fn nothing_is_drawn_that_nobody_sees() {
