@@ -44,9 +44,10 @@ pub fn steps() -> [(Vec3, Vec3); 3] {
 }
 
 /// What bears the feet of whoever climbs out over the edge of the pool where there are no steps: along the hall, along
-/// the hedge on the left and next to the splash. Nobody sees any of it.
+/// the hedge on the left, next to the splash, and on both sides of its arm behind the board. Nobody sees any of it.
 fn edges() -> impl Iterator<Item = (Vec3, Vec3)> {
     let (low, high) = POOL;
+    let (end, beside) = (ARM.0.z, ARM.1.x);
     (0..3).flat_map(move |k| {
         let far = 0.35 * (k + 1) as f32;
         let top = -0.3 * (k + 1) as f32;
@@ -55,10 +56,18 @@ fn edges() -> impl Iterator<Item = (Vec3, Vec3)> {
                 Vec3::new(low.x, -DEEP, high.z - far),
                 Vec3::new(high.x - 1.1, top, high.z),
             ),
-            (low.with_y(-DEEP), Vec3::new(low.x + far, top, high.z)),
             (
-                Vec3::new(ARM.1.x, -DEEP, low.z),
+                Vec3::new(low.x, -DEEP, end),
+                Vec3::new(low.x + far, top, high.z),
+            ),
+            // These two go round the corner between them.
+            (
+                Vec3::new(beside - far, -DEEP, low.z),
                 Vec3::new(high.x, top, low.z + far),
+            ),
+            (
+                Vec3::new(beside - far, -DEEP, end),
+                Vec3::new(beside, top, low.z),
             ),
         ]
     })
@@ -85,12 +94,7 @@ pub fn solid(index: usize) -> Collider {
     if index == FLYERS + gust::TUBE {
         return Collider::cylinder(Vec3::NEG_Y * THICK, gust::HOOP, THICK);
     }
-    if index >= FLYERS && index != FLYERS + gust::PARASOL {
-        let half = match index - FLYERS {
-            gust::TOWEL | gust::RUG => gust::CLOTH,
-            gust::CHAIR => gust::CANVAS,
-            _ => gust::BED,
-        };
+    if let Some(half) = index.checked_sub(FLYERS).and_then(gust::half) {
         return Collider::cuboid_yaw(
             Vec3::NEG_Y * THICK * 0.5,
             Vec3::new(half.x * 2.0, THICK, half.y * 2.0),

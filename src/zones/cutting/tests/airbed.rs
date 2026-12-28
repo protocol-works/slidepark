@@ -294,16 +294,16 @@ fn it_is_there_to_be_climbed_only_when_it_has_come_down() {
     assert!(acts.absent_toys & bit != 0);
 }
 
-#[test]
-fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
-    // The wheel is wound as far as it goes, and it lies there all the same.
+/// Somebody on the airbed over the water, who has gone on to one of its ends or to neither. The wheel is wound as far
+/// as it goes, and it lies there all the same.
+fn on_it(end: f32) -> Game {
     let mut game = game();
     let mut steps = vec![
+        Step::WalkTo(Vec3::new(-1.9, 0.0, 14.5)),
         Step::WalkTo(Vec3::new(1.0, 0.0, 5.6)),
         Step::WalkTo(stand(Bay::Deck)),
         Step::LookAt(HUBS[1] + Vec3::Y * 0.75),
     ];
-    steps.insert(0, Step::WalkTo(Vec3::new(-1.9, 0.0, 14.5)));
     steps.extend(wind(Bay::Deck, gust::MOMENTS[0], gust::DOWN + 3.0));
     steps.extend([
         Step::WalkTo(Vec3::new(-0.8, 0.0, 2.2)),
@@ -311,16 +311,70 @@ fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
         Step::LookAt(lies(OVER)),
         Step::Interact,
         Step::Wait(1.0),
-        Step::LookAt(Vec3::new(2.0, LEDGE + 0.6, -4.2)),
-        Step::Goggles,
-        Step::Wait(9.0),
     ]);
     play(&mut game, steps);
-    let says = |game: &Game, words: &str| {
-        let hud = game.hud();
-        let prompt = format!("{:?}", hud.prompt);
-        assert!(prompt.contains(words), "{words}: {prompt}");
-    };
+    if end != 0.0 {
+        let way = along(gust::CARPET) * end;
+        play(&mut game, vec![Step::WalkTo(lies(OVER) + way * 0.6)]);
+        let ahead = lies(OVER) + way * 20.0;
+        play(&mut game, vec![Step::LookAt(ahead), Step::Stride(0.6)]);
+    }
+    game
+}
+
+/// The way from the middle of thing `index` to one of its ends.
+fn along(index: usize) -> Vec3 {
+    Quat::from_rotation_y(gust::heading(index)) * Vec3::X
+}
+
+/// Holds that the prompt says `words`, or that it does not.
+fn says(game: &Game, words: &str, there: bool) {
+    let prompt = format!("{:?}", game.hud().prompt);
+    assert_eq!(prompt.contains(words), there, "{words}: {prompt}");
+}
+
+#[test]
+fn whoever_turns_on_the_way_up_is_told_to_look_round_wherever_on_it_they_stand() {
+    for end in [-1.0, 0.0, 1.0] {
+        let mut game = on_it(end);
+        let towel = gust::flyer(gust::CARPET + 1, gust::GUST).position;
+        let hangs = gust::flyer(gust::CARPET, gust::GUST).position;
+        // Towards the hall, the other way from the towel.
+        let hall = (hangs * 2.0 - towel).with_y(LEDGE + 1.6);
+        play(
+            &mut game,
+            vec![Step::Goggles, Step::LookAt(hall), Step::Wait(9.0)],
+        );
+        let feet = game.player().feet;
+        assert!((feet.y - hangs.y).abs() < 0.05, "{end}: {feet}");
+        let out = (feet - hangs).dot(along(gust::CARPET)) * end;
+        assert!(end == 0.0 || out > 0.75, "{end}: {out}");
+        says(&game, "Look round: the yellow towel is a step higher", true);
+        // And not any more as soon as they have it before their eyes.
+        play(&mut game, vec![Step::LookAt(towel), Step::Wait(0.1)]);
+        says(&game, "Look round", false);
+        // Nor when it is well in the picture, on its left or on its right.
+        let eye = feet + Vec3::Y * crate::player::EYE_HEIGHT;
+        for side in [-0.9, 0.9] {
+            let beside = eye + Quat::from_rotation_y(side) * (towel - eye);
+            play(&mut game, vec![Step::LookAt(beside), Step::Wait(0.1)]);
+            says(&game, "yellow towel is a step higher", true);
+            says(&game, "Look round", false);
+        }
+    }
+}
+
+#[test]
+fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
+    let mut game = on_it(0.0);
+    play(
+        &mut game,
+        vec![
+            Step::LookAt(Vec3::new(2.0, LEDGE + 0.6, -4.2)),
+            Step::Goggles,
+            Step::Wait(9.0),
+        ],
+    );
     // Off it and onto the deck, one looks at it and is told.
     play(
         &mut game,
@@ -330,7 +384,7 @@ fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
             Step::Wait(0.2),
         ],
     );
-    says(&game, "first step up");
+    says(&game, "first step up", true);
     // What hangs higher is no step from there, and is not called one.
     play(
         &mut game,
@@ -342,6 +396,7 @@ fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
     says(
         &game,
         "Too high from here. The red airbed is the first step",
+        true,
     );
     let next = [
         "yellow towel",
@@ -358,7 +413,7 @@ fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
             play(&mut game, vec![Step::Jump]);
         }
         play(&mut game, vec![Step::WalkTo(top), Step::Wait(0.3)]);
-        says(&game, words);
+        says(&game, words, true);
         if index == 0 {
             // With one's back to it, too, one is told where to look.
             let away = top * 2.0 - gust::flyer(1, gust::GUST).position;
@@ -366,7 +421,17 @@ fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
                 &mut game,
                 vec![Step::LookAt(away + Vec3::Y * 1.6), Step::Wait(0.1)],
             );
-            says(&game, "Look round: the yellow towel");
+            says(&game, "Look round: the yellow towel", true);
+        }
+        if index == gust::TOWEL {
+            // It is said at its ends as well as in its middle.
+            play(
+                &mut game,
+                vec![Step::WalkTo(top - along(index)), Step::Wait(0.3)],
+            );
+            let out = (game.player().feet - top).with_y(0.0).length();
+            assert!(out > 0.75, "{out}");
+            says(&game, words, true);
         }
     }
     let last = Vec3::new(4.75, TOP, -6.75);

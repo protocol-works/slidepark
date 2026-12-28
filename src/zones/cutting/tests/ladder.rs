@@ -53,3 +53,37 @@ fn whoever_walks_at_the_edge_of_the_pool_from_the_water_comes_out() {
         );
     }
 }
+
+#[test]
+fn whoever_walks_at_the_edge_of_its_arm_behind_the_board_comes_out_there_too() {
+    // From the middle of it to the left and to the right, up to the hedge, and past the corner next to the splash.
+    let (left, right) = (Vec3::NEG_X, Vec3::X);
+    let ways = [
+        (Vec3::new(-4.1, 0.0, -5.9), left),
+        (Vec3::new(-4.1, 0.0, -6.8), left),
+        (Vec3::new(-4.1, 0.0, -7.7), left),
+        (Vec3::new(-4.1, 0.0, -7.7), right),
+        (Vec3::new(-4.1, 0.0, -6.8), right),
+        (Vec3::new(-4.1, 0.0, -5.9), right),
+        (Vec3::new(-4.1, 0.0, -5.2), Vec3::new(1.0, 0.0, -0.45)),
+    ];
+    for (from, way) in ways {
+        let mut game = game();
+        in_the_water(&mut game);
+        play(
+            &mut game,
+            vec![Step::WalkTo(Vec3::new(-4.1, 0.0, -4.2)), Step::WalkTo(from)],
+        );
+        assert!(game.player().feet.y < -1.0, "{}", game.player().feet);
+        play(
+            &mut game,
+            vec![
+                Step::LookAt(from + Vec3::Y * 1.0 + way * 20.0),
+                Step::Stride(1.0),
+                Step::Stride(1.0),
+            ],
+        );
+        let feet = game.player().feet;
+        assert!(feet.y.abs() < 0.03, "{from} {way}: {feet}");
+    }
+}

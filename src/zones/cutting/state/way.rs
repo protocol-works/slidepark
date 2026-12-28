@@ -9,7 +9,7 @@ use super::leads::Climb;
 use super::loans::Whose;
 use super::{CHAIN, Cutting, FLYERS, KEY, TOY};
 use crate::interact::film::{Acts, Drive, Facts, Remark};
-use crate::player::STEP_HEIGHT;
+use crate::player::{FOV_Y, STEP_HEIGHT};
 
 /// How much water there has to be in the slide.
 const ENOUGH: f32 = 0.5;
@@ -23,7 +23,7 @@ const EDGE: Vec3 = Vec3::new(1.6, LEDGE - 0.3, -0.5);
 const WALL: Vec3 = Vec3::new(-0.45, LEDGE - 0.6, -2.4);
 
 /// What hangs over the deck in the gust is the stair to the slide: what each of them is, and what is said to whoever
-/// stands on it, with the next one before their eyes and with it behind them. There are two airbeds and two towels, so
+/// stands on it, with the next one in their picture and with it outside of that. There are two airbeds and two towels, so
 /// each has its colour.
 const STEPS: [(&str, [&str; 2]); gust::FLYERS] = [
     (
@@ -86,8 +86,20 @@ const HIGHER: [&str; gust::FLYERS] = [
     "Too high from here. The pink towel comes first",
     "Too high from here. The parasol comes first",
 ];
-/// How far to the side of where somebody looks something is still before their eyes, as the cosine of that.
-const BEFORE_US: f32 = 0.7;
+/// How wide the picture is for its height, and how much of a step, from its middle, may be in it at least, in metres:
+/// as much as the narrowest of them has to each side.
+const WIDE: f32 = 16.0 / 9.0;
+const HALF: f32 = 0.5;
+
+/// Whether nothing of a step with its middle at `at` is in the picture of whoever looks along `look` from `eye`.
+fn out_of_view(at: Vec3, eye: Vec3, look: Vec3) -> bool {
+    let side = look.cross(Vec3::Y).normalize_or(Vec3::X);
+    let to = at - eye;
+    let tall = (FOV_Y * 0.5).tan();
+    // How far it is past the edge of the picture on that side, square to that.
+    let past = |off: f32, edge: f32| (off.abs() - to.dot(look) * edge) / edge.hypot(1.0);
+    past(to.dot(side), tall * WIDE) > HALF || past(to.dot(side.cross(look)), tall) > HALF
+}
 
 impl Cutting {
     /// What is said of the things that hang over the deck to whoever is up there and looks at one of them.
@@ -132,12 +144,11 @@ impl Cutting {
             let to = if step + 1 < STEPS.len() {
                 gust::flyer(step + 1, self.t(Bay::Deck)).position
             } else {
-                WAY_OUT
+                WAY_OUT + Vec3::Y * 0.9
             };
-            let ahead = |way: Vec3| way.with_y(0.0).normalize_or_zero();
-            let behind = ahead(to - feet).dot(ahead(facts.look)) < BEFORE_US;
             let (of, says) = STEPS[step];
-            (of, says[usize::from(behind)])
+            let unseen = out_of_view(to, facts.eye, facts.look);
+            (of, says[usize::from(unseen)])
         } else if self.over_bed(feet) {
             match (self.beside, self.leads.waits > FIRST) {
                 (true, _) => return,

@@ -31,9 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Cutting Room: an amber bead on a scale over the rim of each wheel shows how far its take is from its end.
 - The Cutting Room: the wheels are named after what they wind: the dive, the gust and the throw.
 - The Cutting Room: whoever has got into the pool gets out wherever they walk at its edge, and past the first wheel.
+- The Cutting Room: one also gets out of the arm of the pool behind the diving board, on both sides.
 - The Cutting Room: the airbed glows softly from when it has come down until somebody is on it.
 - The Cutting Room: what hangs over the sun deck is told apart by colour; one is told to look round for the next step
   behind one, and what is too high says so.
+- The Cutting Room: whoever has turned on the ride up is told to look round for the yellow towel on arrival, and nobody
+  is told so while the next step is in the picture.
 - The Cutting Room: the line stays the task when one crosses the frame; what the goggles do there is said once.
 - The Cutting Room: the open slide takes whoever reaches out for it at once, and no longer holds its breath.
 - The Cutting Room: the lifeguard has sleeves and gloves, and no picture of the past stands in the frame or in the hall.
