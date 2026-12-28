@@ -27,6 +27,8 @@ const HOURS: f32 = 1.86;
 const TALL: f32 = 0.40;
 /// The ring the hands ride on.
 const HUB: f32 = HOLE + 0.13;
+/// How far out of the face the wall round the hole keeps everybody off.
+const KEEPS_OFF: f32 = 0.55;
 /// How far the face is before the plane of the way out.
 const FACE: f32 = 0.05;
 
@@ -511,10 +513,12 @@ pub fn solids() -> [Collider; super::state::DAIS_PARTS as usize] {
             size,
         )
     };
+    // It stands out as far as nobody has the dial or the bezel right before their eyes.
     let wall = |x: (f32, f32), y: (f32, f32)| {
+        let (back, front) = (-0.25, KEEPS_OFF);
         Collider::cuboid(
-            CLOCK + Vec3::new((x.0 + x.1) * 0.5, (y.0 + y.1) * 0.5, -0.1),
-            Vec3::new(x.1 - x.0, y.1 - y.0, 0.3),
+            CLOCK + Vec3::new((x.0 + x.1) * 0.5, (y.0 + y.1) * 0.5, (back + front) * 0.5),
+            Vec3::new(x.1 - x.0, y.1 - y.0, front - back),
         )
     };
     let (low, high) = (0.0, HEART + CLOCK_RADIUS);

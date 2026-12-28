@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Deep Sky: an empty place is only spoken of where it can be seen from.
 - The Deep Sky: what a star leaves behind by night is gold dust; bubbles belong to the sea.
 - The Deep Sky: the moon stands far behind the whale and shines through her as no more than a glow.
+- The Deep Sky: whatever speaks of the falling star names the guest with the butterfly net on the small rock by the lawn.
+- The Deep Sky: the gold thread over each missing star stands in the sea too, brighter, with beads that run down to it.
+- The Deep Sky: the star that sinks shines as far as the others, leaves gold over it, and rings from where it is.
+- The Deep Sky: whoever is put back on an island looks level at what is next, and no longer at the floor or into the sky.
+- The Deep Sky: the threads of the great webs fade in the sea, and the ribbons fade over the cloud, with no cut ends.
+- The Deep Sky: the glass of the whale in the sea is whole, with no ragged patches, loose balls or wedges at her head.
 - The last visit to Terminus: the girl stands near the middle in a light of her own, clear of the tower, and waves until
   her hand is clapped; the first hint names her.
 - Whoever points in 1988 points with a finger. On the last visit to Terminus the bathers do it half turned, so that the
@@ -45,8 +51,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nobody at Terminus holds out an open cuff: whoever does something with a sleeve has a glove in it.
 - What one carries stays in the picture close to a wall and in the water, in every room.
 - Terminus, second visit: the outlines of the two missing steps show as soon as the stair stands.
-- Terminus, first visit: the rope is offered from three metres off, and the pole comes down before the eyes of whoever
-  pulls at it.
+- Terminus, first visit: the rope answers from a good three metres off, and the pole comes down before the eyes of
+  whoever pulls at it.
+- Terminus, first visit: the ring tugs twice at the hook before it goes up, and the basket is heard where it opens.
+- Terminus, second visit: "Time stands still" goes as soon as time runs again.
+- Terminus, second visit: an empty gap in the stair says that a step is missing, and the prompt names the lit gap.
+- Terminus, third visit: the gardener's words show on the gardener only, and are true once the pot hangs in the holder;
+  "The lid is open" is said without "up there" to whoever stands beside it.
+- Terminus, last visit: the hatch in the tower, the lid one came in by and the clock answer whoever takes them for the way
+  on, and each points elsewhere.
+- Terminus: the slides that go down into the cloud are lost in it with no cut edge, the landing is no longer glassy under
+  the haze, and no milky patches lie round the feet of the lamps.
+- Terminus, last visit: whoever comes back from the first night where the clock stands is on its steps, and no longer in
+  their stone with the dial before their eyes.
 - The depot of the last lap after a third player, who got out. One gets into the late tram at either end: both doors
   on that side open, and before each of them hang steps that go round, so that one gets up them from ahead and from
   both sides. The conductor stands between the doors, waves, and points to the nearer one. He gets in at the front,

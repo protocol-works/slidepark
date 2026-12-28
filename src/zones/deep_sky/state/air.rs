@@ -104,7 +104,7 @@ pub fn puff_top(index: usize, at: Vec3) -> Option<f32> {
 }
 
 /// The island a player at `feet` is thrown back to: the nearest that can be reached on foot.
-fn nearest(feet: Vec3) -> usize {
+pub fn nearest(feet: Vec3) -> usize {
     let far = |index: usize| {
         let island = ISLANDS[index];
         (feet - island.at).with_y(0.0).length() - island.radius

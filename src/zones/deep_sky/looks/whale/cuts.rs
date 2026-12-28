@@ -107,6 +107,27 @@ pub fn cut_lips(whole: &MeshData) -> MeshData {
     cut
 }
 
+/// Her glass as one sees it from within her, and as one sees it from outside, each to be drawn from one side only and in
+/// this order: what is seen through her comes before what it is seen through. In one mesh the order of the triangles is
+/// the loader's, and some of her far side would lie over the near one, in patches with ragged edges.
+pub fn both_sides(mesh: &MeshData) -> [MeshData; 2] {
+    let [mut within, mut outside] = [(); 2].map(|()| mesh.clone());
+    let pairs = (within.indices.as_chunks_mut::<3>().0.iter_mut())
+        .zip(outside.indices.as_chunks_mut::<3>().0);
+    for (within, outside) in pairs {
+        let [a, b, c] = outside.map(|k| mesh.vertices[usize::from(k)]);
+        let at = |v: &Vertex| Vec3::from(v.pos);
+        let out = Vec3::from(a.normal) + Vec3::from(b.normal) + Vec3::from(c.normal);
+        // Not all of a mesh need go round the same way, but its normals point out of her.
+        if (at(&b) - at(&a)).cross(at(&c) - at(&a)).dot(out) < 0.0 {
+            outside.swap(1, 2);
+        } else {
+            within.swap(1, 2);
+        }
+    }
+    [within, outside]
+}
+
 /// The skin of `whole` without its eyes, and the eyes: glass is drawn over what lies behind it, and a
 /// ball must hide its own back.
 pub fn eyes_apart(whole: &MeshData) -> [MeshData; 2] {
@@ -131,4 +152,23 @@ pub fn eyes_apart(whole: &MeshData) -> [MeshData; 2] {
         }
         part
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// However the triangles of a mesh go round, all of them face out of her in the one and into her in the other.
+    #[test]
+    fn her_glass_has_two_sides() {
+        let at = |x: f32, z: f32| Vertex::new([x, 0.0, z], [0.0, 1.0, 0.0], [0.0; 2]);
+        let corners = vec![at(0.0, 0.0), at(1.0, 0.0), at(0.0, 1.0)];
+        let sides = both_sides(&MeshData::new(corners, vec![0, 1, 2, 0, 2, 1]));
+        for (side, out) in sides.iter().zip([false, true]) {
+            for tri in side.indices.as_chunks::<3>().0 {
+                let [a, b, c] = tri.map(|k| Vec3::from(side.vertices[usize::from(k)].pos));
+                assert_eq!((b - a).cross(c - a).y > 0.0, out);
+            }
+        }
+    }
 }

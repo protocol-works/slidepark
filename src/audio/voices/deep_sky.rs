@@ -155,6 +155,17 @@ pub const VOICES: &[Voice] = &[
         &[t(0.0, GlassClink, Used, 0.6).at_rate(0.7)],
     )
     .spaced(0.4),
+    // The star that sinks says where it is. It is loud rather than large: what is large comes from everywhere.
+    voice(
+        "sky-rings",
+        6.0,
+        &[
+            t(0.0, GlassClink, Used, 0.9).at_rate(1.0),
+            t(0.04, PianoNote, Used, 0.5).at_rate(2.0),
+            t(0.55, GlassClink, Used, 0.6).at_rate(1.5),
+        ],
+    )
+    .spaced(0.4),
     voice(
         "sky-lost",
         6.0,

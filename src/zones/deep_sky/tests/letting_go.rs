@@ -7,9 +7,10 @@ use super::super::plan::{self, BACK, BELLY, CAUGHT, CLOUD, EYE, ISLANDS, NET, PU
 use super::super::state::air;
 use super::super::state::hull::Hull;
 use super::super::state::thing::{Around, At, Thing, Wrong};
+use super::super::state::view;
 use super::super::state::way::in_a_rock;
 use super::super::state::words::{Focus, Told};
-use super::super::state::{self, FALLING, STARS};
+use super::super::state::{self, FALLING, STARS, Sky};
 use super::{Faller, TICK};
 use crate::player::EYE_HEIGHT;
 
@@ -187,6 +188,41 @@ fn whoever_hangs_in_the_night_is_let_down() {
         longest as f32 * TICK
     );
     assert!(count > 100 && close * 10 > count * 9, "{close} of {count}");
+}
+
+/// Whoever is put back looks level at the star the hints are about, at her when that is right over them, and at the
+/// jetty once she comes there. Whoever stands is left as they are, also on the diving board.
+#[test]
+fn whoever_is_put_back_faces_what_is_next() {
+    let hull = Hull::still(ROOST);
+    let mut sky = Sky::default();
+    for (index, star) in sky.things[..STARS].iter_mut().enumerate() {
+        star.left(index);
+    }
+    let still = |feet: Vec3| view::lands(feet, Vec3::ZERO, &hull);
+    let ahead = |sky: &Sky, at: Vec3, to: Vec3| {
+        let look = crate::zone::yaw_forward(sky.faces(at));
+        look.dot((to - at).with_y(0.0).normalize())
+    };
+    // From the bed of the sea, and from high over the lawn.
+    for from in [Vec3::new(-2.0, plan::BED, 6.0), Vec3::new(4.0, 7.0, 24.0)] {
+        assert!(!view::on_land(from), "{from}");
+        let at = still(from).expect("they are put back");
+        for index in 0..STARS {
+            sky.about = Focus(index);
+            let star = sky.things[index].marked(index).expect("it is missing");
+            let near = (star - at).with_y(0.0).length() < 3.0;
+            let to = if near { ROOST.at } else { star };
+            assert!(ahead(&sky, at, to) > 0.99, "{from}: star {index}");
+        }
+        sky.show = state::show::Show::Waits;
+        assert!(ahead(&sky, at, plan::MOUTH) > 0.99, "{from}: the jetty");
+        sky.show = state::show::Show::Hangs;
+    }
+    for island in &ISLANDS {
+        assert!(view::on_land(island.at), "{}", island.at);
+    }
+    assert!(view::on_land(plan::BOARD.with_z(plan::BOARD_FROM)));
 }
 
 /// In the sea she takes none, and one that was never in it is too heavy: both are said, and which it was.

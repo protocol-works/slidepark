@@ -229,8 +229,9 @@ pub fn furnish(
                 name: "rope",
                 verb: "Pull",
                 focus: KNOT + Vec3::Y * 0.12,
-                // From two metres off it is to be had, or whoever stands before it walks past.
-                radius: 0.95,
+                // From three metres off it is to be had, or whoever stands before it walks past. Any wider it would
+                // cover the conductor, who has something to say about it.
+                radius: 1.15,
                 step: ROPE,
                 hold: 0.9,
                 wheel: None,

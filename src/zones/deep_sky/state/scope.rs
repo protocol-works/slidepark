@@ -23,7 +23,7 @@ const LOWEST: f32 = SCOPE.y - 0.4;
 const FINDS: [&str; STARS] = [
     "A star, down through the cloud",
     "A star, on the lamp post",
-    "A star, in the net on the small rock",
+    "A star, in the butterfly net on the small rock",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

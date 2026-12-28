@@ -67,6 +67,7 @@ impl Terminus {
     /// it on and pushes against it.
     pub fn third(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.climbs(dt, facts, acts);
+        self.makes_room();
         if self.beside && self.since == 0.0 && !self.told[2] {
             self.told[2] = true;
             acts.toast = Some("Down is somewhere else now");
@@ -163,7 +164,7 @@ pub fn swings(since: f32) -> f32 {
 
 /// The heading and the pitch of somebody for whom `up` is up and who looks along `look`; whoever looks
 /// straight up or down faces `ahead`.
-fn heading(look: Vec3, up: Vec3, ahead: Vec3) -> (f32, f32) {
+pub(super) fn heading(look: Vec3, up: Vec3, ahead: Vec3) -> (f32, f32) {
     let own = crate::player::stance(up).inverse();
     let look = own * look;
     let level = if look.with_y(0.0).length() > 0.08 {

@@ -16,6 +16,8 @@ const STAR: u32 = 0xffac50;
 /// How strong a star is in its place, let go, in a hand, in the sea, there in its place, and
 /// in the net: no more than lets one see through the cord which of the two it is that shines.
 const STARS: (f32, f32, f32, f32, f32, f32) = (74.0, 15.0, 4.5, 6.0, 1.3, 15.0);
+/// The one that sinks: the sand under it shines from afar.
+const SINKS: f32 = 14.0;
 
 /// How much brighter the lamps at the end of the jetty are, by night and in the sea, while she is to come there.
 const BECKONS: (f32, f32) = (20.0, 6.0);
@@ -90,6 +92,7 @@ impl Lamps {
             let much = match thing.at {
                 At::Shines(_) => 0.0,
                 At::Falls(_) if !thing.seen(sky.wet) => 0.0,
+                At::Sinks(_) => SINKS,
                 At::Home if sky.wet => STARS.4,
                 _ if sky.wet => STARS.3,
                 At::Home => STARS.0,

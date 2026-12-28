@@ -91,11 +91,13 @@ pub fn add(scene: &mut Scene, home: Vec3) -> NodeId {
 }
 
 /// The gold round a star that is hers: all the others are blue and white. Uniform 0 = (how bright, how
-/// wide, how long its four rays are, `1.0` for a ring of it: where a star of hers is missing).
+/// wide, how long its four rays are, `1.0` for a ring of it: where a star of hers is missing), 1 = (how high the sand
+/// is it goes out over, instead of being cut off by it).
 const GOLD_WGSL: &str = r#"
 struct Gold {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) at: vec2<f32>,
+    @location(1) high: f32,
 };
 @vertex
 fn vs_main(v: VertIn) -> Gold {
@@ -104,14 +106,16 @@ fn vs_main(v: VertIn) -> Gold {
     let right = normalize(cross(way, vec3<f32>(0.0, 1.0, 0.0)));
     let over = cross(right, way);
     var out: Gold;
-    out.clip_pos = scene.view_proj * vec4<f32>(middle + (right * v.uv.x + over * v.uv.y) * model.custom[0].y, 1.0);
+    let here = middle + (right * v.uv.x + over * v.uv.y) * model.custom[0].y;
+    out.clip_pos = scene.view_proj * vec4<f32>(here, 1.0);
     out.at = v.uv;
+    out.high = here.y - model.custom[1].x;
     return out;
 }
 @fragment
 fn fs_main(in: Gold) -> @location(0) vec4<f32> {
     let r = length(in.at);
-    let edge = max(1.0 - r, 0.0);
+    let edge = max(1.0 - r, 0.0) * smoothstep(0.0, 1.0, in.high);
     let p = abs(in.at);
     let rays = (exp(-p.x * 40.0 - p.y * 4.0) + exp(-p.y * 40.0 - p.x * 4.0)) * model.custom[0].z;
     if (model.custom[0].w > 0.5) {
@@ -312,10 +316,11 @@ impl Glows {
             Vertex::new([0.0; 3], [0.0, 1.0, 0.0], corner)
         }));
         let mut golden = || {
-            let look = ShaderMaterial::new(format!("{MODULE_WGSL}{GOLD_WGSL}"))
+            let mut look = ShaderMaterial::new(format!("{MODULE_WGSL}{GOLD_WGSL}"))
                 .additive()
                 .with_depth_write(false)
                 .with_double_sided(true);
+            look.uniforms[1][0] = plan::BED;
             scene.add(unseen(square.clone(), look, "star-gold"))
         };
         let gold = std::array::from_fn(|_| golden());
@@ -468,8 +473,13 @@ impl Glows {
             if let Some(shader) = scene.shader_mut(*node) {
                 let far = (thing.pose.position.distance(sky.eye) / 9.0).clamp(0.6, 4.2);
                 let breath = 1.0 + 0.10 * (time * 1.1 + index as f32 * 2.0).sin();
-                // The water keeps most of it.
-                let much = if sky.wet { 0.45 } else { 0.95 };
+                // The water keeps most of it, but for the one that sinks: that is to be seen from afar.
+                let sinks = matches!(thing.at, At::Sinks(_));
+                let much = match (sky.wet, sinks) {
+                    (_, true) => 0.85,
+                    (true, _) => 0.45,
+                    _ => 0.95,
+                };
                 // In the net one is to see the star, and not only that there is a light.
                 let near = ((thing.pose.position.distance(sky.eye) - 3.0) / 12.0).clamp(0.0, 1.0);
                 let much = if thing.netted() {
@@ -521,10 +531,12 @@ impl Glows {
             let boat = index == 0 && thing.untouched();
             // Gold falls from the one over the lamp post, halfway down to the lawn.
             let post = index == 1 && thing.untouched();
+            // The one that sinks leaves gold over it, all the way it has come.
+            let sinks = matches!(thing.at, At::Sinks(_));
             let how = Drift {
-                rises: thing.wet || boat,
+                rises: thing.wet || boat || sinks,
                 // By night it is light that goes up.
-                bubbles: sky.wet && (thing.wet || boat),
+                bubbles: sky.wet && (thing.wet || boat) && !sinks,
                 much: if is_star { 1.0 } else { 0.55 },
                 lasts: match (boat, post, thing.wet) {
                     (true, ..) => 15.0,
@@ -551,6 +563,17 @@ impl Glows {
                     _ => 0.034,
                 },
                 tail,
+            };
+            let how = if sinks {
+                Drift {
+                    lasts: 9.0,
+                    far: 6.5,
+                    wide: (0.10, 0.55),
+                    size: 0.085,
+                    ..how
+                }
+            } else {
+                how
             };
             // What comes off the one in the hand goes ahead of it, to where it belongs.
             let how = match brings {

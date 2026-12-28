@@ -84,11 +84,11 @@ pub const LINE: u32 = STAIR + STEPS as u32;
 /// ([`super::bodies`]), the steps that leap and the two that are lent.
 pub const SHUTS: usize = VISITS + stair::LEAP.len() + 2;
 
-/// Seconds the pole takes to come down and hang still, the diamond to reach the goggles, the basket to
-/// lift, and the hatch to open.
+/// Seconds the pole takes to come down and hang still, the diamond to reach the goggles, the basket to lift, with
+/// time to look up at it, and the hatch to open.
 pub const FALLS: f32 = 2.4;
 pub const GIVES: f32 = 0.9;
-pub const LIFTS: f32 = 3.9;
+pub const LIFTS: f32 = 5.6;
 pub const SWINGS: f32 = 1.4;
 /// How heavy one is while time stands still, and how fast one sinks in the sea who does nothing.
 const THICK: f32 = 1.7;
@@ -153,6 +153,8 @@ pub struct Terminus {
     pub pushed: f32,
     /// Seconds the pot has pulled at a lid that somebody stands on.
     pub strains: f32,
+    /// The gardener has stepped aside for somebody.
+    pub(super) room: bool,
     /// The plant is where it always was, on the lid.
     pub potted: bool,
     /// Whether the tower, the clock and the mended stair are there, and nobody was in their way.
@@ -218,6 +220,7 @@ impl Default for Terminus {
             hatch: Leaf::Shut,
             pushed: 0.0,
             strains: 0.0,
+            room: false,
             potted: true,
             stands: [false; 3],
             solid: false,

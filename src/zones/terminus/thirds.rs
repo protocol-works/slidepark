@@ -7,6 +7,7 @@ use relic::prelude::*;
 
 use super::plan;
 use super::state::{SHOOK, Terminus, ease};
+use super::third::heading;
 use crate::interact::film::{Acts, Facts};
 
 /// What it goes by: the bell, the board and the hand.
@@ -148,6 +149,27 @@ impl Terminus {
         self.clock.next().filter(|_| late)
     }
 
+    /// On the first night there is no clock and one walks about where it will be. Whoever comes back from there would be
+    /// in the stone of its steps, with their eyes at its dial: they stand on top of those, clear of it.
+    fn lifts_on(&mut self, facts: &Facts<'_>, acts: &mut Acts) {
+        let Some(feet) = facts.feet else {
+            return;
+        };
+        let off = feet - plan::CLOCK;
+        let within = off.x.abs() < 3.5 && (-1.2..3.5).contains(&off.z) && off.y < plan::DAIS - 0.1;
+        if self.since > 0.0 || self.here < super::show::up(3) || self.stands[1] || !within {
+            return;
+        }
+        let on = Vec3::new(
+            off.x.clamp(-2.2, 2.2),
+            plan::DAIS + 0.04,
+            off.z.clamp(1.2, 1.7),
+        );
+        let (yaw, pitch) = heading(facts.look, Vec3::Y, Vec3::Z);
+        acts.put = Some((plan::CLOCK + on, yaw, pitch));
+        self.stands[1] = true;
+    }
+
     /// `sounds` says whether the bell has just been rung, and whether something has just turned the flap board.
     pub fn last(&mut self, dt: f32, facts: &Facts<'_>, sounds: [bool; 2], acts: &mut Acts) {
         let heart = plan::CLOCK + Vec3::Y * super::clock::HEART;
@@ -163,6 +185,7 @@ impl Terminus {
                 }
             }
         }
+        self.lifts_on(facts, acts);
         // It hears before it stands, and only answers once it does.
         if self.here > super::show::up(3) && self.clock.moves(dt) {
             acts.cue("terminus-stroke", heart, 0.9);

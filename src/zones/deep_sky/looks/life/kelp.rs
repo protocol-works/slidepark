@@ -238,7 +238,7 @@ fn grow(mesh: &mut MeshData, stem: &Stem, low: f32, many: f32) {
 }
 
 /// Where a stand of kelp grows, how it is turned and how tall it is: a wood round the edge, thinner
-/// towards the middle, and none in the way down to the pedal boat.
+/// towards the middle, and none in the way down to the pedal boat, nor where the falling star comes down.
 const STANDS: [(f32, f32, f32, f32); 22] = [
     (-21.0, -8.0, 0.4, 1.0),
     (-26.0, 6.0, 1.3, 1.1),
@@ -252,7 +252,7 @@ const STANDS: [(f32, f32, f32, f32); 22] = [
     (27.0, -14.0, 3.9, 1.2),
     (24.0, 3.0, 1.6, 0.8),
     (36.0, 6.0, 5.6, 1.3),
-    (27.0, 18.0, 0.6, 1.0),
+    (38.0, 17.0, 0.6, 1.0),
     (33.0, 28.0, 2.9, 1.2),
     (14.0, 33.0, 4.7, 0.9),
     (3.0, 40.0, 1.1, 1.1),

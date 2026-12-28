@@ -165,7 +165,6 @@ fn cobweb(radius: f32, spokes: u32, rounds: u32) -> (Shape, Vec<Vec3>) {
 /// What a web of so many metres that hangs at `place` is held by: two long threads to each of `to`, from where its
 /// outermost knots nearest to that. `joints` are where its threads meet.
 fn ties(shape: &mut Shape, joints: &[Vec3], place: Transform, to: &[Vec3]) {
-    const PIECES: u32 = 6;
     let wide = joints.iter().map(|at| at.length()).fold(0.0, f32::max);
     let rim = joints.iter().filter(|at| at.length() > 0.84 * wide);
     let back = place.rotation.inverse();
@@ -185,6 +184,25 @@ fn ties(shape: &mut Shape, joints: &[Vec3], place: Transform, to: &[Vec3]) {
         }
     }
 }
+
+/// Of how many pieces a long thread is.
+const PIECES: u32 = 6;
+
+/// How much of the light of a thread is left `k` of the way along it in the sea, where the rocks that hold it by night
+/// are not there: it goes out before it gets to where they would be.
+fn runs_out(k: f32) -> f32 {
+    (1.0 - k / 0.8).clamp(0.0, 1.0).powi(2)
+}
+
+/// How much of the light of what turns through the great cloud is left at the height `y`: it goes out over it, and is
+/// not cut off by it.
+fn over_the_cloud(y: f32) -> f32 {
+    let k = ((y - plan::CLOUD - CLEARS.0) / CLEARS.1).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
+/// How far over the top of the cloud that begins, and over how many metres it goes on.
+const CLEARS: (f32, f32) = (1.5, 9.0);
 
 /// The ribbons that rise from the end of the jetty: as high as a church tower, to be seen over every island.
 fn beacon() -> (Shape, Vec<Vec3>) {
@@ -214,6 +232,11 @@ pub struct Webs {
     far: [Neon; 3],
     /// The stars that hang in them, and in which.
     dew: Vec<(NodeId, usize)>,
+    /// What is tied to something, with where its long threads begin in it, and whether they are drawn as in the sea.
+    tied: Vec<(NodeId, usize)>,
+    run_out: bool,
+    /// What turns through the great cloud, and which of [`Self::far`] it is.
+    dips: Vec<(NodeId, usize)>,
     funnels: Neon,
     /// What rises from the end of the jetty, and the stars in it.
     beacon: Neon,
@@ -230,7 +253,7 @@ pub struct Webs {
 impl Webs {
     pub fn new(scene: &mut Scene) -> Self {
         let mut far = [Neon::default(), Neon::default(), Neon::default()];
-        let mut dew = Vec::new();
+        let (mut dew, mut tied, mut dips) = (Vec::new(), Vec::new(), Vec::new());
         let turns = |seconds: f32| Turns {
             round: Vec3::Z,
             seconds,
@@ -241,10 +264,16 @@ impl Webs {
                 .with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch));
             let (mut shape, joints) = (one.shape)();
             let to: Vec<Vec3> = one.held.iter().map(|k| ground::rock(*k)).collect();
+            let own = shape.pieces() * 2;
             ties(&mut shape, &joints, place, &to);
             let neon = &mut far[one.group];
             let node = neon.hang(scene, &shape, one.thick, place, turns(one.seconds));
             glow(scene, node);
+            if one.held.is_empty() {
+                dips.push((node, one.group));
+            } else {
+                tied.push((node, own));
+            }
             if joints.is_empty() {
                 continue;
             }
@@ -301,6 +330,9 @@ impl Webs {
         Self {
             far,
             dew,
+            tied,
+            run_out: false,
+            dips,
             funnels,
             beacon: beacon_neon,
             beads,
@@ -338,6 +370,7 @@ impl Webs {
             // Until they wake they would only cost what they are made of.
             webs.show(scene, webs.lit() > 0.0);
         }
+        self.ends(scene, sky.wet);
         for (stars, group) in &self.dew {
             let much = self.far[*group].lit();
             scene.set_visible(*stars, much > 0.01);
@@ -376,6 +409,37 @@ impl Webs {
     }
 }
 
+impl Webs {
+    /// Lets go out what would end in nothing: in the sea the long threads of the webs, by night whatever turns through
+    /// the great cloud.
+    fn ends(&mut self, scene: &mut Scene, wet: bool) {
+        if std::mem::replace(&mut self.run_out, wet) != wet {
+            for (node, own) in &self.tied {
+                let Some(lines) = scene.lines_mut(*node) else {
+                    continue;
+                };
+                for (n, end) in lines.vertices.iter_mut().skip(*own).enumerate() {
+                    // Two ends to a piece, and the second of one is the first of the next.
+                    let along = (n % (PIECES as usize * 2)).div_ceil(2) as f32 / PIECES as f32;
+                    end.color[3] = if wet { runs_out(along) } else { 1.0 };
+                }
+            }
+        }
+        for (node, group) in &self.dips {
+            if self.far[*group].lit() <= 0.0 {
+                continue;
+            }
+            let place = scene.world_matrix(*node);
+            if let Some(lines) = scene.lines_mut(*node) {
+                for end in &mut lines.vertices {
+                    let y = place.transform_point3(end.pos).y;
+                    end.color[3] = if wet { 1.0 } else { over_the_cloud(y) };
+                }
+            }
+        }
+    }
+}
+
 fn glow(scene: &mut Scene, node: NodeId) {
     if let Some(lines) = scene.lines_mut(node) {
         lines.blend_mode = BlendMode::Additive;
@@ -404,4 +468,25 @@ pub fn arms() -> Vec<Spark> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// In the sea nothing is left of a long thread before it ends, and of what turns through the great cloud nothing
+    /// is left where it goes in.
+    #[test]
+    fn nothing_ends_in_nothing() {
+        assert_eq!((runs_out(0.0), runs_out(1.0)), (1.0, 0.0));
+        assert_eq!(over_the_cloud(plan::CLOUD), 0.0);
+        assert_eq!(over_the_cloud(plan::CLOUD + 12.0), 1.0);
+        let way = |light: fn(f32) -> f32, from: f32, long: f32| {
+            (0..40).all(|k| {
+                let at = |k: i32| light(from + long * k as f32 / 40.0);
+                (at(k + 1) - at(k)).abs() < 0.08
+            })
+        };
+        assert!(way(runs_out, 0.0, 1.0) && way(over_the_cloud, plan::CLOUD, 14.0));
+    }
 }

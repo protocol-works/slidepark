@@ -234,6 +234,11 @@ impl HudState {
         });
     }
 
+    /// Takes back a toast that is not true any more.
+    pub fn drop_toast(&mut self, text: &str) {
+        self.toasts.retain(|toast| toast.text != text);
+    }
+
     /// Ages the toasts by `dt` seconds and removes the expired ones.
     pub fn age_toasts(&mut self, dt: f32) {
         for toast in &mut self.toasts {
@@ -254,6 +259,9 @@ mod tests {
             hud.push_toast("hello");
         }
         assert_eq!(hud.toasts.len(), MAX_TOASTS);
+        hud.push_toast("not for long");
+        hud.drop_toast("not for long");
+        assert!(hud.toasts.iter().all(|toast| toast.text == "hello"));
         hud.age_toasts(10.0);
         assert!(hud.toasts.is_empty());
     }
