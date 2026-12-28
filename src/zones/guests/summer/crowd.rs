@@ -243,7 +243,7 @@ impl Holiday {
         wear(scene, cuffed, nylon, those(&fore, &lower), false);
         let [plain, flowers] = shapes::short_sleeve();
         wear(scene, plain, jersey, those(&upper, &|o| shirt(o).filter(|_| o.sleeves.is_none())), false);
-        let short = |o: &Outfit| printed(o).or(dress(o));
+        let short = |o: &Outfit| printed(o).or(dress(o)).filter(|_| o.sleeves.is_none());
         wear(scene, flowers, print, those(&upper, &short), false);
         wear(
             scene,

@@ -5,6 +5,7 @@
 //!
 //! And when the way out is open, the afternoon lets go: what the wind had goes up into the reel.
 
+mod costume;
 mod key;
 
 use std::f32::consts::{PI, TAU};
@@ -17,7 +18,7 @@ use super::deck::{airbed, sheet_of_paper};
 use super::fittings;
 use super::gust::{self, HATS, PAGES};
 use super::mats::Works;
-use super::plan::{Bay, LEDGE, WAY_OUT, ease};
+use super::plan::{Bay, GATE, LEDGE, WAY_OUT, ease};
 use super::splash::HIDDEN;
 use super::state::Cutting;
 use super::take::{self, ENTRY};
@@ -90,81 +91,22 @@ const fn half(slot: usize, many: usize, late: bool) -> usize {
     slot / own * many + slot % own + if late { own } else { 0 }
 }
 
+/// How much of a picture is left that reaches `half` metres from `at`: none of it stands in the frame of the big picture
+/// or out in the hall, where nothing of the afternoon has been.
+fn inside(at: Vec3, half: f32) -> f32 {
+    const EDGE: f32 = 0.15;
+    const FADES: f32 = 0.35;
+    let clear = (-EDGE - at.z)
+        .min(at.x - GATE.0 - EDGE)
+        .min(GATE.1 - EDGE - at.x)
+        - half;
+    ease(clear, 0.0, FADES)
+}
+
 /// How large picture `index` of `many` is, that was taken at `then`, when it is `now` and the room has
 /// come so far with its pictures of the past.
 fn shown(index: usize, many: usize, then: f32, now: f32, past: f32) -> f32 {
     ease(now - then, 0.02, 0.14) * ease(past * 1.12 - turn_of(index, many), 0.0, 0.12)
-}
-
-/// The picture of a bathing costume, striped all the way round, with nobody in it: from the seams of its
-/// short legs to its shoulders, and a strap over each of these.
-fn costume() -> Parts {
-    let mut parts = Parts::new();
-    // Rings round a line of middles, so and so wide across and deep, smoothly from one to the next.
-    let mut tube = |across: u32, along: u32, stops: &[(Vec3, Vec2)]| {
-        parts.sheet(across, along, |u, v| {
-            let last = stops.len() - 1;
-            let at = v * last as f32;
-            let low = (at as usize).min(last - 1);
-            let get = |n: usize| stops[n.min(last)];
-            let (a, b, c, d) = (
-                get(low.saturating_sub(1)),
-                get(low),
-                get(low + 1),
-                get(low + 2),
-            );
-            let k = at - low as f32;
-            let blend = |a: f32, b: f32, c: f32, d: f32| {
-                0.5 * (2.0 * b
-                    + (c - a) * k
-                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * k * k
-                    + (3.0 * b - a - 3.0 * c + d) * k * k * k)
-            };
-            let x = blend(a.0.x, b.0.x, c.0.x, d.0.x);
-            let y = blend(a.0.y, b.0.y, c.0.y, d.0.y);
-            let wide = blend(a.1.x, b.1.x, c.1.x, d.1.x);
-            let deep = blend(a.1.y, b.1.y, c.1.y, d.1.y);
-            let (s, c) = (u * TAU).sin_cos();
-            // The stripes go round it.
-            (Vec3::new(x + s * wide, y, c * deep), [y * 2.6, u * 0.8])
-        });
-    };
-    let at = |x: f32, y: f32| Vec3::new(x, y, 0.0);
-    tube(
-        18,
-        10,
-        &[
-            (at(0.0, -0.10), Vec2::new(0.120, 0.080)),
-            (at(0.0, 0.00), Vec2::new(0.178, 0.122)),
-            (at(0.0, 0.14), Vec2::new(0.156, 0.102)),
-            (at(0.0, 0.28), Vec2::new(0.172, 0.112)),
-            (at(0.0, 0.42), Vec2::new(0.186, 0.108)),
-            (at(0.0, 0.50), Vec2::new(0.160, 0.088)),
-        ],
-    );
-    for side in [-1.0_f32, 1.0] {
-        tube(
-            12,
-            4,
-            &[
-                (at(side * 0.106, -0.27), Vec2::new(0.092, 0.104)),
-                (at(side * 0.096, -0.14), Vec2::new(0.090, 0.108)),
-                (at(side * 0.080, 0.00), Vec2::new(0.084, 0.104)),
-            ],
-        );
-    }
-    for side in [-1.0_f32, 1.0] {
-        // Its strap, a band from the front over the shoulder to the back.
-        parts.sheet(2, 10, |u, v| {
-            let (s, c) = (PI * v).sin_cos();
-            let x = side * (0.105 + 0.045 * (u - 0.5));
-            (
-                Vec3::new(x, 0.485 + 0.105 * s, 0.092 * c),
-                [0.02, 0.1 + 0.1 * u],
-            )
-        });
-    }
-    parts
 }
 
 /// Builds them, out of sight.
@@ -201,7 +143,7 @@ pub fn build(works: &mut Works<'_>, paper: StandardMaterial, hands: Vec<Vec3>) -
     let count = DIVES * ARMS / 2;
     let divers = [(0.50, 0.26), (0.20, 0.16)].map(|(dense, glow)| {
         many(
-            costume(),
+            costume::costume(),
             gel(cloth, dense, glow, 0.25),
             count,
             "cutting-dives",
@@ -381,37 +323,45 @@ impl Echo {
     pub fn draw(&self, scene: &mut Scene, room: &Cutting, time: f32) {
         let (past, fan, spin) = (room.past(), room.fan(), room.spin());
         scene.set_visible(self.beds, room.trail().max(room.ahead()) > 0.01);
-        let mut put = |node: NodeId, own: &mut dyn FnMut(usize) -> Option<(Pose3, Vec3, f32)>| {
-            let Some(mesh) = scene.instanced_mesh_mut(node) else {
-                return;
+        // Until the afternoon lets go, which goes out through the gate and up into the reel.
+        let held = room.let_go() <= 0.0;
+        let mut put =
+            |node: NodeId, half: f32, own: &mut dyn FnMut(usize) -> Option<(Pose3, Vec3, f32)>| {
+                let Some(mesh) = scene.instanced_mesh_mut(node) else {
+                    return;
+                };
+                for slot in 0..mesh.instance_count() {
+                    let own = own(slot);
+                    let own = own.filter(|(_, size, _)| size.max_element() > 0.01);
+                    let Some((pose, size, back)) = own else {
+                        if mesh.matrix_at(slot) != Some(HIDDEN) {
+                            mesh.set_matrix_at(slot, HIDDEN);
+                        }
+                        continue;
+                    };
+                    // Nobody has one in the face: it makes itself small, and is gone before it is a toy.
+                    let near = if room.let_go() > 0.0 {
+                        (0.2, 0.7)
+                    } else {
+                        (0.7, 1.9)
+                    };
+                    let near = ease(room.near(pose.position), near.0, near.1);
+                    let small = near * ease(near, 0.10, 0.35);
+                    let small = if held {
+                        small * inside(pose.position, half)
+                    } else {
+                        small
+                    };
+                    let at = if small < 0.2 {
+                        HIDDEN
+                    } else {
+                        let size = size * small;
+                        Mat4::from_scale_rotation_translation(size, pose.rotation, pose.position)
+                    };
+                    mesh.set_matrix_at(slot, at);
+                    mesh.set_color_at(slot, dye(back));
+                }
             };
-            for slot in 0..mesh.instance_count() {
-                let own = own(slot);
-                let own = own.filter(|(_, size, _)| size.max_element() > 0.01);
-                let Some((pose, size, back)) = own else {
-                    if mesh.matrix_at(slot) != Some(HIDDEN) {
-                        mesh.set_matrix_at(slot, HIDDEN);
-                    }
-                    continue;
-                };
-                // Nobody has one in the face: it makes itself small, and is gone before it is a toy.
-                let near = if room.let_go() > 0.0 {
-                    (0.2, 0.7)
-                } else {
-                    (0.7, 1.9)
-                };
-                let near = ease(room.near(pose.position), near.0, near.1);
-                let small = near * ease(near, 0.10, 0.35);
-                let at = if small < 0.2 {
-                    HIDDEN
-                } else {
-                    let size = size * small;
-                    Mat4::from_scale_rotation_translation(size, pose.rotation, pose.position)
-                };
-                mesh.set_matrix_at(slot, at);
-                mesh.set_color_at(slot, dye(back));
-            }
-        };
 
         // The diver. The fan stands over the water, so that the way up goes on under it.
         let t = room.shown(Bay::Pool);
@@ -431,7 +381,9 @@ impl Echo {
             let size = shown(index, DIVES, then, t, past) * some;
             let pose = take::diver(then);
             let turn = Quat::from_rotation_y(spin + fan * TAU * arm as f32 / ARMS as f32);
-            let off = pose.position - ENTRY;
+            // Open, it is slimmer the further back in time, and clear of the frame from wherever one looks.
+            let slim = 1.0 - 0.35 * fan * (1.0 - k);
+            let off = (pose.position - ENTRY) * Vec3::new(slim, 1.0, slim);
             let up = fan * (1.25 + 0.5 * k);
             let at = ENTRY + turn * off + Vec3::Y * up;
             Some((
@@ -441,9 +393,9 @@ impl Echo {
             ))
         };
         for (which, node) in self.divers.into_iter().enumerate() {
-            put(node, &mut |slot| dive(half(slot, DIVES, which == 0)));
+            put(node, 0.5, &mut |slot| dive(half(slot, DIVES, which == 0)));
         }
-        put(self.crowns, &mut |slot| {
+        put(self.crowns, 0.0, &mut |slot| {
             let k = slot as f32 / (CROWNS - 1) as f32;
             let then = 5.32 + 0.98 * k;
             let size = shown(slot, CROWNS, then, t, past);
@@ -485,9 +437,11 @@ impl Echo {
             Some((pose, Vec3::splat(size), 1.0 - k))
         };
         for (which, node) in self.pages.into_iter().enumerate() {
-            put(node, &mut |slot| flutter(half(slot, FLUTTERS, which == 0)));
+            put(node, 0.2, &mut |slot| {
+                flutter(half(slot, FLUTTERS, which == 0))
+            });
         }
-        put(self.hats, &mut |slot| {
+        put(self.hats, 0.2, &mut |slot| {
             let (own, index) = (slot / FLUTTERS, slot % FLUTTERS);
             let k = index as f32 / (FLUTTERS - 1) as f32;
             let size = shown(index, FLUTTERS, then(k), t, past) * ease(then(k), 6.6, 7.4);
@@ -499,7 +453,7 @@ impl Echo {
 
         // The airbed along the way it came down, from the last up to the first.
         let (trail, ahead) = (room.trail(), room.ahead());
-        put(self.beds, &mut |slot| {
+        put(self.beds, 0.8, &mut |slot| {
             let k = slot as f32 / (BEDS - 1) as f32;
             let then = gust::trail(k);
             let own = ease(trail * 1.5 - 0.5 * k, 0.0, 1.0) * ease(t - then, 0.05, 0.3);
@@ -514,7 +468,7 @@ impl Echo {
         // The key on its way down, until somebody has it: from then on nothing else looks like it.
         let t = room.shown(Bay::Tower);
         let had = room.has_key();
-        put(self.keys, &mut |slot| {
+        put(self.keys, 0.1, &mut |slot| {
             let own = key::falling(slot, t, past, had);
             own.map(|(pose, size)| (pose, Vec3::splat(size), 0.4 * (1.0 - key::share(slot))))
         });
@@ -543,6 +497,28 @@ mod tests {
         assert_eq!(count(0.0), 0);
         assert!((4..=8).contains(&count(0.34)), "{}", count(0.34));
         assert_eq!(count(1.0), DIVES);
+    }
+
+    #[test]
+    fn nothing_of_the_past_stands_in_the_frame_or_in_the_hall() {
+        use super::super::plan::GATE;
+        // An airbed on its way round, half in the hall as it was.
+        for k in 0..=100 {
+            let at = gust::bed(gust::trail(k as f32 / 100.0), 0.0).position;
+            if inside(at, 0.8) > 0.0 {
+                assert!(at.z < -0.9 && at.x > GATE.0 + 0.9, "{at}");
+            }
+        }
+        for at in [
+            Vec3::new(1.0, 2.0, 0.4),
+            Vec3::new(GATE.0, 2.0, -2.0),
+            Vec3::new(GATE.1, 2.0, -2.0),
+        ] {
+            assert_eq!(inside(at, 0.1), 0.0, "{at}");
+        }
+        // The diver is all there, and so is the middle of the picture.
+        assert_eq!(inside(ENTRY, 0.5), 1.0);
+        assert_eq!(inside(take::diver(DIVE.0).position, 0.5), 1.0);
     }
 
     #[test]

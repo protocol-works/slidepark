@@ -14,8 +14,8 @@ use relic::prelude::*;
 
 use crate::zone::{Door, Pose, yaw_towards};
 
-/// Picture elements each way.
-const FILM: u32 = 1400;
+/// Picture elements each way: from a step before the doorway on about as many as the picture round it has.
+const FILM: u32 = 2048;
 /// The widest the camera opens, from the middle to the edge: more than half of the player's own view
 /// from corner to corner, for when they stand in the doorway.
 const WIDEST: f32 = 1.05;

@@ -16,6 +16,10 @@ pub const BOARD: Vec3 = Vec3::new(-2.55, 1.62, -16.6);
 const FLATS: f32 = -HALF_L + 2.0;
 const FLAT: Vec2 = Vec2::new(4.6, 6.7);
 
+/// How bright the evening stands behind the painted sky and comes through the canvas: it is seen from the nose of the tram,
+/// down the whole dark shed.
+const GLOWS: f32 = 0.55;
+
 /// The head of a rail in the floor, and a hair.
 const FLAT_RAIL: f32 = super::path::FLAT + 0.003;
 
@@ -136,8 +140,9 @@ pub fn studio(scene: &mut Scene, kit: &Kit) -> (Vec<NodeId>, NodeId) {
             );
         }
     }
+    let sky = StandardMaterial { emissive_map: kit.canvas.albedo_map, ..kit.canvas }.with_emissive(GLOWS);
     let nodes = vec![
-        painted.spawn(scene, kit.canvas, "film-sky", still),
+        painted.spawn(scene, sky, "film-sky", still),
         timber.spawn(scene, kit.wood, "film-timber", still),
         rope.spawn(scene, kit.stuff.matt(0x8a8478), "film-rope", still),
         sand.spawn(scene, kit.stuff.matt(0x5f584c), "film-sand", still),

@@ -10,7 +10,7 @@ use crate::zones::guests::Act;
 
 impl Room {
     /// Everybody has what they need, and the board hangs.
-    fn all_is_done(&mut self) {
+    pub(super) fn all_is_done(&mut self) {
         self.bring(PHONES, LISTENER);
         self.throw_up();
         self.bring(CAP, CONDUCTOR);
@@ -21,7 +21,7 @@ impl Room {
     }
 
     /// Until the conductor shows the player in.
-    fn until_invited(&mut self) {
+    pub(super) fn until_invited(&mut self) {
         for _ in 0..(45.0 / self.dt) as u32 {
             if matches!(self.night().call, Call::Invites(_)) {
                 return;
@@ -32,7 +32,7 @@ impl Room {
     }
 
     /// Walks towards `to` for at most `seconds`, as the game would.
-    fn walk(&mut self, player: &mut Player, to: Vec3, seconds: f32) {
+    pub(super) fn walk(&mut self, player: &mut Player, to: Vec3, seconds: f32) {
         for _ in 0..(seconds / self.dt) as u32 {
             let way = (to - player.feet).with_y(0.0);
             let input = Input {

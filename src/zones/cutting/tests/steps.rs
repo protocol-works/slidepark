@@ -33,7 +33,7 @@ fn the_ride_begins_with_a_step_and_never_by_itself() {
         &mut game,
         vec![Step::LookAt(tower::PADLOCK), Step::Interact],
     );
-    // It is off, and the water holds its breath. They go as far as they can, and stay there.
+    // It is off, and the water runs. For a moment more they are kept. They go as far as they can, and stay there.
     play(&mut game, vec![Step::Wait(1.0)]);
     presses(&mut game, 1.0);
     let there = game.player().feet;
@@ -48,6 +48,30 @@ fn the_ride_begins_with_a_step_and_never_by_itself() {
         &mut game,
         vec![Step::LookAt(WAY_OUT + Vec3::Y * 1.6), Step::Stride(0.6)],
     );
+    assert!(!matches!(game.mode(), Mode::Walk { .. }));
+}
+
+#[test]
+fn whoever_reaches_out_for_the_slide_gets_what_the_prompt_says() {
+    let mut game = game();
+    play(&mut game, until("padlock"));
+    play(
+        &mut game,
+        vec![Step::LookAt(tower::PADLOCK), Step::Interact],
+    );
+    let mut offered = false;
+    for _ in 0..40 {
+        play(
+            &mut game,
+            vec![Step::LookAt(WAY_OUT + Vec3::Y * 0.9), Step::Wait(0.1)],
+        );
+        offered |= format!("{:?}", game.hud().prompt).contains("Ride");
+        if offered {
+            break;
+        }
+    }
+    assert!(offered, "{:?}", game.hud().prompt);
+    play(&mut game, vec![Step::Interact, Step::Wait(0.2)]);
     assert!(!matches!(game.mode(), Mode::Walk { .. }));
 }
 
@@ -95,7 +119,11 @@ fn every_wheel_answers_from_all_round_it() {
                         vec![Step::LookAt(hub + Vec3::Y * high), Step::Wait(0.1)],
                     );
                     let prompt = format!("{:?}", game.hud().prompt);
-                    assert!(prompt.contains("wheel"), "{bay:?} {from} {high}: {prompt}");
+                    let winds = ["dive", "gust", "throw"][bay as usize];
+                    assert!(
+                        prompt.contains("wheel") && prompt.contains(winds),
+                        "{bay:?} {from} {high}: {prompt}"
+                    );
                 }
             }
         }
@@ -113,8 +141,17 @@ fn whoever_turns_the_right_wheel_is_told_of_the_lifeguard_and_the_key() {
     ];
     steps.extend(wind(Bay::Tower, tower::WATER, 9.0));
     play(&mut game, steps);
+    // An ice cream has fallen and both arms are up, and that is not all of it.
     let says = game.hud().objective;
-    assert!(says.contains("lifeguard") && says.contains("key"), "{says}");
+    assert!(
+        says.contains("right wheel") && says.contains("very end"),
+        "{says}"
+    );
+    let first = game.hud().hint.as_ref().map(|hint| format!("{hint:?}"));
+    assert!(
+        !first.unwrap_or_default().contains(says),
+        "the hint says more than the line"
+    );
     // With them on, it is the way back that is on offer.
     play(&mut game, vec![Step::Goggles, Step::Wait(1.0)]);
     assert_eq!(game.hud().leads_to, None);

@@ -371,7 +371,7 @@ fn cradles(people: &Queue) -> Vec<Cradle> {
             wrong: "",
             rest: Pose3::new(people.all[who].head(), Quat::IDENTITY),
             focus: people.all[who].head() - Vec3::Y * 0.3,
-            radius: 0.36,
+            radius: 0.14,
         })
         .collect();
     all.extend((0..state::ENDS.len()).map(|end| Cradle {

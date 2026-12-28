@@ -43,6 +43,27 @@ pub fn steps() -> [(Vec3, Vec3); 3] {
     })
 }
 
+/// What bears the feet of whoever climbs out over the edge of the pool where there are no steps: along the hall, along
+/// the hedge on the left and next to the splash. Nobody sees any of it.
+fn edges() -> impl Iterator<Item = (Vec3, Vec3)> {
+    let (low, high) = POOL;
+    (0..3).flat_map(move |k| {
+        let far = 0.35 * (k + 1) as f32;
+        let top = -0.3 * (k + 1) as f32;
+        [
+            (
+                Vec3::new(low.x, -DEEP, high.z - far),
+                Vec3::new(high.x - 1.1, top, high.z),
+            ),
+            (low.with_y(-DEEP), Vec3::new(low.x + far, top, high.z)),
+            (
+                Vec3::new(ARM.1.x, -DEEP, low.z),
+                Vec3::new(high.x, top, low.z + far),
+            ),
+        ]
+    })
+}
+
 /// What is solid when the water stands still: its surface, and what hangs over it. Each is built where
 /// it would be at the height of the floor in the middle of the room, and put in its place by the machine.
 pub fn surface() -> Collider {
@@ -153,6 +174,10 @@ pub fn build(works: &mut Works<'_>) -> Set {
     for (a, b) in steps() {
         slab(&mut lining, a, b);
         works.solid(a, b);
+    }
+    // And everywhere else one gets out over its edge as easily, whichever way one walks at it.
+    for (low, high) in edges() {
+        works.solid(low, high);
     }
     works.fix(lining, m.lining, "cutting-pool");
     // And so are those on the wall next to it, before which the splash stands.

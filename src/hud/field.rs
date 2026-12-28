@@ -245,6 +245,18 @@ pub fn prompt(prompt: PromptView, live: &HudLive, device: Device, room: f32) -> 
     if prompt.holds && prompt.available {
         block = block.child(progress(live));
     }
+    if prompt.available && !prompt.reason.is_empty() {
+        let says = text(prompt.reason)
+            .font(body(15.0, 420.0))
+            .color(brass(1.0))
+            .halo();
+        // On as many lines as it takes, where there is no room beside the reticle.
+        block = block.child(if prompt.reason.len() as f32 * 7.6 > room {
+            says.w(room.min(330.0)).wrap()
+        } else {
+            says
+        });
+    }
     if let Some(wheel) = prompt.wheel.filter(|_| prompt.available) {
         let with = match device {
             Device::Keys => "the mouse",

@@ -6,6 +6,7 @@ mod clear;
 mod cut;
 mod dusk;
 mod first;
+mod hands;
 mod manners;
 mod newcomer;
 mod words;
@@ -96,6 +97,7 @@ impl Room {
             .step(self.dt, &self.game, self.here.then_some(walker));
         self.now.attend(self.dt, &self.game, &mut self.walkers);
         self.feet += (self.now).carry_walker(&self.game, &mut self.walkers, self.feet);
+        self.feet += self.now.film.as_ref().map_or(Vec3::ZERO, |film| film.acts.carry);
         let hand = self.feet + Vec3::new(0.0, 1.24, -0.5);
         for state in &mut self.now.items {
             if state.is_held() {

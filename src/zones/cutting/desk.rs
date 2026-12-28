@@ -2,6 +2,7 @@
 //! drum with a cup on it that cannot make up its mind.
 
 mod dial;
+mod scale;
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -23,6 +24,8 @@ const HALF: Vec2 = Vec2::new(1.75, 0.82);
 const CUP: Vec3 = Vec3::new(TABLE.x - 1.05, HIGH, TABLE.z + 0.42);
 /// Pieces it breaks into.
 const SHARDS: usize = 9;
+/// How far from its middle the stand of a wheel keeps the feet.
+const STAND: f32 = 0.27;
 
 /// The nodes that move.
 #[derive(Clone, Debug)]
@@ -30,6 +33,8 @@ pub struct Desk {
     /// By part of the picture.
     pub wheels: [NodeId; 3],
     hands: [NodeId; 3],
+    /// The amber beads on the scales over their rims.
+    beads: [NodeId; 3],
     spools: [[NodeId; 2]; 3],
     plates: [NodeId; 2],
     shards: [NodeId; SHARDS],
@@ -40,6 +45,7 @@ pub fn build(works: &mut Works<'_>) -> Desk {
     let m = works.m;
     let mut wheels = Vec::new();
     let mut hands = Vec::new();
+    let mut beads = Vec::new();
     let mut spools = Vec::new();
     for (bay, hub) in Bay::ALL.into_iter().zip(HUBS) {
         stand(works, hub);
@@ -91,6 +97,7 @@ pub fn build(works: &mut Works<'_>) -> Desk {
         wheels.push(wheel);
 
         hands.push(dial::build(works, bay, hub));
+        beads.push(scale::build(works, hub));
         spools.push([-1.0_f32, 1.0].map(|side| {
             let at = hub + Vec3::new(0.40 * side, -0.52, -0.10);
             works.mover(
@@ -106,6 +113,7 @@ pub fn build(works: &mut Works<'_>) -> Desk {
     Desk {
         wheels: three(wheels),
         hands: three(hands),
+        beads: three(beads),
         spools: [spools[0], spools[1], spools[2]],
         plates,
         shards,
@@ -208,10 +216,8 @@ fn stand(works: &mut Works<'_>, hub: Vec3) {
         .collect();
     film.strap(&line, Vec3::Z, 0.035, 0.0015);
     works.trinket(film, m.leather.with_roughness(0.25), "cutting-thread");
-    works.solids.push(Collider::cuboid(
-        hub.with_y(0.75) - Vec3::Z * 0.04,
-        Vec3::new(RIM * 2.0, 1.5, 0.24),
-    ));
+    // Round, so that whoever walks at it goes on past it: from the water one comes straight at the first of them.
+    works.solids.push(Collider::cylinder(foot, STAND, 1.5));
 }
 
 /// The table: the one plain thing in the room. Returns its two plates and the pieces of the cup.
@@ -490,6 +496,8 @@ impl Desk {
                 self.hands[index],
                 Pose3::new(hub + Vec3::Z * 0.046, hand),
             );
+            let bead = Quat::from_rotation_z(-scale::angle(at) - springs * scale::SPRINGS);
+            place(scene, self.beads[index], Pose3::new(hub, bead));
             for (side, node) in [-1.0_f32, 1.0].into_iter().zip(self.spools[index]) {
                 let at = hub + Vec3::new(0.40 * side, -0.52, -0.10);
                 place(

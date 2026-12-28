@@ -140,7 +140,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.animate = Some(Box::new(move |scene, time| {
         let room = machine.borrow();
         pool.draw(scene, &room);
-        deck.draw(scene, &room, &heads);
+        deck.draw(scene, &room, &heads, time);
         slide.draw(scene, &room);
         echo.draw(scene, &room, time);
         boat::draw(boat, scene, &room);
@@ -257,6 +257,13 @@ fn shots(arrival: Pose) -> Vec<Shot> {
     ]
 }
 
+/// The names of the wheels, by what is on their dials: from the side of the picture one sees none of these.
+const WINDS: [&str; 3] = [
+    "wheel of the dive",
+    "wheel of the gust",
+    "wheel of the throw",
+];
+
 /// What there is to do.
 fn gameplay(
     wheels: [NodeId; 3],
@@ -268,8 +275,9 @@ fn gameplay(
     let mut toys: Vec<Toy> = wheels
         .into_iter()
         .zip(HUBS)
-        .map(|(wheel, hub)| Toy {
-            name: "wheel",
+        .zip(WINDS)
+        .map(|((wheel, hub), name)| Toy {
+            name,
             verb: "Turn",
             // One takes hold of it while looking over it at what it does.
             focus: hub + Vec3::Y * 0.45,
@@ -343,7 +351,8 @@ fn gameplay(
         // What sinks in the pool is back where it was.
         pits: vec![(
             take::POOL.0 - Vec3::Y * (take::DEEP + 0.2),
-            take::POOL.1 - Vec3::Y * 0.7,
+            // Above what bears the feet of whoever climbs out.
+            take::POOL.1 - Vec3::Y * 0.2,
         )],
         bounds: Some((
             Vec3::new(MIDDLE.x - WIDE - 2.0, -4.0, plan::DEEP - 6.0),

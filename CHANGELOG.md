@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   late. Once the padlock is open the water comes back by itself, and the line stays at "The slide is open." No keys fly
   about but the one that is meant. Nobody gets into the awning, no dots of light lie under the cutting table, and no
   black crescents on the lawn.
+- The Cutting Room: once the right wheel has been turned, the line says that the throw comes late until the key hangs there.
+- The Cutting Room: an amber bead on a scale over the rim of each wheel shows how far its take is from its end.
+- The Cutting Room: the wheels are named after what they wind: the dive, the gust and the throw.
+- The Cutting Room: whoever has got into the pool gets out wherever they walk at its edge, and past the first wheel.
+- The Cutting Room: the airbed glows softly from when it has come down until somebody is on it.
+- The Cutting Room: what hangs over the sun deck is told apart by colour; one is told to look round for the next step
+  behind one, and what is too high says so.
+- The Cutting Room: the line stays the task when one crosses the frame; what the goggles do there is said once.
+- The Cutting Room: the open slide takes whoever reaches out for it at once, and no longer holds its breath.
+- The Cutting Room: the lifeguard has sleeves and gloves, and no picture of the past stands in the frame or in the hall.
 - The Deep Sky: a star let go of while the goggles still turn counts for the side one turns to, and flies home.
 - The Deep Sky: "There it goes, home to her" comes when the star has left the hand, and not before.
 - The Deep Sky: the telescope on the picnic island can be turned; it swings to a missing star and a beam shows where.
@@ -49,6 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arm is to be seen from behind as well, and point at the girl before anything else.
 - Everybody at Terminus has a line to be read by whoever looks at them, and nobody can be walked through.
 - Nobody at Terminus holds out an open cuff: whoever does something with a sleeve has a glove in it.
+- The depot of the last lap: "Hand to" names whoever the crosshair is on, with their line below it.
+- The depot of the last lap: the conductor stands a step further off, and never between the player and whoever they look at.
+- The depot of the last lap: the one who waits for music asks for the radio, and the card of the cap says when looked at where the cap hangs.
+- The depot of the last lap: the painted sky of 1936 glows at the end of the dark shed and is seen from the nose of the tram.
+- The depot of the last lap and the late tram: whoever has something in the hand has a hand, and an arm to it.
+- The last door: one can walk on as soon as the light in the doorway has gone, and the room beyond it is sharper.
 - What one carries stays in the picture close to a wall and in the water, in every room.
 - Terminus, second visit: the outlines of the two missing steps show as soon as the stair stands.
 - Terminus, first visit: the rope answers from a good three metres off, and the pole comes down before the eyes of

@@ -91,7 +91,8 @@ const OUTFITS: [(Bay, Outfit); PEOPLE] = [
             },
             Bottom::Trousers(0xf0e8d6),
         )
-        .bands(0xf2ead8),
+        .sleeves(0xd8432c)
+        .gloves(0xf2ead8),
     ),
     (
         Bay::Deck,

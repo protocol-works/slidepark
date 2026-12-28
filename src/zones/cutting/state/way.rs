@@ -9,10 +9,11 @@ use super::leads::Climb;
 use super::loans::Whose;
 use super::{CHAIN, Cutting, FLYERS, KEY, TOY};
 use crate::interact::film::{Acts, Drive, Facts, Remark};
+use crate::player::STEP_HEIGHT;
 
 /// How much water there has to be in the slide.
 const ENOUGH: f32 = 0.5;
-/// For how long the slide holds its breath for that.
+/// For how long after that nobody walks into it by leaning on: first there is something to be seen.
 const HOLDS: f32 = 4.0;
 /// For how long one is told where the airbed comes from, before one is told how it gets back there.
 const FIRST: f32 = 2.0;
@@ -22,19 +23,71 @@ const EDGE: Vec3 = Vec3::new(1.6, LEDGE - 0.3, -0.5);
 const WALL: Vec3 = Vec3::new(-0.45, LEDGE - 0.6, -2.4);
 
 /// What hangs over the deck in the gust is the stair to the slide: what each of them is, and what is said to whoever
-/// stands on it.
-const STEPS: [(&str, &str); gust::FLYERS] = [
-    ("airbed", "It bears us. The towel is a step higher"),
-    ("towel", "It bears us. The ring is a step higher"),
-    ("ring", "It bears us. The other airbed is a step higher"),
-    ("airbed", "It bears us. The chair is a step higher"),
-    ("chair", "It bears us. The next towel is a step higher"),
-    ("towel", "It bears us. The parasol is a step higher"),
+/// stands on it, with the next one before their eyes and with it behind them. There are two airbeds and two towels, so
+/// each has its colour.
+const STEPS: [(&str, [&str; 2]); gust::FLYERS] = [
+    (
+        "airbed",
+        [
+            "It bears us. The yellow towel is a step higher",
+            "It bears us. Look round: the yellow towel is a step higher",
+        ],
+    ),
+    (
+        "towel",
+        [
+            "It bears us. The ring is a step higher",
+            "It bears us. Look round: the ring is a step higher",
+        ],
+    ),
+    (
+        "ring",
+        [
+            "It bears us. The blue airbed is a step higher",
+            "It bears us. Look round: the blue airbed is a step higher",
+        ],
+    ),
+    (
+        "airbed",
+        [
+            "It bears us. The chair is a step higher",
+            "It bears us. Look round: the chair is a step higher",
+        ],
+    ),
+    (
+        "chair",
+        [
+            "It bears us. The pink towel is a step higher",
+            "It bears us. Look round: the pink towel is a step higher",
+        ],
+    ),
+    (
+        "towel",
+        [
+            "It bears us. The parasol is a step higher",
+            "It bears us. Look round: the parasol is a step higher",
+        ],
+    ),
     (
         "parasol",
-        "It bears us. It is a jump from here to the slide",
+        [
+            "It bears us. It is a jump from here to the slide",
+            "It bears us. Look round: it is a jump to the slide",
+        ],
     ),
 ];
+/// What is said of those that hang too high to step on from where one is, by which of them comes next there.
+const HIGHER: [&str; gust::FLYERS] = [
+    "Too high from here. The red airbed is the first step",
+    "Too high from here. The yellow towel comes first",
+    "Too high from here. The ring comes first",
+    "Too high from here. The blue airbed comes first",
+    "Too high from here. The chair comes first",
+    "Too high from here. The pink towel comes first",
+    "Too high from here. The parasol comes first",
+];
+/// How far to the side of where somebody looks something is still before their eyes, as the cosine of that.
+const BEFORE_US: f32 = 0.7;
 
 impl Cutting {
     /// What is said of the things that hang over the deck to whoever is up there and looks at one of them.
@@ -42,8 +95,13 @@ impl Cutting {
         if feet.y < LEDGE - 0.3 || feet.y > TOP - 0.3 || !self.stands_at(Bay::Deck, gust::GUST) {
             return;
         }
+        let on = self.stood_on(feet).and_then(|on| on.checked_sub(FLYERS));
+        let next = on.map_or(gust::CARPET, |on| on + 1);
         for (index, (of, _)) in STEPS.into_iter().enumerate() {
-            let says = if index == gust::CARPET {
+            let at = gust::flyer(index, self.t(Bay::Deck)).position;
+            let says = if at.y - feet.y > STEP_HEIGHT && index > next {
+                HIGHER[next]
+            } else if index == gust::CARPET {
                 "It hangs still, and is the first step up"
             } else {
                 "It hangs still, like a step"
@@ -51,7 +109,7 @@ impl Cutting {
             acts.remarks.push(Remark {
                 of,
                 says,
-                at: gust::flyer(index, self.t(Bay::Deck)).position,
+                at,
                 radius: 0.4,
                 reach: 6.0,
             });
@@ -70,7 +128,16 @@ impl Cutting {
         let hangs = self.stands_at(Bay::Deck, gust::GUST);
         let on = on.filter(|index| *index < take::RIM);
         let (of, says) = if let Some(step) = step.filter(|_| hangs) {
-            STEPS[step.min(STEPS.len() - 1)]
+            let step = step.min(STEPS.len() - 1);
+            let to = if step + 1 < STEPS.len() {
+                gust::flyer(step + 1, self.t(Bay::Deck)).position
+            } else {
+                WAY_OUT
+            };
+            let ahead = |way: Vec3| way.with_y(0.0).normalize_or_zero();
+            let behind = ahead(to - feet).dot(ahead(facts.look)) < BEFORE_US;
+            let (of, says) = STEPS[step];
+            (of, says[usize::from(behind)])
         } else if self.over_bed(feet) {
             match (self.beside, self.leads.waits > FIRST) {
                 (true, _) => return,
@@ -124,15 +191,13 @@ impl Cutting {
         } else {
             "Dry. It ran earlier"
         };
-        // First there is something to be seen.
-        let holds = self.unlocked && self.lets_go < HOLDS;
-        let goes = open && wet && !holds;
+        let goes = open && wet;
         acts.way = Some(goes);
-        // Nobody stands in the mouth of the slide when it begins to run: until then one gets no further than to where
+        // First there is something to be seen, for whoever does not reach out for it. Nobody stands in the mouth of the slide when it begins to run: until then one gets no further than to where
         // the chain hangs, so that it takes a step to go.
-        acts.barrier(CHAIN, goes);
+        let holds = self.unlocked && self.lets_go < HOLDS;
+        acts.barrier(CHAIN, goes && !holds);
         acts.shut = Some(match (open, wet) {
-            (true, true) => "The water holds its breath",
             (false, true) => "There is a chain across it",
             (false, false) => "Dry, and there is a chain across it",
             _ => dry,
@@ -141,7 +206,11 @@ impl Cutting {
         let hold = facts.holds(KEY);
         self.next = self.next(hold);
         acts.objective = Some(self.says(hold));
-        acts.hints = self.feet.is_some().then(|| self.next.hints());
+        let aside = self.aside();
+        acts.hints = (self.feet.is_some()).then(|| aside.unwrap_or(self.next).hints());
+        if let Some(says) = aside.and_then(|aside| self.tells(aside)) {
+            acts.toast = Some(says);
+        }
         // In the picture the goggles lead to no other place, but back; and whoever stands on what has come down from
         // there goes with it. Before it they do nothing yet.
         let rides = self.feet.is_some_and(|feet| self.over_bed(feet));

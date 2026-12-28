@@ -1,13 +1,17 @@
 //! The sun deck of the second take: what stands on it, the kiosk under it, and what the gust takes
 //! along.
 
+mod bed;
+
 use std::f32::consts::{PI, TAU};
 
 use relic::prelude::*;
 
+pub use bed::airbed;
+
 use super::echo::let_go;
 use super::gust::{
-    self, BED, CANOPY, CANVAS, CLOTH, FLYERS as THINGS, HATS, HOOP, PAGES, PARASOL, RUG, TOWEL,
+    self, CANOPY, CANVAS, CLOTH, FLYERS as THINGS, HATS, HOOP, PAGES, PARASOL, RUG, TOWEL,
 };
 use super::mats::{Works, place, plank, slab};
 use super::plan::{Bay, LEDGE, LEDGE_AT, TOP_AT};
@@ -230,12 +234,7 @@ pub fn build(
 
     // What lies about. Every one has the middle of its upper side at its origin.
     let bed = |works: &mut Works<'_>, colour: u32| {
-        let look = m
-            .canvas
-            .with_color_hex(colour)
-            .with_double_sided(true)
-            .with_roughness(0.4)
-            .with_clearcoat(0.4, 0.3);
+        let look = bed::look(m.canvas.with_color_hex(colour));
         vec![works.mover(airbed(40, 14), look, "cutting-airbed", Vec3::Y * LEDGE)]
     };
     let one = bed(works, 0xffffff);
@@ -335,36 +334,6 @@ fn droops_by(v: f32) -> f32 {
 
 /// How far something is lifted that trembles.
 const TREMBLES: f32 = 0.035;
-
-/// An airbed: so many patches along each of its tubes, and round it.
-pub fn airbed(along: u32, round: u32) -> Parts {
-    let mut bed = Parts::new();
-    const TUBES: usize = 6;
-    let wide = BED.y * 2.0 / TUBES as f32;
-    for k in 0..TUBES {
-        let z = -BED.y + wide * (k as f32 + 0.5);
-        // A tube, pinched at both ends where it is welded shut.
-        bed.sheet(along, round, |u, v| {
-            let x = (u - 0.5) * 2.0 * BED.x;
-            let full = (1.0 - (2.0 * u - 1.0).abs().powi(8)).max(0.0).sqrt();
-            let (s, c) = (TAU * v).sin_cos();
-            let at = Vec3::new(
-                x,
-                -0.062 + 0.062 * full * c,
-                z + wide * (0.42 + 0.12 * full) * s,
-            );
-            (at, [x, z + 0.12 * v])
-        });
-    }
-    bed.block(
-        // Over the ends of all its tubes.
-        Vec3::new(0.34, 0.16, BED.y * 2.06),
-        0.07,
-        Vec3::new(-BED.x + 0.15, -0.04, 0.0),
-        LEVEL,
-    );
-    bed
-}
 
 /// A swimming ring that is as large as a table, with a sheet across it to lie on.
 fn tube(works: &mut Works<'_>) -> Vec<NodeId> {
@@ -547,7 +516,8 @@ impl Deck {
     }
 
     /// Draws the moment that `room` has come to.
-    pub fn draw(&self, scene: &mut Scene, room: &Cutting, heads: &[Vec3; HATS]) {
+    pub fn draw(&self, scene: &mut Scene, room: &Cutting, heads: &[Vec3; HATS], time: f32) {
+        bed::calls(scene, &self.flyers[gust::CARPET], room.calls(time));
         let t = room.shown(Bay::Deck);
         for (index, nodes) in self.flyers.iter().enumerate() {
             let mut pose = if index == gust::CARPET {
