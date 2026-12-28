@@ -5,7 +5,7 @@
 //! All of it is told from the middle of that plane: `x` metres down her throat (before the plane: less than nothing),
 //! `y` up and `z` to the right of whoever goes in. The ride falls by a tenth there.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use relic::core::Vertex;
 use relic::prelude::*;
@@ -92,7 +92,12 @@ pub fn ring(x: f32, a: f32) -> Vec2 {
             reach * much * (-off * off).exp()
         })
         .sum();
-    let inward = (0.22 * pleat + 0.34 * slack) * (0.30 + 0.70 * over) + arch * over;
+    // Banks of flesh lie along her tongue, first on the one side and then on the other: the water has to find its way
+    // between them.
+    let side = if sin > 0.0 { 3.0 } else { 14.0 };
+    let bank = smooth(-0.90, -0.66, cos) * smooth(0.20, -0.30, cos);
+    let bank = 0.75 * bank * smooth(0.38, 0.80, noise(x * 0.42 + side, side, 9));
+    let inward = (0.22 * pleat + 0.34 * slack) * (0.30 + 0.70 * over) + arch * over + bank;
     let out = Vec2::new(round.x / (HIGH * HIGH), round.y / (WIDE * WIDE)).normalize_or(Vec2::X);
     round - out * inward
 }
@@ -121,17 +126,25 @@ fn told(gap: &Gap, at: Vec3) -> Vec3 {
     )
 }
 
-/// Her mouth from the plane out to her lips: the walls go over into her skin, and her tongue comes out under the
-/// jetty. `uv.x` = how much of it there is. The first has all of what is solid, the second what fades into her skin: the
-/// one has to be there before the water that lies on it, the other after what is behind it.
-pub fn mouth() -> [MeshData; 2] {
-    const ROUND: u16 = 200;
-    const ALONG: u16 = 96;
-    let gap = plan::gullet();
-    // How far along her the plane is.
-    let from = body::skin(body::CORNER, 0.0).z;
-    let hinge = told(&gap, plan::moored().place(Vec3::Z * from)).x;
-    let at = |x: f32, a: f32| {
+/// Her mouth from the plane out to her lips, and her throat on the other side of it.
+struct Way {
+    /// How far before the plane the corner of her mouth is.
+    hinge: f32,
+    gap: Gap,
+}
+
+impl Way {
+    fn new() -> Self {
+        let gap = plan::gullet();
+        // How far along her the plane is.
+        let from = body::skin(body::CORNER, 0.0).z;
+        let hinge = told(&gap, plan::moored().place(Vec3::Z * from)).x;
+        Self { hinge, gap }
+    }
+
+    /// A place `x` metres on and `a` round from above, and how much of it there is: the walls go over into her skin, and
+    /// her tongue comes out under the jetty.
+    fn at(&self, x: f32, a: f32) -> (Vec3, f32) {
         let off = ring(x, a);
         let near = Vec3::new(x, off.x - FALLS * x, off.y);
         let open = smooth(-0.1, -5.6, x);
@@ -139,13 +152,13 @@ pub fn mouth() -> [MeshData; 2] {
             return (near, 1.0);
         }
         let tongue = smooth(-0.25, -0.78, a.cos());
-        let s = (body::CORNER + (x - hinge) / (body::LENGTH * SIZE)).max(0.02);
+        let s = (body::CORNER + (x - self.hinge) / (body::LENGTH * SIZE)).max(0.02);
         // Without the creases of her lips.
         let wall = (-2..=2)
             .map(|k| posed(s, a + 0.11 * k as f32, 0.16))
             .sum::<Vec3>()
             / 5.0;
-        let wall = told(&gap, wall);
+        let wall = told(&self.gap, wall);
         let wall = wall.with_x(wall.x + (x - wall.x) * 0.6);
         // It is broad, and goes down at its tip.
         let tip = smooth(TIP + 2.6, TIP, x);
@@ -156,7 +169,40 @@ pub fn mouth() -> [MeshData; 2] {
         );
         let there = near.lerp(wall.lerp(flat, tongue), open);
         (there, 1.0 - smooth(-3.0, -5.6, x) * (1.0 - tongue))
-    };
+    }
+
+    /// How far from its middle the water that stands at `level` comes to her flank, to the left and to the right.
+    fn shores(&self, x: f32, level: f32) -> [f32; 2] {
+        const STEP: f32 = 0.05;
+        [1.0, -1.0].map(|side| {
+            let at = |k: f32| self.at(x, PI + side * -k * STEP).0;
+            let mut last = at(0.0);
+            for k in 1..34 {
+                let next = at(k as f32);
+                if next.y > level {
+                    let t = (level - last.y) / (next.y - last.y).max(1e-4);
+                    return (last.z + (next.z - last.z) * t.clamp(0.0, 1.0))
+                        .abs()
+                        .clamp(0.9, WIDEST);
+                }
+                last = next;
+            }
+            WIDEST
+        })
+    }
+}
+
+/// How wide the water on her tongue gets to either side.
+const WIDEST: f32 = 3.2;
+
+/// Her mouth ([`Way::at`]) as far as the plane. `uv.x` = how much of it there is. The first has all of what is solid, the
+/// second what fades into her skin: the one has to be there before the water that lies on it, the other after what is
+/// behind it.
+pub fn mouth() -> [MeshData; 2] {
+    const ROUND: u16 = 200;
+    const ALONG: u16 = 96;
+    let way = Way::new();
+    let at = |x: f32, a: f32| way.at(x, a);
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for i in 0..=ALONG {
         let k = f32::from(i) / f32::from(ALONG);
@@ -186,19 +232,19 @@ pub fn mouth() -> [MeshData; 2] {
     [mesh, fades]
 }
 
-/// The water on her tongue before the plane: it comes up from under the end of the jetty.
+/// The water on her tongue, before the plane and beyond it: it comes up from under the end of the jetty, spreads until her
+/// flanks stop it, and goes wherever they leave it room.
 pub fn wells(x: f32) -> Bed {
     let up = smooth(SPRINGS, SPRINGS + 2.2, x);
+    let level = -FALLS * x - stream::UNDER - dips(x);
     Bed {
-        middle: Vec3::new(
-            x,
-            -FALLS * x - stream::UNDER - dips(x) - 0.25 * (1.0 - up),
-            0.0,
-        ),
+        middle: Vec3::new(x, level - 0.25 * (1.0 - up), 0.0),
         right: Vec3::Z,
         up: Vec3::Y,
-        half: 1.92,
+        // A little into the flesh, so that there is no gap between the two.
+        half: Way::new().shores(x, level).map(|far| far + 0.10),
         thick: 0.10,
+        free: 0.0,
     }
 }
 
@@ -206,11 +252,12 @@ pub fn wells(x: f32) -> Bed {
 pub const WELLS: (f32, f32) = (SPRINGS, 0.0);
 
 /// Her skin from her lips to where her heart lights it. Needs `COMMON_WGSL` and [`WITHIN_WGSL`]. `p`, `n` and `v` are
-/// told as everything here is; `beat` is how brightly her heart shines, `t` seconds.
+/// told as everything here is; `beats` is how brightly her heart shines, `t` seconds, and `open` how much of the night comes in
+/// between her lips.
 pub const GULLET_WGSL: &str = r#"
 const HEART_IS = vec3<f32>(40.3, -1.6, 1.9);
 fn rough(p: vec3<f32>) -> vec3<f32> { return vec3<f32>(noise3(p), noise3(p + 5.3), noise3(p + 9.1)) - 0.5; }
-fn gullet(p: vec3<f32>, n0: vec3<f32>, v: vec3<f32>, far: f32, t: f32, beats: f32) -> vec3<f32> {
+fn gullet(p: vec3<f32>, n0: vec3<f32>, v: vec3<f32>, far: f32, t: f32, beats: f32, open: f32) -> vec3<f32> {
     let d = p.x;
     let beat = mix(0.5, beats, smoothstep(1.0, 7.0, d));
     let high = p.y + 0.1 * d;
@@ -232,13 +279,15 @@ fn gullet(p: vec3<f32>, n0: vec3<f32>, v: vec3<f32>, far: f32, t: f32, beats: f3
     if (finger > 0.0) { grain += rough(p * vec3<f32>(9.0, 24.0, 24.0)) * 0.12 * finger; }
     let n = normalize(n0 + swells * 0.34 + grain);
     // At her lips she is the colour of the night, and the deeper one goes the warmer.
-    let k = smoothstep(-4.6, 3.5, d + (g0 - 0.5) * 2.4);
+    let k = max(smoothstep(-4.6, 3.5, d + (g0 - 0.5) * 2.4), 1.0 - open);
     let deep = smoothstep(2.0, 12.0, d);
     var skin = mix(vec3<f32>(0.120, 0.125, 0.300), vec3<f32>(0.260, 0.070, 0.150), k);
     skin = mix(skin, vec3<f32>(0.230, 0.040, 0.050), deep);
     skin *= (0.78 + 0.44 * g0) * (0.84 + 0.32 * g1) * (1.0 + 0.45 * (g2 - 0.5) * hand + 0.40 * (g3 - 0.5) * finger);
     // Pale where it is stretched over a fold, dark in the creases.
     skin *= 0.70 + 0.42 * crest;
+    // Shut, her lips are only one more fold, and in the shade of the others.
+    skin *= 1.0 - 0.62 * (1.0 - open) * smoothstep(2.5, -2.5, d);
     // Vessels under the skin, which run along her and branch.
     let turn = atan2(p.z, high + 0.4);
     let warp = vec2<f32>(turn * 2.6 + (g0 - 0.5) * 1.1, d * 0.34 + (g1 - 0.5) * 0.4);
@@ -249,13 +298,13 @@ fn gullet(p: vec3<f32>, n0: vec3<f32>, v: vec3<f32>, far: f32, t: f32, beats: f3
 
     // The night comes in between her lips; the lamps of the jetty are in it.
     let out = normalize(vec3<f32>(-1.0, 0.30, 0.0));
-    let night = exp(-max(d + 4.0, 0.0) / 6.0);
+    let night = exp(-max(d + 4.0, 0.0) / 6.0) * open;
     var c = skin * vec3<f32>(0.72, 0.74, 1.05) * night * (0.30 + 0.95 * max(dot(n, out), 0.0));
     c += skin * vec3<f32>(0.42, 0.36, 0.78) * 0.10;
     // Her heart, far down: on whatever looks that way, and through every fold that stands before it.
     let to = HEART_IS - p;
     let way = normalize(to);
-    let glow = (0.40 + 0.75 * beat) * mix(0.30, 1.0, smoothstep(-5.0, 9.0, d));
+    let glow = (0.40 + 0.75 * beat) * mix(0.30, 1.0, max(smoothstep(-5.0, 9.0, d), 0.6 * (1.0 - open)));
     let facing = dot(n, way);
     c += skin * vec3<f32>(1.00, 0.47, 0.25) * pow(max(facing * 0.6 + 0.4, 0.0), 1.6) * glow * 1.35;
     c += vec3<f32>(0.62, 0.115, 0.055) * (0.12 + 0.88 * crest) * pow(1.0 - abs(dot(n0, v)), 1.4) * glow * 0.34 * k;
@@ -264,6 +313,27 @@ fn gullet(p: vec3<f32>, n0: vec3<f32>, v: vec3<f32>, far: f32, t: f32, beats: f3
     let over = max(high + 0.85, 0.0);
     let threads = net(vec2<f32>(d * 1.9 - t * 0.35, p.z * 2.3 + high * 1.9), t * 0.7) * smoothstep(0.0, 1.6, abs(d)) + 0.25 * smoothstep(1.6, 0.0, abs(d));
     c += skin * vec3<f32>(0.60, 1.55, 1.75) * exp(-over * 1.5) * (0.30 + 0.60 * min(threads, 0.8)) * smoothstep(-7.0, -3.5, d);
+    // And it laps up her flanks: a film of it runs up them and back again, white where it turns. In the plane it stands
+    // still, as the water does.
+    let up = high + 0.84 + 0.42 * (1.0 - smoothstep(-7.0, -1.5, d));
+    let runs = smoothstep(0.1, 1.5, abs(d));
+    let side = select(5.0, 21.0, p.z > 0.0);
+    let far_up = noise2(vec2<f32>(d * 0.62 + side, 3.0));
+    let laps = noise2(vec2<f32>(d * 0.8 + side, 9.0 + t * 0.55)) - 0.5;
+    let rag = (g2 - 0.5) * 0.07 + (g1 - 0.5) * 0.20;
+    let reach = 0.03 + 0.52 * far_up * far_up + 0.20 * laps * runs + rag;
+    let film = smoothstep(0.03, -0.14, up - reach) * smoothstep(-0.25, 0.0, up) * smoothstep(13.0, 9.0, d) * (0.15 + 0.85 * open);
+    if (film > 0.0) {
+        // It runs back down in threads, and has the colour of the water it comes from.
+        let run = vec2<f32>(d * 3.4 + g1 * 1.6 + side, up * 1.5 + t * 0.35 * runs);
+        let runlets = 1.0 - abs(noise2(run) * 2.0 - 1.0);
+        let fine_ones = 1.0 - abs(noise2(run * vec2<f32>(2.7, 1.6) + 9.0) * 2.0 - 1.0);
+        c = mix(c, c * vec3<f32>(0.42, 0.78, 0.86) + vec3<f32>(0.010, 0.052, 0.056) * (0.45 + 1.1 * pow(runlets, 4.0) + 0.6 * pow(fine_ones, 6.0) * hand), film * 0.85);
+        // Where it turns there is a little foam, in lace and not all along.
+        let off = (up - reach + 0.05) / 0.055;
+        let lace = smoothstep(0.34, 0.80, g2 * 0.6 + noise3(p * 27.0) * 0.4) * smoothstep(0.42, 0.72, noise2(vec2<f32>(d * 0.7 + side, 40.0)));
+        c += vec3<f32>(0.10, 0.135, 0.155) * exp(-off * off) * lace * smoothstep(13.0, 4.0, far);
+    }
     // It is wet.
     let r = reflect(v, n);
     let r0 = reflect(v, normalize(n0 + swells * 0.30));
@@ -276,7 +346,7 @@ fn gullet(p: vec3<f32>, n0: vec3<f32>, v: vec3<f32>, far: f32, t: f32, beats: f3
 "#;
 
 /// Her mouth, in the room or in the ride. Uniform 0 = (seconds, how brightly her heart shines, how much of it there
-/// is), 1 = the middle of the plane, 2 = the way through it.
+/// is, how far she has shut it), 1 = the middle of the plane, 2 = the way through it.
 const MOUTH_WGSL: &str = r#"
 fn told(d: vec3<f32>) -> vec3<f32> {
     let on = model.custom[2].xyz;
@@ -286,8 +356,15 @@ fn told(d: vec3<f32>) -> vec3<f32> {
 fn vs_main(v: VertIn) -> VertOut {
     let on = model.custom[2].xyz;
     let aside = cross(on, vec3<f32>(0.0, 1.0, 0.0));
-    let at = model.custom[1].xyz + on * v.pos.x + vec3<f32>(0.0, v.pos.y, 0.0) + aside * v.pos.z;
-    let n = unpacked(v.normal_oct);
+    // Shut, it draws together into folds before the way out.
+    let shut = model.custom[0].w * smoothstep(-0.7, -4.2, v.pos.x);
+    let a = atan2(v.pos.z, v.pos.y + 0.55);
+    let y = mix(v.pos.y, -0.55 + 0.10 * sin(a * 3.0), shut);
+    let z = v.pos.z * (1.0 - shut);
+    let pleat = shut * (1.0 - shut) * 1.6 * (0.5 + 0.5 * sin(a * 11.0 + 1.7 * sin(a * 2.0)));
+    let at = model.custom[1].xyz + on * (v.pos.x + pleat) + vec3<f32>(0.0, y, 0.0) + aside * z;
+    var n = unpacked(v.normal_oct);
+    n = normalize(mix(n, vec3<f32>(1.0, 0.25 * cos(a * 11.0), 0.25 * sin(a * 11.0)) * sign(dot(n, vec3<f32>(0.0, -v.pos.y - 0.55, -v.pos.z)) + 1e-4), min(shut * 1.6, 0.92)));
     return shown(at, on * n.x + vec3<f32>(0.0, n.y, 0.0) + aside * n.z, v.uv);
 }
 @fragment
@@ -302,7 +379,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let torn = noise3(p * 1.7) * 0.6 + noise3(p * 5.0) * 0.4;
     let there = smoothstep(0.0, 1.0, clamp(in.uv.x * 1.5 - 0.5 * torn, 0.0, 1.0)) * how.z;
     if (there < 0.004) { discard; }
-    return vec4<f32>(gullet(p, n, v, far, how.x, how.y), there);
+    return vec4<f32>(gullet(p, n, v, far, how.x, how.y, 1.0 - how.w), there);
 }
 "#;
 

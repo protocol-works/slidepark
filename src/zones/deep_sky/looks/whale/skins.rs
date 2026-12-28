@@ -231,6 +231,68 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// Whether `p` would be in her: from outside whatever is seen down through her blowhole, and from in there all that is not
+/// seen out through it. There is no cloud in her.
+pub const INTO_WGSL: &str = r#"
+fn is_within(p: vec3<f32>) -> bool {
+    let mine = dot(scene.camera_pos.xyz - BLOWS.xyz, BLOWS_UP.xyz);
+    let its = dot(p - BLOWS.xyz, BLOWS_UP.xyz);
+    let at = mix(scene.camera_pos.xyz, p, clamp(mine / (mine - its), 0.0, 1.0)) - BLOWS.xyz;
+    let by = vec2<f32>(length(at.xy) / BLOWS.w, at.z / BLOWS_UP.w);
+    let through = dot(by, by) < 1.15;
+    // Whoever is under the level of the hole is in her only close by it: further off they are beside her.
+    let inside = distance(scene.camera_pos.xyz, BLOWS.xyz) < 5.0;
+    return select(inside && (its < 0.0 || !through), its < 0.0 && through, mine > 0.0);
+}
+"#;
+
+/// The great cloud on something that is not its top ([`Heavens::lay`](super::super::sky::Heavens::lay)). `uv` = how far from
+/// the middle of a hole in it, that is one wide. `BLOWS` = where that is, and half its length; `BLOWS_UP` = the way out of
+/// it, and half its width ([`INTO_WGSL`]).
+pub const LAID_WGSL: &str = r#"
+@vertex
+fn vs_main(v: VertIn) -> VertOut { return shown((model.world * vec4<f32>(v.pos, 1.0)).xyz, unpacked(v.normal_oct), v.uv); }
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    if (dot(in.uv, in.uv) < 1.18 || is_within(in.world_pos)) { discard; return vec4<f32>(0.0); }
+    // What it lies on gives it its broad shape; its grain is as fine as somebody sees who is right over it.
+    let p = in.world_pos.xz;
+    let grain = noise2(slanted(p) * 2.9) * 0.5 + noise2(p * 6.7 + 3.0) * 0.3 + noise2(slanted(p) * 15.0) * 0.2;
+    let turns = clamp(dot(normalize(in.world_normal), normalize(model.custom[1].xyz)) * 0.72 + 0.28, 0.0, 1.0);
+    return vec4<f32>(cloud_at(in.world_pos) * (0.50 + 0.62 * turns) * (0.80 + 0.40 * grain), 1.0);
+}
+"#;
+
+/// Before the end of [`GALAXY_WGSL`], for her abroad: whoever has just come out over her brow sees the cloud that lies on it, as
+/// much as `custom[4].z` tells, and her skin only once that has sunk. From there it is too smooth and too near to be anybody's. `HOLE_IS` = how far along her the
+/// blowhole is, and half its length and width in lengths of her and in turns: as long as
+/// that lies there one looks into it, and then it is dark in there.
+pub const BREATH_WGSL: &str = r#"var ends = 1.0;
+    if (far < 17.0) {
+        let deep = 0.6 * noise3(in.world_pos * 0.55 + vec3<f32>(0.0, 0.0, t * 0.05)) + 0.4 * noise3(in.world_pos * 1.7 - vec3<f32>(t * 0.07, 0.0, 0.0));
+        let low = smoothstep(0.9, -0.9, in.world_pos.y + 1.6 * (deep - 0.5));
+        let lies = smoothstep(17.0, 7.0, far) * low;
+        let fine = 0.6 * deep + 0.4 * noise3(in.world_pos * vec3<f32>(3.1, 6.0, 3.1));
+        let vapour = mix(vec3<f32>(0.085, 0.080, 0.155), vec3<f32>(0.36, 0.36, 0.45), clamp(0.25 + 0.45 * max(dot(n, MOON), 0.0) + 1.1 * (fine - 0.42), 0.0, 1.0));
+        c = mix(c, vapour, lies);
+        // And where it ends against the night it has no edge.
+        ends = mix(1.0, smoothstep(0.02, 0.34, facing + 0.20 * (deep - 0.5)), smoothstep(12.0, 5.0, far));
+    }
+    let hole = HOLE_IS;
+    let turned = in.uv.y / 0.75;
+    let down = length(vec2<f32>((p.z / LONG + 0.5 - hole.x) / hole.y, min(turned, 1.0 - turned) / hole.z));
+    let gapes = smoothstep(1.20, 1.05, down) * select(0.0, 1.0, in.uv.y < 0.7505 && in.uv.x < 1.5);
+    c = mix(c, vec3<f32>(0.045, 0.015, 0.032), gapes * 0.94);
+    let lies_there = model.custom[4].z;
+    let torn = 0.6 * noise3(in.world_pos * 0.8) + 0.4 * noise3(in.world_pos * 2.6);
+    let clouded = smoothstep(0.0, 0.5, lies_there * 1.5 - torn);
+    let brow = smoothstep(0.200, 0.180, p.z / LONG + 0.5 + 0.06 * (torn - 0.5));
+    ends *= 1.0 - brow * clouded * (1.0 - gapes);
+    ends *= 1.0 - smoothstep(1.25, 1.15, down) * lies_there;
+    // Through the hole one sees her throat, and nothing of her skin.
+    ends *= 1.0 - smoothstep(0.0, 0.3, lies_there) * select(0.0, 1.0, in.uv.x > 1.5 || is_within(in.world_pos));
+"#;
+
 /// The stars that fill her, points in the space within her that swim as she does. `pos` is a place in
 /// her, `normal.y` how warm, `uv` the corner times its size. Uniform 5.x = how bright.
 pub const STARS_WGSL: &str = r#"
