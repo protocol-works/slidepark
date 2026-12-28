@@ -1,7 +1,7 @@
 //! What the machine of a room does to it: things that move by themselves, walls that go out of the
 //! way and floors that carry whoever stands on them.
 
-use relic::physics::{PhysicsWorld, RigidBodyId};
+use relic::physics::{PhysicsShape, PhysicsWorld, RigidBodyId, collide_shapes};
 use relic::prelude::*;
 
 use super::super::{Drive, FilmSet, Year};
@@ -144,7 +144,7 @@ impl FilmState {
         let mut carried = Vec3::ZERO;
         for (index, (deck, to)) in self.decks.iter_mut().zip(self.acts.decks).enumerate() {
             let wanted = self.acts.gone & 1_u32.checked_shl(index as u32).unwrap_or(0) == 0;
-            let there = wanted && !(deck.gone && deck.meets(to, feet));
+            let there = wanted && !(deck.gone && deck.meets(to, feet, walkers));
             let by = to - deck.at;
             if there != deck.gone && (!there || by.length_squared() < 1e-12) {
                 continue;
@@ -214,12 +214,34 @@ impl DeckState {
         }
     }
 
-    /// Whether somebody at `feet` would be in it at `to`: who only touches it is not.
-    fn meets(&self, to: Vec3, feet: Vec3) -> bool {
+    /// Whether somebody at `feet` would be in it at `to`: who only touches it is not, nor who stands next to one that
+    /// hangs askew or is round.
+    fn meets(&self, to: Vec3, feet: Vec3, walkers: &PhysicsWorld) -> bool {
         const TOUCH: f32 = 0.01;
         let reach = Vec3::new(RADIUS, 0.0, RADIUS) - TOUCH;
         let (low, high) = (self.top.0 + to - reach, self.top.1 + to + reach);
-        (feet + Vec3::Y * HEIGHT).cmpgt(low).all() && feet.cmplt(high).all()
+        let near = (feet + Vec3::Y * HEIGHT).cmpgt(low).all() && feet.cmplt(high).all();
+        let Some(&(id, _, home)) = self.bodies.first().filter(|_| near) else {
+            return false;
+        };
+        walkers.body(id).is_some_and(|body| {
+            let own = PhysicsShape::capsule(RADIUS, HEIGHT * 0.5 - RADIUS);
+            let at = feet + Vec3::Y * HEIGHT * 0.5;
+            let (shape, there) = (&body.shape, home + to);
+            collide_shapes(
+                id,
+                &own,
+                at,
+                Quat::IDENTITY,
+                id,
+                shape,
+                there,
+                body.rotation,
+            )
+            .iter()
+            .flat_map(|touched| touched.points.as_slice())
+            .any(|point| point.penetration > TOUCH)
+        })
     }
 
     /// Whether somebody at `feet` stands on it.

@@ -70,7 +70,7 @@ struct Flight {
 const FLIGHTS: [Flight; FLYERS] = [
     Flight {
         from: Vec3::new(0.6, LEDGE + LIES, -1.5),
-        top: Vec3::new(1.0, 2.59, -3.3),
+        top: HANGS,
         to: AFLOAT,
         yaw: 2.33,
     },
@@ -116,13 +116,16 @@ const FLIGHTS: [Flight; FLYERS] = [
 /// before the wall it has come over. If the crown of the splash stands there, it lies on that ([`bed`]).
 pub const CARPET: usize = 0;
 pub const AFLOAT: Vec3 = Vec3::new(-1.75, 0.12, -1.95);
+/// Where it hangs over the deck. Whoever comes up with it may stand at any place on it: the towel, which is there again
+/// when it stops, begins past where they reach from its end.
+const HANGS: Vec3 = Vec3::new(1.31, 2.59, -2.96);
 /// When it is there. It is turned the same way all the time, as what bears people is.
 pub const DOWN: f32 = 15.0;
 /// The way it takes, from where it hangs: out through the gap in the rail and once round over the low side of
 /// the crown, always level, so that whoever stands on it on the way back does so in peace. Where the water
 /// stands high it does not come.
 const ROUND: [Vec3; 7] = [
-    Vec3::new(1.0, 2.59, -3.3),
+    HANGS,
     Vec3::new(-0.35, 2.74, -2.15),
     Vec3::new(-1.95, 2.95, -1.75),
     Vec3::new(-3.6, 3.0, -1.35),

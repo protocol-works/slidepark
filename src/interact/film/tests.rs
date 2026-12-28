@@ -8,6 +8,7 @@ use crate::interact::spec::{Gameplay, Item, Nature, Water};
 use crate::player::collision_world;
 
 mod falls;
+mod floors;
 mod years;
 
 const DT: f32 = 1.0 / 60.0;
@@ -273,23 +274,6 @@ fn a_cradle_keeps_a_thing_until_it_is_taken() {
     assert!(at(&rt, BALL).distance(Vec3::new(-4.0, 1.0, 0.0)) < 1e-3);
     assert!(rt.pick_up(BALL).is_some());
     assert!(rt.film.as_ref().is_some_and(|f| f.cradled(0).is_none()));
-}
-
-#[test]
-fn a_floor_that_moves_takes_along_who_stands_on_it() {
-    let (gameplay, mut walkers, told) = stage();
-    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-    let mut acts = Acts::default();
-    acts.decks[0] = Vec3::new(0.0, 0.3, 0.1);
-    told.borrow_mut().acts = Some(acts);
-    rt.roll(DT, &gameplay, None, 0, Story::default());
-    let on = Vec3::new(10.0, 0.5, 0.0);
-    assert_eq!(
-        rt.carry_walker(&gameplay, &mut walkers, on),
-        Vec3::new(0.0, 0.3, 0.1)
-    );
-    let beside = rt.carry_walker(&gameplay, &mut walkers, Vec3::new(3.0, 0.0, 0.0));
-    assert_eq!(beside, Vec3::ZERO);
 }
 
 #[test]

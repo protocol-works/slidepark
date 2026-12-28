@@ -24,6 +24,7 @@ use crate::zone::{Collider, Pose};
 use crate::zones::CUTTING;
 
 mod airbed;
+mod arrival;
 mod ladder;
 mod naive;
 mod open;
