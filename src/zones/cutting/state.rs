@@ -21,7 +21,7 @@ use super::take::{self, CLOTS, RIM, WIDE};
 use super::{gust, tower};
 use crate::interact::film::{Acts, Facts, Machine, Story, Year};
 use crate::interact::runtime::ToyState;
-use crate::player::Footing;
+use crate::player::{Footing, RADIUS};
 use crate::zones::guests::Manner;
 pub use bed::AIRBED;
 use bed::SAGS;
@@ -394,15 +394,23 @@ impl Cutting {
 
     /// What somebody at `feet` stands on of all that hangs there.
     fn stood_on(&self, feet: Vec3) -> Option<usize> {
-        // It is longer than it is wide, and out there one stands on it all the way to its ends.
         if self.aboard(feet) {
             return Some(FLYERS + gust::CARPET);
         }
         let over = |index: usize| {
             let (top, wide) = self.bears(index)?;
-            let apart = (feet - top).with_y(0.0).length();
+            let off = (feet - top).with_y(0.0);
             let high = (feet.y - (top.y - self.low(index))).abs();
-            (apart < wide + 0.26 && high < 0.07).then_some((index, apart))
+            // Most of what hangs up there is longer than it is wide, and one stands on it all the way to its ends.
+            let on = match index.checked_sub(FLYERS).and_then(gust::half) {
+                Some(half) => {
+                    let own = Quat::from_rotation_y(-gust::heading(index - FLYERS)) * off;
+                    let reach = half + Vec2::splat(RADIUS * 0.7);
+                    own.x.abs() < reach.x && own.z.abs() < reach.y
+                }
+                None => off.length() < wide + 0.26,
+            };
+            (on && high < 0.07).then_some((index, off.length()))
         };
         (0..PERCHES)
             .filter_map(over)

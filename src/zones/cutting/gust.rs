@@ -38,6 +38,16 @@ pub const CANVAS: Vec2 = Vec2::new(0.92, 0.50);
 /// How far out the canopy of the parasol goes, and how much lower its rim is than its crown.
 pub const CANOPY: (f32, f32) = (1.12, 0.36);
 
+/// Half the length and half the width of thing `index`, if it is longer than it is wide.
+pub const fn half(index: usize) -> Option<Vec2> {
+    match index {
+        TOWEL | RUG => Some(CLOTH),
+        CHAIR => Some(CANVAS),
+        TUBE | PARASOL => None,
+        _ => Some(BED),
+    }
+}
+
 /// How much lower the canopy is a share `v` of the way from its crown to its rim.
 pub fn droops(v: f32) -> f32 {
     CANOPY.1 * v.powf(1.9)
