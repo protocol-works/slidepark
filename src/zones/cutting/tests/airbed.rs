@@ -296,7 +296,7 @@ fn it_is_there_to_be_climbed_only_when_it_has_come_down() {
 
 /// Somebody on the airbed over the water, who has gone on to one of its ends or to neither. The wheel is wound as far
 /// as it goes, and it lies there all the same.
-fn on_it(end: f32) -> Game {
+pub(super) fn on_it(end: f32) -> Game {
     let mut game = game();
     let mut steps = vec![
         Step::WalkTo(Vec3::new(-1.9, 0.0, 14.5)),
@@ -323,12 +323,12 @@ fn on_it(end: f32) -> Game {
 }
 
 /// The way from the middle of thing `index` to one of its ends.
-fn along(index: usize) -> Vec3 {
+pub(super) fn along(index: usize) -> Vec3 {
     Quat::from_rotation_y(gust::heading(index)) * Vec3::X
 }
 
 /// Holds that the prompt says `words`, or that it does not.
-fn says(game: &Game, words: &str, there: bool) {
+pub(super) fn says(game: &Game, words: &str, there: bool) {
     let prompt = format!("{:?}", game.hud().prompt);
     assert_eq!(prompt.contains(words), there, "{words}: {prompt}");
 }
@@ -379,7 +379,7 @@ fn whoever_rides_it_up_is_told_each_step_from_the_deck_to_the_slide() {
     play(
         &mut game,
         vec![
-            Step::WalkTo(Vec3::new(2.4, LEDGE, -2.4)),
+            Step::WalkTo(Vec3::new(2.7, LEDGE, -3.4)),
             Step::LookAt(gust::flyer(0, gust::GUST).position),
             Step::Wait(0.2),
         ],

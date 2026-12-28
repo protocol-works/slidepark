@@ -10,7 +10,7 @@ use super::super::{gust, take};
 use super::{Cutting, FLYERS, Hold};
 use crate::interact::film::{Acts, Facts};
 use crate::interact::spec::Pose3;
-use crate::player::RADIUS;
+use crate::player::{RADIUS, STEP_HEIGHT};
 use crate::zone::yaw_towards;
 
 /// The toy it is for whoever stands next to it.
@@ -50,10 +50,15 @@ impl Cutting {
         t > gust::DOWN - LIES
     }
 
+    /// Whether it flies with somebody and has not come to a stop yet.
+    fn is_on_its_way(&self) -> bool {
+        self.hold == Hold::Flies && !self.stands(Bay::Deck)
+    }
+
     /// Whether `feet` stand on the airbed that the gust has carried out over the pool.
     pub(super) fn aboard(&self, feet: Vec3) -> bool {
         let off = self.off_bed(feet);
-        self.t(Bay::Deck) > gust::GUST + 0.02
+        (self.is_on_its_way() || self.t(Bay::Deck) > gust::GUST + 0.02)
             && Self::within(off, RADIUS * 0.7)
             && off.y.abs() < 0.07
     }
@@ -101,6 +106,16 @@ impl Cutting {
         })
     }
 
+    /// Whether it has come back to where it hangs round the shins of whoever stands on the deck there. It takes them up:
+    /// it bears nobody who is in the middle of it.
+    fn comes_round(&self, feet: Vec3) -> bool {
+        let off = self.off_bed(feet);
+        self.hold == Hold::Firm
+            && self.stands_at(Bay::Deck, gust::GUST)
+            && Self::within(off, 0.2)
+            && (-STEP_HEIGHT..-0.2).contains(&off.y)
+    }
+
     /// Takes whoever has reached out for the airbed onto it, and holds whoever is on it.
     pub(super) fn board(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         if !self.can_board() {
@@ -112,14 +127,27 @@ impl Cutting {
                 acts.note("late-breath", self.bed().position, 0.4, 0.9);
             }
         }
+        if let Some(feet) = self.feet.filter(|feet| self.comes_round(*feet)) {
+            self.hold = Hold::Boards(feet, 0.0);
+        }
         if let Hold::Boards(from, since) = self.hold {
             let since = since + dt;
-            // As far in as it takes to stand on it well.
+            // As far in as it takes to stand on it well, or straight up through it.
+            let through = from.y > LEDGE - 0.3;
+            let (most, over) = if through {
+                (gust::BED - EDGE, 0.0)
+            } else {
+                (Vec2::new(0.55, 0.15), OVER)
+            };
             let off = Self::turned().inverse() * (from - self.bed().position);
-            let own = Vec3::new(off.x.clamp(-0.55, 0.55), 0.0, off.z.clamp(-0.15, 0.15));
+            let own = Vec3::new(
+                off.x.clamp(-most.x, most.x),
+                0.0,
+                off.z.clamp(-most.y, most.y),
+            );
             let to = self.bed().position + Self::turned() * own;
             let k = ease(since, 0.0, CLIMBS);
-            let feet = from.lerp(to, k) + Vec3::Y * (OVER * (PI * k).sin());
+            let feet = from.lerp(to, k) + Vec3::Y * (over * (PI * k).sin());
             let yaw = yaw_towards(Vec3::ZERO, facts.look.with_y(0.0));
             acts.put = Some((feet, yaw, facts.look.y.clamp(-1.0, 1.0).asin()));
             self.hold = if since < CLIMBS {
@@ -152,8 +180,9 @@ impl Cutting {
                 past(off.z, gust::BED.y - EDGE.y, goes.z),
             )
         });
-        // Over the deck, where it has come from, anybody may get off it.
-        let out = out.filter(|_| self.t(Bay::Deck) > gust::GUST + 0.3);
+        // Over the deck, where it has come from, anybody may get off it, but not before the next step is there.
+        let flies = self.is_on_its_way() || self.t(Bay::Deck) > gust::GUST + 0.3;
+        let out = out.filter(|_| flies);
         let Some(out) = out else {
             self.pushes = 0.0;
             return;

@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   behind one, and what is too high says so.
 - The Cutting Room: whoever has turned on the ride up is told to look round for the yellow towel on arrival, and nobody
   is told so while the next step is in the picture.
+- The Cutting Room: the yellow towel bears whoever comes up with the airbed, wherever on it they stand or walk; an airbed
+  that comes back to whoever stands on the deck takes them up.
 - The Cutting Room: the line stays the task when one crosses the frame; what the goggles do there is said once.
 - The Cutting Room: the open slide takes whoever reaches out for it at once, and no longer holds its breath.
 - The Cutting Room: the lifeguard has sleeves and gloves, and no picture of the past stands in the frame or in the hall.
