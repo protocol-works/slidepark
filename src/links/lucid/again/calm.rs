@@ -12,7 +12,7 @@ use crate::links::meshkit::smooth;
 use crate::zones::deep_sky::looks::unseen;
 
 /// From how far before the end of the river to how far before it there is less and less of it, in metres.
-const GOES: (f32, f32) = (34.0, 10.0);
+const GOES: (f32, f32) = (64.0, 38.0);
 /// How far over the water it lies.
 const OVER: f32 = 0.015;
 /// The brightest that the picture of the evening knows.

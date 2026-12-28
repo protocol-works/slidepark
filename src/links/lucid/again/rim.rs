@@ -27,7 +27,7 @@ const BESIDE: [[f32; 2]; 3] = [[1.30, 0.74], [0.88, 1.45], [1.30, 0.55]];
 
 /// How far the rim has gone down into the still water at `s`.
 pub fn sinks(way: &Way, s: f32) -> f32 {
-    1.7 * smooth(way.stops.sea - 34.0, way.stops.sea - 6.0, s)
+    2.4 * smooth(way.stops.sea - 38.0, way.stops.sea - 8.0, s)
 }
 
 /// How large it is at `s`, as a share: it grows out of the lip of the tube.

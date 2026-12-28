@@ -124,8 +124,10 @@ pub fn reel(link: &str, at: f32, s: f32) -> Option<Reel> {
         }
         // Lap one again. The river falls silent, and at the end there is only the sea.
         "slide-terminus-last-door" => {
-            let mouth = ear::river()[0];
+            let [mouth, shore] = ear::river();
             let pale = ear::pale(s);
+            // It runs out into the sea a while before the light has quite gone over.
+            let runs = 1.0 - pale.max(ramp(shore - 70.0, shore, s));
             let out = ramp(mouth - 2.0, mouth + 4.0, s);
             let sea = pale > 0.6;
             Reel {
@@ -135,9 +137,9 @@ pub fn reel(link: &str, at: f32, s: f32) -> Option<Reel> {
                     () => "hillside",
                 },
                 air: 0.4 + 0.6 * out,
-                water: 0.8 - 0.68 * pale,
+                water: 0.12 + 0.68 * runs,
                 tube: 1.0 - 0.9 * out,
-                glass: 0.08 * ramp(mouth, mouth + 24.0, s) * (1.0 - pale),
+                glass: 0.08 * ramp(mouth, mouth + 24.0, s) * runs,
                 ..TUBE
             }
         }

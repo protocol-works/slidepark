@@ -20,8 +20,8 @@ const RISES: f32 = 1.2;
 const WITHIN: f32 = 1.5;
 /// How much light its white paint has of its own in the distance, against the sun: there it would be a dark one.
 const GLOWS: f32 = 0.12;
-/// From how near on, as a share, it throws a shadow.
-const SHADOW: f32 = 0.6;
+/// From how near on, as a share, it throws a shadow: some fifty metres away.
+const SHADOW: f32 = 0.87;
 /// How far from the door the shallows end, over how many metres, and how deep it is behind them.
 const SHALLOWS: f32 = 38.0;
 const SHELVES: f32 = 30.0;
