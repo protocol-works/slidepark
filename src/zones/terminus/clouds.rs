@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::plan::{MIDDLE, ROUND, THROUGH, arch, arrival};
+use super::plan::{END, MIDDLE, ROUND, STRIP, THROUGH, arch, arrival};
 use crate::sea::COMMON_WGSL;
 use crate::zones::cinema::hash;
 
@@ -74,7 +74,7 @@ fn homeward(way: vec3<f32>) -> vec3<f32> {
 fn home(at: vec3<f32>) -> vec3<f32> { return homeward(at - model.custom[5].xyz); }
 "#;
 
-/// Flat wisps that lap over the rim. The uniforms are those of the banks.
+/// Flat wisps that lap at the rim. The uniforms are those of the banks.
 const WISP_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
@@ -101,7 +101,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
         let aside = abs(dot(off, vec2<f32>(-rooms[n].w, rooms[n].z)));
         room = min(room, max(1.0 - smoothstep(-1.9, -0.6, deep), smoothstep(2.4, 3.6, aside)));
     }
-    let alpha = smoothstep(0.62 - 0.24 * smoothstep(0.02, 0.24, k), 0.92, wool) * thick * smoothstep(0.6, 3.5, far) * select(clear * room, 1.0, layer < 1.5 || layer > 3.5);
+    // Nor over the landing: what lies there would make glass of it.
+    let beside = smoothstep(0.1, 1.7, max(LANDING.x - in.world_pos.x, LANDING.y - in.world_pos.z));
+    // And they go over into the heaps the slides are lost in: they would draw a line across both.
+    var heaps = LOST;
+    var heap = 1.0;
+    for (var n = 0; n < 2; n++) { heap = min(heap, smoothstep(1.8, 4.6, distance(in.world_pos.xz, heaps[n]))); }
+    let alpha = smoothstep(0.62 - 0.24 * smoothstep(0.02, 0.24, k), 0.92, wool) * thick * smoothstep(0.6, 3.5, far) * heap * select(clear * room * beside, 1.0, layer < 1.5 || layer > 3.5);
     var color = vec3<f32>(0.030, 0.030, 0.072) * (0.5 + wool);
     let last = normalize(vec3<f32>(model.custom[0].x, 0.16, model.custom[0].z));
     let west = max(dot(-to_eye / max(far, 0.01), last), 0.0);
@@ -123,8 +129,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
 const WISPS: [(f32, f32, f32); 4] = [
     (-1.10, 0.0, 19.0),
     (-0.52, 0.0, 14.0),
-    (0.07, 1.9, 7.5),
-    (0.19, 1.1, 6.0),
+    // Outside of all that stands on the rim: a flat sheet would cut through the feet of it.
+    (0.07, -0.15, 9.5),
+    (0.19, -0.35, 7.5),
 ];
 
 /// How many heaps there are.
@@ -170,11 +177,17 @@ impl Clouds {
         })
         .join(", ");
         let arches = format!("const ARCHES = array<vec4<f32>, 3>({arches});");
-        let mut shader =
-            ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{slide}{arches}{WISP_WGSL}"))
-                .transparent()
-                .with_double_sided(true)
-                .with_depth_write(false);
+        let landing = format!("const LANDING = vec2<f32>({:.4}, {END:.4});", STRIP.0);
+        let lost = lost()
+            .map(|at| format!("vec2<f32>({:.4}, {:.4})", at.x, at.z))
+            .join(", ");
+        let lost = format!("const LOST = array<vec2<f32>, 2>({lost});");
+        let mut shader = ShaderMaterial::from_fragment(format!(
+            "{COMMON_WGSL}{slide}{arches}{landing}{lost}{WISP_WGSL}"
+        ))
+        .transparent()
+        .with_double_sided(true)
+        .with_depth_write(false);
         for (k, way) in THROUGH.into_iter().enumerate() {
             let at = arch(k) + way * 7.0 + Vec3::Y * 1.5;
             shader = shader.with_uniform(2 + k, [at.x, at.y, at.z, 0.0]);
@@ -255,6 +268,22 @@ fn heap(k: u32) -> (Vec3, f32) {
     (MIDDLE + way * out + Vec3::Y * low, radius)
 }
 
+/// Where the slides out through the arches go down into the cloud.
+fn lost() -> [Vec3; 2] {
+    super::arches::mouths().map(|(k, high)| {
+        let mouth = arch(k) + Vec3::Y * high;
+        (super::arches::course(mouth, THROUGH[k]).into_iter())
+            .find(|at| at.y < 0.2)
+            .unwrap_or(mouth)
+    })
+}
+
+/// The heaps they are lost in: flat wisps alone would cut them off along a line. There are three in each
+/// other, as one alone is thin enough to see a dark slide through.
+fn covers() -> impl Iterator<Item = (Vec3, f32)> {
+    (lost().into_iter()).flat_map(|at| [2.6, 2.9, 3.2].map(|large| (at.with_y(-1.3), large)))
+}
+
 /// How a heap is lumped: the balls it is made of, by where their middles are and how large they are, in
 /// radii of the heap.
 fn balls(k: u32) -> [(Vec3, f32); 34] {
@@ -317,7 +346,7 @@ fn wisps() -> MeshData {
     // Where the landing ends in the north the cloud has come up over it.
     const ALONG: u16 = 12;
     const ACROSS: u16 = 10;
-    for (n, (high, from)) in [(0.10, -7.4), (0.26, -8.3), (0.52, -9.4)]
+    for (n, (high, from)) in [(0.10, -9.0), (0.26, -9.4), (0.52, -10.2)]
         .into_iter()
         .enumerate()
     {
@@ -352,8 +381,9 @@ fn banks() -> MeshData {
     const RINGS: u16 = 18;
     const SIDES: u16 = 40;
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
-    for k in 0..HEAPS {
-        let (at, radius) = heap(k);
+    // The near ones come last, so that they are drawn over the others.
+    let all = (0..HEAPS).map(heap).chain(covers());
+    for (k, (at, radius)) in (0..).zip(all) {
         // Not over the rails, nor where the tram stands.
         if at.x + radius * 1.3 > -1.0 && at.length() < 60.0 {
             continue;
@@ -364,23 +394,26 @@ fn banks() -> MeshData {
             continue;
         }
         let balls = balls(k);
+        // What is under the top of the cloud nobody sees. The near ones over the slides go on straight down.
+        let skirt = if k < HEAPS { 0.0 } else { 0.45 };
         let place = |polar: f32, a: f32| {
+            let below = (polar - PI * 0.5).max(0.0);
+            let polar = polar - below;
             let way = Vec3::new(polar.sin() * a.cos(), polar.cos(), polar.sin() * a.sin());
             let rough = noise(way.x * 7.0 + k as f32 * 3.7, way.z * 7.0 + way.y * 3.0);
             let r = radius * (surface(&balls, way) + 0.05 * rough);
-            at + way * r * Vec3::new(1.2, 0.86, 1.2)
+            at + way * r * Vec3::new(1.2, 0.86, 1.2) - Vec3::Y * below * 7.0
         };
         let base = mesh.vertices.len() as u16;
         for ring in 0..=RINGS {
-            // What is under the top of the cloud nobody sees.
-            let polar = f32::from(ring) / f32::from(RINGS) * PI * 0.5;
+            let polar = f32::from(ring) / f32::from(RINGS) * (PI * 0.5 + skirt);
             for side in 0..=SIDES {
                 let a = f32::from(side % SIDES) / f32::from(SIDES) * TAU;
                 let p = place(polar, a);
                 let e = 0.05;
                 let round = place(polar.max(0.05), a + e) - place(polar.max(0.05), a - e);
                 let down = place(polar + e, a) - place(polar - e, a);
-                let out = (p - at).normalize_or(Vec3::Y);
+                let out = (p - at).with_y((p - at).y.max(0.0)).normalize_or(Vec3::Y);
                 let n = round.cross(down).normalize_or(out);
                 let n = if n.dot(out) < 0.0 { -n } else { n };
                 // The shader wants to know which way the middle is: that is where it is thick.
@@ -412,6 +445,19 @@ mod tests {
             let at = Vec3::from(vertex.pos);
             let off = (at - MIDDLE).with_y(0.0).length();
             assert!(off > ROUND + 0.1 || at.y < -0.6, "{at}");
+        }
+    }
+
+    #[test]
+    fn both_slides_out_through_the_arches_end_inside_a_heap() {
+        let mesh = banks();
+        for (at, large) in covers() {
+            let over = (mesh.vertices.iter())
+                .map(|vertex| Vec3::from(vertex.pos))
+                .filter(|p| (*p - at).with_y(0.0).length() < 0.4)
+                .map(|p| p.y)
+                .fold(f32::MIN, f32::max);
+            assert!(over > 0.2, "{at} {large}: {over}");
         }
     }
 }

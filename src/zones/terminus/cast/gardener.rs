@@ -3,40 +3,73 @@
 use relic::prelude::*;
 
 use super::super::plan;
-use super::super::state::{Leaf, Terminus};
+use super::super::state::{Leaf, POT, Terminus};
 use super::Cast;
 use crate::zones::guests::Act;
+
+/// Where `at` is for whoever stands on the wall: out of it is up.
+fn on(at: Vec3) -> Vec3 {
+    let off = at - plan::TOWER;
+    Vec3::new(off.x, -off.z, off.y)
+}
+
+impl Terminus {
+    /// How far the gardener is with what they do again and again.
+    fn beat(&self) -> f32 {
+        (self.time * 0.11).fract()
+    }
+
+    /// Whether the plant is on their lid no more.
+    fn robbed(&self) -> bool {
+        self.taken(POT) || self.hatch != Leaf::Shut
+    }
+
+    /// Whoever comes up is made room for, on the same side of the lid and never over it.
+    pub(in super::super) fn makes_room(&mut self) {
+        let stands = by_the_lid(self.robbed(), self.beat());
+        self.room = match self.feet.filter(|_| self.wall).map(on) {
+            Some(feet) if feet.distance(stands) < 1.25 => true,
+            Some(feet) => self.room && feet.distance(stands) < 1.7,
+            None => false,
+        };
+    }
+
+    /// The place the gardener keeps to now, as somebody on the wall has it.
+    fn keeps_to(&self) -> Vec3 {
+        if self.room {
+            ASIDE
+        } else {
+            by_the_lid(self.robbed(), self.beat())
+        }
+    }
+
+    /// Where the gardener is `high` over their feet.
+    pub(in super::super) fn gardener_at(&self, high: f32) -> Vec3 {
+        let stands = self.keeps_to();
+        let at = match self.feet.filter(|_| self.wall) {
+            Some(feet) => gives_way(stands, on(feet)),
+            None => stands,
+        };
+        plan::TOWER + Vec3::new(at.x, at.z, -high)
+    }
+}
 
 impl Cast {
     /// They pour, look, and step back to see whether it has grown. When somebody takes the plant they show
     /// them where it goes.
     pub(super) fn gardens(&mut self, dt: f32, now: &Terminus) {
-        let on = |at: Vec3| {
-            let off = at - plan::TOWER;
-            Vec3::new(off.x, -off.z, off.y)
-        };
         let hangs = now.hatch != Leaf::Shut;
         let pot = if hangs {
             on(super::super::third::holder(now.lid()))
         } else {
             on(super::super::props::pot().position)
         };
-        let beat = (now.time * 0.11).fract();
-        let taken = now.taken(super::super::state::POT) || hangs;
-        let mut stands = by_the_lid(taken, beat);
-        // Whoever comes up is made room for, on the same side of the lid and never over it.
+        let (beat, taken) = (now.beat(), now.robbed());
+        let stands = now.keeps_to();
         let feet = (now.feet).filter(|_| now.wall).map(on);
-        self.room = match feet {
-            Some(feet) if feet.distance(stands) < 1.25 => true,
-            Some(feet) => self.room && feet.distance(stands) < 1.7,
-            None => false,
-        };
-        if self.room {
-            stands = ASIDE;
-        }
         // Somebody who comes up is looked at for a moment.
         let near = now.wall && on(now.eye).distance(stands) < 2.6;
-        let pace = if self.room { 1.5 } else { 0.8 };
+        let pace = if now.room { 1.5 } else { 0.8 };
         self.gardener
             .go(stands, pace, crate::zone::yaw_towards(stands, pot));
         self.gardener.watch(Some(if near && beat > 0.62 {

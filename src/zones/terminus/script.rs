@@ -73,6 +73,8 @@ pub fn first() -> Vec<Step> {
         Step::Interact,
         Step::SwimTo(aside),
         Step::LookAt(hook + Vec3::Y * 2.2),
+        // It tugs first.
+        Step::Wait(1.6),
         Step::Shot("lifts"),
         Step::Wait(1.6),
         Step::SwimTo(mouth - THROUGH[0] * 6.4 - Vec3::Y * 1.2),

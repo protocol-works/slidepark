@@ -9,8 +9,9 @@ use super::state::{
 use super::{jelly, plan};
 use crate::interact::film::{Acts, Drive, Facts};
 
-/// The first part of it is a tug at the chain that comes to nothing.
-const TUGS: f32 = 0.16;
+/// The first seconds of it are two tugs at the chain that come to nothing: whoever has hung the ring there sees it pull
+/// before it goes up.
+const TUGS: f32 = 1.5;
 
 /// Seconds from one time the swell lifts the basket to the next, how long it takes, and how far it gets.
 const STIRS: (f32, f32, f32) = (4.7, 1.7, 0.034);
@@ -59,16 +60,16 @@ impl Terminus {
     /// lifts by a hand's breadth now and then, and falls back: one sees that it could.
     fn risen(&self) -> f32 {
         let t = match self.basket {
-            Leaf::Opens(t) => t / LIFTS,
+            Leaf::Opens(t) => t,
             Leaf::Shut => return self.stirs(),
             Leaf::Open => return 1.0,
         };
-        let tug = 0.05 * (t / TUGS * std::f32::consts::PI).sin();
         if t < TUGS {
+            let tug = 0.05 * (t / TUGS * std::f32::consts::TAU).sin().abs();
             // From wherever it was when the ring caught it.
             tug.max(self.stirs() * (1.0 - t / TUGS))
         } else {
-            ease((t - TUGS) / (1.0 - TUGS))
+            ease((t - TUGS) / (LIFTS - TUGS))
         }
     }
 
@@ -172,7 +173,13 @@ impl Terminus {
             self.basket = Leaf::Opens(0.0);
             self.by_ball = lifts == BALL;
             acts.drives.push((lifts, Drive::Away));
-            acts.cue("terminus-basket", plan::hook(), 0.8);
+            acts.cue("terminus-strain", plan::hook(), 0.9);
+        }
+        if let Leaf::Opens(t) = self.basket
+            && (TUGS..TUGS + dt).contains(&t)
+        {
+            // From where it opens: that makes somebody look up.
+            acts.cue("terminus-basket", plan::hinge(), 1.0);
         }
         self.basket.step(dt, LIFTS);
         if self.basket == Leaf::Open {

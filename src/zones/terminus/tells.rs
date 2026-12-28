@@ -4,8 +4,8 @@
 
 use relic::prelude::*;
 
-use super::plan;
 use super::state::{BALL, Leaf, POT, Pole, RING, SLABS, Terminus};
+use super::{lent, plan};
 use crate::interact::film::{Acts, Remark};
 
 /// Seconds without getting any further after which the line on the third visit says a little more.
@@ -61,6 +61,16 @@ impl Terminus {
             Pole::Bare => {}
         }
         let sea = self.beside;
+        if let Leaf::Opens(_) = self.basket {
+            return (
+                "Up it goes, and the basket with it",
+                [
+                    "It pulls at the chain.",
+                    "The chain lifts the basket off the whale's slide.",
+                    "Look up at the whale's slide, and wait until the basket is out of the way.",
+                ],
+            );
+        }
         if self.basket.is_open() {
             return if sea {
                 (
@@ -284,7 +294,11 @@ impl Terminus {
     fn wall(&self) -> Says {
         if self.hatch.is_open() {
             return (
-                "The lid is open, up there",
+                if self.wall {
+                    "The lid is open"
+                } else {
+                    "The lid is open, up there"
+                },
                 [
                     "For somebody on the wall it is a hole in the floor.",
                     "It is where the plant was.",
@@ -445,19 +459,50 @@ impl Terminus {
             // One stands under it and looks up, too.
             say("film", says, plan::exits()[1].mouth, 1.0, 4.4);
         }
+        let (lip, ahead) = super::shut::hinge();
+        let lid = lip - Vec3::Y + ahead * 0.1;
         if first {
-            let (lip, ahead) = super::shut::hinge();
-            let lid = lip - Vec3::Y + ahead * 0.1;
             say("lid", "One only gets out here. Later.", lid, 0.95, 2.4);
         }
         if self.lit > 2 && !first && !self.clock.done() {
-            let iris = plan::exits()[3].mouth;
+            let [_, _, bowl, iris] = plan::exits().map(|exit| exit.mouth);
             let says = match self.clock.answered() {
-                0 => "It is shut, and listening.",
+                0 => "It is shut, and listens to what goes on behind you.",
                 1 => "One third of it is open. It is still listening.",
                 _ => "Two thirds of it are open. It is still listening.",
             };
-            say("clock", says, iris, 1.0, 3.6);
+            // The whole of its face from the foot of its steps, but only the hole for whoever stands beside that.
+            let wide = if self.eye.distance(iris) > 3.5 {
+                1.7
+            } else {
+                1.0
+            };
+            say("clock", says, iris, wide, 5.5);
+            // It shines like a bell, and one looks up at it from anywhere on the setts.
+            say(
+                "tower",
+                "Last night's slide. The tram has the bell.",
+                bowl,
+                1.1,
+                14.0,
+            );
+        }
+        if self.lit > 2 && !first && self.capped.is_some() {
+            say(
+                "lid",
+                "You came in by this one. The way on is the clock.",
+                lid,
+                0.95,
+                5.0,
+            );
+        }
+        if self.lit == 1 && !SLABS.iter().any(|slab| self.held[*slab]) {
+            for (gap, glow) in lent::gaps().into_iter().zip(super::ghosts::glows(self)) {
+                if glow > 0.0 {
+                    let says = "A step is missing here. There are others about the place.";
+                    say("gap", says, gap, 0.7, 6.0);
+                }
+            }
         }
         let step = SLABS.iter().any(|slab| self.held[*slab]);
         if first && step {

@@ -112,6 +112,8 @@ fn the_rope_is_offered_from_afar_and_brings_the_pole_down_before_ones_eyes() {
         Vec3::new(-3.45, 0.0, 4.8),
         Vec3::new(-3.5, 0.0, 5.9),
         Vec3::new(-2.6, 0.0, 5.3),
+        // Where the first who looked for it stood.
+        Vec3::new(-4.23, 0.0, 4.36),
     ] {
         let mut night = Night::new(0);
         night.walk([

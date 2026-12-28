@@ -401,6 +401,9 @@ impl Play {
         }
         let (made, said) =
             (runtime.film.as_ref()).map_or((0, None), |film| (film.acts.steps, film.acts.toast));
+        if let Some(old) = (runtime.film.as_ref()).and_then(|film| film.acts.unsays) {
+            self.hud.drop_toast(old);
+        }
         if let Some(said) = said {
             self.hud.push_toast(said);
         }

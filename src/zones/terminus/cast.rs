@@ -32,8 +32,6 @@ pub struct Cast {
     lies: NodeId,
     wall: Holiday,
     gardener: Casual,
-    /// Whether they have stepped aside for somebody.
-    room: bool,
     /// Those overhead.
     over: Holiday,
     double: Casual,
@@ -105,7 +103,6 @@ impl Cast {
             lies,
             wall,
             gardener: Casual::on_foot(Vec3::new(-0.75, 0.0, plan::HATCH - 1.35), 0.0),
-            room: false,
             over,
             double: Casual::on_foot(plan::arrival().position, 0.0).ringed(true),
             still: 0.0,

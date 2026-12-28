@@ -36,7 +36,7 @@ fn answered(lit: u8, set: impl FnOnce(&mut Terminus)) -> Vec<(&'static str, &'st
 #[test]
 fn every_state_of_the_first_night_has_its_hints() {
     type Set = fn(&mut Terminus);
-    let rows: [(Set, &str, &str); 9] = [
+    let rows: [(Set, &str, &str); 10] = [
         (|t| t.pole = Pole::Up, "The tram has caught", "press E"),
         (
             |t| t.pole = Pole::Falls(1.0),
@@ -57,7 +57,12 @@ fn every_state_of_the_first_night_has_its_hints() {
             "Swim to that hook",
         ),
         (
-            |t| t.basket = Leaf::Opens(0.5),
+            |t| (t.basket, t.beside) = (Leaf::Opens(0.5), true),
+            "Up it goes, and the basket",
+            "Look up",
+        ),
+        (
+            |t| t.basket = Leaf::Open,
             "The whale's slide is open, up there",
             "Press V",
         ),

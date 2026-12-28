@@ -2,7 +2,7 @@
 
 use relic::prelude::*;
 
-use super::super::lent::gaps;
+use super::super::lent::{FILLS, gaps};
 use super::super::state::{BALL, RING, SLABS};
 use super::super::{plan, script};
 use super::naive::{filled, leaves, split, takes};
@@ -55,7 +55,7 @@ fn a_step_goes_into_its_gap_from_anywhere_near() {
             Step::Wait(0.3),
         ]);
         let prompt = night.0.hud().prompt.expect("something is offered");
-        assert_eq!((prompt.verb, prompt.object), ("Set", "step"), "{off}");
+        assert_eq!((prompt.verb, prompt.object), (FILLS, "step"), "{off}");
         night.walk([lets_go, Step::Wait(1.2)]);
         assert!(filled(&night, SLABS[1]), "{off}: {}", night.says());
         // And nobody takes it out again.
@@ -243,7 +243,7 @@ fn a_ball_lifts_the_basket_as_well() {
         Step::SwimTo(hook - plan::THROUGH[0] * 1.5),
         Step::LookAt(hook),
         Step::Interact,
-        Step::Wait(5.0),
+        Step::Wait(6.5),
     ]);
     assert_eq!(night.done(), before + 1, "{}", night.says());
     assert!(night.0.item_at(RING).is_some(), "the ring is at its post");

@@ -76,12 +76,12 @@ pub const VOICES: &[Voice] = &[
     .spaced(1.5),
     voice(
         "terminus-basket",
-        6.0,
+        8.0,
         &[
             t(0.0, BarrierCreak, Used, 0.6).at_rate(1.1),
             t(0.6, HoistChain, Used, 0.35).at_rate(0.7),
             t(1.9, BarrierCreak, Used, 0.7).at_rate(0.6),
-            t(3.6, ImpactMetal, Used, 0.23).at_rate(0.6),
+            t(3.8, ImpactMetal, Used, 0.23).at_rate(0.6),
         ],
     ),
     // A step comes off the ground, and one finds its place.

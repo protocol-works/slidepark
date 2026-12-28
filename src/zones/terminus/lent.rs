@@ -22,6 +22,8 @@ const RESTS: f32 = 0.6;
 const LEVEL: f32 = 0.985;
 /// How far from what it leans on a step is laid down.
 const ASIDE: f32 = 0.65;
+/// What the key does with a step in the hand that a gap would take: the gap that is lit, wherever the reticle is.
+pub const FILLS: &str = "Fill lit gap with";
 /// Where a floor is that is not there.
 const GONE: Vec3 = Vec3::new(0.0, -40.0, 0.0);
 

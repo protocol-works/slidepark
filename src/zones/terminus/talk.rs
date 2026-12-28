@@ -4,7 +4,7 @@
 use relic::prelude::*;
 
 use super::people::{PALMS, Part, Role, roles};
-use super::plan::{self, HATCH, TOWER};
+use super::plan;
 use super::state::{BALL, Leaf, POT, Pole, Terminus};
 use crate::interact::film::{Acts, Remark};
 
@@ -15,8 +15,8 @@ const ROUND: f32 = 0.42;
 const REACH: f32 = 3.4;
 /// Whoever holds a hand up is asked about from further off.
 const CALLS: f32 = 8.0;
-/// The same for the one on the wall of the tower, whom one sees from down on the setts.
-const GARDENER: (Vec3, f32, f32) = (Vec3::new(-1.2, HATCH - 0.8, -1.0), 0.8, 13.0);
+/// The same for the one on the wall of the tower, whom one sees from down on the setts: how far round and from how far off.
+const GARDENER: (f32, f32) = (0.6, 13.0);
 
 impl Terminus {
     /// Says something about everybody who is there.
@@ -49,11 +49,11 @@ impl Terminus {
             });
         }
         if self.lit == 2 {
-            let (at, radius, reach) = GARDENER;
+            let (radius, reach) = if self.wall { (ROUND, REACH) } else { GARDENER };
             acts.remarks.push(Remark {
                 of: "gardener",
                 says: self.gardener(),
-                at: TOWER + at,
+                at: self.gardener_at(CHEST),
                 radius,
                 reach,
             });
@@ -63,6 +63,8 @@ impl Terminus {
     fn gardener(&self) -> &'static str {
         if self.hatch != Leaf::Shut {
             "That was the lid. The plant is doing well"
+        } else if self.strains > 0.0 {
+            "Waits for you to step off the lid"
         } else if self.taken(POT) {
             "Points at the empty holder. That is where the pot goes"
         } else {

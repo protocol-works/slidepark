@@ -115,7 +115,7 @@ impl Terminus {
             }
         }
         self.gap = self.offers_gap(facts);
-        acts.sets = self.gap.map(|_| "Set");
+        acts.sets = self.gap.map(|_| super::lent::FILLS);
     }
 
     /// The ring and the ball are part of the place until somebody takes them: in the water they want to go

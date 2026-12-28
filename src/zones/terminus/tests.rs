@@ -3,6 +3,7 @@
 mod guests;
 mod later;
 mod naive;
+mod newcomers;
 mod players;
 
 use relic::prelude::*;
@@ -135,7 +136,7 @@ fn a_ring_turns_in_the_hand_with_the_goggles() {
         Step::LookAt(hook),
         Step::Wait(0.5),
         Step::Interact,
-        Step::Wait(5.0),
+        Step::Wait(6.5),
     ]);
     assert_eq!(night.done(), before + 1, "{}", night.0.hud().objective);
 }

@@ -597,6 +597,8 @@ pub struct Acts {
     pub told: Option<u8>,
     /// Something to say.
     pub toast: Option<&'static str>,
+    /// Something that was said and is not so any more: it goes at once.
+    pub unsays: Option<&'static str>,
     /// Whether the player has the diamond of the last lap now. It counts once, where they do not have it
     /// yet: the goggles come on with it.
     pub diamond: bool,
@@ -637,6 +639,7 @@ impl Acts {
         self.steps = 0;
         self.departs = None;
         self.toast = None;
+        self.unsays = None;
         self.sets = None;
         self.diamond = false;
         self.put = None;

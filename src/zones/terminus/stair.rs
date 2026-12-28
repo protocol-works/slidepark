@@ -38,6 +38,9 @@ pub const FILM: f32 = 0.01;
 /// Where a floor is that is not there.
 const GONE: Vec3 = Vec3::new(0.0, -40.0, 0.0);
 
+/// What is said when time is stopped for the first time, and no longer than it is.
+pub const STILL: &str = "Time stands still";
+
 /// The stair.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Stair {
@@ -229,7 +232,10 @@ impl Terminus {
         if stopped && self.since == 0.0 && !self.told[2] {
             // On the visit before the same key made water of the air.
             self.told[2] = true;
-            acts.toast = Some("Time stands still");
+            acts.toast = Some(STILL);
+        }
+        if !stopped && self.since == 0.0 {
+            acts.unsays = Some(STILL);
         }
         if stopped && self.since == 0.0 {
             // One hears by how much it was missed.
