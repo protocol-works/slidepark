@@ -304,6 +304,77 @@ mod tests {
         assert!(faces < 6_000_000, "{faces}");
     }
 
+    /// All of it, and what lets one ride through it: calls `sees` with the scene, where on the way one is and where that is.
+    fn ride(mut sees: impl FnMut(&mut Scene, usize, Vec3)) {
+        let mut assets = crate::assets::Assets::new().with_max_texels(Some(8));
+        let mut ctx = BuildCtx {
+            assets: &mut assets,
+            dir: "links",
+        };
+        let mut link = build(&mut ctx).expect("it stands");
+        let way = way();
+        let mut animate = link.animate.take().expect("it moves");
+        let rider = link.carriage.expect("somebody rides");
+        for s in 0..=way.stops.end as usize {
+            let at = way.rail.position(s as f32);
+            if let Some(t) = link.scene.transform_mut(rider) {
+                t.position = at;
+            }
+            animate(&mut link.scene, way.when(s as f32));
+            sees(&mut link.scene, s, at);
+        }
+    }
+
+    /// The sand before the last door is 12 cm under the water. From high up in the valley the two cannot be told apart, and
+    /// it flashed through the sea; low over the water its ripples went past so fast that they flickered. So there is none
+    /// until the water is as milky as when one comes into the room.
+    #[test]
+    fn nobody_sees_sand_who_is_carried_over_the_sea() {
+        let mut last = f32::INFINITY;
+        let milky = crate::zones::clarity(0.0);
+        ride(|scene, s, _| {
+            let sand = find(scene, "shallows")[0];
+            let there = scene.graph().world_visible(sand);
+            let sea = find(scene, "again-sea")[0];
+            let now = scene.water_mut(sea).expect("it is water").surface.clarity;
+            assert!(now <= last);
+            assert!(!there || (now - milky).abs() < 1e-4, "at {s} m: {now}");
+            last = now;
+        });
+        assert!((last - milky).abs() < 1e-4, "{last}");
+    }
+
+    /// What lets something through is drawn in the order in which the middles of it lie. If that of the ripples ever came
+    /// before that of a skin of the water, they would be under it from one picture to the next.
+    #[test]
+    fn the_ripples_are_always_on_top_of_the_water() {
+        let way = way();
+        let mut seen = 0;
+        ride(|scene, s, at| {
+            let wake = find(scene, "again-wake")[0];
+            if !scene.graph().world_visible(wake) {
+                return;
+            }
+            seen += 1;
+            let (_, on, _) = way.water(s as f32);
+            let ahead = |name: &str| {
+                let node = find(scene, name)[0];
+                let entry = (scene.meshes().iter()).find(|entry| entry.node == node);
+                let mesh = entry.expect("it is a mesh").geometry.to_mesh_data();
+                let place = scene.graph().world_matrix(node);
+                let on_it = (mesh.vertices.iter()).map(|v| place.transform_point3(v.pos.into()));
+                let (low, high) = on_it.fold((Vec3::MAX, Vec3::MIN), |(low, high), p| {
+                    (low.min(p), high.max(p))
+                });
+                (0.5 * (low + high) - at).dot(on)
+            };
+            let own = ahead("again-wake");
+            let skin = ahead("again-veil");
+            assert!(own < skin - 2.0, "at {s} m: {own} and {skin}");
+        });
+        assert!(seen > 40, "{seen}");
+    }
+
     /// What of it there is to draw at one moment and the next, in the picture or for the shadows in it.
     #[test]
     fn nothing_is_drawn_that_nobody_sees() {

@@ -30,11 +30,13 @@ use crate::zone::{
 };
 use crate::zones::OBSERVATORY;
 
-pub(crate) use afar::{Afar, dawn_there, landing, sun_from_there};
+pub(crate) use afar::{Afar, dawn_there, landing, sees_into, sun_from_there};
 use door::Threshold;
 use nest::Nest;
 use sea::SKY;
 use sea::Sea;
+#[cfg(test)]
+pub(crate) use sea::clarity;
 pub(crate) use sea::{DAWN_WGSL, DAY, LEAST, SUN, surface};
 pub use shut::Shut;
 use state::{HANDLE, LAY, LastDoor, OPEN, SWINGS};

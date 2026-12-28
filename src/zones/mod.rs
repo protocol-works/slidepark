@@ -18,8 +18,10 @@ mod hall;
 mod hotel;
 mod house;
 mod last_door;
+#[cfg(test)]
+pub(crate) use last_door::clarity;
 pub(crate) use last_door::{
-    Afar, DAWN_WGSL, DAY, LEAST, SUN, dawn_there, landing, sun_from_there, surface,
+    Afar, DAWN_WGSL, DAY, LEAST, SUN, dawn_there, landing, sees_into, sun_from_there, surface,
 };
 mod miniature;
 mod observatory;

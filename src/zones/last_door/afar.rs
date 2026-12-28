@@ -26,6 +26,15 @@ const SHADOW: f32 = 0.87;
 const SHALLOWS: f32 = 38.0;
 const SHELVES: f32 = 30.0;
 const DEEP: f32 = 4.5;
+/// Between how near and how near, as shares, the water turns milky, see [`sea::clarity`], and there is any sand only from
+/// then on: from high up in the valley there is no telling which of the two is on top, and low over the water its ripples
+/// go past so fast that they flicker.
+const MILKY: (f32, f32) = (0.62, 0.85);
+
+/// How far one sees into the water of the ride, so `near` the door.
+pub(crate) fn sees_into(near: f32) -> f32 {
+    sea::clarity(1.0 - smooth((near - MILKY.0) / (MILKY.1 - MILKY.0)))
+}
 
 /// Where the ride comes into the room: over open water.
 pub(crate) fn landing() -> Gap {
@@ -62,6 +71,7 @@ pub(crate) struct Afar {
     paint: Vec<NodeId>,
     casts: Vec<NodeId>,
     path: Path,
+    sand: NodeId,
 }
 
 impl Afar {
@@ -81,7 +91,7 @@ impl Afar {
         door.draw(scene, &still, 0.0);
         door.stand(scene, at);
         let sand = sea::sand(ctx, scene)?;
-        scene.add(
+        let sand = scene.add(
             Mesh::new(Geometry::custom(shallows()), sand)
                 .with_name("shallows")
                 .with_position(at.position + Vec3::Y * FLOOR)
@@ -101,12 +111,14 @@ impl Afar {
             paint,
             casts,
             path,
+            sand,
         })
     }
 
     /// Shows it to somebody who has come `near` it, `0.0..=1.0`: from afar nothing is lit by the light behind it.
     pub fn show(&self, scene: &mut Scene, near: f32, time: f32) {
         self.door.dim(scene, near);
+        scene.set_visible(self.sand, near >= MILKY.1);
         // From further away nobody sees its shadow.
         for node in &self.casts {
             if let Some(mut node) = scene.node_mut_by_id(*node) {

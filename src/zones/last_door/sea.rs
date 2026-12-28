@@ -155,6 +155,17 @@ fn between(dawn: f32, dark: f32, night: f32) -> f32 {
     dawn * (dark / dawn).powf(night)
 }
 
+/// How far one sees into the water, in metres, while one is carried over it, and once one stands in it. Low over the water
+/// the ripples of the sand would go past so fast that they flicker: there is none to be seen until one has come to rest.
+const CLEAR: (f32, f32) = (0.03, 0.8);
+/// In how many seconds it clears then.
+const CLEARS: f32 = 3.5;
+
+/// How far one sees into it when it has cleared by so much, `0.0..=1.0`.
+pub(crate) fn clarity(cleared: f32) -> f32 {
+    CLEAR.0 * (CLEAR.1 / CLEAR.0).powf(cleared.clamp(0.0, 1.0))
+}
+
 /// The water, but for what the sun does with its waves on the sand: see [`Sea::sparkle`].
 pub(crate) fn surface() -> WaterSurface {
     WaterSurface::lake()
@@ -169,7 +180,7 @@ pub(crate) fn surface() -> WaterSurface {
         // Any more, and what has straight edges is mirrored with teeth.
         .with_distortion(0.05)
         .with_colors_hex(0xe2_e4_dc, 0x7c_8a_8b)
-        .with_clarity(0.8)
+        .with_clarity(CLEAR.1)
         .with_shore_softness(0.03)
         .with_reflectivity(0.2)
         .with_roughness(0.02)
@@ -214,10 +225,11 @@ impl Sea {
         sea
     }
 
-    /// Draws the net of light on the sand, once somebody has stood here for `since` seconds. It comes slowly: on the ride
-    /// from which one glides in here there is none, as its waves cannot be the same there.
+    /// Lets the water clear and draws the net of light on the sand, once somebody has stood here for `since` seconds. Both
+    /// come slowly: on the ride from which one glides in here there is neither.
     pub fn sparkle(&self, scene: &mut Scene, since: f32) {
         if let Some(water) = scene.water_mut(self.water) {
+            water.surface.clarity = clarity(smooth(since / CLEARS));
             water.surface.caustics = LEAST + 0.06 * smooth(since / 3.0);
         }
     }

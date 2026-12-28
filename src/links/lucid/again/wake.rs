@@ -9,9 +9,11 @@ use super::sea::level;
 use super::sky::Sky;
 use crate::zones::deep_sky::looks::unseen;
 
-/// How wide the sheet is on which they are drawn, and from how far behind to how far ahead it reaches, in metres.
+/// How wide the sheet is on which they are drawn, and from how far behind to how far ahead it reaches, in metres. It is
+/// empty from [22 metres behind](WAKE_WGSL) on, but what lets something through is drawn in the order in which the middles
+/// of it lie, the furthest first: with its middle so far behind it is always the last of all that lies on the water.
 const WIDE: f32 = 18.0;
-const LONG: (f32, f32) = (22.0, 12.0);
+const LONG: (f32, f32) = (170.0, 12.0);
 /// How far over the water it lies: over the skin that takes the river over into the sea.
 const OVER: f32 = 0.04;
 
@@ -53,7 +55,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let sheet = smoothstep(9.0, 6.0, abs(x)) * smoothstep(-22.0, -13.0, z);
     // They come from where one is, and go on before one.
     let bow = smoothstep(-0.2, 0.9, after) * exp(-max(after, 0.0) / 3.0) * exp(-abs(x) / 5.5);
-    let crest = (0.088 + 0.005 * speed) * (1.0 + 0.8 * smoothstep(5.0, 1.5, length(off))) * bow * (0.45 + 1.0 * noise(on * 0.42 + 3.0)) * cos((after / long + 0.4 * time) * 6.2831853);
+    let crest = (0.064 + 0.0036 * speed) * (1.0 + 0.8 * smoothstep(5.0, 1.5, length(off))) * bow * (0.45 + 1.0 * noise(on * 0.42 + 3.0)) * cos((after / long + 0.4 * time) * 6.2831853);
     let leans = normalize(vec2<f32>(drawn * x / round, 1.0));
     // Behind one it is a while until it is still again.
     let behind = smoothstep(0.5, -1.5, z) * exp(z / 7.0) * (1.0 - smoothstep(0.5, 1.6 - 0.10 * z, abs(x)));
