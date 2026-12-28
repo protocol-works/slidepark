@@ -291,7 +291,9 @@ impl Waters {
                         .with_roughness(0.05)
                         .with_planar_reflection(true)
                         .with_resolution_scale(0.5)
-                        .with_max_draw_distance(42.0),
+                        .with_max_draw_distance(42.0)
+                        // All but still: the joints of the tiles under it flicker otherwise.
+                        .with_taa_reactivity(0.0),
                 ),
         );
         Self {

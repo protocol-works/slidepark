@@ -322,6 +322,8 @@ pub fn build(works: &mut Works<'_>) -> Set {
                     .with_cache_motion_threshold(0.01, 0.005)
                     .with_redraw_interval(2)
                     .with_caustics(0.22)
+                    // Seen from afar, its edges and what it mirrors flicker otherwise.
+                    .with_taa_reactivity(0.0)
                     .with_shoreline_foam(0.0),
             ),
     );

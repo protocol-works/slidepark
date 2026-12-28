@@ -187,6 +187,8 @@ pub(crate) fn surface() -> WaterSurface {
         .with_planar_reflection(true)
         .with_resolution_scale(0.85)
         .with_shoreline_foam(0.0)
+        // So calm that it is averaged like solid ground: or the door in it and the horizon flicker.
+        .with_taa_reactivity(0.0)
 }
 
 impl Sea {

@@ -36,6 +36,8 @@ fn surface(flow: f32) -> WaterSurface {
         .with_distortion(0.6)
         .with_shore_softness(0.05)
         .with_shoreline_foam(0.42)
+        // Its glitter and its rims flicker otherwise.
+        .with_taa_reactivity(0.0)
 }
 
 /// How far the water at `s` is under where it would be: the sea comes into the channel while there is still a rim on
