@@ -400,6 +400,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `21c272b` (up to PR #147): sunlight no longer leaks through thin walls in the tram
+  and the slides, the greenhouse is up to 5 % darker, and textures can stay on the graphics
+  card alone, which keeps the page within its memory in a browser.
 - Updated Relic to `ddbb412` (PR #115 Wave 7: mixed-precision `f16` PBR + adapter-masked
   `subgroups` scalarized light loop + automatic `CoatedSurface` specialization, opt-in
   `water-ripples` 2D shallow-water sim, opt-in `grass-blades`, and opt-in `lens-flare`):
