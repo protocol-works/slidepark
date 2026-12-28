@@ -8,15 +8,45 @@ use super::super::super::{HALF_W, TRACKS, tram};
 use super::super::queue::{CHILD, DANCER, DOORS};
 use super::super::{lost, stage};
 use super::*;
-use crate::interact::film::Remark;
+use crate::interact::film::{Hand, Remark};
+use crate::zones::guests::summer::Casual;
 
 /// The board with the main switch on it.
 const SWITCH: Vec3 = Vec3::new(HALF_W - 0.1, 1.3, BOARD_Z);
+/// How far from the middle of somebody the reticle is still on them and not on whoever is behind, in metres.
+const BODY: f32 = 0.22;
+
+/// Where on `guest` somebody at `eye` looks who looks along `look`, or what of them is closest to that: anywhere from
+/// the knees to the collar.
+fn looked_at(guest: &Casual, eye: Vec3, look: Vec3) -> Vec3 {
+    let (feet, head) = (guest.manner.feet(), guest.head());
+    let flat = look.with_y(0.0);
+    let far = (head - eye).dot(flat) / flat.length_squared().max(1e-4);
+    let at = head.with_y((eye.y + look.y * far).clamp(feet.y + 0.45, head.y));
+    let off = eye + look * (at - eye).dot(look).max(0.0) - at;
+    at + off.clamp_length_max(BODY)
+}
 
 impl Night {
     /// Whether `who` has something on or in the hand that is not theirs.
-    fn tries(&self, who: usize) -> bool {
+    pub(super) fn tries(&self, who: usize) -> bool {
         (self.heads.iter()).any(|head| matches!(head, Head::Tried { who: by, .. } | Head::Offered { who: by } if *by == who))
+    }
+
+    /// What there is to be said about `who`, who waits: what they miss, or that they miss nothing.
+    fn about(&self, who: usize) -> &'static str {
+        let has = |index: usize| matches!(self.heads[index], Head::Worn(_));
+        match who {
+            _ if self.tries(who) => "",
+            LISTENER if has(0) => "Hears nothing but the tune now",
+            LISTENER => "She has a Walkman, and no headphones",
+            LIFEGUARD if has(1) => "Sees everything now, and stays up there",
+            LIFEGUARD => "The sun is in his eyes, wherever those are",
+            CONDUCTOR if has(2) => "Complete, down to the cap",
+            CONDUCTOR => "He is feeling for a cap that is not there",
+            DANCER if self.music.plays() => "Has her music now, and needs nothing else",
+            _ => idles(who),
+        }
     }
 
     /// Answers for whoever looks at something that is empty, or shut, or in the wrong year.
@@ -37,8 +67,9 @@ impl Night {
                 say("lamp of No. 9", "Nothing on it yet. It is only 1988", lamp, 0.35, 2.5);
             }
         }
-        if facts.year == Year::Today && self.found(2, facts) == words::Found::AtHome && Self::in_hand(facts).is_none() && missing(2) {
-            say("mark of a cap", "No longer here. It hangs on the lamp of tram No. 9", lost::print() + Vec3::Y * 0.1, 0.17, 2.6);
+        if facts.year == Year::Today && self.found(2, facts) == words::Found::AtHome && missing(2) {
+            // The card there is too small to be read from where one stands.
+            say("mark of a cap", "No longer here. It hangs on the lamp of the green tram, No. 9", lost::print() + Vec3::Y * 0.1, 0.24, 3.2);
         }
         if summer && facts.holds(SHADES) && missing(1) && !self.in_reach(1, facts.eye) {
             let head = self.queue.all[LIFEGUARD].head();
@@ -57,11 +88,19 @@ impl Night {
                 say(called(who), why, self.queue.all[who].head() - Vec3::Y * 0.35, 0.45, 4.0);
             }
         }
-        if summer && !facts.items.iter().any(|item| item.is_held()) {
+        if summer && waits && Self::in_hand(facts).is_some() {
+            // Whoever something can be handed to is who the reticle is on, wherever they have stepped, and it says who.
+            for cradle in 0..HANDS {
+                let who = hands_of(cradle);
+                let at = looked_at(&self.queue.all[who], facts.eye, facts.look);
+                acts.hands.push(Hand { cradle, at, says: self.about(who) });
+            }
+        }
+        if summer && !ball && Self::in_hand(facts).is_none() {
             // Everybody who waits has something to be said about them, so that nobody is looked at for nothing.
             for who in (0..CAST).filter(|who| waits && self.queue.waits(*who) && !self.tries(*who)) {
                 if HEADS.iter().all(|(_, owner)| *owner != who) {
-                    let why = if self.plays_ball() { "Only plays. Nobody here is missing a ball" } else { idles(who) };
+                    let why = if self.plays_ball() { "Only plays. Nobody here is missing a ball" } else { self.about(who) };
                     say(called(who), why, self.queue.all[who].head() - Vec3::Y * 0.35, 0.40, 3.2);
                 }
             }
@@ -77,21 +116,13 @@ impl Night {
                         };
                         say(called(who), why, self.queue.all[who].head() - Vec3::Y * 0.2, 0.65, 3.2);
                     }
-                    Head::Missing if !self.tries(owner) => {
-                        let (why, reach) = match owner {
-                            LISTENER => ("She has a Walkman, and no headphones", 3.6),
-                            LIFEGUARD => ("The sun is in his eyes, wherever those are", 6.0),
-                            _ => ("He is feeling for a cap that is not there", 3.6),
-                        };
-                        say(called(owner), why, self.queue.all[owner].head() - Vec3::Y * 0.15, 0.45, reach);
+                    // To whoever comes with the board he says himself what he thinks of that.
+                    Head::Missing if !self.tries(owner) && !(owner == LIFEGUARD && facts.holds(SKY)) => {
+                        let reach = if owner == LIFEGUARD { 6.0 } else { 3.6 };
+                        say(called(owner), self.about(owner), self.queue.all[owner].head() - Vec3::Y * 0.15, 0.45, reach);
                     }
                     Head::Worn(_) if waits => {
-                        let why = match owner {
-                            LISTENER => "Hears nothing but the tune now",
-                            LIFEGUARD => "Sees everything now, and stays up there",
-                            _ => "Complete, down to the cap",
-                        };
-                        say(called(owner), why, self.queue.all[owner].head() - Vec3::Y * 0.15, 0.40, 3.6);
+                        say(called(owner), self.about(owner), self.queue.all[owner].head() - Vec3::Y * 0.15, 0.40, 3.6);
                     }
                     _ => {}
                 }
@@ -158,7 +189,7 @@ const fn idles(who: usize) -> &'static str {
         5 => "Smells of sun cream and chips",
         6 => "Complete, as far as anybody can tell",
         7 => "Would like to know who is pushing",
-        DANCER => "Waits for music. There is a radio at the back",
+        DANCER => "Would like the radio on, the one at the back",
         9 => "Has been down the big slide eleven times",
         12 => "Misses nothing but the last bus",
         CHILD => "Is not tired. Not tired at all",

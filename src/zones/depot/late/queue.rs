@@ -1,11 +1,14 @@
 //! The queue for the late tram: who stands in it, what they came in, and how they get in.
 
+mod aside;
+
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use relic::prelude::*;
 
 use super::super::{TRACKS, TRAM_Z, tram};
 use super::state::{LIFT, leave};
+use aside::{aside, round_them, taken};
 use crate::links::late::night;
 use crate::zones::guests::summer::aboard;
 pub use crate::zones::guests::summer::aboard::CAST;
@@ -69,15 +72,6 @@ const PACE: f32 = 1.35;
 const NEXT: f32 = 0.70;
 /// Nobody waits longer than this for the last of them, in seconds.
 const PATIENCE: f32 = 40.0;
-/// How close to somebody who walks the player has to be to be in the way, how far ahead they look for that, and
-/// how far to the side they pass.
-const IN_THE_WAY: (f32, f32, f32) = (0.50, 1.0, 0.62);
-
-/// How far from the player's feet somebody in the queue keeps theirs, in metres.
-const KEEPS: f32 = 0.62;
-/// How fast they step round them, in metres a second.
-const ROUND_THEM: f32 = 2.4;
-
 /// Who in the car of the ride `who` is.
 const fn rides(who: usize) -> usize {
     match who {
@@ -134,6 +128,11 @@ pub struct Queue {
     climbs: usize,
     let_in: bool,
     waited: f32,
+    /// From where the player looks, and which way, and whether they have something for somebody in the queue: not while
+    /// it is the conductor they want something from.
+    pub looks: Option<(Vec3, Vec3, bool)>,
+    /// Seconds he has been in the way of that.
+    looked: f32,
     /// Seconds since the gate was opened, if it was.
     boards: Option<f32>,
 }
@@ -238,6 +237,8 @@ impl Default for Queue {
             climbs: 0,
             let_in: false,
             waited: 0.0,
+            looks: None,
+            looked: 0.0,
             boards: None,
         }
     }
@@ -370,15 +371,16 @@ impl Queue {
     /// Lets the conductor walk round whoever is at `feet`, and wait if they stand where he wants to.
     fn conduct(&mut self, dt: f32, feet: Option<Vec3>) {
         if self.legs == 0 {
-            // As long as he waits he makes room as everybody does.
-            aside(&mut self.all[CONDUCTOR], BY_THE_QUEUE.0, feet, dt);
+            // As long as he waits he makes room as everybody does, only more of it.
+            let by = self.makes_room(feet, dt);
+            self.all[CONDUCTOR].slide(by);
             return;
         }
         let at = self.all[CONDUCTOR].manner.feet();
         let (to, yaw) = self.conducts();
         if self.legs > ROUND.len() && self.all[CONDUCTOR].there() && at.distance(to) < NEARLY {
             // Nor does anybody walk through him where he has got to.
-            aside(&mut self.all[CONDUCTOR], to, feet, dt);
+            self.all[CONDUCTOR].slide(aside(at, to, feet, 0.0, dt));
             return;
         }
         if self.legs <= ROUND.len() && taken(at, to, feet) {
@@ -430,7 +432,8 @@ impl Queue {
                         }
                     } else if !matches!(guest.manner.doing(), Act::Pat | Act::Offer(_)) {
                         // Whoever holds something out to somebody stays where they are.
-                        aside(guest, place(who).0, feet, dt);
+                        let at = guest.manner.feet();
+                        guest.slide(aside(at, place(who).0, feet, 0.0, dt));
                     }
                 }
                 Way::Walks(leg) => {
@@ -503,66 +506,4 @@ impl Queue {
             guest.step(dt, beat);
         }
     }
-}
-
-/// Whether the player, at `feet`, stands just where somebody at `at` wants to go, who has come close enough to
-/// see that.
-fn taken(at: Vec3, to: Vec3, feet: Option<Vec3>) -> bool {
-    feet.is_some_and(|feet| {
-        let off = |from: Vec3| (from - feet).with_y(0.0).length();
-        (feet.y - to.y).abs() < 1.0 && off(to) < 0.62 && off(at) < 0.85
-    })
-}
-
-/// Where somebody at `at` who wants to get to `to` goes first, if the player, at `feet`, is in the way: half a
-/// metre past them, on the side where there is more room.
-fn round_them(at: Vec3, to: Vec3, feet: Option<Vec3>) -> Option<Vec3> {
-    let (near, ahead, by) = IN_THE_WAY;
-    let feet = feet?;
-    let way = (to - at).with_y(0.0);
-    let on = way.normalize_or(Vec3::NEG_Z);
-    let off = (feet - at).with_y(0.0);
-    let along = off.dot(on);
-    if (feet.y - at.y).abs() > 1.0 || along < -0.1 || along > (way.length() + 0.25).min(ahead) {
-        return None;
-    }
-    let beside = off - on * along;
-    if beside.length() > near {
-        return None;
-    }
-    let left = Vec3::new(on.z, 0.0, -on.x);
-    let mut side = if beside.dot(left) > 0.0 { -left } else { left };
-    // Not into the side of the car, nor through its seats.
-    let wide = |at: Vec3| {
-        if at.y < 0.3 { at.x < 1.75 } else { (at.x - TRACKS[1]).abs() < 0.85 }
-    };
-    if !wide(feet + side * by) {
-        side = -side;
-    }
-    Some((feet + side * by + on * 0.25).with_y(at.y + (to.y - at.y) * 0.5 * f32::from(to.y > at.y + 0.1)))
-}
-
-/// Lets `guest`, whose place is `home`, make room for whoever is at `feet`: they step back from them, and round them to
-/// where they stood, so that nobody walks through them.
-fn aside(guest: &mut Casual, home: Vec3, feet: Option<Vec3>, dt: f32) {
-    let at = guest.manner.feet();
-    let soon = 1.0 - (-5.0 * dt).exp();
-    let straight = at + (home - at) * soon;
-    let Some(feet) = feet.filter(|feet| (feet.y - at.y).abs() < 1.0) else {
-        return guest.slide(straight);
-    };
-    let (from, goal) = ((at - feet).with_y(0.0), (home - feet).with_y(0.0));
-    let wide = KEEPS + 0.12;
-    // How close the way home leads past them.
-    let way = goal - from;
-    let along = (-from.dot(way) / way.length_squared().max(1e-6)).clamp(0.0, 1.0);
-    if (from + way * along).length() > wide {
-        return guest.slide(straight);
-    }
-    let side = from.normalize_or(goal.normalize_or(Vec3::NEG_X));
-    let turn = if goal.length() < 0.1 { 0.0 } else { side.cross(goal).y.atan2(side.dot(goal)) };
-    let most = ROUND_THEM * dt / wide;
-    let off = (from.length() + (wide - from.length()) * soon).max(KEEPS);
-    let side = Quat::from_rotation_y(turn.clamp(-most, most)) * side;
-    guest.slide((feet + side * off).with_y(at.y));
 }

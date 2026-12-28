@@ -154,6 +154,16 @@ pub(super) fn remark(runtime: &ZoneRuntime, gameplay: &Gameplay, target: Target)
     }
 }
 
+/// What there is to be said about whoever is at `target`, who takes what is in the hand.
+pub(super) fn about(runtime: &ZoneRuntime, target: Target) -> &'static str {
+    let Target::Cradle(index) = target else {
+        return "";
+    };
+    let film = runtime.film.as_ref();
+    film.and_then(|film| film.acts.hand(index))
+        .map_or("", |hand| hand.says)
+}
+
 impl Remark {
     /// It as a prompt, for something that cannot be used.
     pub(super) fn prompt(self) -> Prompt {
@@ -360,7 +370,10 @@ impl Play {
     ) -> bool {
         let near = world.zone(zone).and_then(|loaded| {
             let set = loaded.zone.gameplay.film.as_ref()?;
-            (set.cradles.iter()).position(|c| c.focus.distance(at) < c.radius + reach)
+            let acts = self.film(zone).map(|film| &film.acts);
+            let focus = |index| acts.and_then(|acts| acts.hand(index)).map(|hand| hand.at);
+            (set.cradles.iter().enumerate())
+                .position(|(k, c)| focus(k).unwrap_or(c.focus).distance(at) < c.radius + reach)
         });
         near.and_then(|index| self.vr_work(zone, world, Target::Cradle(index), held))
             .is_some_and(|done| done.holds == Some(None))

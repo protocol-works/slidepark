@@ -96,6 +96,18 @@ fn the_lifeguard_has_arms_to_his_gloves() {
     }
 }
 
+/// Nobody's ice cream floats, and nobody's glove hangs beside a short sleeve.
+#[test]
+fn what_is_held_has_a_hand_and_every_hand_an_arm() {
+    for (who, outfit) in aboard::OUTFITS.iter().enumerate() {
+        let long = outfit.sleeves.is_some() || matches!(outfit.top, Top::Blouson { .. } | Top::Uniform(_));
+        let hands = outfit.gloves.is_some() || matches!(outfit.top, Top::Uniform(_));
+        let in_hand = matches!(outfit.holds, Some((Held::Cone | Held::Ball | Held::Radio, _)));
+        assert!(!in_hand || hands, "{who} holds something with no hand");
+        assert_eq!(long, hands, "{who} has gloves without sleeves, or sleeves with nothing at their end");
+    }
+}
+
 fn shown(scene: &Scene, node: NodeId) -> bool {
     scene
         .graph()

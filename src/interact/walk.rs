@@ -504,6 +504,9 @@ impl Play {
                 ..Prompt::default()
             });
         }
+        if let Some(prompt) = self.hud.prompt.as_mut().filter(|prompt| prompt.available) {
+            prompt.reason = filming::about(runtime, self.target);
+        }
         if let Some(prompt) = &mut self.hud.prompt {
             prompt.object = gameplay.called(prompt.object, then);
             let comes_in = gameplay.film.as_ref().and_then(|film| film.lens);

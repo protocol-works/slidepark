@@ -43,7 +43,7 @@ pub struct PromptView {
     pub object: &'static str,
     /// Whether the action is possible now.
     pub available: bool,
-    /// Why not, when it is not.
+    /// Why not, when it is not; when it is, a line about whoever it is done to.
     pub reason: &'static str,
     /// The action needs the key held; a progress bar is shown.
     pub holds: bool,

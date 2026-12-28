@@ -490,6 +490,17 @@ pub struct Remark {
     pub reach: f32,
 }
 
+/// Where a [`Cradle`] is now that does not stay in its place: the hands of somebody who steps aside.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hand {
+    /// Which of [`FilmSet::cradles`].
+    pub cradle: usize,
+    /// Where it is, instead of [`Cradle::focus`].
+    pub at: Vec3,
+    /// What there is to be said about whose it is, below the prompt.
+    pub says: &'static str,
+}
+
 /// A car on its way out of a room, with the player in it: they stay where they stand in it and go on looking where they
 /// look, while the ride takes over from the room.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -574,6 +585,8 @@ pub struct Acts {
     pub bright: Option<&'static str>,
     /// Answers for whoever looks at things that play no part now.
     pub remarks: Vec<Remark>,
+    /// The cradles that have moved.
+    pub hands: Vec<Hand>,
     /// Patches of colour besides those of things and spots.
     pub leaks: Vec<Leak>,
     /// What happens to items.
@@ -632,6 +645,11 @@ pub struct Acts {
 }
 
 impl Acts {
+    /// Cradle `index`, if it is one that has moved.
+    pub fn hand(&self, index: usize) -> Option<&Hand> {
+        self.hands.iter().find(|hand| hand.cradle == index)
+    }
+
     /// Empties what lasts only a tick.
     fn turn_over(&mut self) {
         self.steps = 0;
@@ -651,6 +669,7 @@ impl Acts {
         self.unoffered = false;
         self.bright = None;
         self.remarks.clear();
+        self.hands.clear();
         self.leaks.clear();
         self.drives.clear();
         self.falls.clear();

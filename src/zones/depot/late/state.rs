@@ -405,6 +405,10 @@ impl Night {
             let lift = self.lift();
             // They see to where one stands in the car, however far that has gone.
             let feet = facts.feet.map(|feet| feet + Vec3::Z * self.gone());
+            // The conductor stands before nobody, but whoever has his cap, or gets something back from him, finds him there.
+            let held = Self::in_hand(facts);
+            let his = held.is_some_and(|index| HEADS[index].1 == CONDUCTOR) || self.tries(CONDUCTOR);
+            self.queue.looks = (feet.is_some() && !his).then_some((facts.eye, facts.look, held.is_some()));
             self.queue
                 .step(dt, self.music.beat(), feet, lift, self.drives());
             self.advance(dt, facts, acts);

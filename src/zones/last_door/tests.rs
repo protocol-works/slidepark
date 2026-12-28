@@ -474,3 +474,47 @@ fn whoever_walks_at_the_opening_gets_through() {
         assert!(go(DOOR + Vec3::new(off, FLOOR, 2.4), 0.0, false).is_none(), "{off}");
     }
 }
+
+/// Whoever opens it and holds the key to walk on from there gets through as soon as the room is to be seen, and is not
+/// held by anything in an open door. Until then the door moves nobody's eye by itself but gently, away from the leaf.
+#[test]
+fn whoever_walks_on_while_it_opens_is_not_held_in_the_open_door() {
+    use crate::input::Input;
+    use crate::player::{Player, collision_world};
+    use crate::zone::Pose;
+    let world = collision_world(&super::solids());
+    for off in [-0.3, 0.0, 0.3] {
+        for far in [0.8, 1.2, 1.8] {
+            let start = DOOR + Vec3::new(off, FLOOR, far);
+            // They have come there on their own feet, as close as the leaf lets them.
+            let away = start.with_z(DOOR.z + 2.6);
+            let mut walker = at_the_handle(away);
+            walker.walk(Vec3::ZERO, 0.1);
+            walker.walk(start - away, 1.01);
+            let mut player = Player::at(Pose::new(walker.feet, 0.0));
+            walker.done |= 1 << OPEN;
+            let (mut seen, from) = (0.0, walker.feet);
+            for tick in 0..1200 {
+                let was = player.feet;
+                let shut = walker.door.glare() > 0.0;
+                if !shut {
+                    seen += TICK;
+                    player.step(TICK, &Input { forward: 1.0, ..Input::default() }, &world);
+                }
+                walker.feet = player.feet;
+                walker.walk(Vec3::ZERO, TICK * 1.5);
+                player.feet = walker.feet;
+                let went = player.feet.distance(was);
+                // Out of the way of the leaf, no faster than one steps back, and never up or down.
+                assert!(!shut || went < TICK * 1.0, "{start}: moved {went} by the door at {tick}");
+                assert!(!shut || (player.feet - from).with_y(0.0).length() < 1.1, "{start}: {}", player.feet);
+                assert!(!shut || player.feet.y - from.y < 0.01, "{start}: lifted to {}", player.feet);
+                if walker.acts.onward {
+                    break;
+                }
+            }
+            assert!(walker.acts.onward, "{start}: stopped at {}", player.feet);
+            assert!(seen < 2.6, "{start}: held for {seen} s");
+        }
+    }
+}

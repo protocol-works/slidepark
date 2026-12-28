@@ -123,7 +123,8 @@ pub struct Prompt {
     /// `false` when the action is not possible yet; then [`Self::reason`] says why and the
     /// HUD should draw the prompt dimmed.
     pub available: bool,
-    /// Why the action is unavailable ("The valve has no handwheel"), or `""`.
+    /// Why the action is unavailable ("The valve has no handwheel"), or `""`. Where it is available, what there
+    /// is to be said about whoever it is done to.
     pub reason: &'static str,
     /// For actions that need the key held: progress `0.0..=1.0`. `0.0` otherwise.
     pub hold: f32,

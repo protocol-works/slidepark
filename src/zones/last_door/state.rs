@@ -78,10 +78,9 @@ const BESIDE: f32 = 0.1;
 const REACH: f32 = 8.0;
 /// How far out into the empty sea it gets harder to go on.
 const DEEPER: f32 = 18.0;
-/// How soon the light in the doorway goes, from when to when of the way the leaf swings, and from when on one can go
-/// through.
-const CLEARS: [f32; 2] = [0.10, 0.35];
-const FREE: f32 = 0.51;
+/// How soon the light in the doorway goes, from when to when of the way the leaf swings: by then that is past whoever
+/// waits before it, and one can go through.
+const CLEARS: [f32; 2] = [0.10, 0.51];
 /// Once it stands open whoever walks at it from in front is led into the middle of the opening, however far beside that
 /// they come: the lane they have is so narrow at the posts, and so much wider for every metre before them.
 const LANE: [f32; 3] = [0.06, 0.40, 0.8];
@@ -262,7 +261,7 @@ impl LastDoor {
 
     /// Whether one can go through: as soon as there is nothing but the room in the doorway.
     fn is_free(&self) -> bool {
-        matches!(self.stage, Stage::Opening(t, _) if t > SWINGS * FREE)
+        matches!(self.stage, Stage::Opening(t, _) if t > SWINGS * CLEARS[1])
     }
 
     /// How much of its light there is, `0.0..=1.0`: the other room is only there for who stands before the door. From
@@ -416,11 +415,11 @@ impl LastDoor {
     /// Leads whoever walks at the open door into the middle of it, no faster than they walk: otherwise the edge of the
     /// leaf or a post stops them dead, and it looks as if one could not go through.
     fn leads(&self, feet: Vec3) -> Vec3 {
-        let (Stage::Opening(t, _), Some(was)) = (self.stage, self.was) else {
+        let Some(was) = self.was else {
             return Vec3::ZERO;
         };
         let (from, went) = (was - DOOR, (feet - was).with_y(0.0));
-        if t < SWINGS || from.z <= 0.0 || went.z > -1e-5 {
+        if !self.is_free() || from.z <= 0.0 || went.z > -1e-5 {
             return Vec3::ZERO;
         }
         // Where they would get to in line with the door.
@@ -450,7 +449,8 @@ impl LastDoor {
         let before = self.before == Some(true);
         let swings = match self.stage {
             Stage::Tried(t, _) => self.waits() - t < SOON,
-            Stage::Opening(t, _) => t < SWINGS,
+            // Nobody is held back from a room they can see into.
+            Stage::Opening(..) => !self.is_free(),
             Stage::Worn | Stage::Laid(_) => false,
         };
         let mut off = from;

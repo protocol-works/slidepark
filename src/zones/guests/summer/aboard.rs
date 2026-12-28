@@ -15,7 +15,8 @@ const WHITE: u32 = 0xf2eee4;
 /// The gloves of the player's double, which go with the ring.
 pub const YELLOW: u32 = 0xf7d447;
 
-/// What each of them came in.
+/// What each of them came in. Whoever has a thing in a hand, or a hand to be held, has gloves, and whoever has gloves has
+/// sleeves down to them: nothing hangs in the air by itself. The others are clothes with nobody in them.
 pub const OUTFITS: [Outfit; CAST] = [
     Outfit::new(Top::Uniform(0x222d4a), Bottom::Trousers(0x222d4a)),
     Outfit::new(
@@ -34,6 +35,7 @@ pub const OUTFITS: [Outfit; CAST] = [
         },
         DENIM,
     )
+    .gloves(WHITE)
     .shoes(0xc8443a),
     Outfit::new(
         Top::Shirt {
@@ -42,6 +44,8 @@ pub const OUTFITS: [Outfit; CAST] = [
         },
         Bottom::Trousers(0xb09a72),
     )
+    .sleeves(0xe6dcc4)
+    .gloves(WHITE)
     .shoes(0x7a4a2c)
     .holds(Held::Cone, 0xf4ecd0),
     Outfit::new(Top::Print(0xb9dcea), Bottom::Trousers(0xc4b48e))
@@ -53,7 +57,8 @@ pub const OUTFITS: [Outfit; CAST] = [
             trim: 0xd24a92,
         },
         Bottom::Trousers(0x2aa4ac),
-    ),
+    )
+    .gloves(WHITE),
     Outfit::new(
         Top::Shirt {
             cloth: 0xf0dc86,
@@ -62,6 +67,7 @@ pub const OUTFITS: [Outfit; CAST] = [
         PALE,
     )
     .bands(0xf0a83c)
+    .sleeves(0xf0dc86)
     .gloves(YELLOW)
     .ring(0xf2c62e),
     Outfit::new(
@@ -71,12 +77,14 @@ pub const OUTFITS: [Outfit; CAST] = [
         },
         DENIM,
     )
+    .gloves(WHITE)
     .shoes(0x2f4a86),
     Outfit::new(Top::Print(0xffd9b8), Bottom::Shorts(0xe8e23c))
         // They are seen from below while she stands on her hands.
         .stockings(0xd8382e)
         .shoes(0xd8382e)
         .bands(0xee5a8c)
+        .sleeves(0x9fd8c8)
         .gloves(WHITE),
     Outfit::new(Top::Dress(0xfff6ee), Bottom::Nothing)
         // Nobody has legs to be seen: without stockings the shoes would walk by themselves.
@@ -91,6 +99,8 @@ pub const OUTFITS: [Outfit; CAST] = [
         Bottom::Shorts(0x2f6fb4),
     )
     .socks()
+    .sleeves(0x6cbcd6)
+    .gloves(WHITE)
     .shoes(0xd8483c)
     .holds(Held::Cone, 0xf08aa4),
     Outfit::new(
@@ -100,10 +110,14 @@ pub const OUTFITS: [Outfit; CAST] = [
         },
         PALE,
     )
+    .gloves(WHITE)
     .holds(Held::Radio, 0x2c2e33),
     Outfit::new(Top::Dress(0xffe08c), Bottom::Nothing)
         .stockings(0xe86a94)
-        .shoes(0xe86a94),
+        .shoes(0xe86a94)
+        // Somebody holds her hand.
+        .sleeves(0xf2c878)
+        .gloves(WHITE),
     Outfit::new(
         Top::Shirt {
             cloth: 0x9ad0a0,
@@ -112,6 +126,7 @@ pub const OUTFITS: [Outfit; CAST] = [
         Bottom::Trousers(0x6c7c8c),
     )
     .bands(WHITE)
+    .sleeves(0x9ad0a0)
     .gloves(WHITE)
     .shoes(0x4a3a30)
     .holds(Held::Ball, 0xe8588c),

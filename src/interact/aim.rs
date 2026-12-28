@@ -155,7 +155,8 @@ pub fn aim(
             let takes = carried.is_some_and(|held| cradle.takes(held));
             let ready = takes && cradle.year == film.year();
             if (ready || !cradle.wrong.is_empty()) && film.cradled(index).is_none() {
-                consider(Target::Cradle(index), cradle.focus, cradle.radius, arm);
+                let focus = film.acts.hand(index).map_or(cradle.focus, |hand| hand.at);
+                consider(Target::Cradle(index), focus, cradle.radius, arm);
             }
         }
         if let Some(held) = carried {
