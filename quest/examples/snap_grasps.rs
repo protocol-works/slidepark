@@ -1,8 +1,8 @@
 //! Headless studio snapshot generator for visually auditing and calibrating every [`GraspPose`]
-//! across all 8 Slidepark zones, the chest-holstered brass flashlight, and the seaside TV goggles.
+//! across all 12 Slidepark zones, the chest-holstered brass flashlight, and the seaside TV goggles.
 //!
 //! Renders 2 crisp studio angles per item (`Palm / Radial 3/4` + `Dorsal / Front 3/4`) with the
-//! sculpted right leather glove articulated at its exact `GraspPose` (`k = 1.0`), grouped into 5
+//! sculpted right leather glove articulated at its exact `GraspPose` (`k = 1.0`), grouped into 6
 //! contact-sheet PNGs under `out/vr-grasps/`.
 //!
 //! Usage:
@@ -24,7 +24,7 @@ use slidepark::render::{FrameView, Headless, write_png};
 use slidepark::world::{LoadOptions, World};
 use slidepark::zone::BuildResult;
 use slidepark::zones::ZONES;
-use slidepark_quest::hands::grasp::{flashlight_grasp_pose, grasp_pose_for};
+use slidepark_quest::hands::grasp::{flashlight_grasp_pose, grasp_pose_for, grasp_pose_of};
 use slidepark_quest::hands::{GrabButton, HandState, HandVisualBlend};
 use slidepark_quest::hud::UiFont;
 use slidepark_quest::toolbelt::Toolbelt;
@@ -37,7 +37,7 @@ const TILE_W: u32 = 340;
 const TILE_H: u32 = 290;
 const PAIR_W: u32 = TILE_W * 2;
 
-const SHEET_SPECS: [(&str, &[&str]); 5] = [
+const SHEET_SPECS: [(&str, &[&str]); 6] = [
     (
         "01_park.png",
         &[
@@ -108,6 +108,25 @@ const SHEET_SPECS: [(&str, &[&str]); 5] = [
             "water polo ball",
             "playball",
             "wheel of the sluice",
+        ],
+    ),
+    (
+        "06_film.png",
+        &[
+            "programme",
+            "small door",
+            "bouquet",
+            "plywood fish",
+            "moon",
+            "grand piano",
+            "coconut",
+            "fire bucket",
+            "cartwheel",
+            "reel",
+            "can of colour",
+            "empty can",
+            "jug",
+            "snow globe",
         ],
     ),
 ];
@@ -261,14 +280,14 @@ fn main() -> BuildResult<()> {
             if !seen.insert(item.name.to_owned()) {
                 continue;
             }
-            let grasp = grasp_pose_for(item.name).for_hand(XrHand::Right);
+            let grasp = grasp_pose_of(item).for_hand(XrHand::Right);
             let grip = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
             let held_pose = grasp.item_world_pose(XrHand::Right, grip, 1.0);
             for &part in &item.parts {
                 if then_only.contains(&part) {
                     continue;
                 }
-                scene.set_visible(part, true);
+                show_with_children(scene, part, true);
                 if let Some(t) = scene.transform_mut(part) {
                     t.position = held_pose.position;
                     t.rotation = held_pose.rotation;
@@ -287,7 +306,7 @@ fn main() -> BuildResult<()> {
             )?;
             rendered.insert(item.name.to_owned(), pair);
             for &part in &item.parts {
-                scene.set_visible(part, false);
+                show_with_children(scene, part, false);
             }
         }
     }
@@ -296,11 +315,20 @@ fn main() -> BuildResult<()> {
         write_sheet(&out_dir.join(sheet_name), names, &rendered)?;
     }
     println!(
-        "snap_grasps: rendered {} unique items across 5 sheets in {}",
+        "snap_grasps: rendered {} unique items across 6 sheets in {}",
         rendered.len(),
         out_dir.display()
     );
     Ok(())
+}
+
+/// Shows or hides `node` and all that hangs on it: some things are a group of meshes.
+fn show_with_children(scene: &mut Scene, node: NodeId, visible: bool) {
+    scene.set_visible(node, visible);
+    let children: Vec<NodeId> = scene.graph().children(node).collect();
+    for child in children {
+        show_with_children(scene, child, visible);
+    }
 }
 
 fn prepare_studio_scene(scene: &mut Scene) {

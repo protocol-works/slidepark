@@ -416,18 +416,26 @@ pub fn end_card() -> El {
         ))
 }
 
-/// The title card shown on arrival in `zone`, with so many `reels` of the film back.
-pub fn title_card((zone, chapter): (usize, Chapter), reels: u8) -> El {
-    let (number, name, line) = match (zone, chapter) {
+/// What the title card says on arrival in `zone`, with so many `reels` of the film back: the stop,
+/// the name and a line under it.
+pub fn title_words(
+    (zone, chapter): (usize, Chapter),
+    reels: u8,
+) -> (&'static str, &'static str, &'static str) {
+    match (zone, chapter) {
         (OBSERVATORY, Chapter::Astray) => WELCOME_BACK,
         (GREENHOUSE, Chapter::Home) => HOME,
-        _ => CARDS[zone.min(CARDS.len() - 1)],
-    };
-    let line = if zone == HOUSE {
-        MISSING[usize::from(reels).min(MISSING.len() - 1)]
-    } else {
-        line
-    };
+        _ => {
+            let (number, name, line) = CARDS[zone.min(CARDS.len() - 1)];
+            let missing = MISSING[usize::from(reels).min(MISSING.len() - 1)];
+            (number, name, if zone == HOUSE { missing } else { line })
+        }
+    }
+}
+
+/// The title card shown on arrival in `zone`, with so many `reels` of the film back.
+pub fn title_card((zone, chapter): (usize, Chapter), reels: u8) -> El {
+    let (number, name, line) = title_words((zone, chapter), reels);
     // The rooms under the hill have the stop's name pasted over their own.
     let name = text(name).font(sign(40.0, 560.0));
     let name = if (STOP_COUNT..HOUSE).contains(&zone) {

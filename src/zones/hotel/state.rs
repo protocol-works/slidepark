@@ -18,7 +18,7 @@ use super::fall::{End, Hit, Path, smooth};
 use super::plan::{self, ADRIFT, GALLERY, LEVERS, SAFE, TROLLEY, from_trunk};
 use super::scenes::Scenes;
 use crate::interact::bearer::{Bearer, Bearing};
-use crate::interact::film::{Acts, Facts, Leak, Machine, Story, Year};
+use crate::interact::film::{Acts, Facts, Leak, Machine, Story, Year, go_on};
 use crate::interact::spec::Pose3;
 
 /// The items.
@@ -440,6 +440,10 @@ impl Machine for Hotel {
             (self.sunk.x, self.sprung) = (PROUD, Some(60.0));
             (self.safe, self.comes) = (1.0, 1.0);
         }
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {

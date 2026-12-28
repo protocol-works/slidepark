@@ -127,6 +127,7 @@ fn raise(ctx: &mut BuildCtx<'_>) -> BuildResult<(Zone, Shared<Pier>)> {
     );
     zone.bake.probe_spacing = 1.6;
     zone.bake.probe_lit = loose;
+    zone.bake.film_lamps = cast::BAKED;
     zone.post = haze(look::base());
     zone.then_gain = 1.3;
     zone.film_contrast = 1.2;

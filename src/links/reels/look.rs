@@ -1,11 +1,11 @@
 //! What the shaders of these rides share. All of them work in the axes of the long straight
 //! ([`super::line`]), light what they draw themselves, and read their textures outside branches.
 
-use relic::core::FilmPatch;
 use relic::prelude::*;
 
 use super::line::Line;
 use crate::assets::{TexKind, register};
+use crate::film::{FilmPatch, Filmed};
 use crate::sea::COMMON_WGSL;
 use crate::zone::{BuildCtx, BuildResult};
 
@@ -78,15 +78,11 @@ pub(super) fn colours(scene: &mut Scene, line: &Line, x: f32) {
 pub(super) fn colours_at(scene: &mut Scene, at: Vec3, ends: f32) {
     let ends = ((ends - 1.0) / 8.0).clamp(0.0, 1.0);
     let ends = ends * ends * (3.0 - 2.0 * ends);
-    if let Some(film) = &mut scene.film {
-        film.patches[0] = if ends > 0.0 {
-            FilmPatch::new(at, 1.05)
-                .with_softness(0.75)
-                .with_strength(ends)
-        } else {
-            FilmPatch::NONE
-        };
-    }
+    // Without any strength it is none.
+    let round = FilmPatch::new(at, 1.05)
+        .with_softness(0.75)
+        .with_strength(ends);
+    scene.set_film_patches(&[round]);
 }
 
 /// Tells the shaders of `nodes` where the rider is.

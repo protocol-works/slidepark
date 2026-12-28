@@ -13,6 +13,7 @@ use rune::compose::{Compositor, Frame};
 use rune::{App, AppSpec, Cx, El, PointerKind, TouchEvent, Tx, el};
 
 use crate::app::shell::{self, Capture, Host, Screen, Shell, VIEWPORT_SLOT};
+use crate::film::Stock;
 use crate::game::{Game, Mode, Stage};
 use crate::hud;
 use crate::hud::model::Device;
@@ -421,13 +422,13 @@ pub fn on_focus(s: &mut Shell, focused: bool, tx: &mut Tx) {
 }
 
 /// The Rune app around `shell`, for the window and for headless capture alike.
-pub fn app(shell: Shell) -> App<Shell> {
+pub fn app(shell: Shell) -> BuildResult<App<Shell>> {
     let mut spec = AppSpec::without_init("slidepark", WINDOW_SIZE, view);
     spec.min_size = Some((640.0, 360.0));
     spec.fonts = &FONTS;
     spec.families = ("Inter Variable", "IBM Plex Mono");
     spec.poll = Some(shell::poll);
-    let relic = RelicCompositor::with_config(
+    let relic = Stock::load()?.compositor(
         RelicConfig::new()
             .features(relic::render::GPU_TIMING_FEATURES)
             .with_hdr_compact(true)
@@ -437,13 +438,13 @@ pub fn app(shell: Shell) -> App<Shell> {
             .on_prewarm(prewarm_scene)
             .on_frame(draw_scene),
     );
-    App::new(spec)
+    Ok(App::new(spec)
         .with_state(shell)
         .on_key_capture(shell::on_key_down)
         .on_key_up_capture(shell::on_key_up)
         .on_modifiers(shell::on_modifiers)
         .on_focus(on_focus)
-        .compositor(ParkCompositor::new(relic, |s: &Shell| !s.overlays.paused))
+        .compositor(ParkCompositor::new(relic, |s: &Shell| !s.overlays.paused)))
 }
 
 /// Opens the window and runs until it closes. `size` caps the pixels the scene renders at.
@@ -456,7 +457,7 @@ pub fn run(shell: Shell, vsync: bool, mute: bool) -> BuildResult<()> {
     let shell = shell
         .with_audio(audio)
         .with_pad(crate::app::pad::Pad::open());
-    app(shell)
+    app(shell)?
         .vsync(vsync)
         // Rune reads its own flags from the process arguments; slidepark's are already parsed.
         .args(Vec::new())

@@ -12,7 +12,7 @@ and Rune is pinned to the revision `relic-rune` uses, with Rune's own `[patch.cr
 
 ```mermaid
 flowchart LR
-    zones["src/zones<br/>four buildings, four rooms<br/>under the hill"]
+    zones["src/zones<br/>four buildings, four rooms<br/>under the hill, four of 1936"]
     links["src/links<br/>slides, tram, hillside"]
     world["world + bake<br/>load, light, join"]
     game["game<br/>player, interact, puzzle, title"]
@@ -31,11 +31,12 @@ flowchart LR
 
 | Part | Owns |
 | --- | --- |
-| `src/zone.rs`, `src/zones/` | The zone contract, the four buildings and the four rooms under the hill, each in its own file and asset folder ([guide](src/zones/README.md)) |
+| `src/zone.rs`, `src/zones/` | The zone contract, the four buildings, the four rooms under the hill and the four rooms of 1936, each in its own file and asset folder ([guide](src/zones/README.md)) |
 | `src/links/` | The rides: rails, the tube builder, the shared hillside, the seams where a ride meets a building ([guide](src/links/README.md)) |
 | `src/world.rs`, `src/bake.rs` | Loading: build every scene, bake or load its light, add the puzzle props, join the rides to the buildings |
 | `src/game.rs`, `src/player.rs`, `src/interact.rs`, `src/puzzle.rs`, `src/title.rs` | The game state and everything it steps |
 | `src/route.rs`, `src/goggles.rs` | Where each way out leads at this point of the story, and the then-and-now goggles |
+| `src/film.rs`, `src/film/` | The black-and-white film of 1936: its shader, and `film::Stock`, which makes every renderer that draws the park |
 | `src/sea.rs` | The sea that the rooms under the hill have for a sky |
 | `src/assets.rs`, `src/look.rs`, `src/render.rs` | Textures and materials, the shared post-processing look, the headless render path |
 | `src/hud_state.rs`, `src/hud/` | What the HUD shows, as plain data, and the Rune view that draws it |
@@ -98,9 +99,15 @@ falls into the greenhouse's pool, and from then on the goggles show 1936 (`Viewe
 1988. Here the goggles do change what is solid. A room of this lap has a `FilmSet` as data in its
 `Gameplay` and a `Machine` of its own (`interact/film.rs`, whose header has the rules); the shared state
 of the two years, which thing is in which, where the colour is and what it reaches, is in
-`interact/film/state.rs`. The grey itself is the engine's: every surface is graded where it is drawn,
-except in up to eight round patches of colour, so it needs no post-processing and works in a headset
-(`game/film.rs`). How hard the film is a zone says with `film_contrast`.
+`interact/film/state.rs`. The grey itself is a shader of the game's (`src/film/film.wgsl`), which the
+engine calls as a colour hook wherever it draws something: every surface is graded in its place,
+except in up to eight round patches of colour, so it needs no post-processing and works in a headset.
+`game/film.rs` gives a scene its film for the frame, with `film::Filmed::set_film`; how hard the film
+is a zone says with `film_contrast`. A renderer without the shader would show 1936 in colour and say
+nothing, so whatever draws the park is made by `film::Stock` (viewports, the bridge to Rune, the
+headset's renderer), and a test fails for one that is not. What post-processing adds is not graded:
+the shafts of light take the colour of their lamps, which a room makes white for the film, and the
+flares of the lens are off in it (`Goggles::film`).
 
 The last lap is `Route::Late`, which counts the constellations lit. When the last reel has been shown
 the picture closes, and `Game::lights_up` opens it again on the same house today, whose door leads to the

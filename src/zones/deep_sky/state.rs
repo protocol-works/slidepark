@@ -7,7 +7,7 @@
 use relic::prelude::*;
 
 use super::plan::{self, BEACH, Berth, PUFFS, SIZE};
-use crate::interact::film::{Acts, Facts, Machine, Story, Year};
+use crate::interact::film::{Acts, Facts, Machine, Story, Year, go_on};
 use crate::zones::whale::body;
 
 pub mod air;
@@ -73,7 +73,7 @@ pub fn lies(item: usize) -> Quat {
 }
 
 /// The state of the room.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Sky {
     /// Seconds since the room was new.
     pub time: f32,
@@ -274,6 +274,10 @@ impl Machine for Sky {
         if self.lit() == STARS {
             self.show = Show::Waits;
         }
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {

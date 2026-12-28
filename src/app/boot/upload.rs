@@ -4,7 +4,8 @@
 //! The park's textures come to three gigabytes, and a page has four for everything. A texture is
 //! on the GPU anyway before it is drawn, so its copy there is made the only one: the renderer
 //! keeps it for good, and the scene and the [`Builder`]'s caches let go of the pixels. A ride that is
-//! seen through an opening keeps its own: the film of it has a renderer of its own.
+//! seen through an opening keeps its own, and so does the room behind the last door: what films
+//! them there has a renderer of its own.
 //!
 //! Nothing can upload such a texture again, so losing the GPU device means loading the park again:
 //! [`Device`] tells.

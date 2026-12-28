@@ -66,6 +66,8 @@ impl Play {
         let solved = way.unwrap_or_else(|| self.session.can_ride(zone, &gameplay.puzzle))
             && bar.is_none()
             && !runtime.opening();
+        // Hands in VR are not these, but what they hold is what the player has to use.
+        let vr_hands = Self::vr_hands(self.vr_held, runtime);
         self.target = match self.hands {
             // A hand on a wheel stays on it: the head does not turn while it does.
             Hands::Using { what, .. } if wheel_of(gameplay, what).is_some() => what.into(),
@@ -75,7 +77,7 @@ impl Play {
                 &view,
                 gameplay,
                 runtime,
-                &self.hands,
+                vr_hands.as_ref().unwrap_or(&self.hands),
                 walkers,
                 exits,
                 leads,
@@ -391,11 +393,12 @@ impl Play {
         };
         let eyes = Some((walker, view.eye, view.dir));
         runtime.roll(dt, gameplay, eyes, puzzle.mask(), self.signals.story);
-        if (runtime.film.as_ref()).is_some_and(|film| film.acts.empties)
-            && let Some(item) = self.hands.item()
-        {
-            self.hands = Hands::Empty;
-            if let Some(state) = runtime.items.get_mut(item) {
+        if (runtime.film.as_ref()).is_some_and(|film| film.acts.empties) {
+            if self.hands.item().is_some() {
+                self.hands = Hands::Empty;
+            }
+            // Hands in VR hold what these know nothing of.
+            for state in runtime.items.iter_mut().filter(|state| state.is_held()) {
                 state.place = Place::Driven;
             }
         }
@@ -449,7 +452,8 @@ impl Play {
         let solved = puzzle.solved(&gameplay.puzzle);
         let patience = puzzle.patience(&gameplay.puzzle);
         let stuck = self.pondering.step(dt, zone, puzzle.count(), patience);
-        let carried = self.hands.item();
+        let hands = vr_hands.as_ref().unwrap_or(&self.hands);
+        let carried = hands.item();
         self.hud.phase = Phase::Playing;
         self.hud.zone_index = zone;
         self.hud.zone_name = if gameplay.display_name.is_empty() {
@@ -480,7 +484,7 @@ impl Play {
         self.hud.prompt = prompt(
             self.target,
             gameplay,
-            &self.hands,
+            hands,
             gives,
             (runtime.film.as_ref()).map_or(film::Year::Today, |film| film.year()),
             open,

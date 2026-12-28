@@ -20,6 +20,7 @@ use relic_xr::{XrActions, XrHand, XrPose};
 use slidepark::assets::Assets;
 use slidepark::files::Files;
 use slidepark::game::{Game, Stage};
+use slidepark::goggles::Viewer;
 use slidepark::world::World;
 
 use crate::hands::{HandState, HoverHint, SocketHint, ValveProgress, VrHands};
@@ -139,12 +140,19 @@ impl VrVisuals {
         walking: bool,
     ) {
         let stage = game.stage();
-        let goggles_bezel = walking && game.goggles_on();
+        // The goggles frame the summer of 1988. The film of 1936 has a look of its own, all grey, and the
+        // place next door has none.
+        let goggles_bezel = walking && game.hud().viewer == Viewer::Then;
         match stage {
             Stage::Zone(zone) => {
+                let covered = torch_is_covered(hands, toolbelt, zone, game);
                 let hovers = hands.hover_hints(zone, head_world.position, game);
                 let sockets = hands.socket_hints(zone, game);
                 let valve = hands.valve_progress(zone, game);
+                let uses = [XrHand::Left, XrHand::Right].map(|hand| {
+                    let (at, _) = (game.play()).vr_focus(zone, &game.world, hands.uses(hand)?)?;
+                    Some(at)
+                });
                 let (Some(nodes), Some(loaded)) = (
                     self.zones.get(zone).and_then(Option::as_ref),
                     game.world.zones.get_mut(zone).and_then(Option::as_mut),
@@ -164,6 +172,7 @@ impl VrVisuals {
                     nodes.ray_left,
                     &actions_world.left,
                     hands.state(XrHand::Left),
+                    uses[0],
                     walking,
                 );
                 nodes.hand_right.update(
@@ -178,9 +187,10 @@ impl VrVisuals {
                     nodes.ray_right,
                     &actions_world.right,
                     hands.state(XrHand::Right),
+                    uses[1],
                     walking,
                 );
-                nodes.torch.update(scene, toolbelt, walking);
+                nodes.torch.update(scene, toolbelt, walking && !covered);
                 update_teleport(scene, &nodes.arc_beads, nodes.arc_ring, teleport, walking);
                 update_hovers(
                     scene,
@@ -309,11 +319,18 @@ fn update_ray(
     ray_node: NodeId,
     ctrl: &relic_xr::XrControllerState,
     state: HandState,
+    uses: Option<Vec3>,
     walking: bool,
 ) {
     if walking {
-        match state {
-            HandState::HoverDistance { hit, .. } => {
+        // What is pointed at with something in the hand is shown like what could be picked up.
+        let hit = match state {
+            HandState::HoldingItem { .. } => uses,
+            HandState::HoverDistance { hit, .. } => Some(hit),
+            _ => None,
+        };
+        match (state, hit) {
+            (_, Some(hit)) => {
                 if let Some(aim) = ctrl.aim_pose.or(ctrl.grip_pose) {
                     let delta = hit - aim.position;
                     let len = delta.length();
@@ -328,9 +345,7 @@ fn update_ray(
                     }
                 }
             }
-            HandState::DistanceLock {
-                anchor, elapsed, ..
-            } => {
+            (HandState::DistanceLock { anchor, elapsed, .. }, _) => {
                 if let Some(grip) = ctrl.grip_pose.or(ctrl.aim_pose) {
                     let delta = anchor - grip.position;
                     let len = delta.length();
@@ -491,6 +506,21 @@ fn update_valve(
     }
 }
 
+/// Whether something large that is held in front of the chest is where the torch hangs, which would
+/// stick out of it.
+fn torch_is_covered(hands: &VrHands, toolbelt: &Toolbelt, zone: usize, game: &Game) -> bool {
+    [XrHand::Left, XrHand::Right].into_iter().any(|hand| {
+        let HandState::HoldingItem { item, .. } = hands.state(hand) else {
+            return false;
+        };
+        let size = (game.world.zone(zone))
+            .and_then(|loaded| loaded.zone.gameplay.items.get(item))
+            .map_or(0.0, |def| def.half.max_element());
+        (game.play().item_at(zone, item))
+            .is_some_and(|at| at.distance(toolbelt.pose().position) < size + 0.06)
+    })
+}
+
 fn update_vignette(
     scene: &mut Scene,
     node: NodeId,
@@ -521,7 +551,8 @@ fn update_vignette(
         m.color = if goggles_bezel && vignette < 0.32 {
             [0.012, 0.026, 0.030]
         } else {
-            [0.02, 0.025, 0.035]
+            // Darker than the darkest ride, or it is a pale ring there.
+            [0.002, 0.0025, 0.0035]
         };
         m.opacity = (effective * 0.68).clamp(0.0, 0.75);
     }

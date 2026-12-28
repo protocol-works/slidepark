@@ -366,6 +366,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
   (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
   synchronization for clean Horizon OS launches. See `quest/README.md`.
+- The last lap can be reached on the headset: `late=0..3` starts in it, the menu has a button for each of its five
+  rooms, the left `Y` button may be held down where that means something, and whoever is put somewhere else by a room
+  faces what they are to see there. How its rooms run there has not been measured yet.
+- The third lap on the headset: `zone=house|pier|hotel|miniature` and `reels=0..3` start in its rooms,
+  and its four rooms and seven slides are made lighter while they load, without a change to the flat
+  game: triangles go where nobody can see that they are missing, audiences and seats get coarser with
+  distance, and the lamps nearby burn while the others fade, so no lamp switches in sight. It is
+  played with the hands: raised to the brow a hand switches the goggles and takes along what it
+  holds, its other button gives colour or puts a thing where it belongs, and a thing held up over its
+  double changes places with it. The HUD counts the reels and says how each is done the first time,
+  and a room that was unloaded comes back as the player left it. Wheels, levers and buttons can be
+  worked from afar, so that everything is in reach for somebody who sits.
+- On the headset the lamps of 1936 are baked into a second light that takes the place of today's when
+  the goggles go on, with reflections of its own, so that hardly a lamp has to be worked out for
+  every pixel. That goes for the lamp over the model and for the picture house with its lamps down,
+  too, whose ceiling stays as dark as it is on the desktop. The park on the table keeps the shadows
+  of its buildings, tubes and trees, and rough walls in dark corners stay as smooth as the lamps
+  would show them.
 - First-person play through four buildings on a hillside at golden hour: the observatory, the
   flooded greenhouse, the cinema and the tram depot, joined by three waterslides and a tram back
   up to the observatory.
@@ -432,9 +450,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the ivy, kelp over a rib and a starfish on the stone, and an ordinary evening. Until then the slide
   to the cinema is chained off and dry, and the HUD says to put the goggles on, and with which key.
 - A third lap, "The Last Summer". On the evening the second lap ends with, a lens drops into the
-  greenhouse's pool and comes up in a red and white swim ring, which stays in the hand. In the goggles it shows the summer of 1936, when a film of this park was shot
-  half a century before there was one: black and white, grain and all, and full of polite people
-  without heads. The slide to the cinema opens, and three missing reels are to be brought back.
+  greenhouse's pool and comes up in a red and white swim ring, which stays in the hand. In the
+  goggles it shows the summer of 1936, when a film of this park was shot half a century before there
+  was one: black and white, grain and all, and full of polite people without heads. The slide to the
+  cinema opens, and three missing reels are to be brought back.
 - 1936 has rules of its own. What is held while the goggles are switched comes along. Whatever is from
   today keeps its colour there, and the colour leaks: a painted sea turns wet round a lifebuoy, a
   sandbag gets its weight, popcorn that hung in the air falls down. Colour can be given away, which
@@ -733,6 +752,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depot/hillside meshes plus Relic's mirror-pass culling (`with_reflect_in_mirrors(false)`) bring
   the greenhouse (<345 draws, <1.35M tris), depot (<336 draws, <705k tris) and outdoor slides
   (<330 draws, <1.04M tris) comfortably under the 400-draw and 1.5M-triangle budgets.
+- Updated Relic to `21c272b` (up to PR #147): sunlight no longer leaks through thin walls in the tram
+  and the slides, the greenhouse is up to 5 % darker, and textures can stay on the graphics
+  card alone, which keeps the page within its memory in a browser.
 - Updated Relic to `ddbb412` (PR #115 Wave 7: mixed-precision `f16` PBR + adapter-masked
   `subgroups` scalarized light loop + automatic `CoatedSurface` specialization, opt-in
   `water-ripples` 2D shallow-water sim, opt-in `grass-blades`, and opt-in `lens-flare`):
@@ -941,6 +963,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
   version was started for the first time. `--pace` now times the frames after every such change one by one, and
   says how much of the slowest was the game's own work.
+- On the headset two hands on one wheel or lever work together instead of undoing each other's turn, a
+  thing that fits counts in either hand, and what a hand holds falls once its controller has been gone
+  for a second and a half.
+- On the headset a change of preset leaves nothing behind of the one before: the hotel's guests, the haze
+  and the lamps are those of the year on show.
+- On the headset the light on the miniature's model is ready before the year changes, and
+  varnish, cloth and plaster are as smooth in the light of 1936 as the lamps themselves show them.
+- On the headset a ride no longer turns the room round where it drops straight down, and turns it
+  smoothly elsewhere.
+- On the headset a scene lets go of the unpacked pixels of its textures once they are on the GPU, and
+  shadows are not drawn again because the player looks round.
+- On the headset a held thing no longer flies off when it is let go behind the menu or out of sight of
+  the cameras, a missed catch no longer counts as a throw, closing the whole hand on something that is
+  still on its way no longer uses it, the pull that closes the menu does nothing else, and two held
+  things no longer hand their colour there and back.
+- On the headset a ride begun while looking down faces along the slide.
+- On the headset the picture house keeps its frame rate better on its last evening: its hundred guests and
+  their seats have fewer triangles, and the picture is a little smaller while the house is full, and
+  the light of the screen over the applause is baked instead of two lamps that reach every guest.
+- The Picture House is lit again after a jump from its ending.
+- In the miniature the coat of the giant outside no longer hangs into the loft when the player stands
+  at the table: on the headset it covered half the view.
 - Shapes that were missing a strip because one corner was not a number are whole: the slats of the
   Picture House's fire shutter, one eave of the tram's roof, one side of the Pier's boat, the cages of
   the Cistern's lamps, its net floats, and the lamp outside its slide. A test looks for such corners

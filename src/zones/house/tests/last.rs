@@ -1,7 +1,7 @@
 //! The last evening off the script: the flowers in every pair of hands, and the end of the picture.
 
-use super::super::premiere;
 use super::super::state::FLOWER;
+use super::super::{lights, premiere};
 use super::*;
 
 /// The last evening with the last reel in the booth, and the player in the aisle.
@@ -131,4 +131,37 @@ fn whoever_else_gets_the_flowers_passes_them_on() {
         ]);
         evening.wait(12.0, "she has them", |e| e.says().contains("has them"));
     }
+}
+
+/// On a headset the light of the screen reaches the last row without a lamp, at both heights at which those
+/// of the house stay.
+#[test]
+fn the_light_over_the_applause_is_baked() {
+    fn is_baked(evening: &Evening, look: usize) {
+        let view = evening.0.view(1.0).expect("a view");
+        let mut baked = view.scene.clone();
+        let _ = lights::BAKED[look](&mut baked);
+        // All but the projector and the lamp that follows somebody.
+        let spots = view.scene.spot_lights().iter().zip(baked.spot_lights());
+        let spots = spots.map(|(now, then)| (now.position, now.intensity, then.intensity));
+        let points = view.scene.point_lights().iter().zip(baked.point_lights());
+        let points = points.map(|(now, then)| (now.position, now.intensity, then.intensity));
+        let mut burn = 0;
+        for (at, now, then) in spots.chain(points).filter(|(.., then)| *then > 0.0) {
+            assert!(
+                (0.8..1.06).contains(&(now / then)),
+                "{look}, {at}: {now}, {then}"
+            );
+            burn += 1;
+        }
+        assert_eq!(burn, 10);
+    }
+    let mut evening = applause();
+    evening.play([Step::Wait(5.0)]);
+    is_baked(&evening, 4);
+    evening.up();
+    evening.play([Step::LookAt(Vec3::new(-0.3, 1.1, -5.9)), Step::Wait(0.6)]);
+    evening.wait(110.0, "she gives up", |e| e.says().contains("behind you"));
+    evening.play([Step::Wait(4.0)]);
+    is_baked(&evening, 5);
 }

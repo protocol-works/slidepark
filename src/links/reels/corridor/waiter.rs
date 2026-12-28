@@ -13,6 +13,7 @@ use relic::prelude::*;
 
 use super::super::line::Line;
 use super::{GROUND, turned, twist};
+use crate::film::Filmed;
 use crate::interact::kit::{Parts, plain};
 use crate::interact::things::Stuff;
 use crate::links::meshkit::smooth;
@@ -117,7 +118,7 @@ impl Waiter {
 
     /// Puts him where he should be with the rider at `rider` metres along the straight.
     pub(super) fn step(&self, scene: &mut Scene, line: &Line, rider: f32) {
-        let film = scene.film.is_some();
+        let film = scene.in_film();
         for node in &self.him {
             scene.set_visible(*node, film);
         }

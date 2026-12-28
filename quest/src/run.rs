@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use android_activity::AndroidApp;
+use relic::prelude::Vec3;
 use relic::render::{
     HDR_COMPACT_FEATURES, MULTIVIEW_FEATURES, SHADER_F16_FEATURES, SUBGROUP_FEATURES,
     SpaceWarpMotionTarget, TEXTURE_COMPRESSION_FEATURES,
@@ -17,24 +18,25 @@ use relic_xr::{
     OpenXrBackend, XrBackend, XrConfig, XrPerformanceLevel, XrPose, XrReferenceSpace,
 };
 use slidepark::audio::{Audio, Bank};
-use slidepark::bake::BakeQuality;
+use slidepark::bake::{BakeQuality, SecondLight};
 use slidepark::streaming::{StreamingBoot, ZoneStreamer};
+use slidepark::vr::lamps::Dimmer;
 use slidepark::world::{Builder, LoadOptions};
 use slidepark::zone::BuildResult;
 
 use boot::{
     BootPlan, LoadingState, multiview_formats, step_boot_plan, try_finish_loading,
-    warm_streamed_resident,
 };
 use crate::draw::{Canvas, Painter};
 use crate::drs::{DrsGovernor, to_xr_foveation};
 use crate::loading::LoadingScreen;
-use crate::overlays::{VrOverlays, install_stream_events};
+use crate::overlays::VrOverlays;
 use crate::pack;
 use crate::play::Player;
 use crate::settings::Settings;
 use crate::trial;
-use host::{Report, pump, read, wait_for_window};
+use crate::warm::Warming;
+use host::{Laps, Report, pump, read, wait_for_window};
 
 /// Active runtime state during gameplay.
 struct PlayingState {
@@ -86,7 +88,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             .with_refresh_rate(settings.vr.refresh_rate)
             .with_space_warp(settings.vr.space_warp)
             .with_foveation_level(to_xr_foveation(settings.vr.foveation))
-            .with_layer_sharpening(true)
+            .with_layer_sharpening_mode(settings.sharpen)
             .with_domain_performance_levels(
                 XrPerformanceLevel::Boost,
                 XrPerformanceLevel::SustainedLow,
@@ -117,6 +119,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             settings.zone
         },
         files: files.clone(),
+        second_light: SecondLight::On,
         ..LoadOptions::default()
     };
     settings.vr.apply_to_load_options(&mut options);
@@ -127,7 +130,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
             vr_opt,
             settings.zone,
             settings.link,
-            settings.lap_two,
+            settings.later,
         );
         let steps = (boot.total_steps() + 1).max(1);
         (BootPlan::Streamed(Box::new(boot)), steps)
@@ -151,8 +154,11 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         last_frame_index: 0,
         screen: LoadingScreen::new(),
     }));
-    let mut painter = Painter::new(settings.vr.finish)
+    let mut dimmer = Dimmer::default().with_limit(settings.lamps);
+    let mut painter = Painter::new(settings.vr.finish)?
         .with_prepass(settings.vr.depth_prepass)
+        .with_clusters(settings.clusters)
+        .with_occlusion(settings.occlusion)
         .with_shadow_quality(settings.vr.shadow_quality)
         .with_shadow_atlas_size(settings.vr.shadow_atlas_size)
         .with_water_scene_capture(settings.vr.water == slidepark::vr::WaterMode::Planar)
@@ -207,6 +213,9 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
         };
         if settings.still {
             trial::hold_still(&mut frame.views);
+        }
+        if let Some(every) = settings.flip {
+            trial::press_goggles(&mut frame.actions, started.elapsed().as_secs_f32(), every);
         }
         match &mut stage {
             Stage::Loading(load) => {
@@ -277,8 +286,11 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     streamer,
                 } = playing.as_mut();
                 let began = Instant::now();
+                let laps = Laps::since(began);
                 let dt = report.frame(&frame);
                 let telemetry = report.snapshot();
+                // The pull that closes the menu is the menu's, too.
+                let menu_was_open = overlays.is_menu_open();
                 overlays.step_menu(
                     &frame,
                     telemetry,
@@ -290,15 +302,18 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     &mut xr,
                     streamer,
                 )?;
+                if player.take_ended() {
+                    overlays.open_again(player, streamer.as_mut())?;
+                }
                 if let Some(streamer) = streamer {
                     let events = streamer.step(player.game_mut())?;
                     if !events.is_empty() {
                         let events = events.to_vec();
-                        install_stream_events(player, &events);
+                        player.install_streamed(&events);
                     }
                 }
-                let (origin, haptics) =
-                    player.step_with_menu(&frame, dt, overlays.is_menu_open())?;
+                let menu_open = menu_was_open || overlays.is_menu_open();
+                let (origin, haptics) = player.step_with_menu(&frame, dt, menu_open)?;
                 for pulse in haptics.iter() {
                     let _ = xr.trigger_haptic_hz(
                         pulse.hand,
@@ -307,42 +322,47 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         pulse.frequency_hz,
                     );
                 }
+                let told = player.told();
                 let game = player.game_mut();
                 game.prepare_frame();
-                if settings.apply_vr_scene {
-                    match game.stage() {
-                        slidepark::game::Stage::Zone(z) => {
-                            if let Some(loaded) =
-                                game.world.zones.get_mut(z).and_then(Option::as_mut)
-                            {
-                                settings.vr.clamp_frame_lights(&mut loaded.zone.scene);
-                            }
-                        }
-                        slidepark::game::Stage::Link(l) => {
-                            if let Some(loaded) =
-                                game.world.links.get_mut(l).and_then(Option::as_mut)
-                            {
-                                settings.vr.clamp_frame_lights(&mut loaded.link.scene);
-                            }
-                        }
+                // On a ride the eyes are not where the player got on.
+                let (eye, look) = game.view(1.0).map_or_else(
+                    || (game.player().eye(), game.player().look_dir()),
+                    |view| {
+                        let way = view.camera.target - view.camera.eye;
+                        (view.camera.eye, way.normalize_or(Vec3::NEG_Z))
+                    },
+                );
+                if settings.apply_vr_scene
+                    && let Some(scene) = settings.vr.clamp_stage_lights(game, eye, dimmer.after(dt))
+                {
+                    if settings.without.contains(&trial::Part::Spots) {
+                        trial::round_lamps(scene);
+                    }
+                    if let Some(film) = settings.film {
+                        film.apply(scene, eye, look);
                     }
                 }
                 if let Some(audio) = audio {
                     audio.update(game);
                 }
-                overlays.sync_layers(dt, &frame, origin, telemetry, game, &mut xr);
+                overlays.sync_layers(dt, &frame, origin, telemetry, told, game, &mut xr);
                 let mv_formats = multiview_formats(&xr, settings.vr.msaa_samples);
+                let prepared = began.elapsed();
                 if let Some(streamer) = streamer {
-                    warm_streamed_resident(
-                        streamer,
-                        game,
-                        &mut painter,
-                        &xr,
-                        mv_formats,
-                        settings.vr.multiview,
-                        frame.frame_index,
-                    );
+                    let warming = Warming {
+                        device: xr.device(),
+                        queue: xr.queue(),
+                        formats: mv_formats,
+                        multiview: settings.vr.multiview,
+                    };
+                    warming.a_little(&mut painter, game, streamer, frame.frame_index);
                 }
+                let share = if settings.apply_vr_scene {
+                    settings.vr.share_of_width(game)
+                } else {
+                    1.0
+                };
                 let stepped = began.elapsed();
                 if let Some(view) = game.view(1.0) {
                     let eyes = frame.views.transformed_by(origin);
@@ -359,6 +379,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         && painter.can_draw_multiview(xr.device(), mv_formats, &view);
                     let use_space_warp = settings.vr.space_warp && xr.supports_space_warp();
                     let slot = view.slot;
+                    drs.set_scene_share(share);
                     let sub = drs.sub_extent(extent);
                     xr.set_sub_extent(sub);
                     let viewport = sub.map(|_| xr.active_sub_extent());
@@ -374,6 +395,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                 &frame,
                                 delta_pose,
                                 &mut |device, queue, encoder, color_array, sw| {
+                                    laps.lap(0);
                                     painter.draw_multiview(
                                         device,
                                         queue,
@@ -385,6 +407,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                         &view,
                                         &eyes,
                                     );
+                                    laps.lap(1);
                                     painter.draw_space_warp_motion(
                                         device,
                                         queue,
@@ -395,6 +418,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                                             depth_array: sw.array_depth,
                                         },
                                     );
+                                    laps.lap(2);
                                 },
                             )?;
                         }
@@ -469,6 +493,7 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     xr.end_empty_frame(&frame)?;
                 }
                 report.add(stepped, began.elapsed() - stepped, &painter, game);
+                laps.tell([prepared, stepped, began.elapsed()], &painter, game);
             }
         }
     }

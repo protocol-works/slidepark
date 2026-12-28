@@ -92,7 +92,7 @@ fn measure(files: &Files, zone: usize, without: &[Part], eye: [u32; 2]) -> Build
             .with_samples(4)
             .with_eye_resolution(eye[0], eye[1]),
     )?;
-    let mut painter = Painter::new(Finish::Graded(QualityPreset::Low))
+    let mut painter = Painter::new(Finish::Graded(QualityPreset::Low))?
         .with_prepass(!without.contains(&Part::Prepass));
     let mut times = Vec::with_capacity(TIMED);
     for index in 0..WARM + TIMED {
@@ -102,7 +102,7 @@ fn measure(files: &Files, zone: usize, without: &[Part], eye: [u32; 2]) -> Build
         game.prepare_frame();
         let view = game.view(1.0).ok_or("the scene on screen is not loaded")?;
         let forward = view.camera.target - view.camera.eye;
-        let origin = Rig::along(forward, Head::default()).origin(view.camera.eye, forward, false);
+        let origin = Rig::along(forward, Head::default()).origin(view.camera.eye, forward, false, 0.0);
         let eyes = frame.views.transformed_by(origin);
         let began = Instant::now();
         xr.render_frame_with(&frame, &mut |device, queue, encoder, targets| {

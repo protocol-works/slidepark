@@ -110,7 +110,7 @@ impl Game {
     }
 
     /// The last door is reached, and the game is back where it began, but for the ball in the sky.
-    pub(super) fn encore(&mut self) {
+    pub(crate) fn encore(&mut self) {
         self.encore = true;
         self.restart();
         // The picture opens again out of the dark it closed to.
@@ -119,7 +119,7 @@ impl Game {
     }
 
     /// Shows whatever is called `name` in the first room: it is only there for who has been to the end.
-    fn uncover(&mut self, name: &str) {
+    pub(super) fn uncover(&mut self, name: &str) {
         let Some(loaded) = (self.world.zones.get_mut(OBSERVATORY)).and_then(Option::as_mut) else {
             return;
         };

@@ -1,5 +1,9 @@
 //! Background texture pre-decoding and resident-directory pruning helpers on [`super::Assets`].
 
+use std::collections::HashSet;
+
+use relic::prelude::Texture2D;
+
 use super::{Assets, EXTENSIONS, TexKind};
 
 impl Assets {
@@ -72,6 +76,16 @@ impl Assets {
             .collect();
         out.relief = self.relief.extract_if(|path, _| !keep(path)).collect();
         out
+    }
+
+    /// The [`Texture2D::content_id`] of every texture that is kept here.
+    pub(crate) fn content(&self) -> HashSet<u64> {
+        (self.textures.values().map(|(texture, _)| texture))
+            .chain(self.derived.values())
+            .chain(self.relief.values())
+            .chain(self.grains.values())
+            .map(Texture2D::content_id)
+            .collect()
     }
 
     /// A cache sharing (not copying: textures are reference counted) every texture under

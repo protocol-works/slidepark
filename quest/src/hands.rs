@@ -5,9 +5,13 @@
 
 mod attach;
 mod feedback;
+mod film;
 mod flick;
 pub mod grasp;
+mod hold;
 mod hud_sync;
+mod lessons;
+mod mate;
 mod motion;
 mod slot;
 mod target;
@@ -15,13 +19,21 @@ mod target;
 use relic::prelude::*;
 use relic_xr::{XrActions, XrHand};
 use slidepark::game::Game;
+use slidepark::interact::Target;
+use slidepark::interact::film::Year;
 use slidepark::interact::spec::Pose3;
+use slidepark::zones::HOUSE;
 
 use crate::toolbelt::Toolbelt;
 pub use grasp::{FingerPose, GraspPose, HandVisualBlend};
+use lessons::{Holding, Lesson, Lessons};
+use mate::Mate;
+pub use film::COVERS;
+pub use flick::palm_world_pos;
+pub use lessons::Cue;
 pub use motion::{HapticPulse, HapticQueue};
 pub use slot::HoverHint;
-use slot::HandSlot;
+use slot::{HandSlot, PASSED_SECONDS};
 use target::{SOCKET_SNAP_MARGIN, pose_of, target_hover_hint};
 
 /// What a VR hand can target.
@@ -249,6 +261,20 @@ pub struct VrHands {
     goggles_toggle_requested: bool,
     /// Reusable buffer for outlined nodes (zero per-frame allocations).
     highlights: Vec<NodeId>,
+    /// What the player has learnt of the summer of 1936, and the room and the year they were in.
+    lessons: Lessons,
+    was_in: Option<(usize, Year)>,
+    /// What the prompt and the line under the objective say about the hands.
+    told: Told,
+}
+
+/// What the HUD says about the player's hands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// The word on the prompt's cap.
+    pub cue: Cue,
+    /// How something is done that the player has not done yet.
+    pub lesson: Option<&'static str>,
 }
 
 impl Default for VrHands {
@@ -258,6 +284,9 @@ impl Default for VrHands {
             right: HandSlot::default(),
             goggles_toggle_requested: false,
             highlights: Vec::with_capacity(8),
+            lessons: Lessons::default(),
+            was_in: None,
+            told: Told::default(),
         }
     }
 }
@@ -276,6 +305,16 @@ impl VrHands {
         self.slot(hand).visual_blend()
     }
 
+    /// What the other button of `hand` would use the thing in it on.
+    pub fn uses(&self, hand: XrHand) -> Option<Target> {
+        self.slot(hand).uses
+    }
+
+    /// What the HUD says about the hands.
+    pub fn told(&self) -> Told {
+        self.told
+    }
+
     /// Consumes a pending temple/brow gesture request to toggle the then-and-now goggles.
     pub fn take_goggles_toggle(&mut self) -> bool {
         std::mem::take(&mut self.goggles_toggle_requested)
@@ -287,23 +326,8 @@ impl VrHands {
         let eye = game.player().eye();
         for hand in [XrHand::Left, XrHand::Right] {
             let slot = self.slot_mut(hand);
-            let held_item = match slot.state {
-                HandState::HoldingItem { item, .. }
-                | HandState::InFlight {
-                    payload: FlightPayload::Item(item),
-                    ..
-                } => Some(item),
-                _ => None,
-            };
-            if let (Some(item), Some(z)) = (held_item, zone)
-                && let Some(pose) = game
-                    .play()
-                    .vr_items(z)
-                    .and_then(|items| items.get(item))
-                    .map(|s| s.pose)
-            {
-                let (play, world) = game.split_mut();
-                play.vr_release(z, world, item, pose, Vec3::ZERO, Vec3::ZERO);
+            if let Some(zone) = zone {
+                slot.drop_item(zone, game);
             }
             slot.poked_toy = None;
             slot.state = HandState::Empty;
@@ -313,6 +337,8 @@ impl VrHands {
         game.play_mut().vr_set_holding_toy(false);
         game.play_mut().vr_set_lever_preview(None);
         game.play_mut().vr_set_goggles_flight_pose(None);
+        game.play_mut().vr_set_held(None);
+        self.told = Told::default();
         self.highlights.clear();
         game.play_mut().vr_set_highlights(&self.highlights);
     }
@@ -331,35 +357,46 @@ impl VrHands {
         let left_pose = actions_world.left.grip_pose.map(pose_of);
         let right_pose = actions_world.right.grip_pose.map(pose_of);
 
-        if let Some(p) = left_pose {
-            self.left.ring.record(p, dt);
-        }
-        if let Some(p) = right_pose {
-            self.right.ring.record(p, dt);
+        for (slot, pose) in [(&mut self.left, left_pose), (&mut self.right, right_pose)] {
+            match pose {
+                Some(pose) => slot.ring.record(pose, dt),
+                None => slot.ring.clear(),
+            }
         }
 
         // Update chest holster yaw & pose first so torch grab checks see this frame's dock pose.
         let head_yaw = game.player().yaw;
         toolbelt.step(dt, head_eye, head_yaw, left_pose, right_pose);
 
+        // What that hand turned in the last frame, this one went along with.
+        self.right.turned = 0.0;
+        let mate = Mate::of(&self.right, right_pose.is_some());
         if self.left.step(
             XrHand::Left,
             dt,
             zone,
             head_eye,
             &actions_world.left,
+            mate,
             game,
             toolbelt,
             &mut haptics,
         ) {
             self.goggles_toggle_requested = true;
         }
+        // Both hold something and one has just given its colour to the other: that is done.
+        if std::mem::take(&mut self.left.passed) {
+            self.right.spent = PASSED_SECONDS;
+        }
+        self.right.carry_along(&self.left);
+        let mate = Mate::of(&self.left, left_pose.is_some());
         if self.right.step(
             XrHand::Right,
             dt,
             zone,
             head_eye,
             &actions_world.right,
+            mate,
             game,
             toolbelt,
             &mut haptics,
@@ -367,10 +404,65 @@ impl VrHands {
             self.goggles_toggle_requested = true;
         }
 
+        self.left.carry_along(&self.right);
+        if std::mem::take(&mut self.right.passed) {
+            self.left.spent = PASSED_SECONDS;
+        }
+
         // Sync outline highlights, hold-fixture progress, and VR hand HUD prompts/carried item.
         self.sync_highlights_and_holding(zone, game);
-        self.sync_vr_hud(zone, head_eye, game);
+        let holding = self.holding(zone, game);
+        game.play_mut().vr_set_held(holding.map(|holds| holds.item));
+        self.learn(zone, game);
+        self.told = Told {
+            cue: self.sync_vr_hud(zone, head_eye, game),
+            lesson: self
+                .lessons
+                .say(zone, holding, game.play().vr_looks_at(), game),
+        };
         haptics
+    }
+
+    /// A frame in which the hands do nothing: the menu is open, or the player rides. What the
+    /// buttons do meanwhile is not meant for them, and how the hands move is no throw.
+    pub fn rest(&mut self, actions: &XrActions) {
+        for (slot, ctrl) in [(&mut self.left, &actions.left), (&mut self.right, &actions.right)] {
+            let _ = slot.sample_buttons(ctrl);
+            slot.ring.clear();
+        }
+    }
+
+    /// What the hands hold. With something in each, it is what goes with the thing the player looks at,
+    /// or else what the right one has.
+    fn holding(&self, zone: usize, game: &Game) -> Option<Holding> {
+        let held = [XrHand::Right, XrHand::Left].map(|hand| match self.state(hand) {
+            HandState::HoldingItem { item, button, .. } => Some(Holding { item, button }),
+            _ => None,
+        });
+        let [Some(right), Some(left)] = held else {
+            return held.into_iter().flatten().next();
+        };
+        let ray = Ray::new(game.player().eye(), game.player().look_dir());
+        let suits = |held: Holding| game.play().vr_suits(zone, &game.world, held.item, &ray);
+        Some(if suits(left) && !suits(right) { left } else { right })
+    }
+
+    /// Takes note of what the player has just done for the first time.
+    fn learn(&mut self, zone: usize, game: &Game) {
+        for hand in [XrHand::Left, XrHand::Right] {
+            if let Some(lesson) = self.slot_mut(hand).taught.take() {
+                self.lessons.learn(lesson);
+            }
+        }
+        let now = game.play().film(zone).map(|film| (zone, film.year()));
+        if let (Some((was, year)), Some((here, shows))) = (self.was_in, now)
+            && zone >= HOUSE
+            && was == here
+            && year != shows
+        {
+            self.lessons.learn(Lesson::Goggles);
+        }
+        self.was_in = now;
     }
 
     /// Returns up to 2 matching open sockets for items currently held by either hand.
@@ -433,6 +525,7 @@ impl VrHands {
                     h.tint = [1.0, 0.88, 0.44];
                     h
                 }),
+                HandState::HoldingItem { item, .. } => slot.held_hint(zone, item, game),
                 _ => None,
             }
         })
@@ -562,4 +655,4 @@ impl VrHands {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

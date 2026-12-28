@@ -91,7 +91,11 @@ impl Playthrough {
     /// Starts `route` in `world`.
     pub fn new(world: World, route: Route) -> BuildResult<Self> {
         let game = match route {
-            Route::Full => Game::start_in_zone(world, 0),
+            // A world that is loaded as one goes along has only the rooms around the first.
+            Route::Full => {
+                let first = world.zones.iter().position(Option::is_some);
+                Game::start_in_zone(world, first.unwrap_or(0))
+            }
             Route::Zone(zone) => Game::start_in_zone(world, zone),
             Route::Link(link) => Game::start_on_link(world, link),
         }

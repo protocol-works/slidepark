@@ -7,7 +7,10 @@ use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
 use crate::assets::Assets;
-use crate::bake::{BakeQuality, BakedLight, LightStore, light_scene_with_predecoded};
+use crate::bake::{
+    BakeQuality, BakedLight, FilmLight, LightStore, SecondLight, light_model,
+    light_scene_with_predecoded,
+};
 use crate::clock::Stopwatch;
 use crate::files::Files;
 use crate::links::seam::{self, Ends, Gates, Laid, Lining};
@@ -30,6 +33,8 @@ pub struct LoadedZone {
     pub physics: PhysicsWorld,
     /// Index of the player's flashlight among the scene's spot lights.
     pub flashlight: usize,
+    /// The light of 1936, when [`LoadOptions::second_light`] asks for one and the room has it.
+    pub film_light: Option<FilmLight>,
 }
 
 // The streaming worker builds zones and links off the game thread and hands them over whole.
@@ -38,6 +43,15 @@ const _: fn() = || {
     is_send::<LoadedZone>();
     is_send::<LoadedLink>();
 };
+
+impl LoadedZone {
+    /// The scenes to keep on the GPU while this zone may be entered: its own, and what stands for the
+    /// light of the year that is not shown.
+    pub fn scenes(&self) -> impl Iterator<Item = &Scene> {
+        let hidden = self.film_light.iter().flat_map(FilmLight::hidden);
+        std::iter::once(&self.zone.scene).chain(hidden)
+    }
+}
 
 /// A link that is ready to ride.
 pub struct LoadedLink {
@@ -64,6 +78,8 @@ pub struct LoadOptions {
     pub files: Files,
     /// Also write every final bake here, for the web build (`--export-web`).
     pub export: Option<PathBuf>,
+    /// Whether rooms get the lamps of their 1936 as a second bake, as on a headset.
+    pub second_light: SecondLight,
     /// Halve every texture over this many texels at load (a phone or tablet, see
     /// [`crate::assets::shrink`]); `None` loads them whole.
     pub max_texels: Option<u32>,
@@ -84,6 +100,7 @@ impl Default for LoadOptions {
             only_link: None,
             files: Files::default(),
             export: None,
+            second_light: SecondLight::Off,
             max_texels: None,
             data_max_texels: None,
             anisotropy: 8,
@@ -246,15 +263,9 @@ impl Builder {
         }
     }
 
-    /// Whether the scene of `part` is also filmed for an opening of a room ([`crate::portal::hole`]): what films it
-    /// fetches its textures anew, and needs their pixels.
+    /// See [`is_filmed`].
     pub fn is_filmed(&self, part: Part) -> bool {
-        let Part::Link(index) = part else {
-            return false;
-        };
-        (self.links.get(index).and_then(Option::as_ref))
-            .and_then(|loaded| loaded.link.bore)
-            .is_some_and(|bore| bore.open.0)
+        is_filmed(part, &self.links)
     }
 
     /// Lets go of the pixels of every texture that is held for later scenes and that `keep` keeps
@@ -267,32 +278,11 @@ impl Builder {
     /// The world, once [`Self::step`] has returned `None`.
     pub fn finish(mut self) -> World {
         crate::links::clear_build_caches();
-        self.open_portals();
+        open_portals(&mut self.zones);
         World {
             zones: self.zones,
             links: self.links,
             linings: seam::contested(self.linings),
-        }
-    }
-
-    /// Puts the rooms behind the doorways that show them, as they are now that they are lit.
-    fn open_portals(&mut self) {
-        let mut seen = Vec::new();
-        for (at, zone) in self.zones.iter().enumerate() {
-            let portals = zone.iter().flat_map(|zone| zone.zone.portals.iter());
-            for (i, portal) in portals.enumerate() {
-                if let Some(Some(other)) = self.zones.get(portal.zone) {
-                    seen.push((at, i, Arc::new(other.zone.scene.clone())));
-                }
-            }
-        }
-        for (at, i, room) in seen {
-            if let Some(Some(zone)) = self.zones.get_mut(at) {
-                let zone = &mut zone.zone;
-                if let Some(portal) = zone.portals.get(i) {
-                    portal.show(&mut zone.scene, room);
-                }
-            }
         }
     }
 
@@ -328,6 +318,39 @@ impl Builder {
     }
 }
 
+/// Whether the scene of `part` is also filmed for an opening of a room ([`crate::portal`]): what films it
+/// fetches its textures anew, and needs their pixels. `links` are those that are loaded.
+pub(crate) fn is_filmed(part: Part, links: &[Option<LoadedLink>]) -> bool {
+    match part {
+        // One looks into it through the last door.
+        Part::Zone(index) => index == OBSERVATORY,
+        Part::Link(index) => (links.get(index).and_then(Option::as_ref))
+            .and_then(|loaded| loaded.link.bore)
+            .is_some_and(|bore| bore.open.0),
+    }
+}
+
+/// Puts the rooms of `zones` behind the doorways that show them, as they are now that they are lit.
+pub(crate) fn open_portals(zones: &mut [Option<LoadedZone>]) {
+    let mut seen = Vec::new();
+    for (at, zone) in zones.iter().enumerate() {
+        let portals = zone.iter().flat_map(|zone| zone.zone.portals.iter());
+        for (i, portal) in portals.enumerate() {
+            if let Some(Some(other)) = zones.get(portal.zone) {
+                seen.push((at, i, Arc::new(other.zone.scene.clone())));
+            }
+        }
+    }
+    for (at, i, room) in seen {
+        if let Some(Some(zone)) = zones.get_mut(at) {
+            let zone = &mut zone.zone;
+            if let Some(portal) = zone.portals.get(i) {
+                portal.show(&mut zone.scene, room);
+            }
+        }
+    }
+}
+
 pub(crate) fn build_zone_single(
     index: usize,
     options: &LoadOptions,
@@ -344,9 +367,10 @@ pub(crate) fn build_zone_single(
     let mut zone = (def.build)(&mut ctx).map_err(|e| format!("zone '{}': {e}", def.name))?;
     let store = LightStore {
         export: options.export.as_deref(),
+        second: &options.second_light,
         ..LightStore::new(&options.cache_dir, &options.files)
     };
-    let report = light_scene_with_predecoded(
+    let (report, mut film_light) = light_scene_with_predecoded(
         def.name,
         &mut zone.scene,
         &zone.baked,
@@ -363,6 +387,18 @@ pub(crate) fn build_zone_single(
     // Puzzle props are added after the bake too: they move, and the bake cache stays
     // valid whatever the puzzle looks like.
     crate::interact::install(&mut zone);
+    if let Some(light) = &mut film_light {
+        let how = (&zone.baked, &zone.bake);
+        light_model(
+            def.name,
+            &mut zone.scene,
+            how,
+            light,
+            options.quality,
+            &store,
+        )
+        .map_err(|e| format!("zone '{}': {e}", def.name))?;
+    }
     meshes::settle(&mut zone.scene, SceneMark::default());
     let physics = collision_world(&zone.colliders);
     println!(
@@ -380,6 +416,7 @@ pub(crate) fn build_zone_single(
         zone,
         physics,
         flashlight,
+        film_light,
     })
 }
 

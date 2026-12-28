@@ -1,9 +1,10 @@
-//! The grey picture of 1936, handed to the engine: it is drawn into every surface, so that the
-//! headset, which has no picture to work on afterwards, shows it too.
+//! The grey picture of 1936 ([`crate::film`]), handed to the scenes: how grey it is, how hard, and
+//! what keeps its colour.
 
-use relic::prelude::*;
+use relic::prelude::Vec3;
 
 use super::{Game, Mode, Stage};
+use crate::film::{Film, FilmPatch, Filmed};
 use crate::links::LINKS;
 use crate::look::{FILM_CONTRAST, RIDE_CONTRAST};
 

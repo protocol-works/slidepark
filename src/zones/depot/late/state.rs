@@ -18,7 +18,7 @@ use super::path::Tear;
 use super::play::{Ball, Booth, Music, Strip};
 use super::queue::{CAST, CONDUCTOR, FIRST, LIFEGUARD, LISTENER, Queue};
 use crate::hud_state::Chapter;
-use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
+use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year, go_on};
 use crate::interact::spec::Pose3;
 
 #[cfg(test)]
@@ -286,6 +286,10 @@ impl Machine for Late {
     fn restore(&mut self, _done: u8, _story: Story) {
         // Whoever comes back to a room that was unloaded finds it as somebody new does.
         *self = Self::Before;
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {

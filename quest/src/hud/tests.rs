@@ -4,6 +4,7 @@ use relic::prelude::*;
 use relic_xr::{XrPose, XrStereoViews};
 use slidepark::goggles::Viewer;
 use slidepark::hud_state::{Chapter, HudState, Phase, Prompt, Turning};
+use slidepark::zones::HOUSE;
 
 use super::banner::VrBanner;
 use super::canvas::{CREAM, PHOSPHOR_1988, UiCanvas};
@@ -12,6 +13,7 @@ use super::pins::{
     place_world_pin, render_exit, render_hint,
 };
 use super::tracker::{VrHudTracker, VrStatsSnapshot};
+use super::lines::wrap;
 use super::{UiFont, VrHud};
 
 #[test]
@@ -300,4 +302,64 @@ fn world_pins_billboard_cull_behind_head_and_pull_back_preserving_angular_size()
         },
     );
     assert!(hint_cv.pixels().iter().skip(3).step_by(4).any(|&a| a > 220));
+}
+
+/// The third lap, on foot in the picture house of 1936 with two reels back.
+fn summer() -> HudState {
+    HudState {
+        phase: Phase::Playing,
+        zone_index: HOUSE,
+        chapter: Chapter::Summer,
+        depth: 2,
+        viewer: Viewer::Film,
+        ..HudState::default()
+    }
+}
+
+#[test]
+fn nothing_hangs_before_the_eyes_on_a_slide_of_1936() {
+    let font = UiFont::try_embedded().expect("embedded font");
+    let mut hud = VrHud::new(std::sync::Arc::clone(&font));
+    let mut banner = VrBanner::new(font);
+    let mut tracker = VrHudTracker::default();
+    let views = XrStereoViews::default();
+    let mut state = summer();
+    for (phase, shows) in [(Phase::Playing, true), (Phase::Riding, false)] {
+        state.phase = phase;
+        for _ in 0..200 {
+            let tracked = tracker.step(0.05, &state);
+            hud.step(0.05, &views, &state, &tracked, 0.4, false);
+            banner.step(0.05, &views, &state, &tracked, None, false);
+            if !shows {
+                assert!(!hud.is_visible(), "the strip is up on a ride");
+                assert!(!banner.is_visible(), "the stamp is up on a ride");
+            }
+        }
+        assert_eq!(banner.is_visible(), shows, "the stamp of 1936 in {phase:?}");
+    }
+}
+
+#[test]
+fn a_reel_that_was_brought_back_wakes_the_strip() {
+    let mut tracker = VrHudTracker::default();
+    let mut state = summer();
+    assert!(tracker.step(0.1, &state).show_strip);
+    for _ in 0..80 {
+        tracker.step(0.1, &state);
+    }
+    assert!(!tracker.step(0.1, &state).show_strip);
+    state.depth = 3;
+    assert!(tracker.step(0.1, &state).show_strip);
+}
+
+#[test]
+fn a_long_line_goes_on_in_a_second_one() {
+    let font = UiFont::try_embedded().expect("embedded font");
+    let long = "The ball still has its colour in 1936. Touch the sandbags with it, and they fall down \
+                as heavy as real sandbags do here";
+    let width = |text: &str| UiCanvas::measure_text(&font, text, 15.5, 0.4);
+    let lines = wrap(&font, long, 15.5, 0.4, 620.0);
+    assert!(lines.iter().all(|line| width(line) <= 620.0), "{lines:?}");
+    assert_eq!(lines.join(" "), long);
+    assert_eq!(wrap(&font, "short", 15.5, 0.4, 620.0), ["short", ""]);
 }

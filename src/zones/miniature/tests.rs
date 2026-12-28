@@ -61,6 +61,44 @@ fn the_model_is_light() {
     assert!(all < 200_000, "{all} triangles");
 }
 
+/// What wears a light of its own is the table's ground and all that stands on it for good, and of the
+/// set outside nothing.
+#[test]
+fn the_model_on_the_table_is_baked_by_itself() {
+    let rig = Rig::new();
+    let scene = &rig.world.zones[MINIATURE]
+        .as_ref()
+        .expect("loaded")
+        .zone
+        .scene;
+    let model = board::model(scene);
+    let name = |node: &NodeId| scene.graph().node(*node).expect("there").name.as_str();
+    let named = |which: &str| model.wears.iter().filter(|n| name(n) == which).count();
+    assert_eq!((named("ground"), named("edge")), (1, 1));
+    assert!(named("park") > 3, "{}", named("park"));
+    assert_eq!(model.stands.len(), 2, "both kinds of tree");
+    let (painted, [least, most]) = model.painted.expect("something is painted");
+    let mesh = scene.meshes().iter().find(|m| m.node == painted);
+    let Geometry::Custom(mesh) = &mesh.expect("there").geometry else {
+        panic!("the painted parts are one mesh");
+    };
+    let dark = |v: &&Vertex| Vec2::from(v.uv).clamp(least, most) == Vec2::from(v.uv);
+    assert!(mesh.vertices.iter().filter(dark).count() > 20, "openings");
+    let on_the_sheet = |v: &Vertex| v.uv.iter().all(|x| (0.0..=1.0).contains(x));
+    assert!(
+        mesh.vertices.iter().all(on_the_sheet),
+        "a sheet of swatches"
+    );
+    for node in &model.wears {
+        let bounds = scene.node_world_aabb(*node).expect("a mesh");
+        assert!(
+            (bounds.max - bounds.min).max_element() < 4.0,
+            "{}",
+            name(node)
+        );
+    }
+}
+
 /// The room as the game runs it, without anybody in front of the screen.
 struct Rig {
     world: World,

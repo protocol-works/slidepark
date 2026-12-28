@@ -44,6 +44,7 @@ pub struct DrsGovernor {
     target_frame_ms: f32,
     scale: f32,
     manual_ceiling: f32,
+    scene_share: f32,
     ema_ms: f32,
     cooldown: f32,
     slow_accum: f32,
@@ -68,6 +69,7 @@ impl DrsGovernor {
             target_frame_ms,
             scale: 1.0,
             manual_ceiling: 1.0,
+            scene_share: 1.0,
             ema_ms: target_frame_ms,
             cooldown: WARMUP_SECONDS,
             slow_accum: 0.0,
@@ -91,6 +93,12 @@ impl DrsGovernor {
         self.manual_ceiling = ceiling.clamp(MIN_SCALE, 1.0);
     }
 
+    /// How wide the picture of the scene on screen is, as a part of what it would be otherwise. The
+    /// foveation stays on: so close to its full width the sharp middle is hardly off.
+    pub fn set_scene_share(&mut self, share: f32) {
+        self.scene_share = share.clamp(MIN_SCALE, 1.0);
+    }
+
     /// Updates automatic DRS and base Fixed Foveated Rendering level after a live preset switch.
     pub fn reconfigure(&mut self, enabled: bool, foveation: VrFoveation) {
         self.enabled = enabled;
@@ -112,7 +120,7 @@ impl DrsGovernor {
 
     /// Active sub-viewport extent (`None` when at full `1.00` swapchain resolution).
     pub fn sub_extent(&self, swapchain_extent: [u32; 2]) -> Option<[u32; 2]> {
-        let eff = self.scale();
+        let eff = (self.scale() * self.scene_share).max(MIN_SCALE);
         if eff >= 0.995 {
             return None;
         }
@@ -179,6 +187,16 @@ impl DrsGovernor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_heavy_scene_is_drawn_smaller_and_stays_foveated() {
+        let mut drs = DrsGovernor::new(false, VrFoveation::High, Some(80.0), true);
+        drs.set_scene_share(0.875);
+        assert_eq!(drs.sub_extent([1075, 1126]), Some([940, 984]));
+        assert_eq!(drs.desired_foveation(), XrFoveationLevel::High);
+        drs.set_scene_share(1.0);
+        assert_eq!(drs.sub_extent([1075, 1126]), None);
+    }
 
     #[test]
     fn drs_steps_down_under_sustained_load_disables_ffr_and_recovers() {

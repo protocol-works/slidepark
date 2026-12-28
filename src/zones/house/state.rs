@@ -16,6 +16,7 @@ use relic::prelude::*;
 use super::cast::{self, GUESTS, NEAREST, READER};
 use super::corn::{self, Corn};
 use super::drain::Drain;
+use super::lights;
 use super::lost::{Lost, looks_at};
 use super::premiere::{self, Gala, Night};
 use super::props::HOOK;
@@ -26,7 +27,7 @@ use super::roll::Beam;
 use super::toy::Peep;
 use super::visits::{Feed, Hang, Leaflet, Pass, TRAY};
 use crate::hud_state::Chapter;
-use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Remark, Story, Year};
+use crate::interact::film::{Acts, Drive, Facts, Leak, Machine, Remark, Story, Year, go_on};
 use crate::zones::guests::Manner;
 use grip::Grip;
 use polite::Meets;
@@ -229,9 +230,9 @@ impl House {
         if self.year == Year::Today || self.reels == 0 {
             0.0
         } else if self.wants_reel() && (self.time * 0.8).fract() > 0.6 {
-            3.0
+            lights::HOIST.1
         } else {
-            9.0
+            lights::HOIST.0
         }
     }
 
@@ -460,6 +461,10 @@ impl Machine for House {
         self.arrive(story.reels, done);
     }
 
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
+    }
+
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
         self.time += dt;
         if facts.chapter == Chapter::Late {
@@ -476,6 +481,8 @@ impl Machine for House {
         self.year = facts.year;
         if facts.reels != self.reels {
             self.arrive(facts.reels, facts.done);
+            // Somebody may have gone while the lights went down.
+            acts.curtain = 0.0;
             // What was left lying about has been tidied up.
             for item in [REEL, PROGRAMMES[0], PROGRAMMES[1], DOORLET, FLOWER, BALL] {
                 acts.drives.push((item, Drive::Away));
@@ -559,5 +566,23 @@ mod tests {
         assert_eq!(house.followed(), None);
         house.arrive(2, 0);
         assert_eq!(house.followed(), None);
+    }
+
+    /// Somebody leaves while the lights go down on the last picture, and comes back another day.
+    #[test]
+    fn the_house_is_lit_again_after_the_end() {
+        let mut house = House::default();
+        house.arrive(3, 0);
+        let mut acts = Acts {
+            curtain: 0.7,
+            ..Acts::default()
+        };
+        let facts = Facts {
+            year: Year::Today,
+            look: Vec3::Z,
+            ..Facts::default()
+        };
+        house.step(0.01, &facts, &mut acts);
+        assert_eq!(acts.curtain, 0.0);
     }
 }

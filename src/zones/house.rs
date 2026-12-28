@@ -184,6 +184,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         show.replace(Some(cast));
         gameplay
     }));
+    zone.bake.film_lamps = lights::BAKED;
     // A house with its lights on, for an audience.
     zone.then_gain = 1.45;
     zone.film_contrast = 1.24;

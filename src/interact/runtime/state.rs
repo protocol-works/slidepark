@@ -112,6 +112,9 @@ pub struct ItemState {
     /// How it falls, if its room has said so ([`crate::interact::film::Acts::falls`]) since it was last
     /// put back where it starts. Otherwise it goes by its nature, and in 1936 by its colour.
     pub fall: Option<Fall>,
+    /// Whether it is a tracked hand in VR that holds it when it is held: such a hand hangs down
+    /// when nothing is wanted of it.
+    pub tracked: bool,
 }
 
 impl ItemState {
@@ -165,6 +168,7 @@ impl ItemState {
             still: float::SETTLED,
             water: None,
             fall: None,
+            tracked: false,
         }
     }
 

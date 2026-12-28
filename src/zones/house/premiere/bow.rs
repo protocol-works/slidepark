@@ -22,8 +22,8 @@ const STAGE: (Vec2, Vec2) = (Vec2::new(-5.0, -10.0), Vec2::new(2.2, -6.0));
 const DOWN: f32 = -0.55;
 const FACES: f32 = 0.5;
 /// How far up the lamps of the house stay while they wait for a bow, and once it is done.
-const WAITING: f32 = 0.52;
-const AFTER: f32 = 0.34;
+pub const WAITING: f32 = 0.52;
+pub const AFTER: f32 = 0.34;
 /// Those along the back wall, and seconds until the first of them bows to whoever has put the reel
 /// on, from one time to the next, and how long they stay down.
 const BACK: f32 = 10.0;

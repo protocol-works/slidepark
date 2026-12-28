@@ -19,7 +19,7 @@ use relic::prelude::*;
 use super::plan::{Bay, HUBS, LEDGE, ease};
 use super::take::{self, CLOTS, RIM, WIDE};
 use super::{gust, tower};
-use crate::interact::film::{Acts, Facts, Machine, Story, Year};
+use crate::interact::film::{Acts, Facts, Machine, Story, Year, go_on};
 use crate::interact::runtime::ToyState;
 use crate::player::{Footing, RADIUS};
 use crate::zones::guests::Manner;
@@ -468,6 +468,10 @@ impl Machine for Cutting {
 
     fn restore(&mut self, _done: u8, _story: Story) {
         *self = Self::default();
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn goggles(&mut self, year: Year) {

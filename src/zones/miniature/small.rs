@@ -34,6 +34,15 @@ pub enum Swatch {
     Oil,
 }
 
+impl Swatch {
+    /// The corners of its field on the sheet.
+    pub fn field(self) -> [Vec2; 2] {
+        let cell = self as u8;
+        let corner = Vec2::new(f32::from(cell % 4), f32::from(cell / 4));
+        [corner * 0.25, (corner + 1.0) * 0.25]
+    }
+}
+
 /// How often a swatch fits into a metre of the model.
 const TIGHT: f32 = 7.0;
 

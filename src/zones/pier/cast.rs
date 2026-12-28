@@ -99,7 +99,7 @@ impl Cast {
         self.waves.draw(scene, pier);
         self.things(scene, pier, film);
         self.red.draw(scene, pier, film);
-        self.light(scene, pier, film);
+        light(scene, pier, film);
         for (index, (figure, manner)) in self.guests.iter().zip(&pier.guests).enumerate() {
             let mut posture = manner.posture();
             if let (2, Hat::Away(t)) = (index, pier.wind.hat) {
@@ -280,83 +280,114 @@ impl Cast {
             }
         }
     }
+}
 
-    /// The lamps that burn while one plays.
-    fn light(&self, scene: &mut Scene, pier: &Pier, film: bool) {
-        let bright = pier.light();
-        let flash = pier.thunder.glow();
-        let (at, glow) = moonlight(pier);
-        let deck = pier.ferry.deck(pier.tide.level);
-        if let [key, rim, beam, canvas, house, ..] = scene.spot_lights_mut() {
-            if film {
-                let way = (KEY.1 - KEY.0).normalize_or(Vec3::NEG_Y);
-                key.position = KEY.0 + way * 0.62;
-                key.direction = way;
-                key.color = [1.0, 0.95, 0.86];
-                key.intensity = 380.0;
-                key.outer_angle = 0.74;
-                key.inner_angle = 0.40;
-                rim.intensity = 170.0 + 500.0 * flash;
-                let near = match pier.sky {
-                    Sky::Struck(..) => 0.12,
-                    // The seam is all it looks at once the moon is off its wire.
-                    _ if pier.swapped => 1.15,
-                    _ => 1.0,
-                };
-                beam.intensity = 190.0 * bright * near;
-                beam.direction = (pier.aim - LAMP).normalize_or(Vec3::NEG_Z);
-                canvas.intensity = 170.0 + 1100.0 * flash;
-                // The light comes back off the first water, all over the hall.
-                let t = pier.time;
-                let ripple =
-                    pier.knocks() * (0.5 + 0.28 * (t * 9.0).sin() + 0.22 * (t * 14.3 + 1.0).sin());
-                canvas.intensity += 420.0 * ripple;
-                house.intensity = 190.0 + 420.0 * flash + 330.0 * ripple;
-            } else {
-                key.position = v(9.4, 16.5, -6.2);
-                key.direction = (v(-1.6, -1.0, -0.4) - key.position).normalize_or(Vec3::NEG_Y);
-                key.color = [1.0, 0.83, 0.60];
-                key.intensity = 2100.0;
-                key.outer_angle = 0.34;
-                key.inner_angle = 0.30;
-                rim.intensity = 0.0;
-                beam.intensity = 0.0;
-                canvas.intensity = 0.0;
-                house.intensity = 0.0;
-            }
-        }
-        if let [moon, lamp, boat, ..] = scene.point_lights_mut() {
-            let on = f32::from(u8::from(film));
-            // In flight it grows towards its lamp.
-            let (ahead, strong) = if matches!(pier.sky, Sky::Struck(..)) {
-                (2.4, 5.0)
-            } else {
-                (0.9, 9.0)
+/// How bright the lantern of the lighthouse is by itself.
+const LANTERN: f32 = 14.0;
+
+/// The lamps that burn while one plays.
+fn light(scene: &mut Scene, pier: &Pier, film: bool) {
+    let bright = pier.light();
+    let flash = pier.thunder.glow();
+    let (at, glow) = moonlight(pier);
+    let deck = pier.ferry.deck(pier.tide.level);
+    if let [key, rim, beam, canvas, house, ..] = scene.spot_lights_mut() {
+        if film {
+            let way = (KEY.1 - KEY.0).normalize_or(Vec3::NEG_Y);
+            key.position = KEY.0 + way * 0.62;
+            key.direction = way;
+            key.color = [1.0, 0.95, 0.86];
+            key.intensity = 380.0;
+            key.outer_angle = 0.74;
+            key.inner_angle = 0.40;
+            rim.intensity = 170.0 + 500.0 * flash;
+            let near = match pier.sky {
+                Sky::Struck(..) => 0.12,
+                // The seam is all it looks at once the moon is off its wire.
+                _ if pier.swapped => 1.15,
+                _ => 1.0,
             };
-            // In a hand it is never far from a rail, and right over the moon it would burn its top: up
-            // here it is far enough from all of them.
-            let held = pier.swapped && pier.sky == Sky::Whole;
-            (moon.position, moon.intensity) = if held {
-                (at + v(0.0, 1.15, 0.0), on * 2.4 * pier.moon_there)
-            } else {
-                (at + v(0.0, 0.0, ahead), on * strong * glow)
-            };
-            lamp.position = LAMP;
-            lamp.intensity = on * 14.0 * bright;
-            if let Sky::Torn(t) = pier.sky {
-                boat.position = BULB - Vec3::Y * 0.14;
-                boat.intensity = on * 7.0 * ease(0.0, 0.8, t);
-            } else {
-                boat.position = deck + v(0.3, 1.35, -BOAT.y + 0.1);
-                boat.intensity = on
-                    * match (pier.sea, pier.sky) {
-                        (Sea::Painted, _) => 0.0,
-                        (_, Sky::Struck(..)) => 0.3,
-                        _ => 1.6,
-                    };
-            }
+            beam.intensity = 190.0 * bright * near;
+            beam.direction = (pier.aim - LAMP).normalize_or(Vec3::NEG_Z);
+            canvas.intensity = 170.0 + 1100.0 * flash;
+            // The light comes back off the first water, all over the hall.
+            let t = pier.time;
+            let ripple =
+                pier.knocks() * (0.5 + 0.28 * (t * 9.0).sin() + 0.22 * (t * 14.3 + 1.0).sin());
+            canvas.intensity += 420.0 * ripple;
+            house.intensity = 190.0 + 420.0 * flash + 330.0 * ripple;
+        } else {
+            key.position = v(9.4, 16.5, -6.2);
+            key.direction = (v(-1.6, -1.0, -0.4) - key.position).normalize_or(Vec3::NEG_Y);
+            key.color = [1.0, 0.83, 0.60];
+            key.intensity = 2100.0;
+            key.outer_angle = 0.34;
+            key.inner_angle = 0.30;
+            rim.intensity = 0.0;
+            beam.intensity = 0.0;
+            canvas.intensity = 0.0;
+            house.intensity = 0.0;
         }
     }
+    if let [moon, lamp, boat, ..] = scene.point_lights_mut() {
+        let on = f32::from(u8::from(film));
+        // In flight it grows towards its lamp.
+        let (ahead, strong) = if matches!(pier.sky, Sky::Struck(..)) {
+            (2.4, 5.0)
+        } else {
+            (0.9, 9.0)
+        };
+        // In a hand it is never far from a rail, and right over the moon it would burn its top: up
+        // here it is far enough from all of them.
+        let held = pier.swapped && pier.sky == Sky::Whole;
+        (moon.position, moon.intensity) = if held {
+            (at + v(0.0, 1.15, 0.0), on * 2.4 * pier.moon_there)
+        } else {
+            (at + v(0.0, 0.0, ahead), on * strong * glow)
+        };
+        lamp.position = LAMP;
+        lamp.intensity = on * LANTERN * bright;
+        if let Sky::Torn(t) = pier.sky {
+            boat.position = BULB - Vec3::Y * 0.14;
+            boat.intensity = on * 7.0 * ease(0.0, 0.8, t);
+        } else {
+            boat.position = deck + v(0.3, 1.35, -BOAT.y + 0.1);
+            boat.intensity = on
+                * match (pier.sea, pier.sky) {
+                    (Sea::Painted, _) => 0.0,
+                    (_, Sky::Struck(..)) => 0.3,
+                    _ => 1.6,
+                };
+        }
+    }
+}
+
+/// The lights of 1936 that are baked: with the moon on its wire and the lantern of the lighthouse,
+/// with one of them and with the other; the moon does not come off before the lantern burns. The beam
+/// turns, and what lights the boat goes with it.
+pub const BAKED: &[fn(&mut Scene) -> f32] = &[
+    |scene| at_rest(scene, 1.0, 1.0),
+    |scene| at_rest(scene, 0.0, 1.0),
+    |scene| at_rest(scene, 1.0, 0.0),
+];
+
+/// Sets the lamps to 1936 as one comes in, with so much of the `moon` and the `lantern`. Returns what
+/// is left of today.
+fn at_rest(scene: &mut Scene, moon: f32, lantern: f32) -> f32 {
+    let mut pier = Pier::default();
+    pier.year = Year::Film;
+    light(scene, &pier, true);
+    if let [_, _, beam, ..] = scene.spot_lights_mut() {
+        beam.intensity = 0.0;
+    }
+    if let [hangs, lamp, boat, ..] = scene.point_lights_mut() {
+        hangs.intensity *= moon;
+        (lamp.position, lamp.intensity) = (LAMP, LANTERN * lantern);
+        boat.intensity = 0.0;
+    }
+    // What fell down since does not stand in the light yet.
+    crate::interact::kit::lets_light_through(scene, |name| name.starts_with("today-"));
+    DUSK
 }
 
 /// Where the moon shines from and how brightly.

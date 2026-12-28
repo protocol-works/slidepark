@@ -3,12 +3,15 @@
 use relic_xr::{XrFrame, XrHand, XrPose};
 use slidepark::app::playthrough::{Playthrough, Route, TICK};
 use slidepark::files::Files;
-use slidepark::game::{Game, Mode};
+use slidepark::game::{Event, Game, Mode};
 use slidepark::input::Input;
+use slidepark::route::Later;
+use slidepark::streaming::StreamEvent;
 use slidepark::world::World;
 use slidepark::zone::BuildResult;
+use slidepark::zones::OBSERVATORY;
 
-use crate::hands::{HapticQueue, VrHands};
+use crate::hands::{HapticQueue, Told, VrHands};
 use crate::locomotion::{Locomotion, LocomotionConfig};
 use crate::rig::{Head, Rig};
 use crate::toolbelt::Toolbelt;
@@ -32,6 +35,8 @@ pub struct WearerState {
     visuals: VrVisuals,
     /// Most recent zone walked in, for releasing held items on ride entry.
     last_walk_zone: Option<usize>,
+    /// The game is over, and nobody has asked yet.
+    ended: bool,
 }
 
 /// Who plays.
@@ -48,13 +53,13 @@ pub enum Player {
 }
 
 impl Player {
-    /// A player wearing the headset, in `zone`, on `link`, or where the game begins.
+    /// A player wearing the headset, in `zone`, on `link`, or where `later` in the story begins.
     pub fn wearer(
         mut world: World,
         files: &Files,
-        zone: Option<usize>,
+        zone: usize,
         link: Option<usize>,
-        lap_two: Option<u8>,
+        later: Option<Later>,
         then: bool,
         locomotion: LocomotionConfig,
     ) -> BuildResult<Self> {
@@ -62,11 +67,10 @@ impl Player {
         let game = if let Some(link_idx) = link {
             Game::start_on_link(world, link_idx).ok_or("the starting link is not loaded")?
         } else {
-            Game::start_in_zone(world, zone.unwrap_or(0))
-                .ok_or("the starting scene is not loaded")?
+            Game::start_in_zone(world, zone).ok_or("the starting scene is not loaded")?
         };
-        let game = match lap_two {
-            Some(found) => game.on_lap_two(found),
+        let game = match later {
+            Some(later) => game.at_later(later),
             None => game,
         };
         let mut game = if then {
@@ -84,6 +88,7 @@ impl Player {
             toolbelt,
             visuals,
             last_walk_zone: None,
+            ended: false,
         })))
     }
 
@@ -91,11 +96,11 @@ impl Player {
     pub fn script(
         world: World,
         zone: Option<usize>,
-        lap_two: Option<u8>,
+        later: Option<Later>,
         then: bool,
     ) -> BuildResult<Self> {
         let route = zone.map_or(Route::Full, Route::Zone);
-        let mut run = Playthrough::new(world, route)?.on_lap_two(lap_two);
+        let mut run = Playthrough::new(world, route)?.at_later(later);
         if then {
             run.game = run.game.with_goggles_settled();
         }
@@ -119,6 +124,41 @@ impl Player {
         }
     }
 
+    /// The game being played.
+    pub fn game(&self) -> &Game {
+        match self {
+            Self::Wearer(state) => &state.game,
+            Self::Script { run, .. } => &run.game,
+        }
+    }
+
+    /// The hands of whoever wears the headset.
+    pub fn hands(&self) -> Option<&VrHands> {
+        match self {
+            Self::Wearer(state) => Some(&state.hands),
+            Self::Script { .. } => None,
+        }
+    }
+
+    /// The hands let go of what they hold.
+    pub fn let_go(&mut self) {
+        if let Self::Wearer(state) = self {
+            let zone = match state.game.mode() {
+                Mode::Walk { zone } => Some(zone),
+                _ => state.last_walk_zone,
+            };
+            (state.hands).release_all(zone, &mut state.game, &mut state.toolbelt);
+        }
+    }
+
+    /// What the HUD says about the player's hands.
+    pub fn told(&self) -> Told {
+        match self {
+            Self::Wearer(state) => state.hands.told(),
+            Self::Script { .. } => Told::default(),
+        }
+    }
+
     /// Current VR locomotion and comfort configuration.
     pub fn locomotion_config(&self) -> LocomotionConfig {
         match self {
@@ -132,6 +172,19 @@ impl Player {
         if let Self::Wearer(state) = self {
             state.locomotion.config = config;
         }
+    }
+
+    /// Whether the game has come to its end since this was asked last.
+    pub fn take_ended(&mut self) -> bool {
+        match self {
+            Self::Wearer(state) => std::mem::take(&mut state.ended),
+            Self::Script { .. } => false,
+        }
+    }
+
+    /// It is all over: the game begins again in the observatory, which is loaded.
+    pub fn open_again(&mut self) -> bool {
+        self.jump_to_zone(OBSERVATORY) && self.game_mut().open_again()
     }
 
     /// Releases any held items, jumps to `zone`'s spawn point, and re-centers the tracked rig.
@@ -210,6 +263,19 @@ impl Player {
         }
     }
 
+    /// Installs the VR hand, toolbelt, and comfort-vignette overlay nodes into newly streamed-in scenes
+    /// and forgets those of evicted ones.
+    pub fn install_streamed(&mut self, events: &[StreamEvent]) {
+        for &event in events {
+            match event {
+                StreamEvent::ZoneInstalled(z) => self.install_streamed_zone_visuals(z),
+                StreamEvent::LinkInstalled(l) => self.install_streamed_link_visuals(l),
+                StreamEvent::ZoneEvicted(z) => self.evict_streamed_visuals(Some(z), None),
+                StreamEvent::LinkEvicted(l) => self.evict_streamed_visuals(None, Some(l)),
+            }
+        }
+    }
+
     /// Advances the game to `frame`. Returns where the tracked space then stands in the scene
     /// on screen plus any Touch Plus haptic pulses emitted this frame.
     pub fn step(&mut self, frame: &XrFrame, dt: f32) -> BuildResult<(XrPose, HapticQueue)> {
@@ -235,10 +301,12 @@ impl Player {
                     toolbelt,
                     visuals,
                     last_walk_zone,
+                    ended,
                 } = state.as_mut();
                 let rig = rig.get_or_insert_with(|| Rig::facing(game.player().yaw, head));
                 let (yaw, pitch) = (game.player().yaw, game.player().pitch);
                 let mut input = if menu_open {
+                    rig.rest(head, &frame.actions);
                     Input::default()
                 } else {
                     rig.input_with(dt, head, &frame.actions, yaw, pitch, locomotion.config, true)
@@ -253,12 +321,21 @@ impl Player {
                 }
                 let steps = (dt / LONGEST_STEP).ceil().max(1.0);
                 for _ in 0..steps as u32 {
-                    game.step(dt / steps, &input);
+                    let over = game.step(dt / steps, &input) == Some(Event::Ended);
+                    *ended |= over;
+                    if let Mode::Walk { zone } = game.mode() {
+                        // Some rooms of the last lap put the player elsewhere, and so does its last door.
+                        let put = (game.play().film(zone)).is_some_and(|film| film.acts.put.is_some());
+                        if put || (over && !game.in_title()) {
+                            rig.face(game.player().yaw, head);
+                        }
+                    }
                     // Turns and presses happen once.
                     input = Input {
                         forward: input.forward,
                         strafe: input.strafe,
                         sprint: input.sprint,
+                        goggles_held: input.goggles_held,
                         ..Input::default()
                     };
                 }
@@ -268,7 +345,7 @@ impl Player {
                     _ => None,
                 };
                 let walking = walk_zone.is_some();
-                let mut stage_origin = origin(game, rig, !walking)?;
+                let mut stage_origin = origin(game, rig, !walking, dt)?;
                 let mut actions_world = frame.actions.transformed_by(stage_origin);
                 let mut haptics = HapticQueue::default();
                 if button_goggles && walking && game.goggles_found() {
@@ -284,13 +361,15 @@ impl Player {
 
                 if let Some(zone) = walk_zone {
                     *last_walk_zone = Some(zone);
-                    if !menu_open {
+                    if menu_open {
+                        hands.rest(&actions_world);
+                    } else {
                         let physics = game.world.zone(zone).map(|z| &z.physics);
                         if let Some(landing) =
                             locomotion.step(dt, true, false, &actions_world, physics)
                         {
                             game.teleport_player(landing);
-                            stage_origin = origin(game, rig, false)?;
+                            stage_origin = origin(game, rig, false, 0.0)?;
                             actions_world = frame.actions.transformed_by(stage_origin);
                             head_world = XrPose::new(
                                 stage_origin.position
@@ -321,6 +400,7 @@ impl Player {
                     if let Some(prev_zone) = last_walk_zone.take() {
                         hands.release_all(Some(prev_zone), game, toolbelt);
                     }
+                    hands.rest(&actions_world);
                     locomotion.step(dt, false, true, &actions_world, None);
                 }
 
@@ -349,16 +429,16 @@ impl Player {
                         *owed = None;
                     }
                 }
-                Ok((origin(&run.game, rig, true)?, HapticQueue::default()))
+                Ok((origin(&run.game, rig, true, dt)?, HapticQueue::default()))
             }
         }
     }
 }
 
-fn origin(game: &Game, rig: &mut Rig, riding: bool) -> BuildResult<XrPose> {
+fn origin(game: &Game, rig: &mut Rig, riding: bool, dt: f32) -> BuildResult<XrPose> {
     let camera = game
         .view(1.0)
         .ok_or("the scene on screen is not loaded")?
         .camera;
-    Ok(rig.origin(camera.eye, camera.target - camera.eye, riding))
+    Ok(rig.origin(camera.eye, camera.target - camera.eye, riding, dt))
 }

@@ -11,8 +11,11 @@ A first-person walkthrough of a defunct water park built through four abandoned 
 hillside at golden hour: observatory, slide, flooded Victorian greenhouse, slide, Art Deco
 cinema, slide, brick tram depot, tram back up to the observatory. On the second lap the first slide
 leads under the hill instead, to a hall of nine slides and three rooms that cannot be there, with a
-pair of goggles that show every room as it was in August 1988. Those rooms are surreal but calm: lit
-and built as if they were normal, never explained, and with no monsters, health or chases.
+pair of goggles that show every room as it was in August 1988. On the third lap the goggles show the
+summer of 1936 instead, as a black-and-white film with guests who have no heads: the cinema as the
+Picture House, and by rides through the film the Pier, the Hotel and the Miniature, each with a
+missing reel to bring back. All those rooms are surreal but calm: lit and built as if they were
+normal, never explained, and with no monsters, health or chases.
 
 The work is judged on screenshots of the scripted playthrough: they should read as photographs of
 a real, atmospheric place. That means real-world scale, textured PBR surfaces (no flat colours on
@@ -29,6 +32,7 @@ src/links/         the rides: rails, tube builder, hillside, slides, tram, seams
 src/world.rs       loading; src/bake.rs (+ bake/cache.rs) the light bake and its disk cache
 src/game.rs        the game state machine; player.rs, interact*, puzzle.rs, title.rs, script.rs
 src/assets.rs      textures and materials (+ assets/uv.rs metre-UV meshes, assets/normal.rs)
+src/film.rs        the black-and-white film of 1936; every renderer is made through film::Stock
 src/look.rs        the shared post-processing look; src/render.rs the headless render path
 src/hud_state.rs   what the HUD shows; src/hud/ the Rune view
 src/narrator.rs    the inner voice (+ narrator/: its lines, one file per lap)

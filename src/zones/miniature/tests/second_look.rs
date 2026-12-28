@@ -2,6 +2,8 @@
 //! did not happen, and texts that were no longer true.
 
 use super::*;
+use crate::app::playthrough::{Playthrough, Route};
+use crate::interact::film::Year;
 use loose::EMPTY;
 use projector::SPINDLE;
 use scale::TABLE_TOP;
@@ -165,4 +167,42 @@ fn the_reel_glows_without_flickering() {
     assert!(levels(1.2).any(|level| level > 2.0));
     let all: Vec<f32> = levels(1.2).collect();
     assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.1));
+}
+
+/// The giant outside is hidden while the small one stands where its coat would hang through the room,
+/// and nothing that shows the year brings it back.
+#[test]
+fn the_giant_is_not_drawn_inside_the_loft() {
+    let world = World::load(&LoadOptions {
+        quality: BakeQuality::Off,
+        cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+        only_zone: Some(MINIATURE),
+        only_link: None,
+        ..LoadOptions::default()
+    })
+    .expect("the loft builds");
+    let mut run = Playthrough::new(world, Route::Zone(MINIATURE)).expect("starts");
+    let (mut hidden, mut seen) = (0, 0);
+    loop {
+        let tick = run.advance().expect("goes on");
+        run.game.prepare_frame();
+        let feet = run.game.player().feet;
+        let film = run.game.play().film(MINIATURE).expect("two years").year() == Year::Film;
+        let zone = &run.game.world.zone(MINIATURE).expect("loaded").zone;
+        let graph = zone.scene.graph();
+        let mut giants = graph.iter().filter(|(_, node)| node.name == myself::CLEAR);
+        let shown = giants.any(|(id, _)| graph.world_visible(id));
+        let clear = myself::stands_clear(feet);
+        assert!(!shown || film, "the giant is here today, seen from {feet}");
+        assert!(!shown || clear, "the giant hangs in the room at {feet}");
+        hidden += u32::from(film && !clear);
+        seen += u32::from(shown);
+        if tick.done {
+            break;
+        }
+    }
+    assert!(
+        hidden > 60 && seen > 60,
+        "hidden for {hidden} ticks, seen for {seen}"
+    );
 }

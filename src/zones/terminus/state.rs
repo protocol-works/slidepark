@@ -19,7 +19,7 @@ use super::show;
 use super::stair::{self, Stair};
 use super::stills::Scoop;
 use super::thirds::Thirds;
-use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year};
+use crate::interact::film::{Acts, Drive, Facts, Machine, Story, Year, go_on};
 use crate::interact::spec::Pose3;
 use crate::player::Footing;
 pub use opens::{Leaf, Pole};
@@ -371,6 +371,10 @@ impl Machine for Terminus {
 
     fn restore(&mut self, _done: u8, story: Story) {
         self.visit(story.lit);
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {

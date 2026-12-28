@@ -28,8 +28,9 @@ fn runtime(size: (f32, f32)) -> Runtime<Shell> {
     let game = Game::start_in_zone(world, 0)
         .expect("the observatory is loaded")
         .with_title();
-    let mut rt =
-        window::app(Shell::play(game, (1280, 720), None)).headless_runtime(size, Env::default());
+    let mut rt = window::app(Shell::play(game, (1280, 720), None))
+        .expect("the app")
+        .headless_runtime(size, Env::default());
     rt.frame(0.0);
     rt
 }

@@ -1,15 +1,14 @@
-//! Incremental world/streaming loading, transition into [`super::Stage::Playing`], and background
-//! GPU scene warming helpers.
+//! Incremental world/streaming loading and the transition into [`super::Stage::Playing`].
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
-use relic::render::{TargetFormats, WarmBudget, normalize_multiview_samples};
+use relic::render::{TargetFormats, normalize_multiview_samples};
 use relic_xr::{OpenXrBackend, XrBackend, XrPerformanceLevel};
 use slidepark::audio::{Audio, Bank};
 use slidepark::files::Files;
 use slidepark::streaming::{StreamingBoot, ZoneStreamer};
-use slidepark::world::{Builder, Part, World};
+use slidepark::world::{Builder, World};
 use slidepark::zone::BuildResult;
 
 use super::{PlayingState, Stage};
@@ -19,16 +18,9 @@ use crate::overlays::VrOverlays;
 use crate::play::Player;
 use crate::settings::Settings;
 use crate::trial;
+use crate::warm::Warming;
 
 pub(super) type DecodedBank = Result<Bank, String>;
-
-/// What warming a resident scene may upload or compile in one frame of play, for newly streamed
-/// scenes and keepalive pings alike: little enough that no frame hitches on Adreno pipeline
-/// creation or ASTC uploads. What is resident already is stamped for free.
-const PLAY_WARM_BUDGET: WarmBudget = WarmBudget::new()
-    .with_max_textures(2)
-    .with_max_meshes(4)
-    .with_max_pipelines(1);
 
 pub(super) enum BootPlan {
     Full(Box<Builder>),
@@ -152,77 +144,27 @@ fn enter_playing(
 ) -> BuildResult<Stage> {
     let overlays = VrOverlays::new(settings, xr)?;
     let mut player = if settings.script {
-        Player::script(world, settings.zone, settings.lap_two, settings.then)?
+        Player::script(world, settings.zone, settings.later, settings.then)?
     } else {
         Player::wearer(
             world,
             files,
-            settings.zone,
+            settings.start_zone(),
             settings.link,
-            settings.lap_two,
+            settings.later,
             settings.then,
             settings.locomotion,
         )?
     };
-    let mv_formats = multiview_formats(xr, settings.vr.msaa_samples);
-    {
-        let game = player.game_mut();
-        game.prepare_frame();
-        if let Some(view) = game.view(1.0) {
-            painter.warm_scene(
-                xr.device(),
-                xr.queue(),
-                mv_formats,
-                &view,
-                settings.vr.multiview,
-            );
-        }
-        // Every other resident scene of the streaming window goes up now, while the CPU is
-        // still boosted, rather than during the first seconds of play.
-        if let Some(streamer) = streamer.as_mut() {
-            let parts = game
-                .world
-                .zones
-                .iter()
-                .enumerate()
-                .filter(|(_, z)| z.is_some())
-                .map(|(i, _)| Part::Zone(i))
-                .chain(
-                    game.world
-                        .links
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, l)| l.is_some())
-                        .map(|(i, _)| Part::Link(i)),
-                )
-                .collect::<Vec<_>>();
-            for part in parts {
-                let target = match part {
-                    Part::Zone(z) => game
-                        .world
-                        .zone(z)
-                        .map(|l| (&l.zone.scene, l.zone.post.exposure)),
-                    Part::Link(l) => game
-                        .world
-                        .link(l)
-                        .map(|l| (&l.link.scene, l.link.post.exposure)),
-                };
-                if let Some((scene, exposure)) = target
-                    && painter.warm_scene_raw(
-                        xr.device(),
-                        xr.queue(),
-                        mv_formats,
-                        scene,
-                        exposure,
-                        settings.vr.multiview,
-                        WarmBudget::unlimited(),
-                    )
-                {
-                    streamer.mark_gpu_warmed(part, last_frame_index);
-                }
-            }
-        }
-    }
+    // Every resident scene of the streaming window goes up now, while the CPU is still boosted, rather
+    // than during the first seconds of play.
+    let warming = Warming {
+        device: xr.device(),
+        queue: xr.queue(),
+        formats: multiview_formats(xr, settings.vr.msaa_samples),
+        multiview: settings.vr.multiview,
+    };
+    warming.all(painter, player.game_mut(), streamer.as_mut(), last_frame_index);
     xr.set_domain_performance_levels(XrPerformanceLevel::SustainedHigh, XrPerformanceLevel::Boost);
     Ok(Stage::Playing(Box::new(PlayingState {
         player,
@@ -230,43 +172,4 @@ fn enter_playing(
         overlays,
         streamer,
     })))
-}
-
-pub(super) fn warm_streamed_resident(
-    streamer: &mut ZoneStreamer,
-    game: &slidepark::game::Game,
-    painter: &mut Painter,
-    xr: &OpenXrBackend,
-    formats: TargetFormats,
-    multiview: bool,
-    frame_index: u64,
-) {
-    let Some((part, _)) = streamer.next_gpu_warm_part(frame_index, game.stage()) else {
-        return;
-    };
-    let target = match part {
-        Part::Zone(z) => game
-            .world
-            .zone(z)
-            .map(|l| (&l.zone.scene, l.zone.post.exposure)),
-        Part::Link(l) => game
-            .world
-            .link(l)
-            .zip(game.scene(slidepark::game::Stage::Link(l)))
-            .map(|(l, scene)| (scene, l.link.post.exposure)),
-    };
-    let Some((scene, exposure)) = target else {
-        return;
-    };
-    if painter.warm_scene_raw(
-        xr.device(),
-        xr.queue(),
-        formats,
-        scene,
-        exposure,
-        multiview,
-        PLAY_WARM_BUDGET,
-    ) {
-        streamer.mark_gpu_warmed(part, frame_index);
-    }
 }

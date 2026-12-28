@@ -1,6 +1,6 @@
 # Zones
 
-The four buildings in route order, the four rooms under the hill, and how to build one. Commands run from the repository root.
+The four buildings in route order, the four rooms under the hill, the four rooms of 1936, and how to build one. Commands run from the repository root.
 How zones fit into the game is in [ARCHITECTURE.md](../../ARCHITECTURE.md#zones-and-the-zone-contract).
 
 ```bash

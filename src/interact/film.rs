@@ -14,6 +14,7 @@
 //!
 //! The mouse and the hands in VR do the same things through the same functions.
 
+use std::any::Any;
 use std::fmt;
 use std::sync::{Arc, RwLock};
 
@@ -34,7 +35,7 @@ pub mod trace;
 #[cfg(test)]
 mod tests;
 
-pub use state::{FilmState, Tint};
+pub use state::{FilmState, Tint, go_on};
 
 /// Most floors in one room that move with somebody on them.
 pub const MOST_DECKS: usize = 16;
@@ -744,12 +745,17 @@ fn set_bit(mask: &mut u32, index: u32, on: bool) {
 
 /// What is special about one room: pure state, stepped by the game, read by the room's own
 /// animation. Everything it does to the shared rules goes through [`Acts`].
-pub trait Machine {
+pub trait Machine: Any {
     /// Back to the start of a new game.
     fn reset(&mut self);
     /// The room was unloaded and is back: to where a player who has done `done` would find it, and has
     /// come as far as `story` says: its reels, and the constellations that are lit.
     fn restore(&mut self, done: u8, story: Story);
+    /// The room was unloaded and is back, and `was` is its machine from before: goes on from there
+    /// (see [`go_on`]). Returns whether it does; if not, it is [`Self::restore`]d.
+    fn resume(&mut self, _was: &dyn Machine) -> bool {
+        false
+    }
     /// The goggles show `year`, whether or not that is one with things of its own here
     /// ([`FilmSet::apart`]), as [`Facts::year`] has to be. Told before every [`Self::step`].
     fn goggles(&mut self, _year: Year) {}

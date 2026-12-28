@@ -7,6 +7,7 @@ use relic::prelude::*;
 use relic::render::{EmbeddedViewport, OffscreenTarget, RenderStats};
 use relic::wgpu;
 
+use crate::film::Stock;
 use crate::quality::Rendering;
 use crate::zone::BuildResult;
 
@@ -74,6 +75,7 @@ pub fn scaled(size: (u32, u32), scale: f32) -> (u32, u32) {
 /// GPU is uploaded once and is still there when the scene comes back on screen. Only the
 /// scene on screen and the one about to follow it hold render targets.
 pub struct FrameRenderer {
+    stock: Stock,
     viewports: Vec<Option<EmbeddedViewport>>,
     /// The slot drawn last.
     current: usize,
@@ -89,8 +91,9 @@ pub struct FrameRenderer {
 
 impl FrameRenderer {
     /// A renderer drawing with `rendering`.
-    pub fn new(rendering: Rendering) -> Self {
-        Self {
+    pub fn new(rendering: Rendering) -> BuildResult<Self> {
+        Ok(Self {
+            stock: Stock::load()?,
             viewports: Vec::new(),
             current: 0,
             rendering,
@@ -98,7 +101,7 @@ impl FrameRenderer {
             output: None,
             size: (1, 1),
             broken: false,
-        }
+        })
     }
 
     fn viewport(&mut self, device: &wgpu::Device, slot: usize) -> &mut EmbeddedViewport {
@@ -109,9 +112,9 @@ impl FrameRenderer {
             samples: self.rendering.samples(),
             ..TargetFormats::default()
         };
-        self.viewports[slot].get_or_insert_with(|| {
-            EmbeddedViewport::with_formats_and_post(device, formats, Some(crate::look::base()))
-        })
+        let stock = &self.stock;
+        self.viewports[slot]
+            .get_or_insert_with(|| stock.viewport(device, formats, Some(crate::look::base())))
     }
 
     /// Whether the last frame rendered below its size and must be stretched to it.
@@ -312,7 +315,7 @@ impl Headless {
         )?;
         Ok(Self {
             gpu,
-            renderer: FrameRenderer::new(rendering),
+            renderer: FrameRenderer::new(rendering)?,
             width: width.max(1),
             height: height.max(1),
         })

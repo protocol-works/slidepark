@@ -12,7 +12,7 @@ use super::bath::{BALLS, Bath, Heard, TOGETHER, WOUND};
 use super::plan::{self, Block, HALF, Side, in_cabin, on_plate};
 use super::ride::{self, Lift};
 use crate::echo::{Beats, Deed, Faint, Moment, RATE, Track};
-use crate::interact::film::{Acts, Facts, Machine, Story, Year};
+use crate::interact::film::{Acts, Facts, Machine, Story, Year, go_on};
 
 mod heard;
 mod meet;
@@ -92,7 +92,7 @@ pub struct Clap {
 }
 
 /// The state of the room.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Yous {
     /// Who the player is.
     pub side: Side,
@@ -409,6 +409,10 @@ impl Machine for Yous {
         if done == 0b111 {
             self.time = Time::Open { t: 60.0 };
         }
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {

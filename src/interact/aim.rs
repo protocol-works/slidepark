@@ -56,6 +56,16 @@ impl From<Handle> for Target {
     }
 }
 
+/// How far the player reaches for things in this room now, and how far beside them they may look, both in metres.
+pub(super) fn arm(gameplay: &Gameplay, runtime: &ZoneRuntime) -> (f32, f32) {
+    let set = gameplay.film.as_ref();
+    let now = (runtime.film.as_ref()).and_then(|film| film.acts.reach);
+    now.unwrap_or_else(|| {
+        let arm = set.and_then(|set| set.reach).unwrap_or(REACH);
+        (arm, set.map_or(0.0, |set| set.grasp))
+    })
+}
+
 /// Whether colour goes across between the held item `held` and item `index`, or would if this were 1936.
 fn would_pass(set: &FilmSet, film: &FilmState, held: usize, index: usize) -> bool {
     let tomorrow = film.year() == Year::Today && !set.spots.is_empty() && film.present(index);
@@ -92,11 +102,7 @@ pub fn aim(
 ) -> Target {
     let carried = hands.item();
     let set = gameplay.film.as_ref();
-    let now = (runtime.film.as_ref()).and_then(|film| film.acts.reach);
-    let (arm, grasp) = now.unwrap_or_else(|| {
-        let arm = set.and_then(|set| set.reach).unwrap_or(REACH);
-        (arm, set.map_or(0.0, |set| set.grasp))
-    });
+    let (arm, grasp) = arm(gameplay, runtime);
     let mut best = (f32::INFINITY, Target::None);
     let mut consider = |target: Target, centre: Vec3, radius: f32, reach: f32| {
         let to = centre - view.eye;

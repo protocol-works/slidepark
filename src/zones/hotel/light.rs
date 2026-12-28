@@ -8,6 +8,7 @@ use super::plan::{BACK, CEILING, Cell, SOUTH, WIDE};
 use super::shell::SKYLIGHT;
 use super::state::Hotel;
 use crate::interact::film::Year;
+use crate::interact::kit;
 use crate::look;
 use crate::zone::{BakeSpec, Zone};
 
@@ -123,6 +124,7 @@ pub fn set(zone: &mut Zone, probe_lit: Vec<NodeId>) {
         Vec3::new(WIDE - 0.35, CEILING - 0.4, SOUTH - 0.4),
     );
     zone.bake.probe_lit = probe_lit;
+    zone.bake.film_lamps = BAKED;
     zone.post = look::with_shafts(look::base().with_exposure(1.0), 0.3, 0.0028);
 }
 
@@ -266,11 +268,83 @@ pub fn draw(scene: &mut Scene, hotel: &Hotel) {
     }
 }
 
+/// The lights of 1936 that are baked. The lamp beside the bed is another one while somebody is awake
+/// there, and so is that of the safe once its door is off.
+const BAKED: &[fn(&mut Scene) -> f32] = &[
+    |scene| at_rest(scene, None, true),
+    |scene| at_rest(scene, None, false),
+    |scene| at_rest(scene, Some(60.0), true),
+    |scene| at_rest(scene, Some(60.0), false),
+];
+
+/// Sets the lamps to 1936 with nobody about: all of them but the one that follows the pianist.
+/// `sprung` is how long the safe has been open, and `bed` whether the lamp there is one of them.
+fn at_rest(scene: &mut Scene, sprung: Option<f32>, bed: bool) -> f32 {
+    let mut hotel = Hotel::default();
+    (hotel.year, hotel.sprung) = (Year::Film, sprung);
+    draw(scene, &hotel);
+    if let Some(rim) = scene.spot_lights_mut().get_mut(RIM) {
+        rim.intensity = 0.0;
+    }
+    if let Some(lamp) = scene.point_lights_mut().get_mut(Cell::Bed as usize) {
+        lamp.intensity *= f32::from(u8::from(bed));
+    }
+    // The ivy and the rubble of today are not there to stand in the light.
+    kit::lets_light_through(scene, |name| name.contains(super::kit::TODAY));
+    1.0
+}
+
 /// Colours the lights are set to.
 struct LinearColour;
 
 impl LinearColour {
     fn of(hex: u32) -> [f32; 3] {
         StandardMaterial::from_hex(hex).color
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A lamp that is baked in one place and burns in another would shine at both.
+    #[test]
+    fn a_light_of_1936_has_no_lamp_that_has_been_moved() {
+        let lit = |sprung: Option<f32>, awake: bool| {
+            let mut scene = crate::zone::blank_scene(0);
+            let mut zone = Zone::new(
+                scene.clone(),
+                crate::zone::Pose::facing(Vec3::ZERO, Vec3::Z),
+                crate::zone::Exit::new(Vec3::ZERO, Vec3::Z, 0.0),
+            );
+            set(&mut zone, Vec::new());
+            std::mem::swap(&mut scene, &mut zone.scene);
+            let mut hotel = Hotel::default();
+            (hotel.year, hotel.sprung) = (Year::Film, sprung);
+            if awake {
+                let on = |t: &f32| super::super::bed::burns(Some(*t));
+                hotel.alarm = (0..200).map(|t| t as f32 * 0.1).find(on);
+                assert!(hotel.alarm.is_some());
+            }
+            draw(&mut scene, &hotel);
+            scene
+        };
+        for (sprung, awake) in [
+            (None, false),
+            (None, true),
+            (Some(9.0), false),
+            (Some(9.0), true),
+        ] {
+            let now = lit(sprung, awake);
+            let fits = BAKED.iter().any(|lamps| {
+                let mut baked = now.clone();
+                lamps(&mut baked);
+                (baked.point_lights().iter().zip(now.point_lights())).all(|(baked, now)| {
+                    baked.intensity == 0.0
+                        || baked.position == now.position && now.intensity >= baked.intensity * 0.5
+                })
+            });
+            assert!(fits, "{sprung:?} {awake}");
+        }
     }
 }

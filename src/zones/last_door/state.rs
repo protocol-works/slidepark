@@ -7,7 +7,7 @@ use relic::prelude::*;
 
 use super::wade::Wade;
 use super::{BEHIND, DOOR, FAR, OPENING, band};
-use crate::interact::film::{Acts, Facts, Machine, Story, Year};
+use crate::interact::film::{Acts, Facts, Machine, Story, Year, go_on};
 use crate::player::WALK_SPEED;
 
 /// Each frame is this many times as large as the next one nearer the door.
@@ -495,6 +495,10 @@ impl Machine for LastDoor {
 
     fn restore(&mut self, _done: u8, _story: Story) {
         *self = Self::default();
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn goggles(&mut self, year: Year) {

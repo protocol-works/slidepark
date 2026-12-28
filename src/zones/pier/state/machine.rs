@@ -3,7 +3,7 @@
 use relic::prelude::*;
 
 use super::*;
-use crate::interact::film::{Remark, Story};
+use crate::interact::film::{Remark, Story, go_on};
 use crate::zones::pier::paint::HATTED;
 use crate::zones::pier::plan::{BOARD, BOAT, BRIDGE, DRIED, LANTERN, WRECKED};
 
@@ -33,6 +33,10 @@ impl Machine for Pier {
             self.fell = Some((SEAM, 60.0));
             self.aim = SEAM;
         }
+    }
+
+    fn resume(&mut self, was: &dyn Machine) -> bool {
+        go_on(self, was)
     }
 
     fn step(&mut self, dt: f32, facts: &Facts<'_>, acts: &mut Acts) {

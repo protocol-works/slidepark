@@ -5,15 +5,17 @@
 //! operation, and outlines through these methods while letting [`Play::walk`] keep stepping
 //! rigid-body physics, puzzle effects, exit triggers, and HUD/audio state.
 
+mod film;
 mod geom;
 mod mechanisms;
 
 use relic::prelude::*;
 
+pub use film::{THROWN, VrUsed};
 pub use mechanisms::{VrLeverPreview, VrMechanism};
 
 use super::Play;
-use super::runtime::{ItemState, Place};
+use super::runtime::{ItemState, Place, ZoneRuntime};
 use super::spec::{Pose3, Trigger};
 use crate::puzzle::Outcome;
 use crate::world::World;
@@ -45,6 +47,11 @@ impl Play {
         rt.items.get(index).is_some_and(ItemState::lies)
     }
 
+    /// Whether item `index` in `zone` is in a hand.
+    pub fn vr_item_is_held(&self, zone: usize, index: usize) -> bool {
+        (self.vr_items(zone).and_then(|items| items.get(index))).is_some_and(ItemState::is_held)
+    }
+
     /// Why item `index` in `zone` cannot be taken yet by a player whose eyes are at `eye` (for
     /// example, while riding out of reach under the whale).
     pub fn vr_item_withheld(
@@ -72,6 +79,16 @@ impl Play {
         self.session.puzzle(zone).is_done(step)
     }
 
+    /// Whether `fixture` of `zone` is there to be used now: a room need not have all of them on every lap.
+    pub fn vr_has_fixture(&self, zone: usize, fixture: usize) -> bool {
+        (self.zones.get(zone).and_then(Option::as_ref)).is_some_and(|rt| rt.has_fixture(fixture))
+    }
+
+    /// Whether `toy` of `zone` is there to be used now: see [`Self::vr_has_fixture`].
+    pub fn vr_has_toy(&self, zone: usize, toy: usize) -> bool {
+        (self.zones.get(zone).and_then(Option::as_ref)).is_some_and(|rt| rt.has_toy(toy))
+    }
+
     /// Why `step` in `zone` is currently blocked, or `None` if available (or already done).
     pub fn vr_step_blocked(&self, zone: usize, world: &World, step: usize) -> Option<&'static str> {
         let gameplay = &world.zone(zone)?.zone.gameplay;
@@ -97,8 +114,7 @@ impl Play {
             .get(zone)
             .and_then(Option::as_ref)
             .is_some_and(|rt| rt.opening());
-        let way = (self.zones.get(zone).and_then(Option::as_ref))
-            .and_then(super::runtime::ZoneRuntime::way);
+        let way = (self.zones.get(zone).and_then(Option::as_ref)).and_then(ZoneRuntime::way);
         way.unwrap_or_else(|| self.session.can_ride(zone, &loaded.zone.gameplay.puzzle))
             && self.bar(&loaded.zone.gameplay).is_none()
             && !opening
@@ -120,6 +136,7 @@ impl Play {
             && matches!(state.place, Place::Held)
         {
             state.pose = pose;
+            state.tracked = true;
         }
     }
 
@@ -133,13 +150,16 @@ impl Play {
         linear: Vec3,
         angular: Vec3,
     ) {
+        let assisted = self.vr_throw(zone, world, item, pose, linear);
+        let thrown = linear.length() > 1.8;
         let (Some(loaded), Some(runtime)) = (
             world.zone(zone),
             self.zones.get_mut(zone).and_then(Option::as_mut),
         ) else {
             return;
         };
-        let angular = if linear.length() > 1.8 {
+        let linear = assisted.unwrap_or(linear);
+        let angular = if thrown {
             loaded
                 .zone
                 .gameplay
@@ -151,6 +171,9 @@ impl Play {
             angular
         };
         runtime.release(&loaded.zone.gameplay, item, pose, linear, angular);
+        if !thrown {
+            self.vr_tell_weight(zone, &loaded.zone.gameplay, item);
+        }
     }
 
     /// Places VR-held `item` into `socket` in `zone` if accepted and unblocked. Returns `true`
@@ -300,18 +323,21 @@ impl Play {
     }
 
     /// Rebinds `ZoneRuntime` and replays completed [`Session`] puzzle steps, socketed items, and
-    /// gate state onto a freshly streamed-in `zone` scene.
+    /// gate state onto a freshly streamed-in `zone` scene. A room of the film goes on from where it
+    /// was when it was unloaded; its state is put aside when `zone` is gone.
     pub fn rebind_streamed_zone(&mut self, zone: usize, world: &mut World) {
         self.vr_highlights.clear();
         if self.zones.len() <= zone {
             self.zones.resize_with(zone + 1, || None);
         }
         let Some(loaded) = world.zones.get_mut(zone).and_then(Option::as_mut) else {
-            self.zones[zone] = None;
+            if let Some(kept) = self.zones[zone].take().and_then(ZoneRuntime::keep) {
+                self.kept.push((zone, kept));
+            }
             return;
         };
         let gameplay = &loaded.zone.gameplay;
-        let mut rt = super::runtime::ZoneRuntime::new(gameplay, &mut loaded.physics);
+        let mut rt = ZoneRuntime::new(gameplay, &mut loaded.physics);
         let puzzle_state = self.session.puzzle(zone);
         for (socket_idx, socket) in gameplay.sockets.iter().enumerate() {
             if puzzle_state.is_done(socket.step)
@@ -335,7 +361,13 @@ impl Play {
             rt.fire(gameplay, Trigger::Solved);
             rt.open_gate(&mut loaded.physics);
         }
-        rt.restore_film(gameplay, puzzle_state.mask(), self.signals.story);
+        let (done, story) = (puzzle_state.mask(), self.signals.story);
+        if let Some(at) = self.kept.iter().position(|(kept, _)| *kept == zone) {
+            let (_, kept) = self.kept.swap_remove(at);
+            rt.resume(gameplay, kept, &mut loaded.physics, (done, story));
+        } else {
+            rt.restore_film(gameplay, done, story);
+        }
         if let Some(slot) = self.hud.puzzles.get_mut(zone) {
             let total = gameplay.puzzle.len();
             slot.done = (0..total).filter(|&s| puzzle_state.is_done(s)).count() as u8;

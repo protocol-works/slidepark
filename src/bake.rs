@@ -32,6 +32,11 @@
 //!   `InstancedMesh`.
 
 mod cache;
+mod film;
+mod mirror;
+mod model;
+mod record;
+mod shown;
 
 use std::path::Path;
 
@@ -44,6 +49,10 @@ use relic::prelude::*;
 use crate::clock::Stopwatch;
 use crate::files::Files;
 use crate::zone::{BakeSpec, BakedLights, BuildResult};
+
+pub use film::SecondLight;
+pub(crate) use model::light_model;
+pub use shown::FilmLight;
 
 /// How much time the bake may spend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +152,8 @@ pub struct LightStore<'a> {
     pub files: &'a Files,
     /// Also writes every final bake to `<export>/bake/<name>.{png,bin}`, for the web build.
     pub export: Option<&'a Path>,
+    /// Whether rooms get a second light for their 1936.
+    pub second: &'a SecondLight,
 }
 
 impl<'a> LightStore<'a> {
@@ -152,6 +163,7 @@ impl<'a> LightStore<'a> {
             cache_dir,
             files,
             export: None,
+            second: &SecondLight::Off,
         }
     }
 }
@@ -159,11 +171,7 @@ impl<'a> LightStore<'a> {
 /// Pre-decodes `bake/<name>.{bin,png}` on a background thread for [`BakeQuality::Shipped`].
 #[cfg(all(feature = "streaming", not(target_arch = "wasm32")))]
 pub(crate) fn predecode_shipped(files: &Files, name: &str) -> Option<BakedLight> {
-    let shipped = |ext: &str| files.read(&format!("bake/{name}.{ext}")).ok();
-    shipped("bin").and_then(|bin| {
-        let atlas = shipped("png");
-        cache::decode(&bin, atlas.as_deref())
-    })
+    cache::shipped(files, name)
 }
 
 /// Lights `scene` for play: bakes (or loads from the cache, or from the shipped files) its
@@ -181,9 +189,12 @@ pub fn light_scene(
     quality: BakeQuality,
     store: &LightStore<'_>,
 ) -> BuildResult<BakeReport> {
-    light_scene_with_predecoded(name, scene, baked, spec, quality, store, None)
+    let lit = light_scene_with_predecoded(name, scene, baked, spec, quality, store, None);
+    lit.map(|(report, _)| report)
 }
 
+/// [`light_scene`] with a bake that has been read already, and with the second light of a scene that
+/// has one.
 pub(crate) fn light_scene_with_predecoded(
     name: &str,
     scene: &mut Scene,
@@ -192,16 +203,17 @@ pub(crate) fn light_scene_with_predecoded(
     quality: BakeQuality,
     store: &LightStore<'_>,
     predecoded: Option<BakedLight>,
-) -> BuildResult<BakeReport> {
+) -> BuildResult<(BakeReport, Option<FilmLight>)> {
     let started = Stopwatch::start();
     if quality == BakeQuality::Off || !spec.enabled {
         baked.add_to(scene);
-        return Ok(BakeReport {
+        let report = BakeReport {
             cached: false,
             atlas: [0, 0],
             probes: 0,
             seconds: 0.0,
-        });
+        };
+        return Ok((report, None));
     }
 
     let (mut settings, spacing) = quality.settings(spec);
@@ -222,22 +234,16 @@ pub(crate) fn light_scene_with_predecoded(
     let (light, cached) = if quality == BakeQuality::Shipped {
         // The unwrap is deterministic, so the shipped atlas matches the UVs generated here.
         generate_lightmap_uvs(scene, &settings);
-        let light = predecoded.or_else(|| {
-            let shipped = |ext: &str| store.files.read(&format!("bake/{name}.{ext}")).ok();
-            shipped("bin").and_then(|bin| {
-                let atlas = shipped("png");
-                cache::decode(&bin, atlas.as_deref())
-            })
-        });
-        let Some(light) = light else {
+        let Some(light) = predecoded.or_else(|| cache::shipped(store.files, name)) else {
             eprintln!("warning: no shipped bake for '{name}': it is lit without one");
             baked.add_to(scene);
-            return Ok(BakeReport {
+            let report = BakeReport {
                 cached: false,
                 atlas: [0, 0],
                 probes: 0,
                 seconds: started.seconds() as f32,
-            });
+            };
+            return Ok((report, None));
         };
         (light, true)
     } else {
@@ -275,12 +281,17 @@ pub(crate) fn light_scene_with_predecoded(
     if let Some(fog) = &mut scene.fog {
         fog.probe_light = spec.fog_takes_probe_light;
     }
-    Ok(BakeReport {
+    let second = match spec.film_lamps {
+        [] => None,
+        _ => film::second(name, scene, &light, spec, &settings, quality, store)?,
+    };
+    let report = BakeReport {
         cached,
         atlas: [light.width, light.height],
         probes: light.probes.len() as u32,
         seconds: started.seconds() as f32,
-    })
+    };
+    Ok((report, second))
 }
 
 /// The box of the scene's meshes, pulled in a little so probes stay off the walls.
@@ -395,22 +406,7 @@ fn trace(
         })
         .collect();
 
-    let brightest = texels
-        .iter()
-        .flatten()
-        .copied()
-        .filter(|v| v.is_finite())
-        .fold(0.0, f32::max);
-    let intensity = brightest.clamp(1.0, settings.max_intensity.max(1.0));
-    let mut rgba = Vec::with_capacity(texels.len() * 4);
-    for texel in &texels {
-        for value in texel {
-            let encoded =
-                relic::core::color::linear_channel_to_srgb((value / intensity).clamp(0.0, 1.0));
-            rgba.push((encoded * 255.0).round().clamp(0.0, 255.0) as u8);
-        }
-        rgba.push(255);
-    }
+    let (rgba, intensity) = encode(&texels, settings.max_intensity.max(1.0));
     BakedLight {
         width: lightmaps.width(),
         height: lightmaps.height(),
@@ -423,6 +419,28 @@ fn trace(
         volume_counts: counts,
         probes,
     }
+}
+
+/// `texels` as sRGB-encoded RGBA8, and the scale by which they were made darker: that of the
+/// brightest one, but at most `most`.
+fn encode(texels: &[[f32; 3]], most: f32) -> (Vec<u8>, f32) {
+    let brightest = texels
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|v| v.is_finite())
+        .fold(0.0, f32::max);
+    let intensity = brightest.clamp(1.0, most);
+    let mut rgba = Vec::with_capacity(texels.len() * 4);
+    for texel in texels {
+        for value in texel {
+            let encoded =
+                relic::core::color::linear_channel_to_srgb((value / intensity).clamp(0.0, 1.0));
+            rgba.push((encoded * 255.0).round().clamp(0.0, 255.0) as u8);
+        }
+        rgba.push(255);
+    }
+    (rgba, intensity)
 }
 
 fn same_layout(a: &LightmapBake, b: &LightmapBake) -> bool {
@@ -444,35 +462,46 @@ fn probe_faces(volume: &IrradianceVolume) -> Vec<[[f32; 3]; 6]> {
 
 /// Gives the scene its lightmaps and irradiance volume.
 fn apply(scene: &mut Scene, light: &BakedLight) {
-    if light.width > 0
-        && light.height > 0
-        && let Some(texture) =
-            Texture2D::try_from_rgba8(light.width, light.height, light.rgba.clone())
-    {
-        let texture = scene.add_texture(
-            texture
-                .with_wrap(TextureWrap::ClampToEdge)
-                .with_generate_mipmaps(false),
-        );
-        let nodes: Vec<NodeId> = scene.meshes().iter().map(|m| m.node).collect();
-        for (index, scale, offset) in &light.placements {
-            let Some(node) = nodes.get(*index as usize) else {
-                continue;
-            };
-            if let Some(mesh) = scene.mesh_mut(*node) {
-                mesh.lightmap = Some(
-                    Lightmap::new(texture)
-                        .with_uv_transform(*scale, *offset)
-                        .with_intensity(light.intensity)
-                        .with_filter(if light.bicubic {
-                            LightmapFilter::Bicubic
-                        } else {
-                            LightmapFilter::Texture
-                        }),
-                );
-            }
+    if let Some(texture) = atlas(scene, light) {
+        wear(scene, light, texture);
+    }
+    scene.irradiance_volume = Some(volume(light));
+}
+
+/// Hangs `texture`, the atlas of `light`, on the meshes that were baked.
+fn wear(scene: &mut Scene, light: &BakedLight, texture: TextureId) {
+    let nodes: Vec<NodeId> = scene.meshes().iter().map(|m| m.node).collect();
+    for (index, scale, offset) in &light.placements {
+        let Some(node) = nodes.get(*index as usize) else {
+            continue;
+        };
+        if let Some(mesh) = scene.mesh_mut(*node) {
+            mesh.lightmap = Some(
+                Lightmap::new(texture)
+                    .with_uv_transform(*scale, *offset)
+                    .with_intensity(light.intensity)
+                    .with_filter(if light.bicubic {
+                        LightmapFilter::Bicubic
+                    } else {
+                        LightmapFilter::Texture
+                    }),
+            );
         }
     }
+}
+
+/// Adds the lightmap atlas of `light`, if it has one, to the textures of `scene`.
+fn atlas(scene: &mut Scene, light: &BakedLight) -> Option<TextureId> {
+    if light.width == 0 || light.height == 0 {
+        return None;
+    }
+    let texture = Texture2D::try_from_rgba8(light.width, light.height, light.rgba.clone())?;
+    let texture = texture.with_wrap(TextureWrap::ClampToEdge);
+    Some(scene.add_texture(texture.with_generate_mipmaps(false)))
+}
+
+/// The probes of `light`.
+fn volume(light: &BakedLight) -> IrradianceVolume {
     let mut volume = IrradianceVolume::new(
         Vec3::from(light.volume_min),
         Vec3::from(light.volume_max),
@@ -489,7 +518,7 @@ fn apply(scene: &mut Scene, light: &BakedLight) {
             }
         }
     }
-    scene.irradiance_volume = Some(volume);
+    volume
 }
 
 #[cfg(test)]

@@ -1,11 +1,13 @@
-//! Canvas rendering helpers for the 4-stop progress strip, stacked toasts, objective bar, and
-//! carried-item / goggles chips on [`super::VrHud`].
+//! Canvas rendering helpers for the strip on [`super::VrHud`]: the 4 stops of the park, or the ten
+//! reels of the film.
 
-use slidepark::hud::strip::{self, CROOKED, is_renamed, ride_offset};
-use slidepark::hud_state::{Phase, STOP_COUNT};
+use slidepark::hud::strip::{self, CROOKED, REELS, has_reel, is_renamed, ride_offset};
+use slidepark::hud_state::{Chapter, Phase, STOP_COUNT};
 
 use super::canvas::{BRASS, CREAM, ENAMEL, INK, PASTED_SLIP, UiCanvas, VERDIGRIS};
 use super::{HudKey, ROUNDEL_R, STEP_X, VrHud};
+
+const REEL_NAMES: [&str; REELS as usize] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
 impl VrHud {
     pub(super) fn render_strip(&mut self, key: &HudKey, w: f32, top_y: f32) {
@@ -21,6 +23,10 @@ impl VrHud {
             0.55 * alpha,
         );
 
+        if key.chapter == Chapter::Summer {
+            self.render_reels(key.reels, w, top_y, alpha);
+            return;
+        }
         let x0 = w * 0.5 - 1.5 * STEP_X;
         let cy = top_y + 24.0;
         for i in 0..STOP_COUNT - 1 {
@@ -150,133 +156,48 @@ impl VrHud {
         }
     }
 
-    pub(super) fn render_toasts(&mut self, key: &HudKey, w: f32, top_y: f32) {
-        let count = (key.toast_count as usize).min(2);
-        for (idx, &(text, step)) in key.toasts.iter().take(count).enumerate() {
-            let alpha = f32::from(step) / 16.0;
-            let y = top_y + idx as f32 * 38.0;
-            let tw = (UiCanvas::measure_text(&self.font, text, 14.5, 0.5) + 46.0)
-                .clamp(160.0, w - 72.0);
-            let tx = 0.5 * (w - tw);
-            self.canvas
-                .fill_rounded_rect([tx, y, tw, 33.0], 16.5, ENAMEL, 0.88 * alpha);
-            self.canvas
-                .stroke_rounded_rect([tx, y, tw, 33.0], 16.5, 1.1, BRASS, 0.52 * alpha);
-            self.canvas
-                .fill_circle(tx + 16.0, y + 16.5, 3.0, VERDIGRIS, alpha);
-            self.canvas.draw_text(
-                &self.font,
-                text,
-                tx + 28.0,
-                y + 22.0,
-                14.5,
-                0.5,
-                CREAM,
-                alpha,
-                false,
-            );
-        }
-    }
-
-    pub(super) fn render_objective(&mut self, key: &HudKey, w: f32, y: f32) {
-        if key.objective.is_empty() {
-            return;
-        }
-        if key.fresh_objective {
-            let obj_w = UiCanvas::measure_text(&self.font, key.objective, 16.0, 0.4);
-            let box_w = (obj_w + 132.0).clamp(260.0, w - 64.0);
-            let bx = 0.5 * (w - box_w);
-            self.canvas
-                .fill_rounded_rect([bx, y, box_w, 42.0], 10.0, INK, 0.72);
-            self.canvas
-                .stroke_rounded_rect([bx, y, box_w, 42.0], 10.0, 1.0, BRASS, 0.42);
-            self.canvas.draw_text(
-                &self.font,
-                "OBJECTIVE",
-                bx + 16.0,
-                y + 26.0,
-                10.5,
-                2.0,
-                BRASS,
-                0.96,
-                false,
-            );
-            self.canvas
-                .draw_line([bx + 104.0, y + 11.0], [bx + 104.0, y + 31.0], 1.2, BRASS, 0.45);
-            self.canvas.draw_text(
-                &self.font,
-                key.objective,
-                bx + 116.0,
-                y + 26.5,
-                16.0,
-                0.4,
-                CREAM,
-                0.98,
-                true,
-            );
-        } else {
+    /// In the summer of 1936 the strip counts the reels of the film instead: those that never got
+    /// lost, those brought back, the latest of them in brass, and the gaps.
+    fn render_reels(&mut self, back: u8, w: f32, top_y: f32, alpha: f32) {
+        const STEP: f32 = 58.0;
+        let x0 = 0.5 * (w - STEP * f32::from(REELS - 1));
+        let cy = top_y + 32.0;
+        for n in 1..=REELS {
+            let cx = x0 + STEP * f32::from(n - 1);
+            let has = has_reel(n, back);
+            let latest = has && back > 0 && !has_reel(n + 1, back);
+            if has {
+                let tint = if latest { BRASS } else { CREAM };
+                self.canvas.fill_circle(cx, cy, 13.0, tint, 0.94 * alpha);
+                self.canvas.fill_circle(cx, cy, 3.4, INK, 0.9 * alpha);
+                for hole in 0..5_u8 {
+                    let turn = std::f32::consts::TAU * f32::from(hole) / 5.0;
+                    let (y, x) = turn.sin_cos();
+                    self.canvas
+                        .fill_circle(cx + 8.0 * x, cy + 8.0 * y, 2.3, INK, 0.7 * alpha);
+                }
+            } else {
+                self.canvas.stroke_circle(cx, cy, 12.5, 1.5, CREAM, 0.5 * alpha);
+                self.canvas.draw_text_centered(
+                    &self.font, "?", cx, cy + 5.0, 14.0, 0.0, CREAM, 0.85 * alpha, false,
+                );
+            }
+            let (tint, strength) = match (latest, has) {
+                (true, _) => (BRASS, 1.0),
+                (false, true) => (CREAM, 0.9),
+                (false, false) => (CREAM, 0.6),
+            };
             self.canvas.draw_text_centered(
                 &self.font,
-                key.objective,
-                w * 0.5,
-                y + 26.0,
-                14.5,
-                0.4,
-                CREAM,
-                0.76,
-                true,
+                REEL_NAMES[usize::from(n - 1)],
+                cx,
+                top_y + 65.0,
+                11.5,
+                0.6,
+                tint,
+                strength * alpha,
+                false,
             );
-        }
-    }
-
-    pub(super) fn render_bottom_chips(&mut self, key: &HudKey, w: f32, y: f32) {
-        let mut chips: [Option<(String, [u8; 3])>; 2] = [None, None];
-        let mut n = 0;
-        if let Some(item) = key.carrying {
-            chips[n] = Some((
-                format!("CARRYING: {}  ·  RELEASE TO DROP / THROW", item.to_uppercase()),
-                CREAM,
-            ));
-            n += 1;
-        }
-        if key.now_reminder {
-            chips[n] = Some((String::from("Y / TEMPLE  ·  THEN"), VERDIGRIS));
-            n += 1;
-        }
-        if n == 0 {
-            return;
-        }
-        let gap = 12.0;
-        let mut widths = [0.0_f32; 2];
-        let mut total = 0.0_f32;
-        for i in 0..n {
-            if let Some((ref label, _)) = chips[i] {
-                widths[i] = UiCanvas::measure_text(&self.font, label, 12.5, 1.3) + 28.0;
-                total += widths[i];
-            }
-        }
-        total += gap * (n.saturating_sub(1) as f32);
-        let mut cx = 0.5 * (w - total);
-        for i in 0..n {
-            if let Some((ref label, col)) = chips[i] {
-                let cw = widths[i];
-                self.canvas
-                    .fill_rounded_rect([cx, y, cw, 32.0], 16.0, ENAMEL, 0.88);
-                self.canvas
-                    .stroke_rounded_rect([cx, y, cw, 32.0], 16.0, 1.2, BRASS, 0.65);
-                self.canvas.draw_text_centered(
-                    &self.font,
-                    label,
-                    cx + 0.5 * cw,
-                    y + 21.0,
-                    12.5,
-                    1.3,
-                    col,
-                    0.96,
-                    false,
-                );
-                cx += cw + gap;
-            }
         }
     }
 }

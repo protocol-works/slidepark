@@ -5,10 +5,11 @@ use relic::prelude::*;
 use relic_xr::{XrHand, XrPose};
 use slidepark::game::Game;
 use slidepark::interact::spec::{Gameplay, Pose3};
+use slidepark::zones::DEPOT;
 
 use super::attach::{activate_fixture_direct, activate_toy_direct};
 use super::flick::{enter_distance_lock, palm_world_pos};
-use super::grasp::{flashlight_grasp_pose, grasp_pose_for};
+use super::grasp::{flashlight_grasp_pose, grasp_pose_for, grasp_pose_of};
 use super::slot::{FeedbackCue, HoverHint};
 use super::{GrabButton, HandState, HapticQueue, VrTarget};
 use crate::toolbelt::{TORCH_GRAB_RADIUS, Toolbelt};
@@ -106,12 +107,10 @@ pub(super) fn activate_target(
             let Some(pickup_from) = game.play_mut().vr_pick_up(zone, item) else {
                 return (HandState::Empty, None);
             };
-            let item_name = game
-                .world
-                .zone(zone)
+            let grasp = (game.world.zone(zone))
                 .and_then(|z| z.zone.gameplay.items.get(item))
-                .map_or("", |def| def.name);
-            let grasp = grasp_pose_for(item_name).for_hand(hand);
+                .map_or_else(|| grasp_pose_for(""), grasp_pose_of)
+                .for_hand(hand);
             haptics.push(hand, 0.28, 0.025, 130.0);
             (
                 HandState::HoldingItem {
@@ -395,7 +394,7 @@ pub(super) fn find_hover(
         }
     }
     for (idx, fixture) in gameplay.fixtures.iter().enumerate() {
-        if play.vr_is_step_done(zone, fixture.step) {
+        if play.vr_is_step_done(zone, fixture.step) || !play.vr_has_fixture(zone, idx) {
             continue;
         }
         let contact = play
@@ -417,6 +416,9 @@ pub(super) fn find_hover(
         }
     }
     for (idx, toy) in gameplay.toys.iter().enumerate() {
+        if !play.vr_has_toy(zone, idx) {
+            continue;
+        }
         let contact = play
             .vr_toy_mechanism(zone, &game.world, idx)
             .map_or(toy.focus, |m| m.nearest_contact_point(palm));
@@ -452,7 +454,8 @@ pub(super) fn find_hover(
     }
 
     // 2. Gravity-glove distance aim ray (`0.34..=2.15 m`, bounded by `player.eye()`'s `2.20 m`
-    // puzzle-reach & dual-LOS envelope): ONLY graspable loose `Item`s and waiting `Goggles`.
+    // puzzle-reach & dual-LOS envelope): ONLY graspable loose `Item`s and waiting `Goggles`,
+    // and in the rooms of the film also `Fixture`s and `Toy`s.
     let origin = aim.position;
     let dir = (aim.orientation * Vec3::NEG_Z).normalize_or(Vec3::NEG_Z);
     let mut best_dist = (f32::INFINITY, None, Vec3::ZERO);
@@ -479,6 +482,23 @@ pub(super) fn find_hover(
             );
         }
     }
+    // The rooms of the third lap are played sitting down too: what is worked there is also to be
+    // had from where the reticle would reach it. The depot is such a room on the last lap only.
+    if gameplay.film.is_some() && (zone != DEPOT || game.route().is_late()) {
+        for (idx, fixture) in gameplay.fixtures.iter().enumerate() {
+            if !play.vr_is_step_done(zone, fixture.step) && play.vr_has_fixture(zone, idx) {
+                let cone = fixture.radius.clamp(0.10, 0.30) + DISTANCE_CONE_PADDING;
+                consider_ray(VrTarget::Fixture(idx), fixture.focus, cone, fixture.radius);
+            }
+        }
+        for (idx, toy) in gameplay.toys.iter().enumerate() {
+            if !play.vr_has_toy(zone, idx) {
+                continue;
+            }
+            let cone = toy.radius.clamp(0.08, 0.30) + DISTANCE_CONE_PADDING;
+            consider_ray(VrTarget::Toy(idx), toy.focus, cone, toy.radius);
+        }
+    }
     if play.vr_goggles_waiting(zone, &game.world)
         && let Some(found) = &gameplay.goggles
     {
@@ -497,6 +517,34 @@ pub(super) fn find_hover(
     } else {
         HandState::Empty
     }
+}
+
+/// From the hand at `grip` to the wheel, the handle or the button `target` that it points at: the
+/// hand works it from where it is, by as much as if it were there.
+pub(super) fn reach_over(
+    hand: XrHand,
+    zone: usize,
+    target: VrTarget,
+    grip: Pose3,
+    game: &Game,
+) -> Option<Vec3> {
+    let gameplay = &game.world.zone(zone)?.zone.gameplay;
+    let play = game.play();
+    let (mechanism, focus) = match target {
+        VrTarget::Fixture(i) => (
+            play.vr_fixture_mechanism(zone, &game.world, i),
+            gameplay.fixtures.get(i)?.focus,
+        ),
+        VrTarget::Toy(i) => (
+            play.vr_toy_mechanism(zone, &game.world, i),
+            gameplay.toys.get(i)?.focus,
+        ),
+        _ => return None,
+    };
+    let palm = palm_world_pos(hand, grip);
+    let contact = mechanism.map_or(focus, |m| m.nearest_contact_point(palm));
+    // Just short of it, on the side of the player.
+    Some((contact - palm) - (contact - palm).normalize_or_zero() * 0.03)
 }
 
 fn ray_cone_hit(

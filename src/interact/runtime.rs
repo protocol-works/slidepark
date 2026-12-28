@@ -2,6 +2,7 @@
 //! of the loose ones, how far each scene effect has run, and what the puzzle has made solid.
 
 mod film;
+mod kept;
 mod loose;
 mod passage;
 mod show;
@@ -20,6 +21,7 @@ use super::heard::Heard;
 use super::spec::{EffectKind, Gameplay, Pose3, Toy, Trigger};
 use super::wheel::detent;
 
+pub use kept::Kept;
 pub use passage::Passage;
 pub use state::{Happened, ItemState, Place, ToyState, Walker};
 pub use work::wheel_of;

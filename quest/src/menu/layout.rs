@@ -3,11 +3,12 @@
 use relic::prelude::*;
 use relic_xr::XrPose;
 use slidepark::vr::VrPreset;
+use slidepark::zones::ZONES;
 
 use super::{MENU_SCALES, MENU_WIDTH_PX, MenuCommand, MenuValues};
 use crate::locomotion::{MoveMode, TurnMode};
 
-const ZONE_BUTTONS: [(usize, &str); 8] = [
+const ZONE_BUTTONS: [(usize, &str); ZONES.len()] = [
     (0, "OBSERVATORY"),
     (1, "GREENHOUSE"),
     (2, "CINEMA"),
@@ -16,6 +17,15 @@ const ZONE_BUTTONS: [(usize, &str); 8] = [
     (5, "PHASE TWO"),
     (6, "CISTERN"),
     (7, "DEEP END"),
+    (8, "PICTURE HOUSE"),
+    (9, "THE PIER"),
+    (10, "THE HOTEL"),
+    (11, "MINIATURE"),
+    (12, "TERMINUS"),
+    (13, "DEEP SKY"),
+    (14, "CUTTING ROOM"),
+    (15, "OTHER YOUS"),
+    (16, "LAST DOOR"),
 ];
 
 /// Interactive control identifier on [`super::VrMenu`].
@@ -127,7 +137,7 @@ pub(super) fn is_active(id: ControlId, v: &MenuValues) -> bool {
 }
 
 pub(super) fn build_layout() -> Vec<ButtonRect> {
-    let mut out = Vec::with_capacity(36);
+    let mut out = Vec::with_capacity(40);
     let x0 = 246.0_f32;
     let gap = 10.0_f32;
     let row_h = 31.0_f32;
@@ -254,15 +264,17 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
     }
 
     let zw = (606.0 - 3.0 * gap) / 4.0;
+    // Five rows of them have to do between two lines.
+    let (zone_h, zone_step) = (21.0_f32, 26.0_f32);
     for (idx, (zone, label)) in ZONE_BUTTONS.into_iter().enumerate() {
         let col = idx % 4;
         let row = idx / 4;
         out.push(ButtonRect {
             id: ControlId::Zone(zone),
             x: x0 + col as f32 * (zw + gap),
-            y: 410.0 + row as f32 * (row_h + 9.0),
+            y: 406.0 + row as f32 * zone_step,
             w: zw,
-            h: row_h,
+            h: zone_h,
             label,
         });
     }
@@ -270,7 +282,7 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
     out.push(ButtonRect {
         id: ControlId::ResetPosition,
         x: 44.0,
-        y: 576.0,
+        y: 616.0,
         w: 220.0,
         h: 38.0,
         label: "RESET POSITION",
@@ -278,7 +290,7 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
     out.push(ButtonRect {
         id: ControlId::Resume,
         x: MENU_WIDTH_PX as f32 - 264.0,
-        y: 576.0,
+        y: 616.0,
         w: 220.0,
         h: 38.0,
         label: "RESUME GAME",
