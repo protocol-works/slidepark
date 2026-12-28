@@ -26,11 +26,15 @@ const SHADOW: f32 = 0.87;
 const SHALLOWS: f32 = 38.0;
 const SHELVES: f32 = 30.0;
 const DEEP: f32 = 4.5;
-/// From how near on, as a share, there is any sand, and from how near on it lies where it does: before that nobody sees it
-/// through the water, but from high up in the valley there is no telling which of the two is on top.
-const SANDY: (f32, f32) = (0.50, 0.62);
-/// How far under that it comes from.
-const SUNK: f32 = 3.0;
+/// Between how near and how near, as shares, the water turns milky, see [`sea::clarity`], and there is any sand only from
+/// then on: from high up in the valley there is no telling which of the two is on top, and low over the water its ripples
+/// go past so fast that they flicker.
+const MILKY: (f32, f32) = (0.62, 0.85);
+
+/// How far one sees into the water of the ride, so `near` the door.
+pub(crate) fn sees_into(near: f32) -> f32 {
+    sea::clarity(1.0 - smooth((near - MILKY.0) / (MILKY.1 - MILKY.0)))
+}
 
 /// Where the ride comes into the room: over open water.
 pub(crate) fn landing() -> Gap {
@@ -67,8 +71,7 @@ pub(crate) struct Afar {
     paint: Vec<NodeId>,
     casts: Vec<NodeId>,
     path: Path,
-    /// The sand, and where it lies in the end.
-    sand: (NodeId, Vec3),
+    sand: NodeId,
 }
 
 impl Afar {
@@ -88,11 +91,10 @@ impl Afar {
         door.draw(scene, &still, 0.0);
         door.stand(scene, at);
         let sand = sea::sand(ctx, scene)?;
-        let lies = at.position + Vec3::Y * FLOOR;
         let sand = scene.add(
             Mesh::new(Geometry::custom(shallows()), sand)
                 .with_name("shallows")
-                .with_position(lies)
+                .with_position(at.position + Vec3::Y * FLOOR)
                 .with_rotation(at.rotation)
                 .with_cast_shadow(false),
         );
@@ -109,19 +111,14 @@ impl Afar {
             paint,
             casts,
             path,
-            sand: (sand, lies),
+            sand,
         })
     }
 
     /// Shows it to somebody who has come `near` it, `0.0..=1.0`: from afar nothing is lit by the light behind it.
     pub fn show(&self, scene: &mut Scene, near: f32, time: f32) {
         self.door.dim(scene, near);
-        let (sand, lies) = self.sand;
-        scene.set_visible(sand, near > SANDY.0);
-        if let Some(sand) = scene.transform_mut(sand) {
-            let up = smooth((near - SANDY.0) / (SANDY.1 - SANDY.0));
-            sand.position = lies - Vec3::Y * (SUNK * (1.0 - up));
-        }
+        scene.set_visible(self.sand, near >= MILKY.1);
         // From further away nobody sees its shadow.
         for node in &self.casts {
             if let Some(mut node) = scene.node_mut_by_id(*node) {

@@ -9,9 +9,11 @@ use super::sea::level;
 use super::sky::Sky;
 use crate::zones::deep_sky::looks::unseen;
 
-/// How wide the sheet is on which they are drawn, and from how far behind to how far ahead it reaches, in metres.
+/// How wide the sheet is on which they are drawn, and from how far behind to how far ahead it reaches, in metres. It is
+/// empty from [22 metres behind](WAKE_WGSL) on, but what lets something through is drawn in the order in which the middles
+/// of it lie, the furthest first: with its middle so far behind it is always the last of all that lies on the water.
 const WIDE: f32 = 18.0;
-const LONG: (f32, f32) = (22.0, 12.0);
+const LONG: (f32, f32) = (170.0, 12.0);
 /// How far over the water it lies: over the skin that takes the river over into the sea.
 const OVER: f32 = 0.04;
 

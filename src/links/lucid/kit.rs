@@ -162,8 +162,29 @@ pub fn along(rail: &Rail, last: f32, at: Vec3) -> f32 {
             .min_by(|a, b| far(*a).total_cmp(&far(*b)))
             .unwrap_or(0.0);
     }
-    (-4..=24)
+    let near = (-4..=24)
         .map(|k| (last + k as f32 * 0.05).clamp(0.0, rail.length()))
         .min_by(|a, b| far(*a).total_cmp(&far(*b)))
-        .unwrap_or(last)
+        .unwrap_or(last);
+    // And from there to the very place, or what goes with the rider would go in steps, and tremble before them.
+    let off = (at - rail.position(near)).dot(rail.tangent(near));
+    (near + off.clamp(-0.05, 0.05)).clamp(0.0, rail.length())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever rides evenly is found to: a step of a few centimetres is seen in all that goes with them.
+    #[test]
+    fn a_rider_is_found_where_they_are() {
+        let rail = &super::super::again::course::way().rail;
+        let mut found = 0.0;
+        let mut s = 0.0;
+        while s < rail.length() - 1.0 {
+            found = along(rail, found, rail.position(s));
+            assert!((found - s).abs() < 0.004, "{found} for {s}");
+            s += 0.137;
+        }
+    }
 }

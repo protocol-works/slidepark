@@ -10,7 +10,7 @@ use super::sky::Sky;
 use crate::interact::spec::Pose3;
 use crate::links::meshkit::{Batch, smooth};
 use crate::zone::{BuildCtx, BuildResult};
-use crate::zones::{Afar, LEAST, surface};
+use crate::zones::{Afar, LEAST, sees_into, surface};
 
 /// How wide it is, and how long.
 const WIDE: Vec2 = Vec2::new(1900.0, 1580.0);
@@ -171,6 +171,8 @@ impl Sea {
         sky.tell(scene, self.skin);
         if let Some(water) = scene.water_mut(self.water) {
             let last = surface();
+            // Out on the open sea one does not see into it any more, as when one comes into the room.
+            water.surface.clarity = sees_into(near);
             // It has them before one is out on it.
             let near = smooth(0.0, 0.45, near);
             water.surface.caustics = LEAST;
