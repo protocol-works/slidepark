@@ -101,7 +101,6 @@ pub fn aim(
     ready: impl Fn(usize) -> bool,
 ) -> Target {
     let carried = hands.item();
-    let set = gameplay.film.as_ref();
     let (arm, grasp) = arm(gameplay, runtime);
     let mut best = (f32::INFINITY, Target::None);
     let mut consider = |target: Target, centre: Vec3, radius: f32, reach: f32| {
