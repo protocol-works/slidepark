@@ -16,11 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cloud. It finds its own way: it swells and narrows, laps up her flanks, frays into foam, runs off in drops, and is
   round where only her breath holds it. In the bank of cloud everything goes white and soft for a moment, and when that
   thins one is already in the tube. Her mouth shuts behind whoever has gone in. The cloud she lies in lies on her brow, too,
-  the night comes up over the rim of her blowhole as one does, and over one's shoulder one looks back down into her.
-- The last ride has no tube at its end any more: the gilt channel sinks away into the still sea, one glides slower and
-  slower towards the white door in the distance, and stands up in the shallow water before it. Behind one the valley
-  lies mirrored in the sea until the morning mist has taken it.
-  cloud, and the tube begins only within a bank of it.
+  and the night comes up over the rim of her blowhole as one does.
 - The last ride has no tube at its end any more: the river spreads and turns into the still sea between the rims of its
   channel, which sink away, and one glides slower and slower towards the white door in the distance, with nothing but a
   soft ripple before one to tell that the water carries one, until one stands up in the shallows. The evening turns into
