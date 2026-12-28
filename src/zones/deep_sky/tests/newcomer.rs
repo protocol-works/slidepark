@@ -7,7 +7,7 @@ use super::super::plan::{self, ARRIVAL, ISLANDS, LAMP, LAWN, LEAVES, LEFT, NET, 
 use super::super::state::hull::Hull;
 use super::super::state::show::Show;
 use super::super::state::thing::{At, Wrong};
-use super::super::state::words::{Focus, Told};
+use super::super::state::words::{FELL, Focus, SINKING, Told};
 use super::super::state::{self, FALLING, STARS, Sky};
 use super::{TICK, world};
 use crate::app::playthrough::{Playthrough, Route};
@@ -101,9 +101,22 @@ fn every_state_has_its_line_and_its_hints() {
     say(&sky, "Two of her stars", "Pedal boat");
     sky.things[0].shine(plan::BELLY);
     sky.about = Focus(FALLING);
-    say(&sky, "One of her stars", "rock with the net");
+    say(&sky, "by the guest with the butterfly net", "butterfly net");
     sky.things[FALLING].at = At::Sinks(1.0);
-    say(&sky, "One of her stars", "stay in the sea");
+    sky.wet = true;
+    say(
+        &sky,
+        "below the guest with the butterfly net",
+        "Stay in the sea",
+    );
+    // There are webs out there as large as houses: nothing is ever called just the net.
+    for hint in FELL[FALLING].iter().chain(&SINKING) {
+        assert!(
+            hint.contains("butterfly net") && hint.contains("small rock"),
+            "{hint:?}"
+        );
+        assert!(hint.to_lowercase().contains("beside the lawn"), "{hint:?}");
+    }
     // One is in the hand: by night with the sea in it, and without, and in the sea.
     let mut sky = fallen(0);
     (sky.things[0].at, sky.things[0].wet) = (At::Held, true);

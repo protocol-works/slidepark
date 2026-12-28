@@ -121,6 +121,17 @@ fn a_thread_of_light_stands_over_each_fallen_star() {
     }
     let deep = threads.iter().filter(|[from, ..]| from[1] < plan::CLOUD);
     assert_eq!(deep.count(), 1, "one comes up through the cloud");
+    // In the sea as well, where the third has begun to sink, and with beads that run down to the stars.
+    sky.borrow_mut().wet = true;
+    sky.borrow_mut().things[FALLING].at = At::Sinks(0.0);
+    sky.borrow_mut().things[FALLING].pose.position = CAUGHT - Vec3::Y * 9.0;
+    draw(&mut zone, 1.5);
+    let threads = drawn(&zone, "star-thread");
+    assert_eq!(threads.len(), STARS, "in the sea");
+    for [from, to, beads] in &threads {
+        assert!(to[1] > 12.0 && from[3] > 0.3 && beads[2] > 0.0, "{from:?}");
+    }
+    sky.borrow_mut().wet = false;
     sky.borrow_mut().things[0].at = At::Held;
     sky.borrow_mut().things[1].shine(EYE);
     for time in 2..6 {
@@ -215,7 +226,7 @@ fn everybody_has_a_word() {
         let net = acts
             .remarks
             .iter()
-            .find(|word| word.of == "one with the net");
+            .find(|word| word.of == "guest with the butterfly net");
         let net = net.expect("they have a word");
         assert!(net.says.contains("Catches what falls"));
         assert!(net.reach > 9.0, "not from the lawn");

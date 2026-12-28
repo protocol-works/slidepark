@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Deep Sky: an empty place is only spoken of where it can be seen from.
 - The Deep Sky: what a star leaves behind by night is gold dust; bubbles belong to the sea.
 - The Deep Sky: the moon stands far behind the whale and shines through her as no more than a glow.
+- The Deep Sky: whatever speaks of the falling star names the guest with the butterfly net on the small rock by the lawn.
+- The Deep Sky: the gold thread over each missing star stands in the sea too, brighter, with beads that run down to it.
+- The Deep Sky: the star that sinks shines as far as the others, leaves gold over it, and rings from where it is.
+- The Deep Sky: whoever is put back on an island looks level at what is next, and no longer at the floor or into the sky.
+- The Deep Sky: the threads of the great webs fade in the sea, and the ribbons fade over the cloud, with no cut ends.
+- The Deep Sky: the glass of the whale in the sea is whole, with no ragged patches, loose balls or wedges at her head.
 - The last visit to Terminus: the girl stands near the middle in a light of her own, clear of the tower, and waves until
   her hand is clapped; the first hint names her.
 - Whoever points in 1988 points with a finger. On the last visit to Terminus the bathers do it half turned, so that the

@@ -16,7 +16,7 @@ use std::f32::consts::{PI, TAU};
 use relic::core::{LineSegments, LineVertexData};
 use relic::prelude::*;
 
-use self::cuts::{cut_lips, eyes_apart, smooth_headed, wide_eyed};
+use self::cuts::{both_sides, cut_lips, eyes_apart, smooth_headed, wide_eyed};
 use self::drawing::{drawing, fill, stars as points};
 use self::places::{Socket, night, sockets};
 use self::skins::{ALIVE_WGSL, GALAXY_WGSL, JAW_WGSL, PLACE_WGSL, STARS_WGSL, WITHIN_WGSL};
@@ -263,7 +263,8 @@ impl Abroad {
 
 /// Her, in every state she is in.
 pub struct Whale {
-    alive: NodeId,
+    /// Her glass in the sea: the far side of it, then the near one.
+    alive: [NodeId; 2],
     eyes: [NodeId; 2],
     /// The same by night.
     embers: [NodeId; 2],
@@ -300,7 +301,8 @@ impl Whale {
     pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
         let cut = Cut::new(scene, ctx)?;
         let whole = wide_eyed(whale::whole(&MAKE));
-        let [glass, balls] = eyes_apart(&whole).map(Geometry::custom);
+        let [glass, balls] = eyes_apart(&smooth_headed(&whole));
+        let balls = Geometry::custom(balls);
         let parts = [
             &cut.stroke,
             &cut.place,
@@ -313,8 +315,11 @@ impl Whale {
         let skin = dressed(sunken(true, &parts), cut.hide, LOOK);
         let eyes = [skin.clone(), left_eyed(skin.clone())]
             .map(|look| scene.add(unseen(balls.clone(), look, "her-eyes")));
-        let skin = skin.transparent().with_depth_write(false);
-        let alive = scene.add(unseen(glass, skin, "sky-whale"));
+        let skin = (skin.transparent())
+            .with_depth_write(false)
+            .with_double_sided(false);
+        let alive = both_sides(&glass)
+            .map(|side| scene.add(unseen(Geometry::custom(side), skin.clone(), "sky-whale")));
         let [galaxy, within, bones, right, left] = cut.night(scene, &whole);
         let sockets = sockets(scene, ctx)?;
         let gullet = gullet::Gullet::new(scene);
@@ -423,8 +428,11 @@ impl Whale {
             .since
             .map(|t| ((t / SWELLS).min(1.0) * PI).sin().powi(2));
 
-        let all = [self.alive, self.galaxy, self.within, self.bones];
-        for node in all.into_iter().chain(self.eyes).chain(self.embers) {
+        let all = [self.galaxy, self.within, self.bones];
+        for node in (all.into_iter().chain(self.alive))
+            .chain(self.eyes)
+            .chain(self.embers)
+        {
             if let Some(place) = scene.transform_mut(node) {
                 (place.position, place.rotation) = (berth.at, berth.turn);
                 place.scale = Vec3::splat(SIZE);
@@ -435,8 +443,7 @@ impl Whale {
                 shader.uniforms[STROKE][2] = sky.show.bend() * SIZE;
             }
         }
-        scene.set_visible(self.alive, alive);
-        for node in self.eyes {
+        for node in self.alive.into_iter().chain(self.eyes) {
             scene.set_visible(node, alive);
         }
         for node in self.embers {
@@ -469,8 +476,10 @@ impl Whale {
         if let Some(shader) = scene.shader_mut(self.bones) {
             shader.uniforms[5] = [f32::from(u8::from(alive)), 0.0, 0.0, 0.0];
         }
-        if let Some(shader) = scene.shader_mut(self.alive) {
-            shader.uniforms[4][0] = time;
+        for node in self.alive {
+            if let Some(shader) = scene.shader_mut(node) {
+                shader.uniforms[4][0] = time;
+            }
         }
         for (k, socket) in self.sockets.into_iter().enumerate() {
             let bend = sky.show.bend() * SIZE;

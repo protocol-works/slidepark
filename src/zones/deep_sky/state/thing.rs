@@ -192,6 +192,17 @@ impl Thing {
         }
     }
 
+    /// Where the gold thread stands that shows where this star, number `index`, is to be had: over it, or over the
+    /// place where it comes down; nowhere while it is hers or somebody has it.
+    pub fn marked(&self, index: usize) -> Option<Vec3> {
+        match self.at {
+            At::Home | At::Sinks(_) => Some(self.pose.position),
+            At::Falls(_) => Some(CAUGHT),
+            At::Returns { .. } => Some(home(index)),
+            _ => None,
+        }
+    }
+
     /// Whether it lies in the net.
     pub fn netted(&self) -> bool {
         matches!(self.at, At::Falls(t) if (STREAK..STREAK + GLOWS).contains(&t))
@@ -441,7 +452,7 @@ impl Thing {
                 self.at = At::Sinks(if rings > dt {
                     rings - dt
                 } else {
-                    acts.cue("sky-tink", self.pose.position, 0.7);
+                    acts.cue("sky-rings", self.pose.position, 1.0);
                     RINGS
                 });
                 let high = self.pose.position.y;

@@ -56,6 +56,8 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
     let far = length(to_eye);
     let view = to_eye / max(far, 0.01);
     let hide = hide_of(in, view);
+    // Her mouth is shut in the sea, and through her glass the plates in it would hang there as loose wedges.
+    if (in.uv.x > 3.5 && in.uv.x < 5.5) { discard; }
     // As large as this, the folds of the lids are too coarse to shade: round the eye the light falls
     // as on the head they lie on.
     let lids = (1.0 - hide.eye) * smoothstep(EYE_WIDE, EYE_WIDE * 0.72, length(in.own - EYE_AT));

@@ -97,16 +97,22 @@ impl Sky {
         let falls = &self.things[FALLING];
         let catches = match falls.at {
             At::Falls(_) if falls.netted() => "Catches what falls. It never stays in for long",
-            At::Sinks(_) => "Catches what falls. In the sea it sinks past the net",
-            At::Falls(_) => "Catches what falls. The net is empty, and has a hole",
+            At::Sinks(_) => "Catches what falls. In the sea it sinks, right below the rock",
+            At::Falls(_) => "Catches what falls. The butterfly net has a hole",
             _ => "Catches what falls. Nothing has, for a while",
         };
-        say("one with the net", catches, CATCHES + CHEST, 0.8, FAR);
+        say(
+            "guest with the butterfly net",
+            catches,
+            CATCHES + CHEST,
+            0.8,
+            FAR,
+        );
         if !self.wet {
             // Out over the edge as long as there is one coming or in it, and over their shoulder in between.
             let out = matches!(falls.at, At::Falls(t) if (STREAK * 0.6..STREAK + GLOWS + 0.3).contains(&t));
             let net = if out { CAUGHT } else { CATCHES + RESTS };
-            say("net", catches, net, 0.55, FAR);
+            say("butterfly net", catches, net, 0.55, FAR);
         }
 
         let hangs = if self.wet {

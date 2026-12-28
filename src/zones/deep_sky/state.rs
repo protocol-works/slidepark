@@ -18,6 +18,7 @@ pub mod ride;
 pub mod scope;
 pub mod show;
 pub mod thing;
+pub mod view;
 pub mod way;
 pub mod words;
 
@@ -376,21 +377,27 @@ impl Machine for Sky {
             && self.things[..STARS]
                 .iter()
                 .any(|t| t.at == At::Held && t.wet);
-        if borne && crossed && feet.y < air::BORNE.0 {
+        let low = feet.y < air::BORNE.0;
+        if borne && crossed && (low || view::astray(facts.look)) {
             // Under the cloud there is no night to be seen: they come up out of it while nothing is.
-            let (feet, look) = (air::above(feet), facts.look);
-            let yaw = (-look.x).atan2(-look.z);
-            acts.put = Some((feet, yaw, look.y.clamp(-1.0, 1.0).asin()));
+            let feet = if low { air::above(feet) } else { feet };
+            acts.put = Some((feet, self.faces(feet), 0.0));
             self.feet = feet;
         }
         // Whoever swam, or was borne, hangs in the middle of the night when that is over: they are let down where
         // there is something to see and nobody in the way.
         let bore = std::mem::replace(&mut self.borne, borne);
-        let floats = wet && facts.velocity.y != 0.0;
+        let hangs_free = facts.velocity.y != 0.0 || !view::on_land(feet);
+        let floats = wet && hangs_free;
         let swam = self.swam;
         self.swam = if floats { swam + dt } else { 0.0 };
-        let hangs_there = !wet && !borne && facts.velocity.y != 0.0;
+        let hangs_there = !wet && !borne && hangs_free;
         if hangs_there && (bore || crossed && swam > SWIMS) && !self.ride.has() {
+            if let Some(lands) = view::lands(feet, facts.velocity, &now).filter(|_| crossed) {
+                acts.put = Some((feet, self.faces(lands), 0.0));
+                // Being put somewhere takes the speed out of them, and they are not at rest.
+                acts.speed = Some(facts.velocity);
+            }
             self.flight = air::let_down(feet, facts.velocity, &now).unwrap_or(self.flight);
         }
         let near = self.within_reach(facts);
@@ -421,8 +428,14 @@ impl Machine for Sky {
         if self.ride.has() {
             self.flight = Flight::Own;
         } else {
-            acts.speed = self.flight.step(dt, &walks, &mut self.sag);
+            acts.speed = self.flight.step(dt, &walks, &mut self.sag).or(acts.speed);
             self.flight.sound(was, &walks, acts);
+            if let (Flight::Rolled { .. }, Flight::Thrown { to }) = (was, self.flight)
+                && view::astray(facts.look)
+            {
+                acts.blinks = true;
+                acts.put = Some((feet, self.faces_from(to), 0.0));
+            }
         }
         // It is good for one bounce, and for none after both feet were on the ground.
         let stands = facts.velocity.y == 0.0 && self.flight == Flight::Own;

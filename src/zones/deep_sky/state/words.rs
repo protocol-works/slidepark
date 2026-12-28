@@ -9,7 +9,7 @@ use super::thing::{At, Thing, Wrong};
 use super::{FALLING, STARS, Sky, home};
 use crate::interact::film::{Acts, Facts};
 
-type Hints = [&'static str; 3];
+pub type Hints = [&'static str; 3];
 
 /// For how many seconds something that has just happened is explained.
 const EXPLAINS: f32 = 14.0;
@@ -98,7 +98,7 @@ impl Focus {
 const BACK: [&str; STARS] = [
     "It sails back to the pedal boat",
     "It sails back to the lamp post",
-    "It sails back to the net",
+    "It sails back to the butterfly net",
 ];
 
 /// How many are missing, and where to begin: by how many are hers, while one of them lies under the cloud, and once
@@ -118,6 +118,13 @@ const MISSING: [[&str; 2]; STARS] = [
     ],
 ];
 
+/// The same when only the one that falls is left, by night and in the sea: there are webs out there, too, and so it
+/// is said whose net it is.
+const FALLS_THERE: [&str; 2] = [
+    "One star is missing. It falls by the guest with the butterfly net.",
+    "One star is missing. It sinks below the guest with the butterfly net.",
+];
+
 const LEAVING: Hints = [
     "Look at her for a moment.",
     "She is losing three of her stars. Each leaves an empty place.",
@@ -125,7 +132,7 @@ const LEAVING: Hints = [
 ];
 
 /// By star: how to get at it where it is found.
-const FELL: [Hints; STARS] = [
+pub const FELL: [Hints; STARS] = [
     [
         "The star in the pedal boat went down through the cloud.",
         "The star in the pedal boat lies on the bottom of the sea, beside the lawn, under its gold thread.",
@@ -137,16 +144,16 @@ const FELL: [Hints; STARS] = [
         "Lamp post on the lawn: in the sea (V) look up and go forward to swim up, or jump, and press E at the star.",
     ],
     [
-        "The falling star lands in a net, again and again.",
-        "The falling star lands in the net on the small rock beside the lawn. In the sea it is slow.",
-        "Falling star: at the rock with the net go into the sea (V), look at its glow, go forward, and press E.",
+        "The guest with the butterfly net, on the small rock beside the lawn, catches a falling star.",
+        "The star slips out of the butterfly net of the guest on the small rock beside the lawn. In the sea it is slow.",
+        "Beside the lawn, at the guest with the butterfly net on the small rock: press V, go to the glow, press E.",
     ],
 ];
 
-const SINKING: Hints = [
-    "The falling star is slow in the sea.",
-    "The falling star sinks from the net down to the sand, and rings on its way.",
-    "Falling star: stay in the sea, look down under the net, go forward to swim to its glow, and press E.",
+pub const SINKING: Hints = [
+    "The star sinks slowly below the guest with the butterfly net, on the small rock beside the lawn.",
+    "From the guest with the butterfly net, on the small rock beside the lawn, a gold thread leads down to the star.",
+    "Stay in the sea. Beside the lawn, at the small rock with the butterfly net, dive down the gold thread, press E.",
 ];
 
 /// For the star in the hand: with the sea in it by night, and in the sea, and without.
@@ -246,7 +253,11 @@ impl Sky {
         if stars.iter().any(Thing::goes) {
             return "There it goes, home to her.";
         }
-        let sunk = stars[0].hole().is_none();
+        let open = |star: usize| stars[star].hole().is_none();
+        if self.lit() + 1 == STARS && open(FALLING) {
+            return FALLS_THERE[usize::from(self.wet)];
+        }
+        let sunk = open(0);
         MISSING
             .get(self.lit())
             .map_or("She is awake.", |says| says[usize::from(!sunk)])
