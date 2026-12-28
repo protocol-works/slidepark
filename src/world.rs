@@ -330,7 +330,8 @@ pub(crate) fn is_filmed(part: Part, links: &[Option<LoadedLink>]) -> bool {
     }
 }
 
-/// Puts the rooms of `zones` behind the doorways that show them, as they are now that they are lit.
+/// Puts the rooms of `zones` behind the doorways that show them, as they are now that they are lit. A copy of a room
+/// shares its meshes and textures, so this is cheap enough for a room that comes in during play.
 pub(crate) fn open_portals(zones: &mut [Option<LoadedZone>]) {
     let mut seen = Vec::new();
     for (at, zone) in zones.iter().enumerate() {

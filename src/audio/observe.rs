@@ -310,14 +310,19 @@ pub fn snapshot(game: &Game) -> Snapshot {
         let over = 2.0 * pose.rotation.w.abs().min(1.0).acos();
         Some((pose.position, over > 1.0))
     });
-    for (slot, item) in snap.items.iter_mut().zip(&gameplay.items) {
+    // What is in the hand is drawn nearer to the eye than it is where there is no room for it. Heard from where it
+    // is drawn, it would leap when it is let go.
+    let held = (snap.carrying).and_then(|item| Some((item, game.play().item_at(zone, item)?)));
+    for (index, (slot, item)) in snap.items.iter_mut().zip(&gameplay.items).enumerate() {
         *slot = item
             .parts
             .first()
             .and_then(|part| graph.node(*part))
             .map(|node| ItemPos {
                 name: item.name,
-                at: node.transform.position,
+                at: held
+                    .filter(|(item, _)| *item == index)
+                    .map_or(node.transform.position, |(_, at)| at),
             });
     }
     snap

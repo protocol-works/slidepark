@@ -68,15 +68,10 @@ impl Game {
         let evenings = match later {
             Later::LapTwo(found) => return self.on_lap_two(found),
             Later::Summer(reels) => usize::from(reels),
-            Later::Late(_) => {
-                // The late tram runs because the line has been live since the first lap.
-                for stop in 0..STOP_COUNT {
-                    self.play.finish(stop, &mut self.world);
-                }
-                REELS + 1
-            }
+            Later::Late(_) => REELS + 1,
         };
         self.route = Route::later(later);
+        self.catch_up();
         self.goggles = Goggles::worn();
         self.stand_in(later.starts_in());
         // What was done on the visits before: two steps on each, and one on the last.
@@ -93,9 +88,23 @@ impl Game {
         self
     }
 
+    /// The late tram runs because the line has been live since the first lap, and stands behind the gate that lap has
+    /// opened. Whoever is on the last lap without having played the first finds all of that done.
+    pub(super) fn catch_up(&mut self) {
+        if !self.route.is_late() {
+            return;
+        }
+        for stop in 0..STOP_COUNT {
+            if !self.play.solved(stop, &self.world) {
+                self.play.finish(stop, &mut self.world);
+            }
+        }
+    }
+
     /// The film is over, and the lights in `zone` go up again on today: the way on is open.
     pub(super) fn lights_up(&mut self, zone: usize) {
         self.route.film_over();
+        self.catch_up();
         let feet = self.player.feet;
         if self.play.no_switching(zone, feet).is_some()
             && let Some(loaded) = self.world.zone(zone)

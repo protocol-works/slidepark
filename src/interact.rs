@@ -246,6 +246,14 @@ impl Play {
         );
     }
 
+    /// Whether the puzzle of `zone` is solved, or cannot be told to be because the room is not there.
+    pub fn solved(&self, zone: usize, world: &World) -> bool {
+        (world.zone(zone)).is_none_or(|loaded| {
+            let puzzle = &loaded.zone.gameplay.puzzle;
+            self.session.puzzle(zone).solved(puzzle)
+        })
+    }
+
     /// Does the steps `done` of the puzzle of `zone`, a room of the film, as if the player had been
     /// there before and is back as far on as `story`.
     pub fn finish_steps(&mut self, zone: usize, done: u8, story: Story, world: &mut World) {

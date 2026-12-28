@@ -54,6 +54,7 @@ impl Game {
             self.goggles = Goggles::worn();
         }
         self.route = self.route.moved_to(zone);
+        self.catch_up();
         self.cut();
         self.settle();
         true
@@ -100,6 +101,7 @@ impl Game {
             self.logo = None;
         }
         self.play.rebind_streamed_zone(zone, &mut self.world);
+        self.catch_up();
         self.tubes[zone] = self
             .world
             .zones

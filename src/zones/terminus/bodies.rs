@@ -20,6 +20,8 @@ pub const VISITS: usize = 4;
 const WIDE: f32 = 0.20;
 const RINGED: f32 = 0.29;
 const HIGH: f32 = 1.5;
+/// How high somebody is who sits: up to their hair, too high to be stepped on from the bench beside them.
+const SEATED: f32 = 1.35;
 /// How much further off than its edge one has to be before it is there.
 const CLEAR: f32 = 0.03;
 
@@ -34,7 +36,7 @@ fn body(role: &Role) -> (Vec3, Vec3) {
     if matches!(role.part, Part::Sits | Part::Rests) {
         // They look along `-Z`. What is under the knees is free: somebody has a step there.
         let knees = Vec3::new(half.x, -0.36, 0.40);
-        return (role.at - knees, role.at + Vec3::new(half.x, 1.05, half.z));
+        return (role.at - knees, role.at + Vec3::new(half.x, SEATED, half.z));
     }
     (role.at - half, role.at + half + Vec3::Y * HIGH * role.size)
 }

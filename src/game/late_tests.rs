@@ -11,7 +11,7 @@ use crate::route::Later;
 use crate::script::ScriptRunner;
 use crate::world::{LoadOptions, World};
 use crate::zone::Pose;
-use crate::zones::TERMINUS;
+use crate::zones::{DEPOT, HOUSE, TERMINUS};
 
 const TICK: f32 = 1.0 / 60.0;
 
@@ -27,6 +27,25 @@ fn terminus(lit: u8) -> Game {
     Game::start_in_zone(world, TERMINUS)
         .expect("starts")
         .at_later(Later::Late(lit))
+}
+
+/// Whoever begins with the film has not played the first lap. When the film is over the gate of the tram that lap
+/// opens is out of the way all the same, or they would stand before the late one for ever.
+#[test]
+fn the_gate_of_the_first_lap_is_open_on_the_last() {
+    let world = World::load(&LoadOptions {
+        quality: BakeQuality::Off,
+        cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+        only_zone: Some(DEPOT),
+        ..LoadOptions::default()
+    })
+    .expect("the zone builds");
+    let mut game = Game::start_in_zone(world, DEPOT)
+        .expect("starts")
+        .at_later(Later::Summer(3));
+    assert!(!game.play.solved(DEPOT, &game.world));
+    game.lights_up(HOUSE);
+    assert!(game.play.solved(DEPOT, &game.world));
 }
 
 /// Half a second in which nobody does anything.

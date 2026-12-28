@@ -5,7 +5,8 @@
 //! on the GPU anyway before it is drawn, so its copy there is made the only one: the renderer
 //! keeps it for good, and the scene and the [`Builder`]'s caches let go of the pixels. A ride that is
 //! seen through an opening keeps its own, and so does the room behind the last door: what films
-//! them there has a renderer of its own.
+//! them there has a renderer of its own. That holds from the first lap on: the page loads the whole park once, before
+//! anybody has come as far as that door.
 //!
 //! Nothing can upload such a texture again, so losing the GPU device means loading the park again:
 //! [`Device`] tells.
