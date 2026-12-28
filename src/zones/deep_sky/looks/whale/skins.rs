@@ -231,6 +231,28 @@ fn fs_main(in: Swum) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// Before the end of [`GALAXY_WGSL`], for her abroad: whoever is right over her brow has the vapour of her breath lying on
+/// it, that thins as they leave. From there her skin is too smooth and too near to be anybody's. `HOLE_IS` = how far along her the
+/// blowhole is, and half its length and width in lengths of her and in turns: it is dark in there.
+pub const BREATH_WGSL: &str = r#"var ends = 1.0;
+    if (far < 17.0) {
+        let deep = 0.6 * noise3(in.world_pos * 0.55 + vec3<f32>(0.0, 0.0, t * 0.05)) + 0.4 * noise3(in.world_pos * 1.7 - vec3<f32>(t * 0.07, 0.0, 0.0));
+        let brow = smoothstep(0.165, 0.118, p.z / LONG + 0.5 + 0.05 * (deep - 0.5));
+        let low = smoothstep(0.9, -0.9, in.world_pos.y + 1.6 * (deep - 0.5));
+        let lies = smoothstep(17.0, 7.0, far) * max(brow, low);
+        let fine = 0.6 * deep + 0.4 * noise3(in.world_pos * vec3<f32>(3.1, 6.0, 3.1));
+        let vapour = mix(vec3<f32>(0.085, 0.080, 0.155), vec3<f32>(0.36, 0.36, 0.45), clamp(0.25 + 0.45 * max(dot(n, MOON), 0.0) + 1.1 * (fine - 0.42), 0.0, 1.0));
+        c = mix(c, vapour, lies);
+        // And where it ends against the night it has no edge.
+        ends = mix(1.0, smoothstep(0.02, 0.34, facing + 0.20 * (deep - 0.5)), smoothstep(12.0, 5.0, far));
+    }
+    let hole = HOLE_IS;
+    let turned = in.uv.y / 0.75;
+    let down = length(vec2<f32>((p.z / LONG + 0.5 - hole.x) / hole.y, min(turned, 1.0 - turned) / hole.z));
+    let gapes = smoothstep(1.05, 0.70, down) * select(0.0, 1.0, in.uv.y < 0.7505 && in.uv.x < 1.5);
+    c = mix(c, vec3<f32>(0.045, 0.015, 0.032), gapes * 0.94);
+"#;
+
 /// The stars that fill her, points in the space within her that swim as she does. `pos` is a place in
 /// her, `normal.y` how warm, `uv` the corner times its size. Uniform 5.x = how bright.
 pub const STARS_WGSL: &str = r#"

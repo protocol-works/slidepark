@@ -23,6 +23,7 @@ use self::skins::{ALIVE_WGSL, GALAXY_WGSL, JAW_WGSL, PLACE_WGSL, STARS_WGSL, WIT
 use super::super::plan::{self, HOLES, JAW, SIZE};
 use super::super::state::hull::Stroke;
 use super::super::state::{REFUSES, Sky};
+use super::sky::VEIL_WGSL;
 use super::sparks::{self, Spark};
 use super::water::sunken;
 use super::{hash, unseen};
@@ -187,8 +188,15 @@ pub struct Abroad {
 }
 
 impl Abroad {
-    /// `place` is where she is, and how large.
-    pub fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>, place: Transform) -> BuildResult<Self> {
+    /// `place` is where she is, and how large, and `hole` her blowhole, as [`skins::BREATH_WGSL`] tells it.
+    pub fn new(
+        scene: &mut Scene,
+        ctx: &mut BuildCtx<'_>,
+        place: Transform,
+        hole: [f32; 3],
+    ) -> BuildResult<Self> {
+        let [at, long, wide] = hole;
+        let hole = format!("vec3<f32>({at:.5}, {long:.5}, {wide:.5})");
         let cut = Cut::new(scene, ctx)?;
         let nodes = cut.night(scene, &wide_eyed(whale::whole(&MAKE)));
         for node in nodes {
@@ -200,6 +208,31 @@ impl Abroad {
                     hole[3] = 1.0;
                 }
                 shader.uniforms[5] = [1.15, 0.0, 0.0, 0.0];
+            }
+        }
+        // Whoever goes into the cloud beside her loses her in it.
+        let lost = [
+            (
+                "return vec4<f32>(c, whole);",
+                &*format!(
+                    "{}    return vec4<f32>(mix(c, scene.fog_color.rgb, veil(far)), max(whole * ends, veil(far)));",
+                    skins::BREATH_WGSL.replace("HOLE_IS", &hole)
+                ),
+            ),
+            (
+                "twinkle * own / size);",
+                "twinkle * own / size * (1.0 - veil(far)));",
+            ),
+            (
+                "return vec4<f32>(mix(sea, c, keep), 1.0);",
+                "return vec4<f32>(mix(mix(sea, c, keep), scene.fog_color.rgb, veil(far)), 1.0);",
+            ),
+        ];
+        for node in nodes {
+            if let Some(shader) = scene.shader_mut(node) {
+                let veiled =
+                    (lost.iter()).fold(shader.wgsl.to_string(), |all, (a, b)| all.replace(a, b));
+                shader.wgsl = format!("{VEIL_WGSL}{veiled}").into();
             }
         }
         // From outside only what faces one is to be seen of her.

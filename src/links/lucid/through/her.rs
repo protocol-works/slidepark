@@ -27,7 +27,7 @@ pub const PAIRS: u32 = 17;
 /// inside her it is higher than her brow is, which nobody sees.
 const OPENS: (f32, f32) = (11.0, 17.5);
 /// Half the length of the blowhole and half its width, in metres.
-const HOLE: (f32, f32) = (2.35, 1.7);
+pub const HOLE: (f32, f32) = (2.35, 1.7);
 
 /// Where she lies.
 #[derive(Clone, Copy, Debug)]

@@ -18,6 +18,7 @@ use relic::prelude::*;
 use super::super::cord::Aboard;
 use super::super::meshkit::{Batch, smooth};
 use super::super::rail::Rail;
+use super::super::seam::SLEEVE;
 use super::super::slides::course::Course;
 use super::down::veil_the_rings;
 use super::kit::{RIDER, add_glass, along, glass, quiet_rings};
@@ -43,16 +44,30 @@ mod tests;
 
 use flow::{Behind, Flow};
 use her::Her;
-use shaders::{FLESH_WGSL, GILT_WGSL, HALO_WGSL, LIP_WGSL, PLUG_WGSL, SHAFT_WGSL, SPOUT_WGSL};
+use shaders::{
+    AHEAD_WGSL, FLESH_WGSL, GILT_WGSL, HALO_WGSL, LIP_WGSL, MIST_WGSL, PLUG_WGSL, SHAFT_WGSL,
+    SPOUT_WGSL,
+};
 
 /// Where the tube to the Terminus begins, as a fraction of the ride: within the cloud. Before it there is only water.
-pub const CLOSES: f32 = 0.950;
-/// From where to where the cloud lies about the rider so that they see nothing of that, metres before it and behind.
-const BLIND: (f32, f32) = (5.0, 1.5);
+pub const CLOSES: f32 = 0.935;
+/// From where to where the cloud lies about the rider so that they see nothing of that, metres before it and behind, and
+/// over how many metres it thickens and thins.
+const BLIND: (f32, f32) = (4.0, 0.3);
+const THICKENS: (f32, f32) = (32.0, 7.5);
+/// The colour of it there, full of the light of the moon: as white as it gets without being blown out.
+const WHITE: [f32; 3] = [1.30, 1.36, 1.46];
 /// Where the last of it hangs, metres from where the tube begins, and how wide.
 const PLUGS: [(f32, f32); 2] = [(2.4, 1.2), (-0.5, 2.6)];
-/// How far one sees in it.
-const SEES: f32 = 2.8;
+/// And metres before the end of the ride: what comes after that is of another tube, which knows nothing of any vapour.
+const AHEAD: (f32, f32) = (SLEEVE + 0.1, 1.25);
+/// How wide the tube is.
+const TUBE: f32 = 0.85;
+/// How far one sees in it; and how far once it begins to hide what is near, which it does more slowly.
+const SEES: f32 = 0.5;
+const DIMS: (f32, f32) = (0.22, 38.0);
+/// How many heads of mist there are before it.
+const HEADS: usize = 80;
 /// Where a rib is in reach.
 pub const REACH: (f32, f32) = (0.120, 0.440);
 /// The one turn of the way about her heart that its middle is taken from, in metres along the ride.
@@ -117,6 +132,32 @@ fn shaft(her: &Her) -> MeshData {
         });
     }
     parts.mesh()
+}
+
+/// How thick the cloud is about whoever is `off` metres past where the tube begins.
+fn thick(off: f32) -> f32 {
+    // It thins evenly, or all of the tube would be there within a few steps.
+    let left = ((BLIND.1 + THICKENS.1 - off) / THICKENS.1).clamp(0.0, 1.0);
+    smooth(-BLIND.0 - THICKENS.0, -BLIND.0, off) * (0.6 * left + 0.4 * smooth(0.0, 1.0, left))
+}
+
+/// The air `air` with so much of the cloud in it: one sees less and less far, by the same share every metre, and what one sees
+/// is the light in it.
+fn whitens(air: &Fog, thick: f32) -> Fog {
+    let mut fog = *air;
+    let (from, to, share) = if thick < DIMS.0 {
+        (air.far, DIMS.1, thick / DIMS.0)
+    } else {
+        (DIMS.1, SEES, (thick - DIMS.0) / (1.0 - DIMS.0))
+    };
+    fog.far = from * (to / from).powf(share);
+    fog.near = (air.near * (1.0 - thick)).min(0.08 * fog.far);
+    // What is far off goes into the night first, and only what the cloud itself hides into the white of it.
+    let pale = smooth(DIMS.0, 0.50, thick);
+    for (own, white) in fog.color.iter_mut().zip(WHITE) {
+        *own += (white - *own) * pale;
+    }
+    fog
 }
 
 pub fn dress(
@@ -188,7 +229,7 @@ pub fn dress(
     let halo = scene.add(unseen(Geometry::custom(corners), look, "heart-light"));
 
     // Outside: her, as she is in the Deep Sky once she has all her stars, in the top of the cloud.
-    let mut abroad = Abroad::new(scene, ctx, her.place())?;
+    let mut abroad = Abroad::new(scene, ctx, her.place(), her.way_out())?;
     let lip = ShaderMaterial::from_fragment(format!("{COMMON_WGSL}{WITHIN_WGSL}{LIP_WGSL}"))
         .with_uniform(0, middle.extend(0.0).to_array())
         .with_double_sided(true);
@@ -232,6 +273,19 @@ pub fn dress(
     let wall = scene.add(unseen(discs.clone(), look.clone(), "vapour-in-the-tube"));
     let look = look.transparent().with_depth_write(false);
     let plug = scene.add(unseen(discs, look, "vapour-in-the-tube"));
+    let mut disc = Parts::new();
+    let (_, right, up) = rail.frame(length - AHEAD.0);
+    disc.sheet(1, 1, |u, v| {
+        let (x, y) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
+        let at = rail.position(length - AHEAD.0) + (right * x + up * y) * AHEAD.1;
+        (at, [x, y])
+    });
+    let look = ShaderMaterial::from_fragment(format!("{VEIL_WGSL}{AHEAD_WGSL}"))
+        .transparent()
+        .with_depth_write(false)
+        .with_double_sided(true)
+        .with_uniform(0, [AHEAD.1 / TUBE, 0.0, 0.0, 0.0]);
+    let ahead = scene.add(unseen(Geometry::custom(disc.mesh()), look, "vapour-ahead"));
     // Beyond her the park goes on.
     let way: Vec<Vec3> = (0..=60)
         .map(|k| rail.position(length * k as f32 / 60.0))
@@ -264,6 +318,24 @@ pub fn dress(
         cloud.transform = Transform::from_translation(puff.at).with_scale(Vec3::splat(radius));
         vapour.push(scene.add(cloud));
     }
+    // And it thickens about whoever comes to it, the more the nearer they are.
+    let begins = CLOSES * length;
+    let heads = quads(HEADS, |k, corner| {
+        let roll = |seed: u32| hash(k as u32, seed);
+        let s = begins + BLIND.1 - (BLIND.0 + THICKENS.0) * roll(961).powf(1.5);
+        let (_, right, up) = rail.frame(s);
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        let at = rail.position(s)
+            + right * (side * (0.6 + 3.8 * roll(962)))
+            + up * (2.9 * roll(963) - 0.9);
+        Vertex::new(at.to_array(), [0.0, 1.0, 0.0], corner)
+    });
+    let look = ShaderMaterial::new(format!("{MODULE_WGSL}{COMMON_WGSL}{MIST_WGSL}"))
+        .transparent()
+        .with_depth_write(false)
+        .with_double_sided(true);
+    let mist = scene.add(unseen(Geometry::custom(heads), look, "bank-mist"));
+    let air = scene.fog.ok_or("the night has no air")?;
     // Over the brow of the hill of cloud a wheel of stars comes up, as wide as the night.
     let wheel = unseen(
         Geometry::custom(sparks::mesh(&webs::arms())),
@@ -339,10 +411,9 @@ pub fn dress(
         let outside = s > her.out - 0.2;
         // In the bank of cloud one sees one's own feet.
         let tube = CLOSES * length;
-        let thick = smooth(tube - BLIND.0 - 7.0, tube - BLIND.0, s)
-            * smooth(tube + BLIND.1 + 5.0, tube + BLIND.1, s);
+        let thick = thick(s - tube);
         flow.show(scene, time, (s, at), (much, swell));
-        behind.show(scene, time, s < her.out - 3.5);
+        behind.show(scene, time, s, s < her.out - 3.5);
         for (k, node) in sides.iter().enumerate() {
             // Her throat is wider than her brow is high, and would be seen beyond it by whoever comes up to the hole.
             scene.set_visible(*node, if k == 0 { s < her.out - 3.5 } else { !outside });
@@ -350,6 +421,7 @@ pub fn dress(
                 shader.uniforms[0][0] = much;
                 shader.uniforms[0][3] = time;
                 shader.uniforms[1][3] = swell;
+                shader.uniforms[4][0] = Behind::open(s);
             }
         }
         for node in &bones {
@@ -360,8 +432,9 @@ pub fn dress(
             glow(scene, *node, &glows, (1.0, 1.0));
         }
         scene.set_visible(feet, !outside);
+        // The islands have gone into the night before the cloud gets any paler than that.
         for node in &park {
-            scene.set_visible(*node, outside && thick < 0.99);
+            scene.set_visible(*node, outside && s < tube && thick < DIMS.0 + 0.01);
         }
         for node in &vapour {
             scene.set_visible(*node, outside && thick < 0.99);
@@ -369,10 +442,20 @@ pub fn dress(
                 shader.uniforms[4][3] = thick;
             }
         }
-        scene.set_visible(plug, thick > 0.0);
+        scene.set_visible(mist, thick > 0.0 && s < tube + BLIND.1);
+        if let Some(shader) = scene.shader_mut(mist) {
+            shader.uniforms[0] = [time, thick, 0.0, 0.0];
+        }
+        scene.fog = Some(whitens(&air, thick));
+        scene.set_visible(ahead, thick > 0.0 && s > tube - BLIND.0);
+        // Behind whoever has come through it hangs there still, for a look over the shoulder.
+        let after = smooth(3.0, 5.0, s - tube);
+        scene.set_visible(plug, thick.max(after) > 0.0);
         scene.set_visible(wall, thick >= 1.0 && s < tube + PLUGS[1].0 - 2.3);
         if let Some(shader) = scene.shader_mut(plug) {
-            shader.uniforms[0][0] = thick;
+            let [r, g, b] = WHITE;
+            shader.uniforms[0] = [thick.max(after), f32::from(u8::from(s > tube)), 0.0, 0.0];
+            shader.uniforms[1] = [r, g, b, 0.0];
         }
         if let Some(shader) = scene.shader_mut(feet) {
             shader.uniforms[1][0] = -0.25 + 0.5 * much;
@@ -416,13 +499,6 @@ pub fn dress(
         };
         heavens.floor(outside);
         heavens.light(scene, false);
-        if thick > 0.0 {
-            heavens.close(scene, false, thick);
-            if let Some(fog) = &mut scene.fog {
-                fog.far += (SEES - fog.far) * thick;
-                fog.near *= 1.0 - thick;
-            }
-        }
         heavens.dim(scene, 0.05 + 0.95 * out);
     })))
 }

@@ -1,6 +1,5 @@
 //! What nobody may notice on the way through her: that they go through something, or that there is nothing under them.
 
-use super::super::super::meshkit::smooth;
 use super::*;
 use crate::zones::deep_sky::looks::whale::{gullet, stream};
 use crate::zones::deep_sky::plan;
@@ -28,11 +27,14 @@ fn there_is_water_under_the_rider_all_the_way_and_never_in_their_way() {
         let up = rail.frame(s).2;
         let seat = rail.position(s) - bed.middle;
         assert!((0.75..0.95).contains(&seat.dot(up)), "{s}: {seat}");
-        assert!(bed.half > 0.95 && bed.thick > 0.05, "{s}");
+        // What frays at its edges is a third of it at the most, and however narrow it gets that is beside the rider.
+        assert!(bed.half.iter().all(|far| far * 0.6 > 0.5), "{s}: {bed:?}");
+        assert!(bed.thick > 0.05, "{s}");
         let eye = rail.position(s) + up * EYE;
         for (other, bed) in beds.iter().filter(|(other, _)| (other - s).abs() > 4.0) {
             let off = eye - bed.middle;
-            let aside = (off.dot(bed.right).abs() - bed.half).max(0.0);
+            let aside = off.dot(bed.right);
+            let aside = (aside.abs() - bed.half[usize::from(aside > 0.0)]).max(0.0);
             let on = off - bed.right * off.dot(bed.right) - bed.up * off.dot(bed.up);
             let over = off.dot(bed.up);
             let high = if over > 0.0 {
@@ -83,19 +85,45 @@ fn the_ride_takes_up_where_the_room_leaves_off() {
     }
     let (room, ride) = (gullet::wells(0.0), flow::bed(&rail, her.out, 0.0));
     assert!(room.middle.distance(ride.middle) < 0.01);
-    assert!((room.half - ride.half).abs() < 0.01 && (room.thick - ride.thick).abs() < 0.01);
+    for (room, ride) in room.half.iter().zip(ride.half) {
+        assert!((room - ride).abs() < 0.01, "{room} {ride}");
+    }
+    assert!((room.thick - ride.thick).abs() < 0.01);
 }
 
-/// Nobody sees where the tube begins: the cloud is as thick as it gets from before it is in sight until one is in it.
+/// It is not a ribbon: it is never as wide for long, and seldom reaches as far to the left as to the right.
+#[test]
+fn the_water_finds_its_own_way() {
+    let rail = rail();
+    let her = Her::round(&rail, heart_of(&rail));
+    let last = (CLOSES * rail.length()) as u32;
+    let halves: Vec<[f32; 2]> = (0..=last)
+        .map(|s| flow::bed(&rail, her.out, s as f32).half)
+        .collect();
+    for part in halves.windows(16) {
+        let wide = part.iter().map(|half| half[0] + half[1]);
+        let (least, most) = wide.fold((9.0_f32, 0.0_f32), |(a, b), w| (a.min(w), b.max(w)));
+        assert!(most > 1.12 * least, "{least} {most}");
+    }
+    let uneven = halves
+        .iter()
+        .filter(|half| (half[0] - half[1]).abs() > 0.15);
+    assert!(uneven.count() * 2 > halves.len());
+}
+
+/// Nobody sees where the tube begins: the cloud is as thick as it gets from before it is in sight until one is well within.
 #[test]
 fn the_tube_begins_where_nothing_is_to_be_seen() {
-    let thick =
-        |off: f32| smooth(-BLIND.0 - 7.0, -BLIND.0, off) * smooth(BLIND.1 + 5.0, BLIND.1, off);
-    for k in 0..=40 {
-        let off = -SEES - 1.0 + k as f32 * 0.1;
-        assert!(thick(off) >= 1.0, "{off}");
+    let air = Fog::new(0x263150, 30.0, 420.0);
+    let sees = |off: f32| whitens(&air, thick(off)).far;
+    for k in 0..=400 {
+        let off = -39.0 + k as f32 * 0.12;
+        // Nothing comes or goes at once: at six metres a second it takes two seconds to thicken, one to thin.
+        assert!((thick(off + 0.1) - thick(off)).abs() < 0.04, "{off}");
     }
-    assert!(thick(-12.5) == 0.0);
-    let left = (1.0 - CLOSES) * rail().length();
-    assert!(thick(left) == 0.0, "it has cleared before the end");
+    assert!((-5..=1).all(|off| sees(off as f32) < 1.0));
+    assert!(thick(-36.5) == 0.0);
+    // Nor does the tube that comes after this one, which has no air of its own.
+    let left = (1.0 - CLOSES) * rail().length() - AHEAD.0;
+    assert!(thick(left) == 0.0, "it has cleared before the end: {left}");
 }

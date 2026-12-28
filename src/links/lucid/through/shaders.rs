@@ -5,7 +5,7 @@
 /// 0 = (how strongly the heart beats now, how far along her that is, between two ribs, seconds), 1 = her
 /// heart, 2 = her middle and how large she is, 3 = the blowhole: (how far along her, half its length and
 /// half its width in turns and lengths of her, how much light comes in). 1.w = how far she has swollen
-/// for whoever struck her ribs.
+/// for whoever struck her ribs. 4.x = how far her mouth is open.
 pub const FLESH_WGSL: &str = r#"
 @vertex
 fn vs_main(v: VertIn) -> VertOut { return shown(v.pos, unpacked(v.normal_oct), v.uv); }
@@ -41,7 +41,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let grain = noise3(own * 2.1);
     // Her throat looks as it does from outside, before her lips.
     let throat = smoothstep(23.0, 12.0, in.world_pos.x + (grain - 0.5) * 6.0);
-    if (throat >= 1.0) { return vec4<f32>(gullet(in.world_pos, n, v, far, t, beat), 1.0); }
+    if (throat >= 1.0) { return vec4<f32>(gullet(in.world_pos, n, v, far, t, beat, model.custom[4].x), 1.0); }
     let fine = noise3(own * vec3<f32>(9.0, 9.0, 5.0));
     let thin = smoothstep(0.22, 0.80, bay + (grain - 0.5) * 0.7);
 
@@ -102,7 +102,7 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The wet lies on top of all that, however much shows through from behind.
     c += vec3<f32>(1.0, 0.62, 0.38) * sheen * glow * 0.42 * (1.0 - 0.8 * dark);
     c += vec3<f32>(0.22, 0.30, 0.62) * pow(1.0 - abs(dot(nn, v)), 4.0) * 0.08;
-    if (throat > 0.0) { c = mix(c, gullet(in.world_pos, n, v, far, t, beat), throat); }
+    if (throat > 0.0) { c = mix(c, gullet(in.world_pos, n, v, far, t, beat, model.custom[4].x), throat); }
     return vec4<f32>(c, 1.0);
 }
 "#;
@@ -301,13 +301,14 @@ fn fs_main(in: Drop) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// The vapour that shuts the tube as long as one is not in it. Uniform 0 = how much there is.
+/// The vapour that shuts the tube as long as one is not in it. Uniform 0 = (how much there is, whether it
+/// has a colour of its own), 1 = that.
 pub const PLUG_WGSL: &str = r#"
 @fragment
 fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let far = distance(scene.camera_pos.xyz, in.world_pos);
     let there = smoothstep(0.35, 2.2, far) * smoothstep(1.0, 0.7, length(in.uv)) * model.custom[0].x;
-    return vec4<f32>(scene.fog_color.rgb, there);
+    return vec4<f32>(mix(scene.fog_color.rgb, model.custom[1].rgb, model.custom[0].y), there);
 }
 "#;
 
@@ -330,5 +331,54 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let rays = 0.85 + 0.30 * noise2(vec2<f32>(atan2(in.uv.y, in.uv.x) * 3.0, scene.time.x * 0.12));
     let glow = (exp(-r * 4.2) * 0.42 + exp(-r * r * 34.0) * 0.25) * rays * smoothstep(1.0, 0.55, r);
     return vec4<f32>(vec3<f32>(1.0, 0.40, 0.17) * glow * much, 1.0);
+}
+"#;
+
+/// The mist that thickens about whoever goes into the bank: soft heads of it that drift past. `pos` = where one hangs, `uv` = the
+/// corner. Uniform 0 = (seconds, how thick it has got).
+pub const MIST_WGSL: &str = r#"
+struct Head {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) at: vec2<f32>,
+    @location(1) own: vec3<f32>,
+};
+@vertex
+fn vs_main(v: VertIn) -> Head {
+    let one = hash22(v.pos.xz * 7.3 + v.pos.y);
+    let how = model.custom[0];
+    let p = v.pos + vec3<f32>(sin(how.x * 0.21 + one.x * 6.3), 0.5 * sin(how.x * 0.17 + one.y * 6.3), cos(how.x * 0.19 + one.x * 5.0)) * 0.5;
+    let way = p - scene.camera_pos.xyz;
+    let far = length(way);
+    let right = normalize(cross(way, vec3<f32>(0.0, 1.0, 0.0)));
+    let top = normalize(cross(right, way));
+    let corner = sign(v.uv);
+    let size = 1.5 + 2.2 * one.y;
+    var out: Head;
+    out.clip_pos = scene.view_proj * vec4<f32>(p + (right * corner.x + top * corner.y) * size, 1.0);
+    out.at = corner;
+    // None comes up as a sheet before the eye, and none is there before the air is thick enough for it.
+    out.own = vec3<f32>(one, smoothstep(0.7, 3.2, far) * smoothstep(0.02, 0.45, how.y - 0.25 * one.x) * smoothstep(34.0, 20.0, far));
+    return out;
+}
+@fragment
+fn fs_main(in: Head) -> @location(0) vec4<f32> {
+    let r = length(in.at);
+    let q = in.at * 1.5 + in.own.xy * 40.0;
+    let t = model.custom[0].x * 0.10;
+    let wool = noise2(q + t) * 0.52 + noise2(q * 2.3 - t) * 0.30 + noise2(q * 5.1 + 7.0) * 0.18;
+    let there = smoothstep(1.0, 0.0, r + (wool - 0.5) * 0.9) * in.own.z;
+    let lit = 0.93 + 0.16 * smoothstep(-0.8, 0.9, in.at.y + (wool - 0.5) * 1.6);
+    return vec4<f32>(scene.fog_color.rgb * lit + vec3<f32>(0.10, 0.11, 0.15) * (1.0 - smoothstep(0.30, 0.62, model.custom[0].y)), there * 0.55);
+}
+"#;
+
+/// The vapour that is left before the end of the ride: as much as there would be up to the wall of the tube beyond it.
+/// Uniform 0.x = how much wider than that it is.
+pub const AHEAD_WGSL: &str = r#"
+@fragment
+fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
+    let far = distance(scene.camera_pos.xyz, in.world_pos);
+    let wall = far / clamp(length(in.uv) * model.custom[0].x, 0.05, 1.0);
+    return vec4<f32>(scene.fog_color.rgb, veil(wall));
 }
 "#;
