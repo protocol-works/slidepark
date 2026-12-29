@@ -106,7 +106,8 @@ pub(super) fn still() -> WaterSurface {
         .with_reflectivity(0.3)
         .with_roughness(0.02)
         .with_planar_reflection(true)
-        .with_resolution_scale(0.75)
+        .with_resolution_scale(0.5)
+        .with_redraw_interval(2)
         .with_max_draw_distance(22.0)
         .with_caustics(0.0)
         .with_shoreline_foam(0.0)
@@ -125,7 +126,7 @@ pub(super) fn build(set: &mut Set<'_, '_>) -> NodeId {
     let (x0, x1) = (WEST - 0.25, BEYOND_X);
     let (z0, z1) = (BEYOND_Z, SOUTH + 0.25);
     const { assert!(LOW < HIGH) };
-    set.scene.add_water(
+    let water = set.scene.add_water(
         Water::new(x1 - x0, z1 - z0)
             .with_name("water")
             .with_transform(
@@ -133,5 +134,15 @@ pub(super) fn build(set: &mut Set<'_, '_>) -> NodeId {
                     .with_rotation(Quat::from_rotation_x(std::f32::consts::PI)),
             )
             .with_surface(still()),
-    )
+    );
+    set.scene.set_caustics(Some(
+        CausticConfig::new()
+            .with_focus(Vec3::new((x0 + x1) * 0.5, LOW, (z0 + z1) * 0.5))
+            .with_extent(22.0)
+            .with_intensity(0.55)
+            .with_dispersion(0.7)
+            .with_water_wave_amplitude(0.65)
+            .with_absorption_depth_scale(0.45),
+    ));
+    water
 }

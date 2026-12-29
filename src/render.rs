@@ -311,7 +311,8 @@ impl Headless {
             GpuContextOptions::default()
                 .with_hdr_compact(true)
                 .with_shader_f16(true)
-                .with_subgroups(true),
+                .with_subgroups(true)
+                .with_gpu_timings(true),
         )?;
         Ok(Self {
             gpu,
@@ -369,8 +370,21 @@ impl Headless {
     /// play and while the goggles hide a year.
     pub fn warm(&mut self, slot: usize, scene: &Scene) {
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
+        let rendering = self.renderer.rendering;
         let viewport = self.renderer.viewport(device, slot);
         let _ = viewport.warm_scene(device, queue, scene, WarmBudget::unlimited());
+        for cfg in crate::look::warm_post_configs() {
+            let post = rendering.post(cfg);
+            let _ = viewport.warm_post_processing(device, &post, usize::MAX);
+        }
+    }
+
+    /// Touches `scene`'s resident GPU resources under the window's bounded per-frame budget so
+    /// hidden goggles years stay resident without stalling a frame.
+    pub fn keep_warm(&mut self, slot: usize, scene: &Scene) {
+        let (device, queue) = (&self.gpu.device, &self.gpu.queue);
+        let viewport = self.renderer.viewport(device, slot);
+        let _ = viewport.warm_scene(device, queue, scene, WarmBudget::default());
     }
 
     /// Waits until the GPU has finished every frame submitted.

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Greenhouse and Cistern: real-time spectral dispersion caustics from Relic Wave 30 cast refracted
+  prismatic light webs across the flooded quarry tiles, splash pool, and cistern brickwork on desktop
+  (automatically skipped on mobile VR `WaterMode::EnvOnly` presets to preserve Quest 3 stereo
+  frame budgets).
+- Performance and stutter elimination: planar water reflections in Greenhouse and Cistern now render
+  at `0.5×` resolution (and `redraw_interval(2)` in Cistern) with no visible quality loss through
+  rippled surfaces; headless `--pace` pre-warming now warms `look::warm_post_configs()` and hidden
+  goggles years ahead of seam crossings and goggles toggles.
 - The way out of the Deep Sky leads straight into the whale: from the jetty one looks past her lips down her throat to
   the light of her heart, and there is no slide in her. Water on her tongue takes one along, down her throat, round her
   heart and out by her blowhole.

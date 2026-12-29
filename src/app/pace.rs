@@ -77,6 +77,9 @@ pub fn pace(
             && std::mem::replace(&mut seen, view.slot) != view.slot
         {
             headless.warm(view.slot, view.scene);
+            if let Some(other) = two_years(&run.game) {
+                headless.warm(view.slot, other);
+            }
         }
         let began = Stopwatch::start();
         for _ in 0..BATCH {
@@ -103,7 +106,7 @@ pub fn pace(
             if frames.is_multiple_of(KEEPS)
                 && let Some(scene) = two_years(&run.game)
             {
-                headless.warm(seen, scene);
+                headless.keep_warm(seen, scene);
             }
             frames = frames.wrapping_add(1);
             let view = run.game.view(headless.aspect()).ok_or("nothing to draw")?;

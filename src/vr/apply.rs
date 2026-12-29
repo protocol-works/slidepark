@@ -77,6 +77,9 @@ impl VrConfig {
         self.apply_lightmaps(scene);
         self.apply_mirrors(scene);
         self.apply_water(scene);
+        if self.water != WaterMode::Planar {
+            scene.set_caustics(None);
+        }
         self.apply_lights(scene, scene_name);
         self.apply_overdraw(scene, scene_name);
         self.apply_foliage_and_props(scene, scene_name);
