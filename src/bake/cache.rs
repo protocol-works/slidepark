@@ -100,7 +100,7 @@ pub(super) fn bake_key(
             }
             parametric => hash.debug(parametric),
         }
-        hash.debug(&baked_material(&mesh.material));
+        hash.bytes(material_text(&mesh.material).as_bytes());
         texture(&mut hash, mesh.material.albedo_map);
         texture(&mut hash, mesh.material.emissive_map);
         hash.u32(u32::from(mesh.cast_shadow) | u32::from(mesh.shader.is_some()) << 1);
@@ -128,10 +128,17 @@ pub(super) fn on_top(lamps: u64, day: &BakedLight, share: f32) -> u64 {
     hash.0
 }
 
+/// The text of a material that goes into the key. The engine has gained weathering since the
+/// first bakes were made: the baker does not read it, so its name stays out and those keep their
+/// keys.
+fn material_text(material: &StandardMaterial) -> String {
+    format!("{:?}", baked_material(material)).replace(", weathering: None", "")
+}
+
 /// The part of `material` the baker reads, for the key. The baker samples only the albedo map,
 /// whose texels are hashed by content beside it, so every texture slot is cleared: their ids
 /// shift whenever a zone registers one more texture. The normal, roughness and occlusion maps,
-/// the detail map and parallax shade the surface at runtime and leave the bake alone.
+/// the detail map, parallax and weathering shade the surface at runtime and leave the bake alone.
 pub(super) fn baked_material(material: &StandardMaterial) -> StandardMaterial {
     StandardMaterial {
         albedo_map: None,
@@ -141,6 +148,7 @@ pub(super) fn baked_material(material: &StandardMaterial) -> StandardMaterial {
         ao_map: None,
         detail_map: None,
         parallax: None,
+        weathering: None,
         ..*material
     }
 }

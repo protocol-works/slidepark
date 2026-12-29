@@ -685,7 +685,7 @@ mod tests {
         let before = key(&scene, &baked);
 
         // Another texture registered first shifts the albedo's id, not its texels; a detail
-        // map, parallax and a normal map change only the shading.
+        // map, parallax, weathering and a normal map change only the shading.
         let (mut detailed, baked) = room();
         let grain = detailed.add_texture(Texture2D::solid_rgba8([128, 128, 128, 255], false));
         let albedo = detailed.add_texture(Texture2D::solid_rgba8([90, 120, 160, 255], true));
@@ -694,7 +694,8 @@ mod tests {
                 .with_albedo_map(albedo)
                 .with_normal_map(grain)
                 .with_detail_map(DetailMap::new(grain))
-                .with_parallax(Parallax::new(0.02));
+                .with_parallax(Parallax::new(0.02))
+                .with_weathering(relic::core::SurfaceWeathering::dust(0.5));
         }
         assert_eq!(key(&detailed, &baked), before);
 
