@@ -103,7 +103,7 @@ upscaling).
 **[Play it at protocol-works.github.io/slidepark](https://protocol-works.github.io/slidepark/)**
 
 The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari; on a phone, Chrome
-on Android or Safari on iOS 26 or later). The page downloads about 270 MB the first time, with a
+on Android or Safari on iOS 26 or later). The page downloads about 320 MB the first time, with a
 loading bar, then plays as the window does. Click to start and capture the mouse; Esc releases it
 and pauses. On a touchscreen, tap to start (the page also asks for the whole screen, where the
 browser allows it). `?quality=low` in the address sets the quality, `?taa=off` the anti-aliasing,

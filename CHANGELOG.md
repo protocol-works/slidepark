@@ -997,7 +997,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in every room and on every ride.
 - The browser version knows the rooms, the light and the sounds of the fourth lap. On a phone the pictures the game draws
   itself are as small as the others, and what has nothing fine in it is smaller still; a picture that several rooms have
-  is held once.
+  is held once. The page downloads about 320 MB, up from about 270 MB.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the
