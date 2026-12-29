@@ -227,8 +227,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     }
     set.probe_lit.extend(nodes);
     set.colliders.push(Collider::aabb(
-        c(-6.5, 0.0, super::Z_APRON),
-        c(-5.4, 2.0, super::Z_APRON + 0.45),
+        c(-HW, 0.0, z0 - 1.25),
+        c(-HW + 0.6, 1.9, z0 - 0.2),
     ));
 
     // The coral slide: its lip just inside the doorway, then away through the lobby wall and
