@@ -687,6 +687,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The game draws with the newest Relic, which has a graphics layer of its own. The pictures are the same, a room takes
+  about 40 % less memory while it is played, and the letters of the display run a little wider than before.
+- The headset version does not build on this Relic yet: its part of the engine still has to move to the new graphics
+  layer. What is said about the headset below was made and seen on the Relic before.
 - The crates, benches and boards of August 1988 have bevelled edges in place of round ones, and the chains of the tram's
   step simpler links: the dearest view of the depot is down from 1.85 to under 1.5 million triangles.
 - In the depot, the fuse cupboard beside the main switch hangs flat on the wall, below the window, and has a door; nobody
