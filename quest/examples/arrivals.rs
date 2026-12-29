@@ -8,8 +8,8 @@
 //!   on from room to room, from where `reels` starts; on a link by name somebody with a headset on rides,
 //!   and then keeps still. A frame is named if one part of it takes longer than `over` (12 ms). `missing`
 //!   asks, whenever another scene is on screen, what it needs and is not on the GPU, and puts it there.
-//!   The times are this computer's, not the headset's; what is made for a frame is the same there:
-//!   pipelines, shaders, textures, their views and samplers.
+//!   The times are this computer's, not the headset's. The computer must draw both eyes in one pass, which
+//!   the engine's graphics layer cannot do on a Mac yet.
 
 #[allow(dead_code, reason = "the pictures are for other examples")]
 mod both_eyes;
@@ -18,7 +18,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use relic::prelude::WarmBudget;
-use relic::render::{GpuContext, GpuContextOptions, wgpu};
+use relic::render::{GpuContext, GpuContextOptions};
 use relic_xr::{HeadlessXrBackend, XrBackend, XrConfig, XrReferenceSpace};
 use slidepark::app::playthrough::TICK;
 use slidepark::bake::{BakeQuality, SecondLight};
@@ -37,76 +37,6 @@ use slidepark_quest::play::Player;
 use slidepark_quest::warm::Warming;
 
 use both_eyes::OnePass;
-
-/// How many pipelines to draw with, to compute with, shaders, textures, views, samplers and layouts there
-/// have been.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Made([usize; 7]);
-
-impl Made {
-    fn on(instance: &wgpu::Instance) -> Self {
-        Self(instance.generate_report().map_or([0; 7], |report| {
-            let all = report.hub_report();
-            [
-                &all.render_pipelines,
-                &all.compute_pipelines,
-                &all.shader_modules,
-                &all.textures,
-                &all.texture_views,
-                &all.samplers,
-                &all.bind_group_layouts,
-            ]
-            .map(|kind| kind.num_allocated)
-        }))
-    }
-}
-
-impl std::fmt::Display for Made {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let [draw, compute, shaders, textures, views, samplers, layouts] = self.0;
-        write!(
-            f,
-            "{draw} pipelines, {compute} to compute, {shaders} shaders, {textures} textures, {views} views, \
-             {samplers} samplers, {layouts} layouts"
-        )
-    }
-}
-
-/// What a GPU is asked for here is there at once.
-fn now<T>(asked: impl Future<Output = T>) -> T {
-    let mut asked = std::pin::pin!(asked);
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    loop {
-        if let std::task::Poll::Ready(there) = asked.as_mut().poll(&mut cx) {
-            return there;
-        }
-        std::thread::yield_now();
-    }
-}
-
-/// A GPU as the other examples have it, and what knows all that is made on it.
-fn counted() -> BuildResult<(wgpu::Instance, GpuContext)> {
-    let options = GpuContextOptions::new()
-        .with_multiview(true)
-        .with_texture_compression(true);
-    let like = GpuContext::headless_with(options)?.device;
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = now(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        ..Default::default()
-    }))?;
-    let (device, queue) = now(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: like.features(),
-        required_limits: like.limits(),
-        ..Default::default()
-    }))?;
-    let gpu = GpuContext {
-        adapter,
-        device,
-        queue,
-    };
-    Ok((instance, gpu))
-}
 
 /// Small enough that nothing but the work before a picture counts.
 const EYE: [u32; 2] = [128, 128];
@@ -175,7 +105,11 @@ fn main() -> BuildResult<()> {
     let still = xr
         .begin_frame()?
         .ok_or("the simulated headset gave no frame")?;
-    let (instance, gpu) = counted()?;
+    let gpu = GpuContext::headless_with(
+        GpuContextOptions::new()
+            .with_multiview(true)
+            .with_texture_compression(true),
+    )?;
     let pass = OnePass::on(gpu, EYE, vr.msaa_samples)?
         .ok_or("this computer cannot draw both eyes at once")?;
     let mut painter = Painter::new(vr.finish)?
@@ -189,8 +123,6 @@ fn main() -> BuildResult<()> {
         multiview: true,
     };
     warming.all(&mut painter, player.game_mut(), Some(&mut streamer), 0);
-    let mut made = Made::on(&instance);
-    println!("ready with {made}");
     let mut dimmer = Dimmer::default();
     let mut scene = "";
     for frame in 1_u64.. {
@@ -226,13 +158,7 @@ fn main() -> BuildResult<()> {
         let eyes = still.views.transformed_by(origin);
         let one = pass.draw(&mut painter, &view, &eyes)?.is_some();
         let draw = lap();
-        let had = std::mem::replace(&mut made, Made::on(&instance));
-        // A texture and its views come and go; what draws with them does not.
-        let more = had.0[..3] != made.0[..3] || made.0[3] > had.0[3] + 2;
-        if more || new {
-            println!("{at:7.2} s {now}: from {had} to {made}");
-        }
-        if new || more || [load, step, warm, draw].into_iter().any(|ms| ms > over) {
+        if new || [load, step, warm, draw].into_iter().any(|ms| ms > over) {
             println!(
                 "{at:7.2} s {now}: loading {load:.1} ms, game {step:.1}, warming {warm:.1}, drawing {draw:.1}{}{}",
                 if new { ", first picture" } else { "" },

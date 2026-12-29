@@ -3,20 +3,14 @@
 A native OpenXR app for Meta Quest 3 and 3S. It lives in its own workspace outside the main
 crate so the desktop and browser builds never pull in OpenXR or Android dependencies.
 
-**It does not build at the moment.** slidepark's Relic draws with Rune's own graphics layer
-(`rune-gpu`), but its OpenXR bridge `relic-xr` is still written for wgpu 30, so the compiler stops
-in `relic-xr`. The last Relic it fits is `2f2bb9fa`, slidepark's pin before the move. What follows
-holds again once `relic-xr` has made the same move; `env.sh` and `patches/` then have to change
-with it, as they patch wgpu's Vulkan code.
-
 ```bash
-RELIC_DIR=../relic quest/run.sh zone=observatory   # build, install, start, follow the log
-RELIC_DIR=../relic quest/run.sh --build-only       # build out/quest/slidepark.apk
-ASTC=0 RELIC_DIR=../relic quest/run.sh --build-only # skip ASTC KTX2 transcoding
+quest/run.sh zone=observatory   # build, install, start, follow the log
+quest/run.sh --build-only       # build out/quest/slidepark.apk
+ASTC=0 quest/run.sh --build-only # skip ASTC KTX2 transcoding
 ```
 
-`RELIC_DIR` points at a Relic checkout with Android/OpenXR support in `relic-xr` and VR rendering
-features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
+Set `RELIC_DIR` to a Relic checkout to build with it instead of the pinned revision. See `env.sh` for
+the Android SDK/NDK requirements.
 
 | File | Purpose |
 |---|---|
@@ -29,9 +23,12 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 | `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
 | `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
 | `bake_vr.py`, `transcode_astc.py` | Offline Mac VR procedural LUT baker (`cache/vr-bake/`) & cached ASTC KTX2 transcoder (`cache/quest-astc/`) |
-| `src/warm.rs`, `examples/arrivals.rs` | Puts scenes on the GPU before they are seen; plays the script on the desktop with streaming, and names every frame that takes long and all that is made for it |
+| `src/warm.rs`, `examples/arrivals.rs` | Puts scenes on the GPU before they are seen; plays the script on the desktop with streaming, and names every frame that takes long (needs one pass for both eyes, see below) |
 | `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture (with `every`, a picture for each tick, to look for flashes) and 5-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
 | `examples/hands.rs` | Pictures of a room of the third lap played with two hands, with the gloves and the HUD |
+
+`examples/arrivals.rs` and `examples/hands.rs` draw both eyes in one pass, as the headset does. The engine's graphics
+layer can do that with Vulkan only, so for now they stop with a message on a Mac.
 
 Controls: left stick walks (press to run), right stick snap-turns 30° (or smooth-turns with
 `turn=smooth`), **Left Menu button** toggles the floating VR Settings Overlay (point with the right

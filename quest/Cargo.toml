@@ -15,10 +15,9 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 slidepark = { path = "..", features = ["streaming"] }
-# The same revision as slidepark's own. It does not build at this one: `relic-xr` still draws with
-# wgpu 30, while the rest of Relic draws with Rune's `rune-gpu` (see README.md).
-relic = { git = "https://github.com/protocol-works/relic", rev = "7fcbaae5e53d010295540dc4e7ce5b46288a9a3a", features = ["xr"] }
-relic-xr = { git = "https://github.com/protocol-works/relic", rev = "7fcbaae5e53d010295540dc4e7ce5b46288a9a3a", features = ["openxr-foveation"] }
+# The same revision as slidepark's own.
+relic = { git = "https://github.com/protocol-works/relic", rev = "afb4711f171d43230d1e96c09ab1980158c8a96e", features = ["xr"] }
+relic-xr = { git = "https://github.com/protocol-works/relic", rev = "afb4711f171d43230d1e96c09ab1980158c8a96e", features = ["openxr"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6.1", features = ["native-activity"] }

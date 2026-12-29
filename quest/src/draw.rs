@@ -2,7 +2,8 @@
 
 use relic::prelude::*;
 use relic::render::{
-    GpuOcclusionStats, ShadowQuality, SpaceWarpMotionTarget, TargetFormats, WarmBudget, WarmProgress,
+    GpuOcclusionStats, MultiviewColor, ShadowQuality, SpaceWarpMotionTarget, TargetFormats,
+    WarmBudget, WarmProgress,
 };
 use relic_xr::{Renderer, StereoComposer, StereoTarget, XrStereoViews, wgpu};
 use slidepark::film::Stock;
@@ -218,7 +219,7 @@ impl Painter {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        color_array: &wgpu::TextureView,
+        color: MultiviewColor<'_>,
         extent: [u32; 2],
         viewport: Option<[u32; 2]>,
         formats: TargetFormats,
@@ -232,8 +233,8 @@ impl Painter {
             .get_or_insert_with(|| EyeLayers::new(device, extent, formats, read_depth));
         layers.ensure(device, extent, formats);
         let target = match viewport {
-            Some([vw, vh]) => layers.target(color_array).with_viewport(vw, vh),
-            None => layers.target(color_array),
+            Some([vw, vh]) => layers.target(color).with_viewport(vw, vh),
+            None => layers.target(color),
         };
         let Some(renderer) = &mut self.renderer else {
             return;
