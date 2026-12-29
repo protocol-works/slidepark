@@ -160,8 +160,8 @@ impl Mats {
         // crushing the dark concrete floor.
         let floor = ctx
             .material_with(scene, "floor", 8.0, FLOOR)?
-            .with_wetness(0.18)
-            .with_glints(0.18, 96.0)
+            .with_wetness(0.24)
+            .with_glints(0.22, 112.0)
             .with_hex_tiling(true)
             .with_rim(0.0);
         let valley = ctx.texture(scene, "valley_albedo.png", TexKind::Color)?;
@@ -577,12 +577,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             .with_exposure(1.34)
             .with_light_shafts(
                 LightShaftConfig::new()
-                    .with_intensity(0.38)
-                    .with_density(0.02)
+                    .with_intensity(0.34)
+                    .with_density(0.017)
                     .with_max_distance(26.0)
                     .with_steps(24)
                     .with_temporal(true)
-                    .with_anisotropy(0.38)
+                    .with_anisotropy(0.52)
                     .with_sky_mask(true)
                     .with_bounds([-HALF_W, -0.5, -HALF_L], [HALF_W, RIDGE, HALF_L]),
             )

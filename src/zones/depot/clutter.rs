@@ -429,6 +429,42 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
         false,
     );
 
+    // The enamel board between the doors, and its twin on the end wall by the tank,
+    // each backed by a rusted steel plate with four corner mounting bolts.
+    let mut sign = Part::new();
+    for (center, right, up, normal) in [
+        (
+            v(0.0, 3.0, -HALF_L + 0.05),
+            v(1.05, 0.0, 0.0),
+            v(0.0, 0.7, 0.0),
+            Vec3::Z,
+        ),
+        (
+            v(2.3, 2.7, HALF_L - 0.05),
+            v(-0.9, 0.0, 0.0),
+            v(0.0, 0.6, 0.0),
+            Vec3::NEG_Z,
+        ),
+    ] {
+        sign.card(center, right, up, [0.0, 0.0, 1.0, 1.0]);
+        b.rust.bx(
+            center - normal * 0.014,
+            v(right.x.abs() * 2.0 + 0.04, up.y * 2.0 + 0.04, 0.022),
+        );
+        for sx in [-0.92_f32, 0.92] {
+            for sy in [-0.88_f32, 0.88] {
+                let bolt = center + right * sx + up * sy;
+                b.iron.tube(
+                    bolt - normal * 0.005,
+                    bolt + normal * 0.016,
+                    0.018,
+                    0.015,
+                    6,
+                    true,
+                );
+            }
+        }
+    }
     stage.emit(b.wood, mats.wood, Emit::GHOST.no_mirror());
     stage.emit(b.iron, mats.iron, Emit::GHOST.no_mirror());
     stage.emit(b.rust, mats.rust, Emit::GHOST.no_mirror());
@@ -452,21 +488,6 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
     .with_reflect_in_mirrors(false)
     .with_pickable(false);
     stage.scene.add_instanced_mesh(links);
-
-    // The enamel board between the doors, and its twin on the end wall by the tank.
-    let mut sign = Part::new();
-    sign.card(
-        v(0.0, 3.0, -HALF_L + 0.05),
-        v(1.05, 0.0, 0.0),
-        v(0.0, 0.7, 0.0),
-        [0.0, 0.0, 1.0, 1.0],
-    );
-    sign.card(
-        v(2.3, 2.7, HALF_L - 0.05),
-        v(-0.9, 0.0, 0.0),
-        v(0.0, 0.6, 0.0),
-        [0.0, 0.0, 1.0, 1.0],
-    );
     stage.emit(sign, mats.sign, Emit::GHOST);
     (drums, nodes)
 }
