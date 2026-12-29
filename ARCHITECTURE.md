@@ -189,8 +189,14 @@ same difference a tick earlier. The [links guide](src/links/README.md) lists the
 2. adds what must not be baked: the player's flashlight and the puzzle props, which move;
 3. joins each ride to the rooms at its ends (`links::seam::join`), which adds only things that
    light themselves;
-4. packs its meshes without spare room and shares each mesh that an earlier scene already has
-   (`world/meshes.rs`), because neighbouring rides are built over the same hillside.
+4. packs its meshes (`world/meshes.rs`): no spare room, no vertices without a triangle, and equal
+   meshes once for all scenes, because neighbouring rides are built over the same hillside and one
+   room has the same thing many times. This is after the bake, so it does not make a bake stale.
+   Equal vertices are not joined: it would save 12 MiB more, but changes pixels along the edges.
+
+So whatever stands in many places is built round its own origin and placed by its node, or added as
+one `InstancedMesh` (`links::meshkit::add_copies`) where there are hundreds of it: copies written
+into one large mesh are each held in memory.
 
 The bake (`bake.rs`) uses Relic's CPU path tracer. It writes a lightmap atlas for static meshes
 and an irradiance volume of probes for everything else. Lights listed in `Zone::baked` are baked
@@ -429,7 +435,8 @@ build and adds the page and the assets. What differs in the browser:
   for it, decodes every texture halved until it has no more than 1024 x 1024 texels. A change to
   or from Low later, by the player or the governor, leaves the textures as they are; the page has
   to be loaded again for that. The test `the_site_loads_scene_by_scene_within_its_memory` holds every
-  scene and the park to a budget.
+  scene and the park to a budget: the meshes, instances and probes of all four laps take 629 of
+  640 MiB.
 - **The loading screen** (`app/boot`) is Rune, in the HUD's style: bytes loaded of the total,
   one pip per scene, and what it is fetching or building. It lifts into the title.
 - **Sound** decodes from memory and opens on the first click or key, as browsers require.

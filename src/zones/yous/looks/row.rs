@@ -11,6 +11,8 @@ use crate::zones::yous::plan::{BALL, GAP, HALF, NEXT};
 
 /// How many rooms follow at either end.
 const DEEP: usize = 11;
+/// How far away the last of them ends, from anywhere in this one.
+pub const REACH: f32 = (DEEP as f32 + 1.0) * NEXT;
 /// In how many of them somebody is to be seen, the nearest first.
 const PEOPLED: usize = 18;
 
@@ -49,14 +51,14 @@ impl Rooms {
     }
 
     /// The shell and everything that stands in it once more for every room, with the light that has been baked for
-    /// this one. To be called after that. All of one material behind one end is one shape.
+    /// this one. To be called after that. They all have the shapes of this one, and none of their own.
     pub fn furnish(
         &self,
         scene: &mut Scene,
         room: NodeId,
         still: &[(NodeId, Of)],
     ) -> Vec<(NodeId, Of)> {
-        let shapes: Vec<(Mesh, MeshData, Of)> = (scene.meshes().iter())
+        let shapes: Vec<(Mesh, Of)> = (scene.meshes().iter())
             .filter_map(|mesh| {
                 let (_, of) = still.iter().find(|(node, _)| *node == mesh.node)?;
                 let mut twin =
@@ -65,23 +67,25 @@ impl Rooms {
                 (twin.cast_shadow, twin.pickable) = (false, false);
                 // On the wet floor one sees that there are more, not what stands in them.
                 twin.reflect_in_mirrors = of.reach() >= DEEP;
-                Some((twin, mesh.geometry.to_mesh_data(), *of))
+                Some((twin, *of))
             })
             .collect();
         let mut nodes = Vec::new();
-        for (twin, shape, of) in &shapes {
+        for (twin, of) in &shapes {
             // What is thin or small is not to be seen from far off.
             let reach = of.reach().min(DEEP);
             let over = [self.over];
-            let open = without_near_wall(shape);
+            let open = without_near_wall(&twin.geometry);
             for (shape, rooms) in [
-                (shape, &self.ends[0][..reach]),
+                (&twin.geometry, &self.ends[0][..reach]),
                 (&open, &self.ends[1][..reach]),
-                (shape, &over[..]),
+                (&twin.geometry, &over[..]),
             ] {
-                for mesh in joined(shape, rooms) {
+                for there in rooms {
                     let mut again = twin.clone();
-                    again.geometry = Geometry::custom(mesh);
+                    again.geometry = shape.clone();
+                    let (_, turn, at) = there.to_scale_rotation_translation();
+                    again.transform = Transform::from_translation(at).with_rotation(turn);
                     nodes.push((scene.add_mesh_to(room, again), *of));
                 }
             }
@@ -111,7 +115,8 @@ impl Rooms {
 
 /// `shape` without the wall at its `-Z` end. Of the rooms beyond the other end one only ever sees the back of that,
 /// and the slide one arrives by goes through it.
-fn without_near_wall(shape: &MeshData) -> MeshData {
+fn without_near_wall(shape: &Geometry) -> Geometry {
+    let shape = shape.to_mesh_data();
     let mut open = shape.clone();
     let on = |index: &u16| {
         (shape.vertices.get(usize::from(*index)))
@@ -122,32 +127,5 @@ fn without_near_wall(shape: &MeshData) -> MeshData {
         .flatten()
         .copied()
         .collect();
-    open
-}
-
-/// `shape` once in every one of `rooms`, in as few meshes as there have to be.
-fn joined(shape: &MeshData, rooms: &[Mat4]) -> Vec<MeshData> {
-    let each = shape.vertices.len().max(1);
-    let most = (usize::from(u16::MAX) / each).max(1);
-    let lit = shape.lightmap_uvs.len() == shape.vertices.len();
-    (rooms.chunks(most))
-        .map(|rooms| {
-            let mut all = MeshData::new(Vec::new(), Vec::new());
-            for room in rooms {
-                let base = all.vertices.len() as u16;
-                all.vertices.extend(shape.vertices.iter().map(|v| {
-                    Vertex::new(
-                        room.transform_point3(Vec3::from(v.pos)).to_array(),
-                        room.transform_vector3(Vec3::from(v.normal)).to_array(),
-                        v.uv,
-                    )
-                }));
-                all.indices.extend(shape.indices.iter().map(|i| base + i));
-                if lit {
-                    all.lightmap_uvs.extend_from_slice(&shape.lightmap_uvs);
-                }
-            }
-            all
-        })
-        .collect()
+    Geometry::custom(open)
 }

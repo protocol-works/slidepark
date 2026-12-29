@@ -338,6 +338,22 @@ pub(super) fn add_batch(
         .collect()
 }
 
+/// Adds `mesh` once at each of `places`, held in memory only once. For what there are hundreds of.
+pub(super) fn add_copies(
+    scene: &mut Scene,
+    mesh: MeshData,
+    places: Vec<Mat4>,
+    material: StandardMaterial,
+    name: &str,
+) -> NodeId {
+    scene.add_instanced_mesh(
+        InstancedMesh::from_matrices(Geometry::custom(mesh), material, places)
+            .with_name(name)
+            .with_pickable(false)
+            .with_cast_shadow(false),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

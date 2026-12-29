@@ -113,7 +113,26 @@ impl Bath {
         }
     }
 
-    /// The same for what has a shader of its own.
+    /// Adds `shape` once at each of `places`, held in memory only once: for what there are hundreds of.
+    pub(super) fn put_copies(
+        &self,
+        scene: &mut Scene,
+        shape: &Geometry,
+        places: Vec<Mat4>,
+        material: StandardMaterial,
+        name: &str,
+    ) {
+        let places = places.into_iter().map(|place| self.place() * place);
+        scene.add_instanced_mesh_to(
+            self.group,
+            InstancedMesh::from_matrices(shape.clone(), material, places)
+                .with_name(name)
+                .with_pickable(false)
+                .with_cast_shadow(false),
+        );
+    }
+
+    /// Adds `meshes` that have a shader of their own.
     pub(super) fn put_skin(
         &self,
         scene: &mut Scene,

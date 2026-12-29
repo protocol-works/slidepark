@@ -448,7 +448,16 @@ pub(crate) fn build_link_single(
     predecoded: Option<BakedLight>,
 ) -> BuildResult<LoadedLink> {
     let link = build_link_alone(index, options, assets, predecoded, None)?;
-    join_link(index, assets, linings, zones, link).map(|(loaded, _)| loaded)
+    let (loaded, joined) = join_link(index, assets, linings, zones, link)?;
+    for (end, from) in [
+        (LINKS[index].from, joined.from),
+        (LINKS[index].to, joined.to),
+    ] {
+        if let (Some(Some(zone)), Some(from)) = (zones.get_mut(end), from) {
+            meshes::settle(&mut zone.zone.scene, from);
+        }
+    }
+    Ok(loaded)
 }
 
 /// A link built and lit on its own, perhaps with its own side of the joins laid.

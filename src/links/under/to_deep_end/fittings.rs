@@ -16,8 +16,9 @@ use crate::zone::{BuildCtx, BuildResult};
 /// Where the clock stopped: hours and minutes.
 const STOPPED: (f32, f32) = (4.0, 10.0);
 
-/// Both lane ropes: floats in two colours, each a barrel with ribs, and the cable.
-fn ropes(white: &mut Batch, red: &mut Batch, metal: &mut Batch, (from, to): (f32, f32)) {
+/// Both lane ropes: the cable, and the floats, each a barrel with ribs. Returns one of them, and
+/// where the white and the red ones are.
+fn ropes(metal: &mut Batch, (from, to): (f32, f32)) -> (MeshData, [Vec<Mat4>; 2]) {
     const LONG: f32 = 0.115;
     let mut float = Parts::new();
     float.turned(
@@ -38,7 +39,7 @@ fn ropes(white: &mut Batch, red: &mut Batch, metal: &mut Batch, (from, to): (f32
         Vec3::ZERO,
         Quat::IDENTITY,
     );
-    let float = float.mesh();
+    let [mut white, mut red] = [Vec::new(), Vec::new()];
     for z in [-1.07_f32, 1.07] {
         let count = ((to - from - 0.5) / LONG) as u32;
         for k in 0..count {
@@ -52,7 +53,7 @@ fn ropes(white: &mut Batch, red: &mut Batch, metal: &mut Batch, (from, to): (f32
             // Red for the last five metres at either end, as at any bath, and by turns between.
             let edge = (x - from).min(to - x);
             let coloured = edge < 5.0 || (k / 6) % 2 == 0;
-            if coloured { &mut *red } else { &mut *white }.append(&float, place);
+            if coloured { &mut red } else { &mut white }.push(place);
         }
         for (x, way) in [(from, 1.0), (to, -1.0)] {
             let eye = Vec3::new(x, WATER + 0.1, z);
@@ -69,6 +70,7 @@ fn ropes(white: &mut Batch, red: &mut Batch, metal: &mut Batch, (from, to): (f32
             metal.append(&plate.mesh(), Mat4::IDENTITY);
         }
     }
+    (float.mesh(), [white, red])
 }
 
 /// A life ring lying on the water: four white quarters, four bands, and its line.
@@ -390,7 +392,7 @@ pub(super) fn build(
         mut brass,
     ] = std::array::from_fn(|_| Batch::new());
     let long = bath.length;
-    ropes(&mut white, &mut red, &mut chrome, bath.pool());
+    let (float, floats) = ropes(&mut chrome, bath.pool());
     life_ring(
         &mut white,
         &mut red,
@@ -465,13 +467,15 @@ pub(super) fn build(
     let bright = StandardMaterial::from_hex(0xc9d2d0)
         .with_metallic(0.55)
         .with_roughness(0.28);
+    let float = Geometry::custom(float);
+    let pale = paint.with_color_hex(0xf3f1e6);
+    let deep = paint.with_color_hex(0xc2452f).with_clearcoat(0.35, 0.3);
+    for (places, material) in floats.into_iter().zip([pale, deep]) {
+        bath.put_copies(scene, &float, places, material, "outside-bath-floats");
+    }
     for (batch, material, name) in [
-        (white, paint.with_color_hex(0xf3f1e6), "outside-bath-floats"),
-        (
-            red,
-            paint.with_color_hex(0xc2452f).with_clearcoat(0.35, 0.3),
-            "outside-bath-floats",
-        ),
+        (white, pale, "outside-bath-floats"),
+        (red, deep, "outside-bath-floats"),
         (rope, paint.with_color_hex(0xd9cfae), "outside-bath-cord"),
         (chrome, bright, "outside-bath-chrome"),
         (wood, plank, "outside-bath-bench"),

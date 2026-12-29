@@ -6,6 +6,7 @@ use std::f32::consts::{PI, TAU};
 use relic::core::Vertex;
 use relic::prelude::*;
 
+use super::super::super::meshkit::add_copies;
 use super::super::super::rail::Rail;
 use super::super::spiral::noisy;
 use super::mist::SUN;
@@ -201,18 +202,28 @@ fn tube(mesh: &mut MeshData, line: &[(Vec3, Vec3, Vec3, f32)], sides: u16, more:
     }
 }
 
-/// A hoop round `at`, across `on`.
-fn hoop(mesh: &mut MeshData, at: Vec3, on: Vec3, sides: (u16, u16), thick: f32) {
-    let first = mesh.vertices.len() as u16;
+/// Where a hoop round `at` is, across `on`.
+fn round(at: Vec3, on: Vec3) -> Mat4 {
     let right = on.cross(Vec3::Y).normalize_or(Vec3::X);
     let up = right.cross(on);
+    Mat4::from_cols(
+        on.extend(0.0),
+        up.extend(0.0),
+        right.extend(0.0),
+        at.extend(1.0),
+    )
+}
+
+/// A hoop round nothing, across `X`.
+fn hoop(sides: (u16, u16), thick: f32) -> MeshData {
+    let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for k in 0..=sides.0 {
         let (sin, cos) = (f32::from(k) / f32::from(sides.0) * TAU).sin_cos();
-        let out = right * cos + up * sin;
+        let out = Vec3::Z * cos + Vec3::Y * sin;
         for m in 0..=sides.1 {
             let (s, c) = (f32::from(m) / f32::from(sides.1) * TAU).sin_cos();
-            let n = out * c + on * s;
-            let p = at + out * (RADIUS + thick) + n * thick;
+            let n = out * c + Vec3::X * s;
+            let p = out * (RADIUS + thick) + n * thick;
             mesh.vertices
                 .push(Vertex::new(p.to_array(), n.to_array(), [0.0; 2]));
         }
@@ -220,10 +231,11 @@ fn hoop(mesh: &mut MeshData, at: Vec3, on: Vec3, sides: (u16, u16), thick: f32) 
     let row = sides.1 + 1;
     for k in 0..sides.0 {
         for m in 0..sides.1 {
-            let p = first + k * row + m;
+            let p = k * row + m;
             (mesh.indices).extend([p, p + 1, p + row, p + 1, p + row + 1, p + row]);
         }
     }
+    mesh
 }
 
 /// All the glass, as the nodes that show it.
@@ -278,14 +290,14 @@ impl Glass {
         };
         const PIECE: f32 = 12.0;
         let pieces = ((SHUT - MOUTH) / PIECE).round();
-        let mut hoops = Vec::new();
+        let [mut own_hoops, mut other_hoops] = [Vec::new(), Vec::new()];
         for piece in 0..pieces as u32 {
             let at = |k: f32| MOUTH + (SHUT - MOUTH) * k / pieces;
             let (from, to) = (at(piece as f32), at(piece as f32 + 1.0));
             let mut mesh = empty();
             tube(&mut mesh, &line(None, from, to), 36, 0.0);
             add(mesh, &own, &mut all.panes);
-            let (mut mesh, mut rings) = (empty(), empty());
+            let mut mesh = empty();
             for i in 0..ALL {
                 tube(
                     &mut mesh,
@@ -298,28 +310,19 @@ impl Glass {
             let first = ((from - MOUTH) / HOOPS).ceil() as u32;
             for k in first..((to - MOUTH) / HOOPS).ceil() as u32 {
                 let s = MOUTH + HOOPS * k as f32;
-                hoop(
-                    &mut rings,
-                    rail.position(s),
-                    rail.tangent(s),
-                    (56, 8),
-                    0.013,
-                );
+                own_hoops.push(round(rail.position(s), rail.tangent(s)));
                 for i in (0..ALL).filter(|i| k % 2 == 0 && there(*i, s)) {
                     let on = place(rail, i, s + 0.2) - place(rail, i, s - 0.2);
                     let on = on.normalize_or(Vec3::X);
-                    hoop(&mut rings, place(rail, i, s), on, (32, 5), 0.011);
+                    other_hoops.push(round(place(rail, i, s), on));
                 }
             }
-            hoops.push(rings);
         }
-        for rings in hoops {
-            scene.add(
-                Mesh::new(Geometry::custom(rings), steel)
-                    .with_name("rope-steel")
-                    .with_cast_shadow(false)
-                    .with_pickable(false),
-            );
+        for (shape, places) in [
+            (hoop((56, 8), 0.013), own_hoops),
+            (hoop((32, 5), 0.011), other_hoops),
+        ] {
+            add_copies(scene, shape, places, steel, "rope-steel");
         }
         all
     }

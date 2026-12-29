@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use relic::core::{Vertex, sphere_mesh};
 use relic::prelude::*;
 
-use super::super::super::meshkit::{Batch, add_batch, hoop};
+use super::super::super::meshkit::{Batch, add_batch, add_copies, hoop};
 use super::super::super::rail::Rail;
 use super::super::kit::{Metals, add_glasses, glass, round};
 use super::super::strike::STRUCK_WGSL;
@@ -167,7 +167,7 @@ pub fn lattice(
         Vec3::ZERO,
         Quat::IDENTITY,
     );
-    let boss = boss.mesh();
+    let mut bosses = Vec::new();
     for i in 0..hoops {
         let s = from + APART * i as f32;
         let (middle, right, up) = round(rail, s, LIFT);
@@ -227,7 +227,7 @@ pub fn lattice(
                 warm: 0.96,
             });
             let stands = Quat::from_rotation_arc(Vec3::Y, -out);
-            gilt.append(&boss, Mat4::from_rotation_translation(stands, at));
+            bosses.push(Mat4::from_rotation_translation(stands, at));
             if i + 1 < hoops {
                 let (ahead, behind) = (
                     lamp(rail, from, i + 1, k),
@@ -255,6 +255,7 @@ pub fn lattice(
     }
     add_batch(scene, iron, metals.iron, "star-hoops", false);
     add_batch(scene, gilt, metals.gilt, "star-bosses", false);
+    add_copies(scene, boss.mesh(), bosses, metals.gilt, "star-bosses");
     let mut shine = MeshData::new(Vec::new(), Vec::new());
     if let Some(mesh) = warm.finish().into_iter().next() {
         shine = mesh;

@@ -473,6 +473,19 @@ fn glow(batch: &mut Batch, at: Vec3, size: f32) {
     batch.quad_n([at; 4], corners, [n; 4], Vec3::Z);
 }
 
+/// Puts `batch` at `at`. What is the same in several places is built round nothing and put there: it
+/// is then held in memory only once.
+fn stand(scene: &mut Scene, batch: Batch, at: Vec3, material: &ShaderMaterial, name: &str) {
+    for mesh in batch.finish() {
+        let mut mesh = Mesh::from_shader(Geometry::custom(mesh), material.clone())
+            .with_name(name)
+            .with_pickable(false)
+            .with_cast_shadow(false);
+        mesh.transform = Transform::from_translation(at);
+        scene.add(mesh);
+    }
+}
+
 /// Lays the street.
 pub(super) fn add(
     scene: &mut Scene,
@@ -489,18 +502,35 @@ pub(super) fn add(
 
     let ahead = Quat::from_rotation_arc(Vec3::X, line.along.with_y(0.0).normalize_or(Vec3::X));
     let (post, bench) = (post(), bench());
-    let (mut iron, mut globes, mut glows, mut wire) =
-        (Batch::new(), Batch::new(), Batch::new(), Batch::new());
+    let (mut globes, mut glows, mut wire) = (Batch::new(), Batch::new(), Batch::new());
+    let lamp_look = solid(line, rail, paint, (0x5f9c92, 0.8, 1.6));
+    let bench_look = solid(line, rail, paint, (0x2c3a38, 0.4, 1.6));
+    let globe_look = street(line, rail, false, &[GLOBE_WGSL]);
     let globe = |radius: f32, fine: u32| sphere_mesh(radius, fine, fine * 2);
     let (large, bulb) = (globe(0.185, 10), globe(0.040, 4));
     for side in [-1.0_f32, 1.0] {
         let lamps: Vec<f32> = row(side).collect();
+        // Four at a time are one shape.
+        for four in (lamps.chunk_by(|a, b| b - a < LAMPS.1 + 0.1)).flat_map(|run| run.chunks(4)) {
+            let (mut iron, mut milk) = (Batch::new(), Batch::new());
+            for k in 0..four.len() {
+                let on = line.along.with_y(0.0) * (LAMPS.1 * k as f32);
+                iron.append(&post, Mat4::from_rotation_translation(ahead, on));
+                for arm in [-1.0_f32, 1.0] {
+                    milk.append(
+                        &large,
+                        Mat4::from_translation(on + line.right * (arm * ARM)),
+                    );
+                }
+            }
+            let at = |y: f32| line.at(four[0], side * LAMPS.0, road(line) + y);
+            let foot = at(KERB.1 - 0.02);
+            stand(scene, iron, foot, &lamp_look, "street-lamps");
+            stand(scene, milk, at(LAMPS.2), &globe_look, "street-globes");
+        }
         for (k, s) in lamps.iter().copied().enumerate() {
-            let foot = line.at(s, side * LAMPS.0, road(line) + KERB.1 - 0.02);
-            iron.append(&post, Mat4::from_rotation_translation(ahead, foot));
             for arm in [-1.0_f32, 1.0] {
                 let at = line.at(s, side * LAMPS.0 + arm * ARM, road(line) + LAMPS.2);
-                globes.append(&large, Mat4::from_translation(at));
                 glow(&mut glows, at, 0.95);
             }
             // The bulbs on to the next one.
@@ -536,7 +566,9 @@ pub(super) fn add(
                 0.0
             });
             let at = line.at(s, side * 6.1, road(line) + KERB.1);
-            wire.append(&bench, Mat4::from_rotation_translation(ahead * away, at));
+            let mut one = Batch::new();
+            one.append(&bench, Mat4::from_quat(ahead * away));
+            stand(scene, one, at, &bench_look, "street-benches");
         }
     }
 
@@ -544,22 +576,12 @@ pub(super) fn add(
         .with_texture(0, stone)
         .with_double_sided(true);
     put(scene, ground(line), tar, "street-ground");
-    let globe = street(line, rail, false, &[GLOBE_WGSL]);
     let halo = street(line, rail, true, &[GLOW_WGSL])
         .additive()
         .with_double_sided(true);
     for (batch, material, name) in [
-        (
-            iron,
-            solid(line, rail, paint, (0x5f9c92, 0.8, 1.6)),
-            "street-lamps",
-        ),
-        (
-            wire,
-            solid(line, rail, paint, (0x2c3a38, 0.4, 1.6)),
-            "street-benches",
-        ),
-        (globes, globe, "street-globes"),
+        (wire, bench_look, "street-benches"),
+        (globes, globe_look, "street-globes"),
         (glows, halo, "street-glow"),
     ] {
         for mesh in batch.finish() {
