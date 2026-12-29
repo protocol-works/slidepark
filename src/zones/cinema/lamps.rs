@@ -26,11 +26,11 @@ fn sconce(glass: &mut Kit, brass: &mut Kit, at: Vec3, normal: Vec3, skew: f32) {
         Vec3::new(0.0, 0.0, 0.105),
         Vec3::new(0.36, 0.22, 0.15),
     );
-    // Stepped Art Deco brushed-brass backplate.
+    // Stepped Art Deco brushed-brass backplate with chamfered top/bottom finials.
     put(
         brass,
         Vec3::new(0.0, 0.0, 0.015),
-        Vec3::new(0.22, 0.84, 0.028),
+        Vec3::new(0.22, 0.86, 0.028),
     );
     put(
         brass,
@@ -42,29 +42,64 @@ fn sconce(glass: &mut Kit, brass: &mut Kit, at: Vec3, normal: Vec3, skew: f32) {
         Vec3::new(0.0, 0.0, 0.02),
         Vec3::new(0.44, 0.34, 0.032),
     );
-    // Central brushed-brass vertical Art Deco fin + stepped horizontal wrap bands.
+    for sy in [-1.0_f32, 1.0] {
+        put(
+            brass,
+            Vec3::new(0.0, sy * 0.41, 0.08),
+            Vec3::new(0.17, 0.045, 0.13),
+        );
+        put(
+            brass,
+            Vec3::new(0.0, sy * 0.465, 0.065),
+            Vec3::new(0.10, 0.055, 0.09),
+        );
+        put(
+            brass,
+            Vec3::new(0.0, sy * 0.51, 0.045),
+            Vec3::new(0.045, 0.04, 0.055),
+        );
+    }
+    // Backlit brushed-brass vertical Art Deco ribs framing the glass tiers.
     put(
         brass,
-        Vec3::new(0.0, 0.0, 0.165),
-        Vec3::new(0.044, 0.34, 0.06),
+        Vec3::new(0.0, 0.0, 0.168),
+        Vec3::new(0.038, 0.36, 0.055),
     );
     put(
         brass,
         Vec3::new(0.0, 0.0, 0.155),
-        Vec3::new(0.088, 0.24, 0.05),
+        Vec3::new(0.088, 0.24, 0.048),
     );
+    for sx in [-1.0_f32, 1.0] {
+        put(
+            brass,
+            Vec3::new(sx * 0.075, 0.0, 0.145),
+            Vec3::new(0.022, 0.78, 0.038),
+        );
+        put(
+            brass,
+            Vec3::new(sx * 0.125, 0.0, 0.155),
+            Vec3::new(0.022, 0.54, 0.044),
+        );
+        put(
+            brass,
+            Vec3::new(sx * 0.185, 0.0, 0.12),
+            Vec3::new(0.024, 0.25, 0.145),
+        );
+    }
+    // Stepped horizontal wrap bands locking the frosted glass panes.
     for dy in [-0.115_f32, 0.115] {
         put(
             brass,
-            Vec3::new(0.0, dy, 0.115),
-            Vec3::new(0.38, 0.026, 0.17),
+            Vec3::new(0.0, dy, 0.118),
+            Vec3::new(0.39, 0.028, 0.175),
         );
     }
     for dy in [-0.265_f32, 0.265] {
         put(
             brass,
-            Vec3::new(0.0, dy, 0.095),
-            Vec3::new(0.26, 0.022, 0.15),
+            Vec3::new(0.0, dy, 0.098),
+            Vec3::new(0.27, 0.024, 0.155),
         );
     }
 }
@@ -114,8 +149,8 @@ pub(super) fn sconces(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> 
     let glow = glass
         .albedo_map
         .map_or(glass, |map| glass.with_emissive_map(map));
-    let nodes = lit.add(&mut set.scene, glow.with_color_hex(0xffc27a), "sconce-lit");
-    set.glow(nodes.iter().copied(), 3.2);
+    let nodes = lit.add(&mut set.scene, glow.with_color_hex(0xffba6a), "sconce-lit");
+    set.glow(nodes.iter().copied(), 2.85);
     set.probe_lit.extend(nodes);
     let nodes = dead.add(
         &mut set.scene,
@@ -174,9 +209,9 @@ pub(super) fn aisle_lights(set: &mut Set) {
     for x in [-2.4_f32, 0.0, 2.2] {
         set.baked.points.push(PointLight::new(
             Vec3::new(x, y + 0.1, Z_PROS + 0.55),
-            0xffb46a,
-            0.3,
-            4.5,
+            0xffbc72,
+            0.68,
+            5.0,
         ));
     }
 

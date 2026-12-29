@@ -39,6 +39,19 @@ pub(super) fn build(set: &mut Set) {
     ] {
         plaster.span(c(-half, y0, zf - proj), c(half, y1, zf));
     }
+    // Art Deco gilded ribs on the central balcony plaque and slender brass rail stanchions.
+    for dx in [-0.28_f32, -0.14, 0.0, 0.14, 0.28] {
+        let h = 0.22 - dx.abs() * 0.35;
+        gilt.span(
+            c(dx - 0.025, 4.75 - h, zf - 0.235),
+            c(dx + 0.025, 4.75 + h, zf - 0.195),
+        );
+    }
+    gilt.span(c(-HW, 5.44, zf - 0.03), c(HW, 5.48, zf + 0.01));
+    for i in 0..9 {
+        let x = -HW + 0.875 + i as f32 * 1.53;
+        gilt.span(c(x - 0.018, 5.38, zf - 0.025), c(x + 0.018, 5.46, zf + 0.005));
+    }
     // Beams under the soffit and the stepped balcony floor.
     for x in [-4.67_f32, -2.33, 0.0, 2.33, 4.67] {
         plaster.span(
@@ -64,6 +77,19 @@ pub(super) fn build(set: &mut Set) {
     }
     plaster.span(c(-2.2, 6.9, Z_BOOTH - 0.05), c(2.2, 7.0, Z_BOOTH));
     plaster.span(c(-2.2, 6.0, Z_BOOTH - 0.05), c(2.2, 6.1, Z_BOOTH));
+    // Art Deco gilded cornice trim and stepped brass bezel around the active projector port.
+    gilt.span(c(-2.24, 6.98, Z_BOOTH - 0.068), c(2.24, 7.03, Z_BOOTH - 0.04));
+    gilt.span(c(-2.24, 5.97, Z_BOOTH - 0.068), c(2.24, 6.02, Z_BOOTH - 0.04));
+    for (px, half) in [(1.2_f32, 0.17_f32), (0.45, 0.11)] {
+        for (a, b) in [
+            (c(px - half - 0.065, p0 - 0.065, Z_BOOTH - 0.052), c(px + half + 0.065, p0 - 0.032, Z_BOOTH - 0.02)),
+            (c(px - half - 0.065, p1 + 0.032, Z_BOOTH - 0.052), c(px + half + 0.065, p1 + 0.065, Z_BOOTH - 0.02)),
+            (c(px - half - 0.065, p0 - 0.032, Z_BOOTH - 0.052), c(px - half - 0.032, p1 + 0.032, Z_BOOTH - 0.02)),
+            (c(px + half + 0.032, p0 - 0.032, Z_BOOTH - 0.052), c(px + half + 0.065, p1 + 0.032, Z_BOOTH - 0.02)),
+        ] {
+            gilt.span(a, b);
+        }
+    }
 
     plaster.add(&mut set.scene, set.mats.plaster, "balcony");
     gilt.add(&mut set.scene, set.mats.gilt, "balcony-gilt");

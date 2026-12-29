@@ -38,8 +38,19 @@ fn board(sign: &mut Part, rust: &mut Part, iron: &mut Part, c: Vec3, right: Vec3
     );
     for s in [-0.8_f32, 0.8] {
         let top = c + right * s + up;
-        iron.rod(top, Vec3::new(top.x, EAVES - 0.25, top.z), 0.008, 5);
-        iron.bx(top - Vec3::Y * 0.02, Vec3::new(0.04, 0.06, 0.03));
+        let roof_pt = Vec3::new(top.x, EAVES - 0.25, top.z);
+        iron.rod(top, roof_pt, 0.008, 5);
+        iron.bx(top - Vec3::Y * 0.02, Vec3::new(0.045, 0.065, 0.036));
+        // Turnbuckle sleeve midway up each drop rod.
+        let mid = top.lerp(roof_pt, 0.28);
+        iron.tube(
+            mid - Vec3::Y * 0.06,
+            mid + Vec3::Y * 0.06,
+            0.016,
+            0.016,
+            6,
+            true,
+        );
     }
 }
 

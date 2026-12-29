@@ -50,6 +50,57 @@ fn cards(planes: u32, y0: f32, y1: f32, lean: f32, u: (f32, f32)) -> MeshData {
     b.finish().pop().unwrap_or_default()
 }
 
+/// Radial arched fern cards: `planes` crossed vertical fronds, each with a gentle outward
+/// arch in its upper half so ferns read as volumetric 3D rosettes rather than flat X-cards.
+fn fern_cards(planes: u32, lean: f32) -> MeshData {
+    let mut b = Builder::new();
+    for i in 0..planes {
+        let a = i as f32 / planes as f32 * PI;
+        let (dir, face) = (
+            Vec3::new(a.cos(), 0.0, a.sin()),
+            Vec3::new(-a.sin(), 0.0, a.cos()),
+        );
+        // Split each frond vertically into lower stem (0..0.55) and arching tip (0.55..1.0).
+        let (y0, y1, y2) = (0.0_f32, 0.55_f32, 0.96_f32);
+        let arch = 0.12_f32;
+        let rows = [
+            (
+                dir * -0.46 + Vec3::Y * y0,
+                dir * 0.46 + Vec3::Y * y0,
+                dir * 0.52 + Vec3::Y * y1,
+                dir * -0.52 + Vec3::Y * y1,
+                1.0_f32,
+                0.45_f32,
+            ),
+            (
+                dir * -0.52 + Vec3::Y * y1,
+                dir * 0.52 + Vec3::Y * y1,
+                dir * 0.56 + Vec3::Y * y2 + face * arch,
+                dir * -0.56 + Vec3::Y * y2 - face * arch,
+                0.45_f32,
+                0.0_f32,
+            ),
+        ];
+        for (p0, p1, p2, p3, v0, v1) in rows {
+            let corners = [p0, p1, p2, p3];
+            let uvs = [
+                Vec2::new(0.0, v0),
+                Vec2::new(1.0, v0),
+                Vec2::new(1.0, v1),
+                Vec2::new(0.0, v1),
+            ];
+            for side in [1.0, -1.0] {
+                b.quad(
+                    corners,
+                    uvs,
+                    (face * side * (1.0 - lean) + Vec3::Y * lean).normalize(),
+                );
+            }
+        }
+    }
+    b.finish().pop().unwrap_or_default()
+}
+
 /// A unit square lying flat, facing up.
 fn flat() -> MeshData {
     let mut b = Builder::new();
@@ -156,27 +207,44 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         let (size, soil) = (r.size(), bed.height - 0.1);
         let outer = if r.center().x < 0.0 { r.min.x } else { r.max.x };
         let aisle = r.center().x.abs() > COL_X;
+        let exit_bed = !aisle && r.center().x > 1.0 && r.center().y < -5.0;
         let count = (size.x * size.y * 1.15) as i32;
         for _ in 0..count {
+            let margin_x = (size.x * 0.22).min(0.45);
+            let margin_z = (size.y * 0.14).min(0.45);
             let (x, z) = (
-                rng.range(r.min.x + 0.2, r.max.x - 0.2),
-                rng.range(r.min.y + 0.2, r.max.y - 0.2),
+                rng.range(r.min.x + margin_x, r.max.x - margin_x),
+                rng.range(r.min.y + margin_z, r.max.y - margin_z),
             );
-            let s = rng.range(0.75, 1.55);
-            ferns.scatter(&mut rng, Vec3::new(x, soil - 0.2 * s, z), s * 1.15, s);
+            // Keep ferns near the bed edge compact so fronds do not clip through brick walls.
+            let edge_dist = (x - r.min.x)
+                .min(r.max.x - x)
+                .min(z - r.min.y)
+                .min(r.max.y - z);
+            let max_s = if exit_bed {
+                1.05
+            } else {
+                (edge_dist * 1.9).clamp(0.65, 1.45)
+            };
+            let s = rng.range(0.62, max_s.max(0.68));
+            ferns.scatter(&mut rng, Vec3::new(x, soil - 0.16 * s, z), s * 1.12, s);
         }
         let bushes = if aisle { 4 } else { 3 };
         for _ in 0..bushes {
             let x = if aisle {
-                outer + (r.center().x - outer) * rng.range(0.15, 0.7)
+                outer + (r.center().x - outer) * rng.range(0.32, 0.72)
             } else {
-                rng.range(r.min.x + 0.6, r.max.x - 0.6)
+                rng.range(r.min.x + 0.78, r.max.x - 0.78)
             };
-            let z = rng.range(r.min.y + 0.6, r.max.y - 0.6);
-            let h = rng.range(1.2, 2.3);
-            shrubs.scatter(&mut rng, Vec3::new(x, soil - 0.1, z), h * 1.15, h);
+            let z = rng.range(r.min.y + 0.78, r.max.y - 0.78);
+            let h = if exit_bed {
+                rng.range(0.85, 1.35)
+            } else {
+                rng.range(1.15, 2.15)
+            };
+            shrubs.scatter(&mut rng, Vec3::new(x, soil - 0.1, z), h * 1.08, h);
         }
-        if index % 2 == 0 || !aisle {
+        if index % 2 == 0 || (!aisle && !exit_bed) {
             let at = Vec3::new(
                 rng.range(r.min.x + 0.7, r.max.x - 0.7),
                 soil,
@@ -285,14 +353,14 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         while z < HALF_L - 0.6 {
             if noise2(z * 0.35 + side * 5.0, 3.0) > 0.36 {
                 let h = rng.range(1.2, 3.0);
-                let at = Vec3::new(side * (COL_X - 0.1), SPRING_Y - 0.08, z);
+                let at = Vec3::new(side * (COL_X - 0.08), SPRING_Y + 0.04, z);
                 let yaw = PI * 0.5 + rng.jitter(0.12);
                 let w = rng.range(1.2, 1.9);
                 vines.curtain(&mut rng, at, yaw, w, h);
             }
             if noise2(z * 0.3 + side * 11.0, 8.0) > 0.52 {
                 let h = rng.range(0.8, 1.7);
-                let at = Vec3::new(side * (HALF_W - 0.12), EAVE_Y - 0.06, z);
+                let at = Vec3::new(side * (HALF_W - 0.1), EAVE_Y + 0.04, z);
                 let (yaw, w) = (PI * 0.5 + rng.jitter(0.1), rng.range(1.1, 1.6));
                 vines.curtain(&mut rng, at, yaw, w, h);
             }
@@ -403,13 +471,14 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 .with_roughness(0.62))
         };
     let upright = cards(2, 0.0, 1.0, 0.72, (0.0, 1.0));
+    let fern_mesh = fern_cards(3, 0.72);
     let flat_card = flat();
     let sets = [
         (
             "ferns",
             ferns,
-            upright_clone(&upright),
-            lit(leaf(gh, "fern.png", 0xf2ffe0, 0.5)?, 0.04),
+            fern_mesh,
+            lit(leaf(gh, "fern.png", 0xf2ffe0, 0.52)?, 0.04),
             true,
             true,
         ),

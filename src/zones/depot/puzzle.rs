@@ -135,7 +135,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
     // foreman's desk.
     let board = board::build(scene, &power);
     let home = Pose3::new(
-        Vec3::new(6.2, 0.8 + 0.052, 16.0),
+        Vec3::new(6.2, 0.785 + 0.0485, 16.0),
         Quat::from_rotation_y(0.5),
     );
     let rest = Pose3::new(board.fuse, Quat::from_rotation_z(FRAC_PI_2));

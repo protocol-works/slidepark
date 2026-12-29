@@ -271,6 +271,15 @@ pub(super) fn trusses(stage: &mut Stage, mats: &Mats) -> [Vec<NodeId>; 2] {
             }
         }
         member(&mut steel, (0.0, bottom), (0.0, top(0.0)), 0.1);
+        // Diagonal knee-braces tying the truss to each brick pier.
+        for side in [-1.0_f32, 1.0] {
+            member(
+                &mut steel,
+                (side * 6.72, bottom - 1.15),
+                (side * 5.65, bottom),
+                0.085,
+            );
+        }
         // Gusset plates at the nodes.
         let mut gusset = |steel: &mut Part, x: f32, y: f32, w: f32, h: f32| {
             steel.bx(p(x, y, 0.0), Vec3::new(w, h, 0.05));
@@ -290,11 +299,15 @@ pub(super) fn trusses(stage: &mut Stage, mats: &Mats) -> [Vec<NodeId>; 2] {
             gusset(&mut steel, x, bottom, 0.5, 0.34);
             gusset(&mut steel, x, top(x) - 0.02, 0.46, 0.38);
         }
-        // Shoe on the pier pad.
+        // Shoe on the pier pad, and knee-brace bearing plate on the pier.
         for side in [-1.0_f32, 1.0] {
             steel.bx(
                 p(side * 6.72, bottom - 0.1, 0.0),
                 Vec3::new(0.5, 0.06, 0.44),
+            );
+            steel.bx(
+                p(side * 6.72, bottom - 1.18, 0.0),
+                Vec3::new(0.18, 0.24, 0.22),
             );
         }
     }
@@ -395,21 +408,55 @@ pub(super) fn overhead(stage: &mut Stage, mats: &Mats) -> (Vec<Vec3>, Vec<NodeId
                 continue;
             }
             let hang = Vec3::new(*x, y, z);
-            porcelain.tube(
-                hang - Vec3::Y * 0.06,
-                hang - Vec3::Y * 0.3,
-                0.05,
-                0.065,
+            // Double-shed porcelain bell insulator with cast-iron cap and trolley-wire ear.
+            iron.tube(
+                hang + Vec3::Y * 0.01,
+                hang - Vec3::Y * 0.08,
+                0.034,
+                0.055,
                 10,
                 true,
             );
+            porcelain.tube(
+                hang - Vec3::Y * 0.07,
+                hang - Vec3::Y * 0.30,
+                0.046,
+                0.062,
+                10,
+                true,
+            );
+            for dy in [0.14_f32, 0.23] {
+                porcelain.torus(hang - Vec3::Y * dy, Vec3::Y, 0.068, 0.014, (10, 5));
+            }
+            // Span-wire strain insulators flanking the hanger.
+            for dx in [-0.42_f32, 0.42] {
+                porcelain.tube(
+                    Vec3::new(*x + dx - 0.06, y + 0.02, z),
+                    Vec3::new(*x + dx + 0.06, y + 0.02, z),
+                    0.032,
+                    0.032,
+                    8,
+                    true,
+                );
+            }
             iron.rod(
                 hang - Vec3::Y * 0.3,
                 Vec3::new(*x, WIRE_Y + 0.02, z),
                 0.012,
                 6,
             );
-            iron.bx(Vec3::new(*x, WIRE_Y + 0.025, z), Vec3::new(0.03, 0.05, 0.3));
+            iron.bx(Vec3::new(*x, WIRE_Y + 0.035, z), Vec3::new(0.036, 0.055, 0.36));
+            // Diagonal steady-wire pull-offs at the doorway and arrival trusses.
+            if k == 1 || k == 7 {
+                for dz in [-0.45_f32, 0.45] {
+                    wire.rod(
+                        hang - Vec3::Y * 0.04,
+                        Vec3::new(*x, WIRE_Y + 0.03, z + dz),
+                        0.007,
+                        5,
+                    );
+                }
+            }
         }
         for side in [-1.0_f32, 1.0] {
             let eye = Vec3::new(side * (HALF_W - 0.3), y + 0.5, z);

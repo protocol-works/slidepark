@@ -334,12 +334,12 @@ fn wall(gh: &mut Gh<'_, '_>, name: &str, tint: u32) -> BuildResult<StandardMater
 /// Builds both slides.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
     let coral = wall(gh, "tube_coral", 0xf09274)?
-        .with_roughness(0.52)
-        .with_clearcoat(0.5, 0.25)
+        .with_roughness(0.48)
+        .with_clearcoat(0.55, 0.22)
         .with_translucency_amount(0.18);
     let teal = wall(gh, "tube_teal", 0xc8eee2)?
-        .with_roughness(0.52)
-        .with_clearcoat(0.45, 0.28);
+        .with_roughness(0.48)
+        .with_clearcoat(0.50, 0.24);
     let rust = gh.material("rust", 1.0)?.with_metallic(0.35);
     let steel = gh
         .material("rust", 0.8)?
@@ -463,19 +463,19 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
     }
     for s in [-1.0, 1.0] {
         lattice.rod(
-            Vec3::new(s * 0.95, PLATFORM_Y, mouth.z + 0.5),
-            Vec3::new(s * 0.95, mouth.y + 1.02, mouth.z + 0.5),
+            Vec3::new(s * 0.88, PLATFORM_Y, mouth.z + 0.36),
+            Vec3::new(s * 0.88, mouth.y + 1.02, mouth.z + 0.36),
             0.028,
             8,
         );
         lattice.cube(
-            Vec3::new(s * 0.95, PLATFORM_Y + 0.014, mouth.z + 0.5),
+            Vec3::new(s * 0.88, PLATFORM_Y + 0.014, mouth.z + 0.36),
             Vec3::new(0.14, 0.028, 0.14),
         );
     }
     lattice.rod(
-        Vec3::new(-0.99, mouth.y + 1.0, mouth.z + 0.5),
-        Vec3::new(0.99, mouth.y + 1.0, mouth.z + 0.5),
+        Vec3::new(-0.92, mouth.y + 1.0, mouth.z + 0.36),
+        Vec3::new(0.92, mouth.y + 1.0, mouth.z + 0.36),
         0.024,
         8,
     );
@@ -599,9 +599,10 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<Slides> {
     }
 
     let paint = gh
-        .material("iron", 0.9)?
-        .with_color_hex(0xb4b9aa)
-        .with_normal_scale(0.8);
+        .material("iron", 0.68)?
+        .with_color_hex(0xb2baa8)
+        .with_metallic(0.26)
+        .with_normal_scale(1.0);
     gh.add_probe_lit("exit-portal", portal.finish(), paint, true);
     let coral_inside = wall(gh, "tube_coral", 0xc87860)?;
     let dark = StandardMaterial::from_hex(0x0d1110).with_roughness(1.0);

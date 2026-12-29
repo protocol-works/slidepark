@@ -117,10 +117,16 @@ fn tower(
         let foot = corner(sx, sz, 0.0);
         let foot_ground = ground(foot.x, foot.z);
         girder(steel, foot, corner(sx, sz, 1.0), across, 0.12, 0.12);
-        // Deep concrete footing pier rooted well into steep slopes so no downhill corner floats.
+        // Deep concrete footing pier rooted well into steep slopes so no downhill corner floats,
+        // topped with a bolted steel baseplate where the leg meets the pier.
         concrete.cuboid(
             Vec3::new(foot.x, foot_ground - 0.35, foot.z),
             Vec3::new(0.38, 0.65, 0.38),
+            turn,
+        );
+        steel.cuboid(
+            Vec3::new(foot.x, foot_ground + 0.31, foot.z),
+            Vec3::new(0.24, 0.035, 0.24),
             turn,
         );
         let (nx, nz) = corners[(i + 1) % 4];
@@ -239,6 +245,11 @@ pub(in super::super) fn add_mast(
         concrete.cuboid(
             corner(c, foot_ground - 0.35),
             Vec3::new(0.52, 0.65, 0.52),
+            Quat::IDENTITY,
+        );
+        steel.cuboid(
+            corner(c, foot_ground + 0.31),
+            Vec3::new(0.32, 0.04, 0.32),
             Quat::IDENTITY,
         );
         let next = corners[(i + 1) % 4];

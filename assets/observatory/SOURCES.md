@@ -15,3 +15,16 @@ below have their sources recorded so far.
 - `paint_new.png`: the signs of `paint.png` as they were when the paint was new, for what the goggles
   show. Drawn by `tools/fresh_paint.py`, which places everything where `paint.png` has it; lettered in
   the operating system's DIN Condensed Bold, of which nothing but the drawn letters is kept.
+- `sheets.jpg`: upscaled to 2048x2048 with sharpened star chart & telescope elevation engraving,
+  and replaced the meridian log, astronomical letter, Cygnus-Lyra star plot, and blank parchment
+  regions in-place (preserving exact atlas UV bounds) using laid rag-paper texture, foxing, and
+  system serif/script fonts (`Baskerville`, `Copperplate`, `Georgia Italic`, `Snell Roundhand`).
+- `books.jpg`: upscaled to 2048x2048 preserving exact spine column boundaries (`SPINES`), with
+  sharpened gilt-tooled leather spines, astronomy spine titles, striated aged page edges, and
+  pebbled leather / Victorian marbled-paper cover boards.
+- `brass_albedo.jpg`, `brass_roughness.jpg`: seamlessly tiled hand-rubbed antique brass patina
+  with oxidized bronze tarnish blooms, lathe-brushed wear, subtle crevice verdigris specks, and
+  paired roughness variation aligned with `brass_normal.jpg`.
+- `dome_albedo.jpg`, `domea_albedo.jpg`, `domeb_albedo.jpg`: enhanced weathered slate-grey paint
+  patina, burnt-sienna rust depth, and vertical rain-streak oxidation preserving exact normal-map
+  alignment and seamless edges.

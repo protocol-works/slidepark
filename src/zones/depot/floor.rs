@@ -303,22 +303,50 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> [Vec<NodeId>; 2] {
             pit_wall.span(a, b);
             stage.solid(a, b);
         }
-        // Steel angle along the pit edges and a drain channel in the floor.
-        for edge in [x0, x1] {
+        // Brick coping curb along the pit rim (flush between the pit opening and rail check-rail)
+        // plus steel angle nosing and a cast-iron drain channel with grating bars on the pit floor.
+        let pit_len = pit.z1 - pit.z0;
+        let pit_mid = (pit.z0 + pit.z1) * 0.5;
+        for (edge, sign) in [(x0, -1.0_f32), (x1, 1.0)] {
+            pit_wall.bx(
+                Vec3::new(edge + sign * 0.055, -0.025, pit_mid),
+                Vec3::new(0.11, 0.062, pit_len + 0.22),
+            );
             steel.bx(
-                Vec3::new(edge, -0.02, (pit.z0 + pit.z1) * 0.5),
-                Vec3::new(0.07, 0.08, pit.z1 - pit.z0 + 0.1),
+                Vec3::new(edge, -0.014, pit_mid),
+                Vec3::new(0.055, 0.06, pit_len + 0.08),
             );
         }
-        dark.bx(
-            Vec3::new(x, -PIT_DEPTH + 0.005, (pit.z0 + pit.z1) * 0.5 - 0.6),
-            Vec3::new(0.16, 0.02, pit.z1 - pit.z0 - 1.6),
+        // End coping curbs at the z0 and z1 pit heads.
+        pit_wall.bx(
+            Vec3::new(x, -0.025, pit.z0 - 0.055),
+            Vec3::new(PIT_HALF * 2.0 + 0.22, 0.062, 0.11),
         );
+        pit_wall.bx(
+            Vec3::new(x, -0.025, pit.z1 + 0.055),
+            Vec3::new(PIT_HALF * 2.0 + 0.22, 0.062, 0.11),
+        );
+        dark.bx(
+            Vec3::new(x, -PIT_DEPTH + 0.005, pit_mid - 0.6),
+            Vec3::new(0.16, 0.02, pit_len - 1.6),
+        );
+        // Transverse iron grating slats over the pit floor drain channel.
+        let grate_z0 = pit.z0 + 0.25;
+        let grate_z1 = pit.z1 - 1.45;
+        let mut gz = grate_z0;
+        while gz <= grate_z1 {
+            steel.bx(
+                Vec3::new(x, -PIT_DEPTH + 0.016, gz),
+                Vec3::new(0.18, 0.012, 0.024),
+            );
+            gz += 0.16;
+        }
     }
 
-    // Rails: the head stands a centimetre proud, with the groove as a dark strip beside it.
+    // Rails: the head stands a centimetre proud, with the groove as a dark strip beside it,
+    // tied together by recessed iron gauge tie-bars outside the inspection pits.
     let ends = [(-46.0, 16.2), (-46.0, 11.0)];
-    for (track, (z0, z1)) in TRACKS.iter().zip(ends) {
+    for (ti, (track, (z0, z1))) in TRACKS.iter().zip(ends).enumerate() {
         for side in [-1.0_f32, 1.0] {
             let x = track + side * HALF_GAUGE;
             steel.bx(
@@ -333,6 +361,20 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> [Vec<NodeId>; 2] {
                 Vec3::new(x - side * 0.084, -0.012, (z0 + z1) * 0.5),
                 Vec3::new(0.022, 0.03, z1 - z0),
             );
+        }
+        // Gauge tie-bars every 2.5 m inside the shed, skipping the pit openings.
+        let mut tz = -18.5_f32;
+        while tz < z1 - 0.5 {
+            let in_pit = PITS
+                .iter()
+                .any(|p| p.track == ti && tz > p.z0 - 0.35 && tz < p.z1 + 0.35);
+            if !in_pit {
+                steel.bx(
+                    Vec3::new(*track, -0.012, tz),
+                    Vec3::new(HALF_GAUGE * 2.0 - 0.04, 0.026, 0.038),
+                );
+            }
+            tz += 2.5;
         }
     }
 

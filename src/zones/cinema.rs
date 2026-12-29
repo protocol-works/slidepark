@@ -329,19 +329,25 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         2.6,
         9.0,
     ));
-    // Gentle bounce across the right-side stalls so the velvet seats read without losing the
-    // auditorium's moody shadow contrast.
+    // Warm bounce across the stalls so the velvet seats and carpet read clearly without losing
+    // the auditorium's moody golden-hour contrast.
     set.baked.points.push(PointLight::new(
-        Vec3::new(3.5, 1.5, -1.2),
-        0xd4c8bc,
-        0.75,
-        8.5,
+        Vec3::new(3.5, 1.6, -1.2),
+        0xe4c6a4,
+        1.35,
+        9.5,
     ));
     set.baked.points.push(PointLight::new(
-        Vec3::new(3.6, 2.1, 4.4),
-        0xd8b898,
-        0.65,
-        8.5,
+        Vec3::new(3.6, 2.2, 4.4),
+        0xe2bc92,
+        1.25,
+        9.5,
+    ));
+    set.baked.points.push(PointLight::new(
+        Vec3::new(-3.4, 1.5, -1.6),
+        0xdcb894,
+        0.85,
+        7.5,
     ));
 
     let (rust, brass) = (set.mats.rust, set.mats.brass);
@@ -396,12 +402,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         )
         .with_light_shafts(
             LightShaftConfig::new()
-                .with_intensity(0.21)
-                .with_density(0.03)
+                .with_intensity(0.23)
+                .with_density(0.032)
                 .with_max_distance(34.0)
                 .with_steps(24)
                 .with_temporal(true)
-                .with_anisotropy(0.0)
+                .with_anisotropy(0.36)
                 .with_bounds([-HW, 0.0, Z_STAGE_BACK], [HW, CEIL, Z_BACK]),
         );
 
@@ -409,11 +415,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         image,
         lens,
         spot,
-        spot_intensity: 480.0,
+        spot_intensity: 540.0,
         sun,
-        sun_intensity: 1150.0,
+        sun_intensity: 1220.0,
         image_glow: 1.9,
-        lens_glow: 40.0,
+        lens_glow: 44.0,
         glows,
     };
     projection.animate(&mut zone.scene, 0.0);

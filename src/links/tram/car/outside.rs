@@ -27,7 +27,7 @@ pub(super) fn add(b: &mut Batches, tied: bool) {
             Quat::IDENTITY,
         );
     }
-    // The trolley pole, tied down long ago.
+    // The trolley pole, tied down long ago, plus roof ventilator cowls and end grab rails.
     b.iron.cuboid(
         Vec3::new(0.0, SPRING + 0.63, 0.4),
         Vec3::new(0.2, 0.06, 0.3),
@@ -40,6 +40,79 @@ pub(super) fn add(b: &mut Batches, tied: bool) {
             0.022,
             8,
         );
+    }
+    for z in [-2.4_f32, 0.0, 2.4] {
+        b.iron.rod(
+            Vec3::new(0.0, SPRING + 0.54, z),
+            Vec3::new(0.0, SPRING + 0.64, z),
+            0.07,
+            8,
+        );
+        b.iron.rod(
+            Vec3::new(0.0, SPRING + 0.64, z),
+            Vec3::new(0.0, SPRING + 0.67, z),
+            0.11,
+            8,
+        );
+    }
+    for end in [-1.0_f32, 1.0] {
+        // Exterior brass headlamp bezel & destination-blind hood on each end of the tram car.
+        let hz = end * (END + 0.065);
+        b.iron.rod(
+            Vec3::new(0.0, FLOOR + 0.48, hz),
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.07),
+            0.135,
+            14,
+        );
+        b.poles.rod(
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.065),
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.095),
+            0.145,
+            14,
+        );
+        b.cream.rod(
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.088),
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.098),
+            0.115,
+            12,
+        );
+        // Brass warning bell beside the headlamp.
+        b.poles.cone(
+            Vec3::new(end * 0.48, FLOOR + 0.34, hz + end * 0.04),
+            Vec3::new(end * 0.48, FLOOR + 0.44, hz + end * 0.04),
+            0.075,
+            0.025,
+            10,
+        );
+        // Clerestory destination roller-blind box on the roof end.
+        b.iron.cuboid(
+            Vec3::new(0.0, SPRING + 0.16, end * (END + 0.04)),
+            Vec3::new(0.52, 0.11, 0.055),
+            Quat::IDENTITY,
+        );
+        b.cream.cuboid(
+            Vec3::new(0.0, SPRING + 0.16, end * (END + 0.098)),
+            Vec3::new(0.45, 0.075, 0.006),
+            Quat::IDENTITY,
+        );
+        for side in [-1.0_f32, 1.0] {
+            let x = side * (HALF_WIDTH + 0.06);
+            let z = end * (BULKHEAD + 0.14);
+            b.poles.rod(
+                Vec3::new(x, FLOOR + 0.35, z),
+                Vec3::new(x, FLOOR + 1.48, z),
+                0.016,
+                8,
+            );
+            for y in [FLOOR + 0.35, FLOOR + 1.48] {
+                b.poles.rod(
+                    Vec3::new(side * HALF_WIDTH, y, z),
+                    Vec3::new(x, y, z),
+                    0.014,
+                    6,
+                );
+            }
+        }
     }
 
     // Underframe, fenders, bogies and wheels.

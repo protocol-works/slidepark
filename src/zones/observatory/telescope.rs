@@ -151,11 +151,23 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
             out,
         );
     }
-    // The maker's plate.
+    // The maker's plate and cast-iron access door with brass turn-latch on the pier shaft.
     fittings.cuboid(
         Vec3::new(0.12, 0.05, 0.006),
         Vec3::new(0.05, 1.12, 0.236),
         Quat::from_rotation_y(0.2) * Quat::from_rotation_x(-0.07),
+    );
+    let door_a = -0.75_f32;
+    let door_out = dir(door_a);
+    let door_rot = Quat::from_rotation_y(-door_a) * Quat::from_rotation_z(0.07);
+    let door_at = door_out * 0.245 + Vec3::Y * 0.72;
+    iron.cuboid(Vec3::new(0.018, 0.34, 0.19), door_at, door_rot);
+    iron.cuboid(Vec3::new(0.026, 0.38, 0.022), door_at + dir(door_a + FRAC_PI_2) * 0.095, door_rot);
+    iron.cuboid(Vec3::new(0.026, 0.38, 0.022), door_at - dir(door_a + FRAC_PI_2) * 0.095, door_rot);
+    fittings.at(
+        &cylinder_mesh(0.014, 0.014, 0.024, 10, false),
+        door_at + door_out * 0.014 + dir(door_a + FRAC_PI_2) * 0.06,
+        Quat::from_rotation_arc(Vec3::Y, door_out),
     );
     set.colliders
         .push(Collider::cylinder(Vec3::ZERO, 0.47, 1.9));
@@ -248,13 +260,26 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         28,
     );
-    // Declination setting circle with stepped brass vernier rim and index pointer.
-    dec.band(&mut fittings, -0.375, 0.03, 0.205, 0.016);
-    dec.band(&mut fittings, -0.362, 0.13, 0.185, 0.008);
-    let (dec_u, _) = dec_dir.any_orthonormal_pair();
+    // Declination setting circle: recessed brass rim, cast-iron inner dish, central brass hub,
+    // six spokes, and vernier index pointer so it reads as a precision graduated instrument.
+    dec.band(&mut fittings, -0.375, 0.145, 0.21, 0.02);
+    dec.band(&mut fittings, -0.362, 0.16, 0.195, 0.01);
+    dec.band(&mut iron, -0.378, 0.03, 0.155, 0.012);
+    dec.band(&mut fittings, -0.368, 0.026, 0.068, 0.026);
+    let (dec_u, dec_v) = dec_dir.any_orthonormal_pair();
+    for k in 0..6 {
+        let a = k as f32 / 6.0 * TAU;
+        let radial = dec_u * a.cos() + dec_v * a.sin();
+        fittings.rod(
+            dec.point(-0.37) + radial * 0.055,
+            dec.point(-0.37) + radial * 0.165,
+            0.007,
+            6,
+        );
+    }
     fittings.cuboid(
-        Vec3::new(0.016, 0.045, 0.018),
-        dec.point(-0.358) + dec_u * 0.195,
+        Vec3::new(0.018, 0.05, 0.022),
+        dec.point(-0.358) + dec_u * 0.198,
         dec.rotation,
     );
     steel.rod(dec.point(-0.3), dec.point(-1.2), 0.026, 12);
@@ -317,11 +342,12 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         48,
     );
-    // Stepped brass optical tube reinforcement rings + objective cell collar.
+    // Stepped brass optical tube reinforcement rings + objective cell collar + dew-shield lip.
     for at in [-1.27, -0.72, 0.74, 1.4, 1.70] {
         tube.band(&mut fittings, at, TUBE - 0.002, TUBE + 0.011, 0.036);
         tube.band(&mut fittings, at, TUBE + 0.004, TUBE + 0.016, 0.014);
     }
+    tube.band(&mut fittings, 2.075, TUBE + 0.02, TUBE + 0.038, 0.022);
     // The objective: dark glass a little way down the dew shield.
     dark.at(
         &cylinder_mesh(TUBE + 0.016, TUBE + 0.016, 0.01, 32, false),
@@ -345,7 +371,7 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         24,
     );
-    // Rack-and-pinion brass focuser shaft, stepped knurled knobs, and brass pinion housing.
+    // Rack-and-pinion brass focuser shaft, knurled brass knobs, locking collar, and pinion housing.
     let up = (Vec3::Y - tube_dir * tube_dir.y).normalize();
     let across = tube_dir.cross(up).normalize();
     let knob_at = tube.point(-1.56) - up * 0.072;
@@ -355,12 +381,32 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         knob.band(&mut fittings, 0.012, 0.008, 0.022, 0.018);
         knob.band(&mut fittings, 0.028, 0.0, 0.038, 0.024);
         knob.band(&mut fittings, 0.042, 0.0, 0.018, 0.008);
+        // Fine knurled grip ribs around each brass focus wheel.
+        for k in 0..12 {
+            let a = k as f32 / 12.0 * TAU;
+            let rim = (tube_dir * a.cos() + up * a.sin()) * 0.0385;
+            fittings.rod(
+                knob.point(0.017) + rim,
+                knob.point(0.039) + rim,
+                0.0022,
+                4,
+            );
+        }
     }
     fittings.cuboid(
         Vec3::new(0.056, 0.15, 0.054),
         tube.point(-1.56) - up * 0.064,
         tube.rotation,
     );
+    // Brass drawtube tension clamp collar & thumbscrew on top of the focuser barrel.
+    tube.band(&mut fittings, -1.78, 0.045, 0.057, 0.018);
+    fittings.rod(
+        tube.point(-1.78) + up * 0.054,
+        tube.point(-1.78) + up * 0.082,
+        0.0045,
+        6,
+    );
+    Axis::new(tube.point(-1.78) + up * 0.082, up).band(&mut fittings, 0.004, 0.0, 0.011, 0.008);
     let diagonal = tube.point(-1.87);
     dark.cuboid(Vec3::new(0.085, 0.1, 0.085), diagonal, tube.rotation);
     let ocular = Axis::new(diagonal, up);
@@ -379,6 +425,15 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         20,
     );
+    // Brass eyepiece clamping ring, side set-screw, and dark ebonite eyecup rim.
+    ocular.band(&mut fittings, 0.062, 0.029, 0.039, 0.018);
+    fittings.rod(
+        ocular.point(0.062) + across * 0.036,
+        ocular.point(0.062) + across * 0.06,
+        0.0038,
+        6,
+    );
+    ocular.band(&mut dark, 0.166, 0.017, 0.031, 0.014);
     let eyepiece = ocular.point(0.17);
 
     // The finder: a small telescope riding on two ring brackets beside the eyepiece end.
@@ -387,10 +442,12 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
     finder.turn(
         &mut fittings,
         &[
-            (0.0, -1.42),
-            (0.017, -1.42),
-            (0.022, -1.4),
-            (0.022, -1.33),
+            (0.0, -1.46),
+            (0.015, -1.46),
+            (0.021, -1.44),
+            (0.021, -1.39),
+            (0.025, -1.38),
+            (0.025, -1.33),
             (0.03, -1.32),
             (0.03, -0.66),
             (0.04, -0.65),
@@ -400,6 +457,9 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         20,
     );
+    // Finder dew-shield lip and rear crosshair-focus ring.
+    finder.band(&mut fittings, -0.545, 0.038, 0.044, 0.014);
+    finder.band(&mut fittings, -1.36, 0.024, 0.032, 0.012);
     let finder_radial = finder_off.normalize();
     let finder_side = tube_dir.cross(finder_radial).normalize();
     for at in [-1.2, -0.78] {
@@ -439,6 +499,8 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         let to = tube.point(-1.34) + offset;
         steel.rod(from, to, 0.007, 6);
         let grip = Axis::new(to, to - from);
+        // Brass ferrule collar joining the steel rod to the turned oak handle.
+        grip.band(&mut fittings, -0.012, 0.006, 0.015, 0.022);
         grip.turn(
             &mut wood,
             &[

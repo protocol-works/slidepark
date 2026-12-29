@@ -86,8 +86,13 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
                 full,
             );
             if rng.chance(0.5) {
-                // A second curtain over the sill and down the wall.
-                let s2 = rng.range(1.0, 1.6);
+                // A second curtain over the sill and down the wall; keep clear of the east workbench/drums.
+                let over_bench = *side > 0.0 && *z > 3.0 && *z < 10.0;
+                let s2 = if over_bench {
+                    rng.range(0.45, 0.65)
+                } else {
+                    rng.range(1.0, 1.6)
+                };
                 ivy.card(
                     Vec3::new(
                         x - side * 0.09,
@@ -304,18 +309,23 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
             }
         }
     }
-    // Keep the puddles and the pit openings clear.
-    let blocked = |at: Vec3| {
+    // Keep the puddles, pit openings, office interior, and arrival trough clear.
+    let blocked = |at: Vec3, height: f32| {
         let in_pit = PITS.iter().any(|p| {
             (at.x - TRACKS[p.track]).abs() < 0.52 && at.z > p.z0 && at.z < p.z1 && at.y > -0.5
         });
         let in_puddle = PUDDLES
             .iter()
             .any(|p| (at.x - p.x).abs() < p.hx * 0.8 && (at.z - p.z).abs() < p.hz * 0.8);
-        in_pit || in_puddle
+        let in_office = at.x > 3.8 && at.z > 13.75;
+        let in_trough = at.x > -1.7 && at.x < 0.5 && at.z > 11.8 && at.z < 16.6;
+        let tall_under_car = height > 0.65
+            && (((at.x - TRACKS[0]).abs() < 1.15 && at.z > -6.6 && at.z < 4.2)
+                || ((at.x - TRACKS[1]).abs() < 1.15 && at.z > -17.6 && at.z < -6.8));
+        in_pit || in_puddle || in_office || in_trough || tall_under_car
     };
     for (at, height) in spots {
-        if blocked(at) {
+        if blocked(at, height) {
             continue;
         }
         let kind = if height > 1.2 {
@@ -329,14 +339,30 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
         let on_rail = TRACKS
             .iter()
             .any(|t| ((at.x - t).abs() - HALF_GAUGE).abs() < 0.12);
-        if !blocked(at) && !on_rail {
+        if !blocked(at, height) && !on_rail {
             let kind = (rng.f() * 4.0) as usize;
             weed(&mut weeds, at, height, kind, &mut rng);
         }
     }
 
     // Leaf litter blown in through the doors and banked against things.
+    let clear_for_litter = |x: f32, z: f32, size: f32| {
+        let wet = PUDDLES
+            .iter()
+            .any(|p| (x - p.x).abs() < p.hx + 0.9 && (z - p.z).abs() < p.hz + 0.9);
+        let in_pit = PITS.iter().any(|p| {
+            (x - TRACKS[p.track]).abs() < 0.56 + size
+                && z > p.z0 - size
+                && z < p.z1 + size
+        });
+        let in_office = x > 3.8 - size && z > 13.75 - size;
+        let in_trough = x > -1.7 - size && x < 0.5 + size && z > 11.8 - size && z < 16.6 + size;
+        !(wet || in_pit || in_office || in_trough)
+    };
     let drift = |litter: &mut Part, x: f32, z: f32, size: f32, rng: &mut Rng| {
+        if !clear_for_litter(x, z, size) {
+            return;
+        }
         let (s, c) = (rng.f() * 2.0 * PI).sin_cos();
         let right = Vec3::new(c, 0.0, s) * size;
         let up = Vec3::new(s, 0.0, -c) * size;
@@ -345,12 +371,6 @@ pub(super) fn growth(stage: &mut Stage, mats: &Mats, openings: &Openings) {
     for _ in 0..46 {
         let z = -HALF_L + rng.f().powf(1.7) * 36.0;
         let x = rng.jitter(HALF_W - 0.9);
-        let wet = PUDDLES
-            .iter()
-            .any(|p| (x - p.x).abs() < p.hx + 0.9 && (z - p.z).abs() < p.hz + 0.9);
-        if wet {
-            continue;
-        }
         drift(&mut litter, x, z, rng.range(0.5, 1.2), &mut rng);
     }
     for k in 0..22 {

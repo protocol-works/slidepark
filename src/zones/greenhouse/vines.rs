@@ -20,10 +20,11 @@ const WINDOWS: [(f32, f32); 5] = [
     (0.6, 0.74),
     (0.74, 0.92),
 ];
-/// Where the short and long kinds start in the picture, and how far down they reach: the short
-/// ones are the strands' thin ends, the long ones whole strands.
-const V_TOP: [f32; 2] = [0.5, 0.12];
-const V_REACH: [f32; 2] = [0.43, 0.83];
+/// Where the short and long kinds start in the picture, and how far down they reach: both span
+/// from the natural scalloped top (`0.0`) to the tapering leaf tips (`0.98`) so neither end
+/// ever shows a straight horizontal cut-off.
+const V_TOP: [f32; 2] = [0.0, 0.0];
+const V_REACH: [f32; 2] = [0.98, 0.98];
 /// Strands longer than this use the whole picture; shorter ones only its leafy top.
 const LONG_FROM: f32 = 1.3;
 /// How far forward each kind's tip swings, as a share of its length.

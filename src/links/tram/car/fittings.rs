@@ -7,7 +7,7 @@ use relic::prelude::*;
 
 use super::super::super::meshkit::{Batch, hash2};
 use super::parts::{band, board, ceiling_height, timber};
-use super::{BAY, BULKHEAD, Batches, CarLight, END, FLOOR, HALF_WIDTH, HEAD, RISE, SPRING};
+use super::{BAY, BULKHEAD, Batches, CarLight, END, FLOOR, HALF_WIDTH, HEAD, RISE, SILL, SPRING};
 use crate::zone::{BuildCtx, BuildResult};
 
 /// Height of the strap rails above the rail head, and their distance from the centre line.
@@ -110,6 +110,33 @@ pub(super) fn brass(b: &mut Batches) {
                 0.01,
                 0.026,
                 10,
+            );
+            // Brass collar ferrule where each hanger meets the overhead strap rail.
+            b.rails.cone(
+                Vec3::new(x, STRAP_RAIL + 0.005, z),
+                Vec3::new(x, STRAP_RAIL + 0.038, z),
+                0.022,
+                0.011,
+                10,
+            );
+        }
+        // Twin brass window-sill guard rails along the saloon bays.
+        let gx = side * (HALF_WIDTH - 0.035);
+        for dy in [0.085_f32, 0.17] {
+            b.poles.rod(
+                Vec3::new(gx, SILL + dy, -BULKHEAD + 0.08),
+                Vec3::new(gx, SILL + dy, BULKHEAD - 0.08),
+                0.008,
+                8,
+            );
+        }
+        for k in 0..=6 {
+            let z = -BULKHEAD + BAY * k as f32;
+            b.poles.rod(
+                Vec3::new(gx, SILL + 0.02, z),
+                Vec3::new(gx, SILL + 0.18, z),
+                0.007,
+                6,
             );
         }
         for end in [-1.0_f32, 1.0] {
@@ -329,6 +356,27 @@ pub(super) fn controls(b: &mut Batches) {
             if i % 5 == 0 {
                 b.poles.rod(hub, at(i), 0.008, 6);
             }
+        }
+        // Destination roller-blind box above each bulkhead doorway with brass winding bosses.
+        let bz = end * (BULKHEAD - 0.07);
+        board(
+            &mut b.varnish,
+            Vec3::new(0.0, HEAD + 0.13, bz),
+            Vec3::new(0.46, 0.085, 0.045),
+            0,
+        );
+        b.cream.cuboid(
+            Vec3::new(0.0, HEAD + 0.13, bz - end * 0.048),
+            Vec3::new(0.39, 0.052, 0.006),
+            Quat::IDENTITY,
+        );
+        for sx in [-0.42_f32, 0.42] {
+            b.poles.rod(
+                Vec3::new(sx, HEAD + 0.13, bz - end * 0.045),
+                Vec3::new(sx, HEAD + 0.13, bz - end * 0.072),
+                0.014,
+                8,
+            );
         }
     }
 }

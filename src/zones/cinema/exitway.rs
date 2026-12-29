@@ -160,14 +160,16 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             open_rot,
         );
     }
-    // Fallen leaf leaning against the wall on the `z0` side.
-    let fallen_rot = Quat::from_rotation_z(-0.26) * Quat::from_rotation_y(-0.08);
-    let fallen_center = c(-HW + 0.32, 0.98, z0 - 0.72);
-    wood.cuboid_rot(fallen_center, leaf, fallen_rot);
+    // Fallen leaf leaning cleanly against the front of the stage apron (`Z_APRON = -6.2`),
+    // resting on the stalls floor with its back supported by the apron lip (no stage clipping).
+    let fallen_leaf = Vec3::new(0.92, 2.08, 0.05);
+    let fallen_rot = Quat::from_rotation_y(0.1) * Quat::from_rotation_x(-0.26);
+    let fallen_center = c(-5.95, 1.025, super::Z_APRON + 0.11);
+    wood.cuboid_rot(fallen_center, fallen_leaf, fallen_rot);
     for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
         wood.cuboid_rot(
-            fallen_center + fallen_rot * Vec3::new(0.03, py - 0.98, 0.0),
-            Vec3::new(0.024, ph, 0.62),
+            fallen_center + fallen_rot * Vec3::new(0.0, py - 1.04, 0.03),
+            Vec3::new(0.62, ph, 0.024),
             fallen_rot,
         );
     }
@@ -205,6 +207,18 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         0.013,
         8,
     );
+    // Stepped Art Deco brass bezel & wall-mounting brackets framing the EXIT sign housing.
+    let bx = -HW + 0.132;
+    hardware.span(c(bx - 0.016, 2.345, DOOR_Z - 0.355), c(bx + 0.012, 2.385, DOOR_Z + 0.355));
+    hardware.span(c(bx - 0.016, 2.715, DOOR_Z - 0.355), c(bx + 0.012, 2.755, DOOR_Z + 0.355));
+    hardware.span(c(bx - 0.016, 2.385, DOOR_Z - 0.355), c(bx + 0.012, 2.715, DOOR_Z - 0.315));
+    hardware.span(c(bx - 0.016, 2.385, DOOR_Z + 0.315), c(bx + 0.012, 2.715, DOOR_Z + 0.355));
+    for sz in [-0.24_f32, 0.24] {
+        hardware.span(
+            c(-HW, 2.74, DOOR_Z + sz - 0.025),
+            c(-HW + 0.12, 2.79, DOOR_Z + sz + 0.025),
+        );
+    }
     let nodes = hardware.add(&mut set.scene, set.mats.brass, "exit-door-brass");
     for node in nodes.iter().copied() {
         if let Some(mut n) = set.scene.node_mut_by_id(node) {

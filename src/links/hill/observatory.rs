@@ -443,9 +443,10 @@ pub(super) fn add(
     dome_iron(base, o, hour, &mut iron, &mut shared.details);
     add_batch(scene, iron, metal, "observatory-iron", false);
 
-    // A flange on the stone round the tube, and the stain of thirty years of leaking joint.
+    // A stone breach arch and steel flange round the tube, and the stain of thirty years of leaking joint.
     if let Some(c) = crossing {
         let normal = Vec3::new(c.at.x - o.x, 0.0, c.at.z - o.z).normalize_or(Vec3::X);
+        collar::stone_arch(&mut shared.stone, &c, normal);
         collar::flashing(&mut shared.steel, &c, normal, 0.34);
         collar::flange(&mut shared.steel, &c, 0.16, 0.2);
         let side = Vec3::Y.cross(normal);

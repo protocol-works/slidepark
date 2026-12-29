@@ -57,6 +57,52 @@ pub(super) fn add_rocks(
             Vec3::new(x, ground(x, z) + size * 0.12, z),
         ));
     }
+    // Foreground mossy rock outcrops along the tram-climb verges (strictly outside the tram
+    // track's clearance envelope and clear of all slide tubes and terraces).
+    let track = super::track();
+    for (idx, pair) in track.windows(2).enumerate().step_by(9) {
+        let mid = (pair[0] + pair[1]) * 0.5;
+        let along = Vec3::new(pair[1].x - pair[0].x, 0.0, pair[1].z - pair[0].z).normalize_or(Vec3::Z);
+        let right = along.cross(Vec3::Y).normalize_or(Vec3::X);
+        let side = if hash2(idx as i32, 1, 141) < 0.5 {
+            -1.0
+        } else {
+            1.0
+        };
+        let dist = 3.8 + 4.4 * hash2(idx as i32, 2, 142);
+        let base = mid + right * (side * dist);
+        if terrain::terrace_weight(base.x, base.z) > 0.25
+            || terrain::track_near(base.x, base.z).0 < 3.4
+            || clear.tube_distance(base.x, base.z, 5.0) < 2.5
+        {
+            continue;
+        }
+        // A primary boulder flanked by 1–2 smaller satellite stones.
+        let count = 2 + (hash2(idx as i32, 3, 143) > 0.55) as usize;
+        for c in 0..count {
+            let off_a = (hash2(idx as i32 * 5 + c as i32, 4, 144) - 0.5) * 1.8;
+            let off_r = (hash2(idx as i32 * 5 + c as i32, 5, 145) - 0.5) * 1.2;
+            let p = base + along * off_a + right * (side * off_r.abs());
+            if terrain::track_near(p.x, p.z).0 < 3.4 || terrain::terrace_weight(p.x, p.z) > 0.3 {
+                continue;
+            }
+            let scale = if c == 0 {
+                0.55 + 0.55 * hash2(idx as i32, 6, 146)
+            } else {
+                0.26 + 0.28 * hash2(idx as i32 * 3 + c as i32, 7, 147)
+            };
+            let squash = Vec3::new(
+                1.0 + 0.45 * hash2(idx as i32 + c as i32, 8, 148),
+                0.62 + 0.32 * hash2(idx as i32 + c as i32, 9, 149),
+                0.95 + 0.3 * hash2(idx as i32 + c as i32, 10, 150),
+            );
+            rocks[(idx + c) % 3].push(Mat4::from_scale_rotation_translation(
+                squash * scale,
+                Quat::from_rotation_y(hash2(idx as i32 + c as i32, 11, 151) * TAU),
+                Vec3::new(p.x, ground(p.x, p.z) + scale * 0.1, p.z),
+            ));
+        }
+    }
     for (seed, matrices) in rocks.into_iter().enumerate() {
         if !matrices.is_empty() {
             let rock_seed = seed as u32 * 7 + 3;

@@ -9,8 +9,20 @@ Every file here was generated for this project; nothing was downloaded.
 - Everything else: drawn by `tools/procedural.py` (`python3 assets/links/tools/procedural.py
   assets/links [names]`).
 - `hill_sky.jpg`: golden-hour panoramic sky dome upgraded for this project with an image model
-  (Nano Banana) over the original `tools/hill_sky.py` layout, resized to 2048x512 and blended for
-  seamless 360-degree horizontal wrapping.
+  (Nano Banana) over the original `tools/hill_sky.py` layout, resized to 2048x512 and C1 cosine-
+  feathered across the 360-degree horizontal wrap boundary for an invisible seam.
+- `tube_rim_albedo.png`: moss and weathered olive-rust seepage rim overlay derived from
+  `tools/tube_textures.py` with pale streaks toned down to organic water-seepage stains.
+- `roof_rust_albedo.jpg`, `roof_rust_roughness.jpg`: weathered galvanized corrugated iron roof
+  sheet upgraded from `tools/procedural.py` via multi-scale PIL/numpy PBR compositing aligned with
+  `roof_rust_height.jpg` (weathered silver-slate zinc, patchy iron-oxide rust blooms, vertical
+  rainwater streaks, and olive moss in troughs, with matched zinc-vs-rust roughness).
+- `stone_wall_albedo.jpg`, `stucco_albedo.jpg`: observatory weathered mossy ashlar masonry and
+  cinema weathered 1930s warm cream-apricot Art Deco plaster upgraded from `tools/procedural.py`
+  via height-aligned PIL/numpy weathering (crevice moss, vertical rain streaks, porous grain).
+- `tube_wall_{teal,coral}_{worn,derelict}_albedo.jpg`: translucent fiberglass slide wall patina
+  enriched from `tools/tube_textures.py` with deeper sun-bleached gelcoat saturation, waterline
+  mineral rings, and subtle fiberglass roving micro-grain preserving exact UV and rivet layout.
 - `tram_*`: the tram car's timber, paint, brass, leather, glass and its enamel adverts (all the
   brands are invented), drawn by `tools/tram_textures.py`
   (`python3 assets/links/tools/tram_textures.py assets/links [names]`).

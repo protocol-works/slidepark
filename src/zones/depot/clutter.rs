@@ -245,8 +245,8 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
     );
     chain(&mut b.links, v(4.6, EAVES - 0.2, 5.3), v(4.62, 3.3, 5.3));
 
-    // A ladder against the east wall and a sack barrow in the aisle.
-    let ladder = Mat4::from_rotation_translation(Quat::from_rotation_z(0.22), v(6.05, 0.0, -4.2));
+    // A ladder leaning against the east wall.
+    let ladder = Mat4::from_rotation_translation(Quat::from_rotation_z(-0.22), v(5.95, 0.0, -4.2));
     {
         let mut l = Local {
             part: &mut b.wood,
@@ -259,7 +259,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
             l.bx(v(0.0, 0.3 + k as f32 * 0.29, 0.0), v(0.03, 0.03, 0.44));
         }
     }
-    stage.solid(v(5.2, 0.0, -4.5), v(6.2, 2.0, -3.9));
+    stage.solid(v(5.9, 0.0, -4.5), v(7.0, 2.0, -3.9));
     // A caged work lamp on a crate beside the working tram, its flex run to the car.
     let mut bulb = Part::new();
     b.wood.bxr(
@@ -325,13 +325,24 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
     stage.solid(v(5.95, 0.0, -14.95), v(6.55, 0.6, -14.45));
     stage.emit(bulb, mats.bulb, Emit::GHOST);
 
-    // Fire buckets on a rail, the enamel board between the doors, a fuse cupboard.
+    // Fire buckets hanging on curved iron hooks from a wall rail, plus a fuse cupboard.
     for k in 0..3 {
-        let c = v(HALF_W - 0.2, 1.3, -13.0 + k as f32 * 0.42);
+        let bz = -13.0 + k as f32 * 0.42;
+        let c = v(HALF_W - 0.2, 1.24, bz);
         b.red.tube(c, c + Vec3::Y * 0.3, 0.1, 0.15, 12, false);
         b.red.tube(c, c + Vec3::Y * 0.005, 0.1, 0.1, 12, true);
         b.iron
             .torus(c + Vec3::Y * 0.36, Vec3::Z, 0.13, 0.008, (12, 4));
+        // Wall hook connecting the rail to the top of the bucket handle.
+        b.iron.pipe(
+            &[
+                v(HALF_W - 0.06, 1.72, bz),
+                v(HALF_W - 0.2, 1.72, bz),
+                v(HALF_W - 0.23, 1.75, bz),
+            ],
+            0.011,
+            6,
+        );
     }
     b.iron
         .bx(v(HALF_W - 0.06, 1.72, -12.58), v(0.04, 0.05, 1.4));
@@ -367,7 +378,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
         b.rust.bxr(
             v(
                 5.4 + rng.jitter(0.25),
-                0.2 + k as f32 * 0.01,
+                0.20,
                 -2.2 + k as f32 * 0.16,
             ),
             v(1.6 + rng.jitter(0.4), 0.13, 0.07),
@@ -418,6 +429,42 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
         false,
     );
 
+    // The enamel board between the doors, and its twin on the end wall by the tank,
+    // each backed by a rusted steel plate with four corner mounting bolts.
+    let mut sign = Part::new();
+    for (center, right, up, normal) in [
+        (
+            v(0.0, 3.0, -HALF_L + 0.05),
+            v(1.05, 0.0, 0.0),
+            v(0.0, 0.7, 0.0),
+            Vec3::Z,
+        ),
+        (
+            v(2.3, 2.7, HALF_L - 0.05),
+            v(-0.9, 0.0, 0.0),
+            v(0.0, 0.6, 0.0),
+            Vec3::NEG_Z,
+        ),
+    ] {
+        sign.card(center, right, up, [0.0, 0.0, 1.0, 1.0]);
+        b.rust.bx(
+            center - normal * 0.014,
+            v(right.x.abs() * 2.0 + 0.04, up.y * 2.0 + 0.04, 0.022),
+        );
+        for sx in [-0.92_f32, 0.92] {
+            for sy in [-0.88_f32, 0.88] {
+                let bolt = center + right * sx + up * sy;
+                b.iron.tube(
+                    bolt - normal * 0.005,
+                    bolt + normal * 0.016,
+                    0.018,
+                    0.015,
+                    6,
+                    true,
+                );
+            }
+        }
+    }
     stage.emit(b.wood, mats.wood, Emit::GHOST.no_mirror());
     stage.emit(b.iron, mats.iron, Emit::GHOST.no_mirror());
     stage.emit(b.rust, mats.rust, Emit::GHOST.no_mirror());
@@ -441,21 +488,6 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) 
     .with_reflect_in_mirrors(false)
     .with_pickable(false);
     stage.scene.add_instanced_mesh(links);
-
-    // The enamel board between the doors, and its twin on the end wall by the tank.
-    let mut sign = Part::new();
-    sign.card(
-        v(0.0, 3.0, -HALF_L + 0.05),
-        v(1.05, 0.0, 0.0),
-        v(0.0, 0.7, 0.0),
-        [0.0, 0.0, 1.0, 1.0],
-    );
-    sign.card(
-        v(2.3, 2.7, HALF_L - 0.05),
-        v(-0.9, 0.0, 0.0),
-        v(0.0, 0.6, 0.0),
-        [0.0, 0.0, 1.0, 1.0],
-    );
     stage.emit(sign, mats.sign, Emit::GHOST);
     (drums, nodes)
 }

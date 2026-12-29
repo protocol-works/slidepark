@@ -45,13 +45,13 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         let a = 2.2 + k as f32 / 9.0 * 2.9 + shash(k, 150) * 0.2;
         let r = 0.72 + hash(k, 151) * 0.25;
         let at = Vec3::new(HOLE.x + a.cos() * r, CEIL + 0.25, HOLE.z + a.sin() * r);
-        let h = 1.6 + hash(k, 152) * 2.2;
+        let h = 1.15 + hash(k, 152) * 1.45;
         let yaw = a + 1.2 + shash(k, 153);
         for (turn, flip) in [(0.0, k % 2 == 0), (TAU * 0.25, k % 2 == 1)] {
             card(
                 &mut ivy,
                 at,
-                Vec2::new(h * 0.7, h),
+                Vec2::new(h * 0.65, h),
                 (yaw + turn, 0.0),
                 true,
                 flip,
@@ -61,7 +61,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     // Leaves against the sky let some of it through.
     let nodes = ivy.add(
         &mut set.scene,
-        leaf(ivy_map, 0x8c9478).with_emissive_map(ivy_map),
+        leaf(ivy_map, 0x5c6848).with_emissive_map(ivy_map),
         "ivy",
     );
     for node in nodes.iter().copied() {
@@ -69,7 +69,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             n.set_cast_shadow(false);
         }
     }
-    set.glow(nodes.iter().copied(), 0.3);
+    set.glow(nodes.iter().copied(), 0.12);
     set.probe_lit.extend(nodes);
 
     // Ferns in the rubble where the sun lands, and under the breach: rosettes of arching
