@@ -24,7 +24,7 @@ the Android SDK/NDK requirements.
 | `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
 | `bake_vr.py`, `transcode_astc.py` | Offline Mac VR procedural LUT baker (`cache/vr-bake/`) & cached ASTC KTX2 transcoder (`cache/quest-astc/`) |
 | `src/warm.rs`, `examples/arrivals.rs` | Puts scenes on the GPU before they are seen; plays the script on the desktop with streaming, and names every frame that takes long (needs one pass for both eyes, see below) |
-| `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture (with `every`, a picture for each tick, to look for flashes) and 5-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
+| `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture (with `every`, a picture for each tick, to look for flashes) and 7-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
 | `examples/hands.rs` | Pictures of a room of the third lap played with two hands, with the gloves and the HUD |
 
 `examples/arrivals.rs` and `examples/hands.rs` draw both eyes in one pass, as the headset does. The engine's graphics

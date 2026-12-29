@@ -373,6 +373,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The last lap can be reached on the headset: `late=0..3` starts in it, the menu has a button for each of its five
   rooms, the left `Y` button may be held down where that means something, and whoever is put somewhere else by a room
   faces what they are to see there. How its rooms run there has not been measured yet.
+- On the headset everything one can carry on the fourth lap sits in the hand in a way of its own: the lost property of
+  the depot, the strip of photos, the tram board, the steps and the plant of the terminus, the stars, the key and the balls. The
+  parasol stays in the hand that holds it, and does not float beside it.
 - The third lap on the headset: `zone=house|pier|hotel|miniature` and `reels=0..3` start in its rooms,
   and its four rooms and seven slides are made lighter while they load, without a change to the flat
   game: triangles go where nobody can see that they are missing, audiences and seats get coarser with

@@ -10,7 +10,7 @@ use super::under::grasp_pose_under;
 use super::{FingerPose, GraspPose, align_axes};
 
 /// Fingers curled evenly by `curl` from the index to the little finger, a little more each.
-fn closed(thumb: f32, curl: f32, thumb_oppose: f32) -> FingerPose {
+pub(super) fn closed(thumb: f32, curl: f32, thumb_oppose: f32) -> FingerPose {
     FingerPose {
         thumb,
         index: curl,
@@ -22,7 +22,7 @@ fn closed(thumb: f32, curl: f32, thumb_oppose: f32) -> FingerPose {
 }
 
 /// `item_pos` and `item_rot` with a hand that turns by `wrist` radians about its fingers.
-fn held(item_pos: Vec3, item_rot: Quat, wrist: f32, fingers: FingerPose) -> GraspPose {
+pub(super) fn held(item_pos: Vec3, item_rot: Quat, wrist: f32, fingers: FingerPose) -> GraspPose {
     GraspPose {
         item_pos,
         item_rot: item_rot.normalize(),

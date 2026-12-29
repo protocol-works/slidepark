@@ -7,6 +7,7 @@ mod buttons;
 mod lap_two_cistern;
 mod lap_two_hall_deep;
 mod lap_two_whale;
+mod late_parasol;
 mod puzzle_reach;
 
 use std::f32::consts::TAU;

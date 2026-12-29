@@ -360,7 +360,9 @@ impl Machine for Sky {
         let open = held && (wet && self.beat < 0.55 || !wet && facts.velocity.y < -0.6);
         let towards = f32::from(u8::from(open));
         self.opens += (towards - self.opens).clamp(-dt * 3.4, dt * 3.4);
-        let leans = f32::from(u8::from(held));
+        // A hand of one's own holds it where that hand is: a headset knows.
+        let tracked = facts.items.get(PARASOL).is_some_and(|item| item.tracked);
+        let leans = f32::from(u8::from(held && !tracked));
         self.leans += (leans - self.leans) * (1.0 - (-dt * 7.0).exp());
         self.beat = if held && wet {
             (self.beat + dt / 1.9).fract()

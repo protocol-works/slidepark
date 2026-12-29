@@ -7,6 +7,7 @@
 //! and mirrored symmetrically for the left hand via [`GraspPose::for_hand`].
 
 mod film;
+mod late;
 mod under;
 
 use std::f32::consts::FRAC_PI_2;
@@ -383,6 +384,7 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
         }
         other => (under::grasp_pose_under(other))
             .or_else(|| film::grasp_pose_film(other))
+            .or_else(|| late::grasp_pose_late(other))
             .unwrap_or_else(fallback_grasp_pose),
     }
 }
@@ -390,7 +392,7 @@ pub fn grasp_pose_for(item_name: &str) -> GraspPose {
 /// [`grasp_pose_for`] the thing itself: a name can stand for things of more than one size.
 pub fn grasp_pose_of(item: &Item) -> GraspPose {
     let mut pose = grasp_pose_for(item.name);
-    if item.name == "beach ball" {
+    if matches!(item.name, "beach ball" | "ball") {
         // The palm stays on the skin of the small ones of the film's model, too.
         pose.item_pos.y += PARK_BALL - item.half.y.min(PARK_BALL);
     }
@@ -483,6 +485,17 @@ mod tests {
         "empty can",
         "jug",
         "snow globe",
+        "headphones",
+        "sunglasses",
+        "cap",
+        "strip of photos",
+        "ball",
+        "tram board",
+        "step",
+        "plant",
+        "star",
+        "parasol",
+        "key",
     ];
 
     #[test]
@@ -499,6 +512,7 @@ mod tests {
         }
 
         let root_assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        let mut without = Vec::new();
         for zone_idx in 0..slidepark::zones::ZONES.len() {
             let world = slidepark::world::World::load(&slidepark::world::LoadOptions {
                 quality: slidepark::bake::BakeQuality::Off,
@@ -515,15 +529,13 @@ mod tests {
                     if item.name == "little tree" {
                         continue;
                     }
-                    let pose = grasp_pose_of(item);
-                    assert_ne!(
-                        pose, fallback,
-                        "zone '{}' item '{}' fell back to generic grasp",
-                        loaded.name, item.name
-                    );
+                    if grasp_pose_of(item) == fallback {
+                        without.push(format!("{} in {}, half {}", item.name, loaded.name, item.half));
+                    }
                 }
             }
         }
+        assert!(without.is_empty(), "only the generic grasp for: {without:#?}");
     }
 
     #[test]
