@@ -301,8 +301,47 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         );
     }
 
-    // The splash pool: stone coping with a band of mosaic below it.
-    ring(&mut stones, POOL, COPING_W, 0.0, COPING_Y);
+    // The splash pool: segmented weathered stone coping slabs with subtle joints, a mosaic tiled
+    // inner rim band, and a turquoise mosaic tiled pool floor visible through the clear water.
+    let pool_coping = |b: &mut Builder, from: Vec3, to: Vec3, rng: &mut Rng| {
+        let length = (to - from).length();
+        let count = (length / 0.82).round().max(1.0) as i32;
+        for i in 0..count {
+            let (t0, t1) = (i as f32 / count as f32, (i + 1) as f32 / count as f32);
+            let a = from.lerp(to, t0 + 0.004);
+            let c = from.lerp(to, t1 - 0.004);
+            let drop = Vec3::new(rng.jitter(0.006), rng.jitter(0.006), rng.jitter(0.006));
+            b.beam(a + drop, c + drop, COPING_W + 0.02, 0.075, Vec3::Y);
+        }
+    };
+    // Solid masonry curb under the coping slabs so no gaps show beneath the slab joints.
+    ring(&mut stones, POOL, COPING_W - 0.02, 0.0, COPING_Y - 0.07);
+    let cy = COPING_Y - 0.036;
+    let half_c = COPING_W * 0.5;
+    pool_coping(
+        &mut stones,
+        Vec3::new(POOL.min.x - COPING_W, cy, POOL.min.y - half_c),
+        Vec3::new(POOL.max.x + COPING_W, cy, POOL.min.y - half_c),
+        &mut rng,
+    );
+    pool_coping(
+        &mut stones,
+        Vec3::new(POOL.min.x - COPING_W, cy, POOL.max.y + half_c),
+        Vec3::new(POOL.max.x + COPING_W, cy, POOL.max.y + half_c),
+        &mut rng,
+    );
+    pool_coping(
+        &mut stones,
+        Vec3::new(POOL.min.x - half_c, cy, POOL.min.y),
+        Vec3::new(POOL.min.x - half_c, cy, POOL.max.y),
+        &mut rng,
+    );
+    pool_coping(
+        &mut stones,
+        Vec3::new(POOL.max.x + half_c, cy, POOL.min.y),
+        Vec3::new(POOL.max.x + half_c, cy, POOL.max.y),
+        &mut rng,
+    );
     ring(
         &mut tiles,
         Rect::new(
@@ -314,6 +353,18 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         0.03,
         0.0,
         COPING_Y - 0.035,
+    );
+    // Mosaic tiled floor inside the splash pool, sitting cleanly above the nave quarry floor.
+    let pf_corners = [
+        Vec3::new(POOL.min.x, 0.006, POOL.min.y),
+        Vec3::new(POOL.max.x, 0.006, POOL.min.y),
+        Vec3::new(POOL.max.x, 0.006, POOL.max.y),
+        Vec3::new(POOL.min.x, 0.006, POOL.max.y),
+    ];
+    tiles.quad(
+        pf_corners,
+        pf_corners.map(|p| Vec2::new(p.x, p.z)),
+        Vec3::Y,
     );
     for (x0, z0, x1, z1) in [
         (

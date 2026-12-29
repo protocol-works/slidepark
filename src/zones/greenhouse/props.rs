@@ -347,7 +347,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         (Vec3::new(-3.6, 0.62, 7.4), Vec3::new(-1.4, 0.95, 8.9)),
         (Vec3::new(-4.3, 0.2, 8.2), Vec3::new(-2.2, 1.5, 6.4)),
         (Vec3::new(-2.9, 0.16, 9.4), Vec3::new(-0.6, 0.2, 9.9)),
-        (Vec3::new(-1.6, 0.18, 9.0), Vec3::new(-1.1, 0.17, 10.9)),
+        (Vec3::new(-1.6, 0.23, 9.0), Vec3::new(-1.1, 0.19, 10.9)),
         (Vec3::new(1.4, 0.31, 2.4), Vec3::new(3.3, 0.16, 3.6)),
     ];
     for (a, c) in fallen {
@@ -458,35 +458,41 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     for bed in beds() {
         let r = bed.rect;
         for _ in 0..7 {
-            let t = rng.f();
-            let at = match rng.index(4) {
-                0 => Vec3::new(r.min.x + 0.12, bed.height, r.min.y + t * r.size().y),
-                1 => Vec3::new(r.max.x - 0.12, bed.height, r.min.y + t * r.size().y),
-                2 => Vec3::new(r.min.x + t * r.size().x, bed.height, r.min.y + 0.12),
-                _ => Vec3::new(r.min.x + t * r.size().x, bed.height, r.max.y - 0.12),
+            let t = rng.range(0.08, 0.92);
+            let (at, along_z) = match rng.index(4) {
+                0 => (Vec3::new(r.min.x + 0.14, bed.height, r.min.y + t * r.size().y), true),
+                1 => (Vec3::new(r.max.x - 0.14, bed.height, r.min.y + t * r.size().y), true),
+                2 => (Vec3::new(r.min.x + t * r.size().x, bed.height, r.min.y + 0.14), false),
+                _ => (Vec3::new(r.min.x + t * r.size().x, bed.height, r.max.y - 0.14), false),
             };
-            let size = Vec2::new(rng.range(0.3, 0.7), rng.range(0.22, 0.36));
-            moss_patch(&mut moss, rng.range(0.0, TAU), at + Vec3::Y * 0.012, size);
+            // Align moss patches along the coping stone width so none overhang into mid-air.
+            let yaw = if along_z {
+                std::f32::consts::FRAC_PI_2 + rng.jitter(0.14)
+            } else {
+                rng.jitter(0.14)
+            };
+            let size = Vec2::new(rng.range(0.24, 0.48), rng.range(0.15, 0.22));
+            moss_patch(&mut moss, yaw, at + Vec3::Y * 0.008, size);
         }
     }
     for base in columns() {
         if rng.chance(0.7) {
-            let off = Vec3::new(rng.jitter(0.12), 0.6, rng.jitter(0.12));
+            let off = Vec3::new(rng.jitter(0.1), 0.6, rng.jitter(0.1));
             moss_patch(
                 &mut moss,
                 rng.range(0.0, TAU),
                 base + off,
-                Vec2::splat(rng.range(0.25, 0.4)),
+                Vec2::splat(rng.range(0.22, 0.34)),
             );
         }
     }
     for stone in stepping_stones() {
-        let off = Vec3::new(rng.jitter(0.15), 0.235, rng.jitter(0.12));
+        let off = Vec3::new(rng.jitter(0.08), 0.222, rng.jitter(0.08));
         moss_patch(
             &mut moss,
             rng.range(0.0, TAU),
             stone + off,
-            Vec2::splat(rng.range(0.3, 0.55)),
+            Vec2::splat(rng.range(0.22, 0.36)),
         );
     }
     for _ in 0..16 {
@@ -506,7 +512,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             Vec2::new(rng.range(0.3, 0.8), rng.range(0.25, 0.4)),
         );
     }
-    // A round arch of the same ironwork over the steps, for the eye to pass under.
+    // A round arch of the same ironwork over the steps, with a Victorian crown ring.
     let gate = arc(
         Vec3::new(0.0, PLATFORM_Y + 1.06, pz + 0.06),
         Vec3::X,
@@ -519,13 +525,24 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     for pair in gate.windows(2) {
         iron.beam(pair[0], pair[1], 0.03, 0.045, Vec3::Z);
     }
+    iron.ring(
+        Vec3::new(0.0, PLATFORM_Y + 2.46, pz + 0.06),
+        Vec3::Z,
+        0.13,
+        0.018,
+        12,
+    );
 
     let iron_mat = gh
-        .material("iron", 0.9)?
-        .with_color_hex(0x9aa090)
-        .with_normal_scale(0.8);
-    let rust = gh.material("rust", 0.7)?.with_metallic(0.3);
-    let terracotta = gh.material("terracotta", 0.5)?;
+        .material("iron", 0.65)?
+        .with_color_hex(0xa2aa98)
+        .with_metallic(0.26)
+        .with_normal_scale(1.0);
+    let rust = gh.material("rust", 0.7)?.with_metallic(0.32);
+    let terracotta = gh
+        .material("terracotta", 0.5)?
+        .with_color_hex(0xdcc8bc)
+        .with_wetness(0.32);
     let milk = StandardMaterial::from_hex(0xcfd0c0).with_roughness(0.25);
     gh.add_probe_lit("railings", iron.finish(), iron_mat, true);
     gh.add_probe_lit("pipes", pipes.finish(), rust, true);

@@ -208,9 +208,10 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
 /// Builds the iron frame.
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let iron = gh
-        .material("iron", 1.1)?
-        .with_color_hex(0xc4c9ba)
-        .with_normal_scale(0.8);
+        .material("iron", 0.68)?
+        .with_color_hex(0xb2baa8)
+        .with_metallic(0.26)
+        .with_normal_scale(1.0);
     let mut heavy = Builder::new();
     let mut bars = Builder::new();
     let (hole, hole_r) = roof_hole();

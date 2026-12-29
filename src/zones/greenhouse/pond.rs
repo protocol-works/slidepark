@@ -308,10 +308,11 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         Vec2::ZERO,
         Vec2::ONE,
     );
-    let water = StandardMaterial::from_hex(0xe4f0ea)
-        .with_roughness(0.08)
+    let water = StandardMaterial::from_hex(0xe8f4ee)
+        .with_roughness(0.06)
+        .with_emissive(0.04)
         .with_double_sided(true)
-        .transparent(0.28);
+        .transparent(0.42);
     gh.add_probe_lit_unreflected("dribble", sheet.finish(), water, false);
     let mut froth = Builder::new();
     let (c, half) = (Vec3::new(0.0, WATER_Y + 0.004, lip.z - 0.12), 0.42);
