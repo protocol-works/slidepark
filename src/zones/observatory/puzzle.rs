@@ -301,13 +301,13 @@ fn build(
         .with_metallic(0.2);
     let red = mats
         .rust
-        .with_color_hex(0x8c3c2e)
-        .with_roughness(0.76)
+        .with_color_hex(0xd85842)
+        .with_roughness(0.64)
         .with_metallic(0.15);
     let cream = mats
         .rust
-        .with_color_hex(0xa09684)
-        .with_roughness(0.84)
+        .with_color_hex(0xe4d6be)
+        .with_roughness(0.72)
         .with_metallic(0.05);
 
     // --- The valve: a riser from the floor into the wall, right of the slide mouth. --------
@@ -317,7 +317,8 @@ fn build(
     pipe.rod(foot, body + Vec3::Y * 0.02, 0.045, 14)
         .rod(body, body + outward * 0.75, 0.045, 14)
         .rod(foot, foot + Vec3::Y * 0.03, 0.085, 14)
-        .rod(body + outward * 0.1, body + outward * 0.13, 0.08, 14);
+        .rod(body + outward * 0.1, body + outward * 0.13, 0.08, 14)
+        .rod(body + outward * 0.32, body + outward * 0.36, 0.095, 14);
     pipe.spawn(scene, mats.rust, "valve-pipe", origin);
     let mut valve = Parts::new();
     valve

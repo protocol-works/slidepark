@@ -146,7 +146,12 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
     let centre = Vec3::Y * DOME_BASE;
     let (halves, outer) = skins();
     for (half, name) in halves.into_iter().zip(["domea", "domeb"]) {
-        let material = set.ctx.material(&mut set.scene, name, 1.0)?;
+        let material = set
+            .ctx
+            .material(&mut set.scene, name, 1.0)?
+            .with_metallic(0.25)
+            .with_roughness(0.78)
+            .with_normal_scale(0.6);
         set.scene.add(
             Mesh::new(Geometry::custom(half), material)
                 .with_name("dome")
@@ -204,6 +209,12 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
             let flange = DOME_RADIUS - 0.006;
             let (a, b) = (sphere(angle, e0) * flange, sphere(angle, e1) * flange);
             frame.bar(centre + a, centre + b, 0.16, 0.012, sphere(angle, mid));
+            // Riveted knee-brace gusset where each rib meets the ring girder.
+            if s == 0 {
+                let foot = centre + sphere(angle, e0) * (DOME_RADIUS - 0.13);
+                let upper = centre + sphere(angle, e1 * 1.15) * (DOME_RADIUS - 0.08);
+                frame.bar(foot, upper, 0.032, 0.12, sphere(angle, mid));
+            }
             for side in [-1.0, 1.0] {
                 let on = sphere(angle, mid) * (DOME_RADIUS - 0.012) + tangent * (side * 0.058);
                 rivet(on, &mut rng);

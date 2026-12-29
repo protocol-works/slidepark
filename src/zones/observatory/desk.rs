@@ -145,6 +145,14 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
                 );
             }
             let a = (a0 + a1) * 0.5;
+            let knob_at = wall_point(a, FRONT + 0.008 - open, (y0 + y1) * 0.5 + 0.02);
+            let knob_rot = Quat::from_rotation_arc(Vec3::Y, -dir(a));
+            // Brass backplate rose behind each turned drawer pull.
+            brass.at(
+                &cylinder_mesh(0.024, 0.024, 0.004, 12, false),
+                knob_at,
+                knob_rot,
+            );
             brass.at(
                 &kit::lathe(
                     &[
@@ -156,8 +164,8 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
                     ],
                     10,
                 ),
-                wall_point(a, FRONT + 0.008 - open, (y0 + y1) * 0.5 + 0.02),
-                Quat::from_rotation_arc(Vec3::Y, -dir(a)),
+                knob_at,
+                knob_rot,
             );
         }
     }
@@ -197,11 +205,22 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
     set.solid(board, set.mats.wood.with_color_hex(0xc9b59a), "chart-board");
     let mut pin = |rect: [f32; 4], size: (f32, f32), at: (f32, f32), turn: f32, lift: f32| {
         let turned = Quat::from_axis_angle(face, turn) * hung;
+        let sheet_centre = centre + hung * Vec3::new(at.0, 0.0125 + lift, at.1);
         pinned.at(
             &kit::curled(size.0, size.1, rect, 0.012 + lift * 6.0, 1.2 + turn * 9.0),
-            centre + hung * Vec3::new(at.0, 0.0125 + lift, at.1),
+            sheet_centre,
             turned,
         );
+        // Brass drawing pins at the top two corners of each pinned sheet.
+        for sx in [-1.0_f32, 1.0] {
+            let tack = sheet_centre
+                + turned * Vec3::new(sx * (size.0 * 0.5 - 0.024), 0.006, -(size.1 * 0.5 - 0.024));
+            brass.at(
+                &cylinder_mesh(0.008, 0.008, 0.004, 8, false),
+                tack,
+                Quat::from_rotation_arc(Vec3::Y, face),
+            );
+        }
     };
     pin(sheet::CHART, (0.98, 0.735), (-0.2, 0.0), -0.014, 0.0);
     pin(sheet::PLOT, (0.2, 0.284), (0.52, -0.3), 0.06, 0.001);
@@ -275,20 +294,21 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
         -mid + 1.3,
         0.001,
     );
-    // Rolled charts against the wall.
+    // Rolled charts tucked cleanly against the back wall between the standing books and the
+    // armillary sphere (clear of both).
     let mut rolls = Batch::new();
-    for (a, r, length, turn) in [(mid - 0.2, 4.8, 0.62, 0.03), (mid - 0.17, 4.72, 0.7, -0.05)] {
-        let mut roll = cylinder_mesh(0.026, 0.026, length, 12, true);
+    for (a, r, length, turn) in [(mid + 0.01, 4.84, 0.44, 0.03), (mid + 0.025, 4.77, 0.48, -0.04)] {
+        let mut roll = cylinder_mesh(0.025, 0.025, length, 12, true);
         for v in &mut roll.vertices {
             v.uv = [0.73 + v.uv[1] * 0.19, 0.44 + v.uv[0] * 0.28];
         }
         rolls.at(
             &roll,
-            top(a, r) + Vec3::Y * 0.027,
+            top(a, r) + Vec3::Y * 0.026,
             inward(a + turn) * Quat::from_rotation_z(FRAC_PI_2),
         );
     }
-    let aged = set.mats.paper.with_color_hex(0xd9ccb0);
+    let aged = set.mats.paper.with_color_hex(0xe2d5b8);
     set.solid(papers, aged, "desk-papers");
     set.solid(pinned, aged, "pinned-papers");
     set.solid(rolls, set.mats.paper.with_double_sided(true), "chart-rolls");
@@ -311,7 +331,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
         );
         a += thick * 0.5 / 4.8 + 0.0006;
     }
-    for (at, count, first) in [(top(TO - 0.1, 4.62), 4, 13), (top(FROM + 0.07, 4.66), 2, 6)] {
+    for (at, count, first) in [(top(TO - 0.06, 4.66), 4, 13), (top(FROM + 0.07, 4.66), 2, 6)] {
         let mut y = 0.0;
         for k in 0..count {
             let (mesh, thick) = book(first + k * 3, 0.27 - k as f32 * 0.012, 0.19);
@@ -326,19 +346,22 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
     }
     set.solid(books, set.mats.books, "books");
 
-    // Lamps, the armillary sphere and the small things.
+    // Lamps, the armillary sphere and the small things (spaced cleanly with zero overlap).
     let mut enamel = Batch::new();
     let mut glow = Batch::new();
     let mut dark = Batch::new();
-    let lamps = [(FROM + 0.125, 4.7, 0.9), (TO - 0.21, 4.74, 0.62)];
-    for (a, r, power) in lamps {
+    let lamps = [
+        (FROM + 0.125, 4.7, 0.9, 0.3_f32),
+        (TO - 0.145, 4.74, 0.65, -0.25_f32),
+    ];
+    for (a, r, power, skew) in lamps {
         let foot = top(a, r);
         let bulb = lamp(
             &mut brass,
             &mut enamel,
             &mut glow,
             foot,
-            -dir(a) + dir(a + FRAC_PI_2) * 0.3,
+            -dir(a) + dir(a + FRAC_PI_2) * skew,
         );
         set.baked.points.push(PointLight::new(
             bulb - Vec3::Y * 0.03,
@@ -363,7 +386,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
             Quat::IDENTITY,
         );
     }
-    armillary(&mut brass, top(mid + 0.13, 4.7));
+    armillary(&mut brass, top(mid + 0.12, 4.68));
     // Warm runtime specular pool from the desk lamps so the brass armillary sphere, reading
     // glass and curved oak catch warm highlights up close (baked light has no specular).
     set.scene.add_point_light(PointLight::new(
@@ -419,7 +442,7 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
             ],
             14,
         ),
-        top(TO - 0.07, 4.36),
+        top(TO - 0.06, 4.34),
         Quat::IDENTITY,
     );
     set.detail(
