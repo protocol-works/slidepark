@@ -7,6 +7,7 @@
 //! the exit), `X` is across, the floor is `y = 0` and the water stands at [`WATER_Y`]. The sun
 //! is low in the west, on the `+X` side.
 
+mod clutter;
 mod fittings;
 mod flora;
 mod frame;
@@ -260,12 +261,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.post = look::with_contact_shadows(
         look::base().with_exposure(1.0).with_light_shafts(
             LightShaftConfig::new()
-                .with_intensity(0.09)
+                .with_intensity(0.115)
                 .with_density(0.017)
                 .with_max_distance(13.0)
                 .with_steps(24)
                 .with_temporal(true)
-                .with_anisotropy(0.62)
+                .with_anisotropy(0.66)
                 .with_sky_mask(true)
                 .with_bounds(
                     [-HALF_W, 0.0, -HALF_L],

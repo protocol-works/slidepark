@@ -535,8 +535,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
 
     let iron_mat = gh
         .material("iron", 0.65)?
-        .with_color_hex(0xa2aa98)
-        .with_metallic(0.26)
+        .with_color_hex(0xc4cac0)
+        .with_metallic(0.28)
         .with_normal_scale(1.0);
     let rust = gh.material("rust", 0.7)?.with_metallic(0.32);
     let terracotta = gh
@@ -544,6 +544,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         .with_color_hex(0xdcc8bc)
         .with_wetness(0.32);
     let milk = StandardMaterial::from_hex(0xcfd0c0).with_roughness(0.25);
+    super::clutter::build(gh, &mut pots)?;
     gh.add_probe_lit("railings", iron.finish(), iron_mat, true);
     gh.add_probe_lit("pipes", pipes.finish(), rust, true);
     gh.add_probe_lit_unreflected("pots", pots.finish(), terracotta, true);

@@ -39,9 +39,24 @@ fn column(b: &mut Builder, base: Vec3) {
     // Square cast-iron base plate bolted onto the stone plinth at y = 0.6.
     b.cube(base + Vec3::Y * 0.615, Vec3::new(0.38, 0.03, 0.38));
     for (sx, sz) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        // Washer flange + hex bolt head anchoring the column base to the stone plinth.
         b.cube(
-            base + Vec3::new(sx * 0.145, 0.638, sz * 0.145),
-            Vec3::new(0.028, 0.02, 0.028),
+            base + Vec3::new(sx * 0.145, 0.633, sz * 0.145),
+            Vec3::new(0.044, 0.008, 0.044),
+        );
+        b.cube(
+            base + Vec3::new(sx * 0.145, 0.646, sz * 0.145),
+            Vec3::new(0.026, 0.02, 0.026),
+        );
+    }
+    // Four cast-iron corner gusset ribs stiffening the column pedestal foot.
+    for (dx, dz) in [(1.0_f32, 0.0_f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        b.beam(
+            base + Vec3::new(dx * 0.165, 0.63, dz * 0.165),
+            base + Vec3::new(dx * 0.105, 0.85, dz * 0.105),
+            0.022,
+            0.028,
+            Vec3::new(dx, 0.0, dz),
         );
     }
     b.lathe(
@@ -69,19 +84,41 @@ fn column(b: &mut Builder, base: Vec3) {
             12,
         );
     }
+    // Double necking astragal collar below the capital bell.
     b.lathe(
         base,
         &[
-            (0.082, 4.46),
-            (0.105, 4.5),
-            (0.095, 4.56),
-            (0.12, 4.72),
-            (0.17, 4.82),
-            (0.18, 4.87),
+            (0.082, 4.38),
+            (0.104, 4.405),
+            (0.088, 4.43),
+            (0.108, 4.455),
+            (0.086, 4.48),
         ],
         12,
     );
-    b.cube(base + Vec3::Y * 4.9, Vec3::new(0.38, 0.07, 0.38));
+    b.lathe(
+        base,
+        &[
+            (0.082, 4.48),
+            (0.105, 4.52),
+            (0.095, 4.58),
+            (0.125, 4.73),
+            (0.172, 4.82),
+            (0.184, 4.87),
+        ],
+        12,
+    );
+    // Four scrolled corner corbel brackets under the square abacus.
+    for (sx, sz) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        b.beam(
+            base + Vec3::new(sx * 0.085, 4.62, sz * 0.085),
+            base + Vec3::new(sx * 0.165, 4.86, sz * 0.165),
+            0.024,
+            0.028,
+            Vec3::new(sx, 0.0, sz).normalize(),
+        );
+    }
+    b.cube(base + Vec3::Y * 4.9, Vec3::new(0.39, 0.07, 0.39));
     b.cube(
         base + Vec3::Y * (4.93 + (SPRING_Y + 0.12 - 4.93) * 0.5),
         Vec3::new(0.18, SPRING_Y + 0.12 - 4.93, 0.18),
@@ -118,13 +155,19 @@ fn arcade_bay(b: &mut Builder, x: f32, z0: f32) {
             let radial = (mid - Vec3::new(x, spring, center.z)).normalize_or(Vec3::Y);
             b.beam(pair[0], pair[1], 0.05, 0.07, radial);
         }
-        b.ring(
-            Vec3::new(x, crown - 0.36, col + s * 0.38),
-            Vec3::X,
-            0.27,
-            0.02,
-            16,
-        );
+        let main_hub = Vec3::new(x, crown - 0.36, col + s * 0.38);
+        b.ring(main_hub, Vec3::X, 0.27, 0.02, 16);
+        // Victorian cast-iron rosette boss & quatrefoil spokes inside the arcade spandrel ring.
+        b.ring(main_hub, Vec3::X, 0.068, 0.014, 10);
+        for dir in [Vec3::Y, Vec3::Z] {
+            b.beam(
+                main_hub - dir * 0.255,
+                main_hub + dir * 0.255,
+                0.016,
+                0.016,
+                Vec3::X,
+            );
+        }
         b.ring(
             Vec3::new(x, crown - 0.13, col + s * 0.82),
             Vec3::X,
@@ -175,13 +218,20 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
         );
         if ornate && i < struts {
             let mid = theta + PI / struts as f32 * 0.5;
-            b.ring(
-                vault_point(mid, VAULT_R - 0.27, z),
-                Vec3::Z,
-                0.175,
-                0.016,
-                12,
-            );
+            let ring_c = vault_point(mid, VAULT_R - 0.27, z);
+            b.ring(ring_c, Vec3::Z, 0.175, 0.016, 12);
+            // Ornate rosette boss & crossed scrollwork spokes in alternating arch truss bays.
+            if i % 2 == 0 {
+                b.ring(ring_c, Vec3::Z, 0.044, 0.012, 8);
+                let radial = Vec3::new(mid.cos(), mid.sin(), 0.0);
+                let tangent = Vec3::new(-mid.sin(), mid.cos(), 0.0);
+                for d in [
+                    (radial + tangent).normalize(),
+                    (radial - tangent).normalize(),
+                ] {
+                    b.beam(ring_c - d * 0.165, ring_c + d * 0.165, 0.014, 0.014, Vec3::Z);
+                }
+            }
         }
     }
     // Knee braces from the inner rib down to the columns, with Victorian spandrel rings.
@@ -194,12 +244,15 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
             Vec3::Z,
         );
         if ornate {
+            let upper = Vec3::new(s * (COL_X - 0.24), SPRING_Y - 0.34, z);
+            b.ring(upper, Vec3::Z, 0.15, 0.016, 12);
+            b.ring(upper, Vec3::Z, 0.042, 0.012, 8);
             b.ring(
-                Vec3::new(s * (COL_X - 0.24), SPRING_Y - 0.34, z),
+                Vec3::new(s * (COL_X - 0.18), SPRING_Y - 0.64, z),
                 Vec3::Z,
-                0.15,
-                0.016,
-                12,
+                0.072,
+                0.013,
+                10,
             );
         }
     }
@@ -209,8 +262,8 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
 pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     let iron = gh
         .material("iron", 0.68)?
-        .with_color_hex(0xb2baa8)
-        .with_metallic(0.26)
+        .with_color_hex(0xd4dad0)
+        .with_metallic(0.28)
         .with_normal_scale(1.0);
     let mut heavy = Builder::new();
     let mut bars = Builder::new();
