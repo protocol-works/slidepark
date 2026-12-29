@@ -56,6 +56,45 @@ pub(super) fn add(b: &mut Batches, tied: bool) {
         );
     }
     for end in [-1.0_f32, 1.0] {
+        // Exterior brass headlamp bezel & destination-blind hood on each end of the tram car.
+        let hz = end * (END + 0.065);
+        b.iron.rod(
+            Vec3::new(0.0, FLOOR + 0.48, hz),
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.07),
+            0.135,
+            14,
+        );
+        b.poles.rod(
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.065),
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.095),
+            0.145,
+            14,
+        );
+        b.cream.rod(
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.088),
+            Vec3::new(0.0, FLOOR + 0.48, hz + end * 0.098),
+            0.115,
+            12,
+        );
+        // Brass warning bell beside the headlamp.
+        b.poles.cone(
+            Vec3::new(end * 0.48, FLOOR + 0.34, hz + end * 0.04),
+            Vec3::new(end * 0.48, FLOOR + 0.44, hz + end * 0.04),
+            0.075,
+            0.025,
+            10,
+        );
+        // Clerestory destination roller-blind box on the roof end.
+        b.iron.cuboid(
+            Vec3::new(0.0, SPRING + 0.16, end * (END + 0.04)),
+            Vec3::new(0.52, 0.11, 0.055),
+            Quat::IDENTITY,
+        );
+        b.cream.cuboid(
+            Vec3::new(0.0, SPRING + 0.16, end * (END + 0.098)),
+            Vec3::new(0.45, 0.075, 0.006),
+            Quat::IDENTITY,
+        );
         for side in [-1.0_f32, 1.0] {
             let x = side * (HALF_WIDTH + 0.06);
             let z = end * (BULKHEAD + 0.14);

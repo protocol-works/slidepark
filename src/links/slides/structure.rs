@@ -211,19 +211,39 @@ impl Frames {
                     0.045,
                 );
             }
-            // The boards; now and then a span has rotted through.
-            if hash1(i as u32, 301) > 0.1 {
-                let x = (inner + outer) * 0.5;
+            // Individual weathered timber deck planks with gaps and an outer kickboard; now and
+            // then a single plank has rotted out for a lived-in derelict silhouette.
+            if hash1(i as u32, 301) > 0.08 {
+                const PLANKS: usize = 4;
+                let span_w = outer - inner;
+                let plank_w = span_w / PLANKS as f32 - 0.022;
+                for p_idx in 0..PLANKS {
+                    if hash1(i as u32 * 7 + p_idx as u32, 319) < 0.06 {
+                        continue;
+                    }
+                    let frac = (p_idx as f32 + 0.5) / PLANKS as f32;
+                    let x = inner + frac * span_w;
+                    let warp = (hash1(i as u32 * 11 + p_idx as u32, 323) - 0.5) * 0.016;
+                    girder(
+                        &mut self.boards,
+                        at(pair[0], x, deck + warp),
+                        at(pair[1], x, deck - warp * 0.6),
+                        up,
+                        plank_w,
+                        0.042,
+                    );
+                }
+                // Timber toe-board / safety curb along the outer edge of the deck.
                 girder(
                     &mut self.boards,
-                    at(pair[0], x, deck),
-                    at(pair[1], x, deck),
+                    at(pair[0], outer - 0.03, deck - 0.075),
+                    at(pair[1], outer - 0.03, deck - 0.075),
                     up,
-                    outer - inner,
-                    0.045,
+                    0.035,
+                    0.11,
                 );
             }
-            // Handrail: a post at each joint and one between, and two rails.
+            // Handrail: a post at each joint and one between, diagonal knee-brace, and two rails.
             let mid = (pair[0] + pair[1]) * 0.5;
             for s in [pair[0], mid] {
                 strut(
@@ -233,6 +253,12 @@ impl Frames {
                     0.045,
                 );
             }
+            strut(
+                &mut self.fine,
+                at(pair[0], outer - 0.02, deck - 0.48),
+                at(pair[0], outer - 0.28, deck + 0.05),
+                0.032,
+            );
             for rise in [0.52, 1.05] {
                 strut(
                     &mut self.fine,
