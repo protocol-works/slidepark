@@ -285,6 +285,70 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<()> {
         let out = along * theta.cos() + Vec3::Y * theta.sin();
         frame.bar(edge(-1.0, theta), edge(1.0, theta), 0.14, 0.22, out);
     }
+    // Dome shutter hoisting gear: horizontal sill drive shaft, four grooved pulley sheaves
+    // flanking the slit guide rails, hoist cables, and a hanging pull-chain loop on the left.
+    let sill_out = along * from.cos() + Vec3::Y * from.sin();
+    let shaft_l = edge(-1.0, from) - sill_out * 0.14;
+    let shaft_r = edge(1.0, from) - sill_out * 0.14;
+    frame.rod(shaft_l, shaft_r, 0.022, 10);
+    let sheave = kit::lathe(
+        &[
+            (0.0, -0.026),
+            (0.088, -0.026),
+            (0.094, -0.020),
+            (0.072, -0.008),
+            (0.072, 0.008),
+            (0.094, 0.020),
+            (0.088, 0.026),
+            (0.0, 0.026),
+        ],
+        18,
+    );
+    let axle_rot = Quat::from_rotation_arc(Vec3::Y, across);
+    for side in [-1.0_f32, 1.0] {
+        let low_t = from + 0.07;
+        let high_t = from + 0.52;
+        let low_out = (along * low_t.cos() + Vec3::Y * low_t.sin()).normalize();
+        let high_out = (along * high_t.cos() + Vec3::Y * high_t.sin()).normalize();
+        let low_p = edge(side, low_t) - low_out * 0.16 + across * (side * 0.04);
+        let high_p = edge(side, high_t) - high_out * 0.16 + across * (side * 0.04);
+        for (p, out) in [(low_p, low_out), (high_p, high_out)] {
+            frame.at(&sheave, p, axle_rot);
+            frame.bar(p + out * 0.14, p, 0.036, 0.08, across);
+        }
+        // Hoist cable running between lower and upper sheaves along the guide rail.
+        let cable_pts: Vec<Vec3> = (0..=8)
+            .map(|k| {
+                let t = low_t + (high_t - low_t) * k as f32 / 8.0;
+                let out = (along * t.cos() + Vec3::Y * t.sin()).normalize();
+                edge(side, t) - out * 0.21 + across * (side * 0.04)
+            })
+            .collect();
+        frame.at(
+            &kit::pipe(&cable_pts, 0.008, 6, false),
+            Vec3::ZERO,
+            Quat::IDENTITY,
+        );
+    }
+    // Hanging shutter pull-chain loop descending from the left lower sheave toward a wall cleat
+    // just below the cornice (well above player head height).
+    let chain_top = edge(-1.0, from + 0.07)
+        - (along * (from + 0.07).cos() + Vec3::Y * (from + 0.07).sin()).normalize() * 0.18
+        - across * 0.06;
+    let chain_mid = chain_top.with_y(2.85) - along * 0.08;
+    let chain_bot = chain_top.with_y(2.38) - along * 0.02;
+    let loop_pts = [
+        chain_top + across * 0.055,
+        chain_mid + across * 0.045,
+        chain_bot,
+        chain_mid - across * 0.045,
+        chain_top - across * 0.055,
+    ];
+    frame.at(
+        &kit::pipe(&loop_pts, 0.009, 6, false),
+        Vec3::ZERO,
+        Quat::IDENTITY,
+    );
     set.solid(
         frame,
         set.mats

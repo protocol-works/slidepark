@@ -371,7 +371,7 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         24,
     );
-    // Rack-and-pinion brass focuser shaft, stepped knurled knobs, and brass pinion housing.
+    // Rack-and-pinion brass focuser shaft, knurled brass knobs, locking collar, and pinion housing.
     let up = (Vec3::Y - tube_dir * tube_dir.y).normalize();
     let across = tube_dir.cross(up).normalize();
     let knob_at = tube.point(-1.56) - up * 0.072;
@@ -381,12 +381,32 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         knob.band(&mut fittings, 0.012, 0.008, 0.022, 0.018);
         knob.band(&mut fittings, 0.028, 0.0, 0.038, 0.024);
         knob.band(&mut fittings, 0.042, 0.0, 0.018, 0.008);
+        // Fine knurled grip ribs around each brass focus wheel.
+        for k in 0..12 {
+            let a = k as f32 / 12.0 * TAU;
+            let rim = (tube_dir * a.cos() + up * a.sin()) * 0.0385;
+            fittings.rod(
+                knob.point(0.017) + rim,
+                knob.point(0.039) + rim,
+                0.0022,
+                4,
+            );
+        }
     }
     fittings.cuboid(
         Vec3::new(0.056, 0.15, 0.054),
         tube.point(-1.56) - up * 0.064,
         tube.rotation,
     );
+    // Brass drawtube tension clamp collar & thumbscrew on top of the focuser barrel.
+    tube.band(&mut fittings, -1.78, 0.045, 0.057, 0.018);
+    fittings.rod(
+        tube.point(-1.78) + up * 0.054,
+        tube.point(-1.78) + up * 0.082,
+        0.0045,
+        6,
+    );
+    Axis::new(tube.point(-1.78) + up * 0.082, up).band(&mut fittings, 0.004, 0.0, 0.011, 0.008);
     let diagonal = tube.point(-1.87);
     dark.cuboid(Vec3::new(0.085, 0.1, 0.085), diagonal, tube.rotation);
     let ocular = Axis::new(diagonal, up);
@@ -405,6 +425,15 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         20,
     );
+    // Brass eyepiece clamping ring, side set-screw, and dark ebonite eyecup rim.
+    ocular.band(&mut fittings, 0.062, 0.029, 0.039, 0.018);
+    fittings.rod(
+        ocular.point(0.062) + across * 0.036,
+        ocular.point(0.062) + across * 0.06,
+        0.0038,
+        6,
+    );
+    ocular.band(&mut dark, 0.166, 0.017, 0.031, 0.014);
     let eyepiece = ocular.point(0.17);
 
     // The finder: a small telescope riding on two ring brackets beside the eyepiece end.
@@ -413,10 +442,12 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
     finder.turn(
         &mut fittings,
         &[
-            (0.0, -1.42),
-            (0.017, -1.42),
-            (0.022, -1.4),
-            (0.022, -1.33),
+            (0.0, -1.46),
+            (0.015, -1.46),
+            (0.021, -1.44),
+            (0.021, -1.39),
+            (0.025, -1.38),
+            (0.025, -1.33),
             (0.03, -1.32),
             (0.03, -0.66),
             (0.04, -0.65),
@@ -426,6 +457,9 @@ pub fn build(set: &mut Set<'_, '_>) -> Scope {
         ],
         20,
     );
+    // Finder dew-shield lip and rear crosshair-focus ring.
+    finder.band(&mut fittings, -0.545, 0.038, 0.044, 0.014);
+    finder.band(&mut fittings, -1.36, 0.024, 0.032, 0.012);
     let finder_radial = finder_off.normalize();
     let finder_side = tube_dir.cross(finder_radial).normalize();
     for at in [-1.2, -0.78] {

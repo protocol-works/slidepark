@@ -129,10 +129,10 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
         Reflector::new(size.0, size.1)
             .with_name("puddles")
             .with_position(centre - Vec3::Y * 0.006)
-            .with_color_hex(0x68747e)
-            .with_reflectivity(0.62)
-            .with_roughness(0.11)
-            .with_ripples(0.012, 6.5, 0.7)
+            .with_color_hex(0x707c84)
+            .with_reflectivity(0.72)
+            .with_roughness(0.075)
+            .with_ripples(0.008, 7.5, 0.6)
             .with_resolution_scale(0.6),
     );
     // Round the stair well, off which the railings keep the player.

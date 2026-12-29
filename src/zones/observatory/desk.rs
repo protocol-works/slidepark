@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 
-use super::desktop::{armillary, book, lamp};
+use super::desktop::{armillary, book, dividers, inkwell_set, lamp, pocket_compass};
 use super::kit::{self, Batch, Rng};
 use super::{ROOM_RADIUS, Set, dir, wall_point};
 use crate::zone::{BuildResult, Collider};
@@ -395,39 +395,27 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<Desk> {
         0.85,
         3.8,
     ));
-    // Inkwell and pen, a mug, a reading glass on the chart.
-    let inkwell = top(mid - 0.09, 4.62);
-    dark.at(
-        &kit::lathe(
-            &[
-                (0.0, 0.0),
-                (0.032, 0.0),
-                (0.034, 0.03),
-                (0.02, 0.042),
-                (0.013, 0.05),
-                (0.0, 0.05),
-            ],
-            12,
-        ),
-        inkwell,
-        Quat::IDENTITY,
-    );
-    dark.rod(
-        inkwell + Vec3::new(0.06, 0.004, 0.05),
-        inkwell + Vec3::new(0.16, 0.004, -0.06),
-        0.004,
-        6,
-    );
+    // Scholarly instruments: brass-capped inkwell & dip pen, brass dividers, pocket compass,
+    // reading glass on the chart, and a mug.
+    inkwell_set(&mut brass, &mut dark, top(mid - 0.09, 4.62), -mid + 0.4);
+    dividers(&mut brass, &mut dark, top(mid + 0.04, 4.44), -mid + 2.1);
+    pocket_compass(&mut brass, &mut dark, top(mid + 0.13, 4.40), -mid + 0.7);
     let glass = top(mid + 0.01, 4.5) + Vec3::Y * 0.009;
     brass.at(
         &torus_mesh(0.045, 0.005, 6, 24),
         glass,
         Quat::from_rotation_x(FRAC_PI_2),
     );
+    brass.rod(
+        glass + Vec3::new(0.045, 0.0, 0.0),
+        glass + Vec3::new(0.068, 0.0005, 0.007),
+        0.006,
+        8,
+    );
     dark.rod(
-        glass + Vec3::new(0.05, 0.0, 0.0),
+        glass + Vec3::new(0.066, 0.0005, 0.006),
         glass + Vec3::new(0.15, 0.002, 0.03),
-        0.007,
+        0.0075,
         8,
     );
     dark.at(

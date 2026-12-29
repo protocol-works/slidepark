@@ -228,9 +228,9 @@ fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
     }
     set.overlay(
         sheets,
-        // A negative emissive strength draws the texture unlit; warm golden tint restrained
-        // so the riveted dome ribs behind the beam keep their contrast.
-        StandardMaterial::new([0.34, 0.30, 0.24], 0.0, 1.0)
+        // A negative emissive strength draws the texture unlit; golden-hour amber contrast
+        // keeps the riveted dome ribs behind the beam crisp while warming the shaft core.
+        StandardMaterial::new([0.42, 0.33, 0.22], 0.0, 1.0)
             .with_albedo_map(map)
             .with_emissive(-1.0)
             .additive()
@@ -260,8 +260,8 @@ fn beam(set: &mut Set<'_, '_>) -> BuildResult<()> {
     }
     set.overlay(
         motes,
-        unlit(0.85)
-            .with_color_hex(0xffd088)
+        unlit(1.05)
+            .with_color_hex(0xffcc7c)
             .with_albedo_map(glow)
             .additive()
             .with_depth_write(false)
