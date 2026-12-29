@@ -207,6 +207,18 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         0.013,
         8,
     );
+    // Stepped Art Deco brass bezel & wall-mounting brackets framing the EXIT sign housing.
+    let bx = -HW + 0.132;
+    hardware.span(c(bx - 0.016, 2.345, DOOR_Z - 0.355), c(bx + 0.012, 2.385, DOOR_Z + 0.355));
+    hardware.span(c(bx - 0.016, 2.715, DOOR_Z - 0.355), c(bx + 0.012, 2.755, DOOR_Z + 0.355));
+    hardware.span(c(bx - 0.016, 2.385, DOOR_Z - 0.355), c(bx + 0.012, 2.715, DOOR_Z - 0.315));
+    hardware.span(c(bx - 0.016, 2.385, DOOR_Z + 0.315), c(bx + 0.012, 2.715, DOOR_Z + 0.355));
+    for sz in [-0.24_f32, 0.24] {
+        hardware.span(
+            c(-HW, 2.74, DOOR_Z + sz - 0.025),
+            c(-HW + 0.12, 2.79, DOOR_Z + sz + 0.025),
+        );
+    }
     let nodes = hardware.add(&mut set.scene, set.mats.brass, "exit-door-brass");
     for node in nodes.iter().copied() {
         if let Some(mut n) = set.scene.node_mut_by_id(node) {

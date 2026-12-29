@@ -15,8 +15,9 @@ use std::f32::consts::TAU;
 pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId> {
     super::lamps::sconces(set, ctx)?;
     super::exitway::build(set, ctx)?;
-    posters(set, ctx)?;
+    let playbill_map = posters(set, ctx)?;
     rubble(set);
+    playbills(set, playbill_map);
     decals(set, ctx)?;
     hangings(set);
     super::lamps::aisle_lights(set);
@@ -25,18 +26,38 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<NodeId
     Ok(lens)
 }
 
-fn posters(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
+fn posters(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<TextureId> {
     let mut frames = Kit::new();
+    let mut trim = Kit::new();
+    let mut first_map = None;
     for (i, (x, file)) in [(-5.7_f32, "poster1.jpg"), (5.7, "poster2.jpg")]
         .into_iter()
         .enumerate()
     {
         let map = ctx.texture(&mut set.scene, file, TexKind::Color)?;
+        if first_map.is_none() {
+            first_map = Some(map);
+        }
         let (w, h, y) = (0.7, 1.05, RISE + 2.0);
         let tilt = if i == 0 { -0.035 } else { 0.02 };
         let rot = Quat::from_rotation_z(tilt);
         let at = Vec3::new(x, y, Z_BACK - 0.03);
         frames.cuboid_rot(at, Vec3::new(w + 0.14, h + 0.14, 0.05), rot);
+        // Art Deco stepped brass corner brackets & top crest on each display case.
+        for sx in [-1.0_f32, 1.0] {
+            for sy in [-1.0_f32, 1.0] {
+                trim.cuboid_rot(
+                    at + rot * Vec3::new(sx * (w * 0.5 + 0.055), sy * (h * 0.5 + 0.055), -0.028),
+                    Vec3::new(0.08, 0.08, 0.022),
+                    rot,
+                );
+            }
+        }
+        trim.cuboid_rot(
+            at + rot * Vec3::new(0.0, h * 0.5 + 0.085, -0.022),
+            Vec3::new(0.32, 0.04, 0.03),
+            rot,
+        );
         let mut sheet_kit = Kit::new();
         let p = |sx: f32, sy: f32| at + rot * Vec3::new(sx * w * 0.5, sy * h * 0.5, -0.03);
         sheet_kit.quad_uv(
@@ -57,7 +78,93 @@ fn posters(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         set.mats.wood.with_color_hex(0x70604e),
         "poster-frames",
     );
-    Ok(())
+    let nodes = trim.add(&mut set.scene, set.mats.brass, "poster-brass");
+    set.probe_lit.extend(nodes);
+    first_map.ok_or_else(|| "missing cinema poster texture".into())
+}
+
+/// Scattered vintage playbills & torn ticket stubs lying along the stalls aisles and exit.
+fn playbills(set: &mut Set, poster_map: TextureId) {
+    let mut bills = Kit::new();
+    let mut stubs = Kit::new();
+    let add_curled = |kit: &mut Kit, x: f32, z: f32, w: f32, h: f32, yaw: f32, curl: f32, lift: f32| {
+        let rot = Quat::from_rotation_y(yaw);
+        let pt = |lx: f32, ly: f32, lz: f32| {
+            let p = Vec3::new(x, 0.0, z) + rot * Vec3::new(lx, 0.0, lz);
+            Vec3::new(p.x, floor_y(p.z) + lift + ly, p.z)
+        };
+        let (hw, hh) = (w * 0.5, h * 0.5);
+        // Two-panel bent paper sheet so edges curl subtly off the carpet.
+        kit.quad_uv(
+            [pt(-hw, curl, hh), pt(0.0, 0.0, hh), pt(0.0, 0.0, -hh), pt(-hw, curl * 0.6, -hh)],
+            [[0.0, 1.0], [0.5, 1.0], [0.5, 0.0], [0.0, 0.0]],
+            Vec3::Y,
+        );
+        kit.quad_uv(
+            [pt(0.0, 0.0, hh), pt(hw, curl * 0.4, hh), pt(hw, curl * 1.1, -hh), pt(0.0, 0.0, -hh)],
+            [[0.5, 1.0], [1.0, 1.0], [1.0, 0.0], [0.5, 0.0]],
+            Vec3::Y,
+        );
+    };
+    for k in 0..26_u32 {
+        let (x, z) = match k % 4 {
+            0 => (shash(k, 410) * 0.65, -3.8 + hash(k, 411) * 11.8),
+            1 => (-5.9 + shash(k, 410) * 0.6, -5.6 + hash(k, 411) * 9.5),
+            2 => (shash(k, 410) * 4.4, -5.6 + hash(k, 411) * 1.2),
+            _ => (FALL.x + shash(k, 410) * 2.1, FALL.y + shash(k, 411) * 2.0),
+        };
+        add_curled(
+            &mut bills,
+            x,
+            z,
+            0.15 + 0.04 * hash(k, 412),
+            0.22 + 0.05 * hash(k, 413),
+            hash(k, 414) * TAU,
+            0.008 + 0.014 * hash(k, 415),
+            0.019 + 0.0003 * k as f32,
+        );
+    }
+    for k in 0..28_u32 {
+        let (x, z) = match k % 3 {
+            0 => (shash(k, 430) * 0.7, -4.6 + hash(k, 431) * 12.6),
+            1 => (-5.8 + shash(k, 430) * 0.9, -5.7 + hash(k, 431) * 4.2),
+            _ => (shash(k, 430) * 3.8, -5.4 + hash(k, 431) * 1.1),
+        };
+        add_curled(
+            &mut stubs,
+            x,
+            z,
+            0.058,
+            0.032,
+            hash(k, 432) * TAU,
+            0.005 + 0.006 * hash(k, 433),
+            0.021 + 0.0002 * k as f32,
+        );
+    }
+    for node in bills.add(
+        &mut set.scene,
+        StandardMaterial::from_hex(0xd6cbb8)
+            .with_roughness(0.88)
+            .with_rim(0.0)
+            .with_albedo_map(poster_map)
+            .with_double_sided(true),
+        "playbills",
+    ) {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+        set.probe_lit.push(node);
+    }
+    for node in stubs.add(
+        &mut set.scene,
+        plain(0xc28a6c, 0.9).with_double_sided(true),
+        "ticket-stubs",
+    ) {
+        if let Some(mut n) = set.scene.node_mut_by_id(node) {
+            n.set_cast_shadow(false);
+        }
+        set.probe_lit.push(node);
+    }
 }
 
 /// A heap of rubble as a lumpy dome standing on `base(x, z)`.
@@ -333,10 +440,11 @@ fn projector(set: &mut Set) -> NodeId {
     let rot = Quat::from_rotation_arc(Vec3::NEG_Z, aim);
     let mut body = Kit::new();
     let mut brass_kit = Kit::new();
-    // Stepped brass projection lens barrel protruding into the booth port.
+    // Stepped brass projection lens barrel & flared dust-catching hood protruding into the port.
+    brass_kit.rod(LENS + aim * 0.055, LENS + aim * 0.01, 0.098, 20);
     brass_kit.rod(LENS + aim * 0.03, LENS - aim * 0.14, 0.088, 20);
-    brass_kit.rod(LENS - aim * 0.03, LENS - aim * 0.08, 0.102, 20);
-    brass_kit.rod(LENS - aim * 0.14, LENS - aim * 0.3, 0.108, 20);
+    brass_kit.rod(LENS - aim * 0.03, LENS - aim * 0.08, 0.104, 20);
+    brass_kit.rod(LENS - aim * 0.14, LENS - aim * 0.3, 0.112, 20);
     // Mechanism head behind the lens.
     let head = LENS - aim * 0.42;
     body.cuboid_rot(head, Vec3::new(0.28, 0.42, 0.34), rot);
@@ -408,6 +516,8 @@ fn dust(set: &mut Set) {
             );
         };
     motes(HOLE, SUN_TARGET, 0.6, 1.25, 620, [1.0, 0.78, 0.46], 200);
-    motes(LENS, SCREEN, 0.05, 2.4, 950, [0.72, 0.74, 0.86], 300);
+    motes(LENS, SCREEN, 0.05, 2.4, 950, [0.76, 0.78, 0.90], 300);
+    // Concentrated near-lens glint motes catching the hot cone right out of the brass port.
+    motes(LENS + (SCREEN - LENS).normalize() * 0.08, LENS.lerp(SCREEN, 0.22), 0.04, 0.48, 220, [1.0, 0.94, 0.84], 350);
     let _ = Z_APRON;
 }

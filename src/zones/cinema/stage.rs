@@ -69,6 +69,20 @@ fn proscenium(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         c(ab + 0.22, tb + 0.22, Z_PROS + 0.05),
     );
     gilt.span(c(-ab, tb, Z_PROS), c(ab, tb + 0.22, Z_PROS + 0.05));
+    // Ornate Art Deco pilaster capitals & stepped crown keystone framing the proscenium arch.
+    for sgn in [-1.0_f32, 1.0] {
+        let px = sgn * (ab + 0.11);
+        for (k, (w, h, proj)) in [(0.42_f32, 0.14_f32, 0.09_f32), (0.34, 0.14, 0.12), (0.24, 0.12, 0.15)]
+            .into_iter()
+            .enumerate()
+        {
+            let y = tb - 0.18 + k as f32 * 0.15;
+            gilt.span(c(px - w * 0.5, y, Z_PROS), c(px + w * 0.5, y + h, Z_PROS + proj));
+        }
+    }
+    for (w, y0, y1, proj) in [(0.92_f32, tb + 0.02, tb + 0.3, 0.085_f32), (0.56, tb + 0.08, tb + 0.38, 0.115)] {
+        gilt.span(c(-w * 0.5, y0, Z_PROS), c(w * 0.5, y1, Z_PROS + proj));
+    }
     for sgn in [-1.0_f32, 1.0] {
         for (k, (w, h)) in [(0.75, 0.5), (0.55, 0.4), (0.35, 0.3)]
             .into_iter()

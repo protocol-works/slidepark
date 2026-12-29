@@ -77,6 +77,19 @@ pub(super) fn build(set: &mut Set) {
     }
     plaster.span(c(-2.2, 6.9, Z_BOOTH - 0.05), c(2.2, 7.0, Z_BOOTH));
     plaster.span(c(-2.2, 6.0, Z_BOOTH - 0.05), c(2.2, 6.1, Z_BOOTH));
+    // Art Deco gilded cornice trim and stepped brass bezel around the active projector port.
+    gilt.span(c(-2.24, 6.98, Z_BOOTH - 0.068), c(2.24, 7.03, Z_BOOTH - 0.04));
+    gilt.span(c(-2.24, 5.97, Z_BOOTH - 0.068), c(2.24, 6.02, Z_BOOTH - 0.04));
+    for (px, half) in [(1.2_f32, 0.17_f32), (0.45, 0.11)] {
+        for (a, b) in [
+            (c(px - half - 0.065, p0 - 0.065, Z_BOOTH - 0.052), c(px + half + 0.065, p0 - 0.032, Z_BOOTH - 0.02)),
+            (c(px - half - 0.065, p1 + 0.032, Z_BOOTH - 0.052), c(px + half + 0.065, p1 + 0.065, Z_BOOTH - 0.02)),
+            (c(px - half - 0.065, p0 - 0.032, Z_BOOTH - 0.052), c(px - half - 0.032, p1 + 0.032, Z_BOOTH - 0.02)),
+            (c(px + half + 0.032, p0 - 0.032, Z_BOOTH - 0.052), c(px + half + 0.065, p1 + 0.032, Z_BOOTH - 0.02)),
+        ] {
+            gilt.span(a, b);
+        }
+    }
 
     plaster.add(&mut set.scene, set.mats.plaster, "balcony");
     gilt.add(&mut set.scene, set.mats.gilt, "balcony-gilt");
