@@ -12,7 +12,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use relic::prelude::*;
-use relic::render::{ShadowQuality, SpaceWarpMotionTarget, TargetFormats};
+use relic::render::{MultiviewColor, ShadowQuality, SpaceWarpMotionTarget, TargetFormats};
 use relic_xr::{Renderer, StereoTarget, XrStereoViews, wgpu};
 use slidepark::interact::kit::Parts;
 
@@ -206,7 +206,7 @@ impl LoadingScreen {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        color_array: &wgpu::TextureView,
+        color: MultiviewColor<'_>,
         extent: [u32; 2],
         formats: TargetFormats,
         views: &XrStereoViews,
@@ -214,7 +214,7 @@ impl LoadingScreen {
         let layers =
             (self.multiview).get_or_insert_with(|| EyeLayers::new(device, extent, formats, false));
         layers.ensure(device, extent, formats);
-        let target = layers.target(color_array);
+        let target = layers.target(color);
         let renderer = self
             .renderer
             .get_or_insert_with(|| new_renderer(device, formats));

@@ -80,7 +80,7 @@ impl OnePass {
             device,
             queue,
             &mut encoder,
-            &layers,
+            (&layers).into(),
             self.extent,
             None,
             self.formats,

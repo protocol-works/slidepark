@@ -368,6 +368,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
   (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
   synchronization for clean Horizon OS launches. See `quest/README.md`.
+- The headset version draws with the same graphics layer as the desktop and the browser (`rune-gpu`), and no longer needs
+  a patched copy of `wgpu-hal` for foveated drawing.
 - The last lap can be reached on the headset: `late=0..3` starts in it, the menu has a button for each of its five
   rooms, the left `Y` button may be held down where that means something, and whoever is put somewhere else by a room
   faces what they are to see there. How its rooms run there has not been measured yet.
@@ -689,8 +691,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The game draws with the newest Relic, which has a graphics layer of its own. The pictures are the same, a room takes
   about 40 % less memory while it is played, and the letters of the display run a little wider than before.
-- The headset version does not build on this Relic yet: its part of the engine still has to move to the new graphics
-  layer. What is said about the headset below was made and seen on the Relic before.
 - The crates, benches and boards of August 1988 have bevelled edges in place of round ones, and the chains of the tram's
   step simpler links: the dearest view of the depot is down from 1.85 to under 1.5 million triangles.
 - In the depot, the fuse cupboard beside the main switch hangs flat on the wall, below the window, and has a door; nobody

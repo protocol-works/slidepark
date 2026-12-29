@@ -1,13 +1,13 @@
 //! What both eyes are drawn into besides the headset's own picture: colour with several samples a
 //! pixel, and depth, each with one layer for an eye.
 //!
-//! The engine has the same as `StereoMultiviewAttachments`, but its newer revisions want to read
-//! the depth afterwards. A picture that is only drawn into, never read, stays in the tile memory of
-//! the headset's GPU: it takes no main memory, and it can be coarser towards the edges like the
-//! colour (`patches/wgpu-hal-fdm.patch` sees to both). Foveated drawing wants all of its pictures to
-//! be of that kind.
+//! The engine has the same as `StereoMultiviewAttachments`, but wants to read the depth afterwards.
+//! A picture that is only drawn into, never read, need not leave the tile memory of the headset's
+//! GPU, which spares the main memory all that traffic. Foveated drawing wants all of its pictures
+//! to be coarser towards the edges like the headset's own, which `create_stereo_attachment` sees
+//! to.
 
-use relic::render::{MultiviewTarget, TargetFormats, normalize_multiview_samples};
+use relic::render::{MultiviewColor, MultiviewTarget, TargetFormats, normalize_multiview_samples};
 use relic_xr::wgpu;
 
 /// The layers for a picture of one size.
@@ -31,8 +31,9 @@ impl EyeLayers {
     ) -> Self {
         let (extent, formats) = possible(device, extent, formats);
         let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        let kept_in_tiles = drawn | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
         let layers = |label, format, usage| {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
+            let desc = wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
                     width: extent[0],
@@ -45,7 +46,8 @@ impl EyeLayers {
                 format,
                 usage,
                 view_formats: &[],
-            });
+            };
+            let texture = formats.create_stereo_attachment(device, &desc);
             texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 array_layer_count: Some(2),
@@ -57,7 +59,7 @@ impl EyeLayers {
             formats,
             read_depth,
             colour: (formats.samples > 1)
-                .then(|| layers("quest-eyes-colour", formats.color, drawn)),
+                .then(|| layers("quest-eyes-colour", formats.color, kept_in_tiles)),
             depth: match read_depth {
                 true => layers(
                     "quest-eyes-depth",
@@ -77,9 +79,10 @@ impl EyeLayers {
     }
 
     /// These layers together with `picture`, the headset's own of two layers.
-    pub fn target<'a>(&'a self, picture: &'a wgpu::TextureView) -> MultiviewTarget<'a> {
+    pub fn target<'a>(&'a self, picture: MultiviewColor<'a>) -> MultiviewTarget<'a> {
         MultiviewTarget {
-            color_view: picture,
+            color_view: picture.view,
+            foveation: picture.foveation,
             msaa_view: self.colour.as_ref(),
             depth_view: &self.depth,
             width: self.extent[0],

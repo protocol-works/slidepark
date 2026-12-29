@@ -234,12 +234,12 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         xr.render_multiview_frame_with_space_warp(
                             &frame,
                             XrPose::IDENTITY,
-                            &mut |device, queue, encoder, color_array, sw| {
+                            &mut |device, queue, encoder, color, sw| {
                                 screen.draw_multiview(
                                     device,
                                     queue,
                                     encoder,
-                                    color_array,
+                                    color,
                                     extent,
                                     formats,
                                     &frame.views,
@@ -259,12 +259,12 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                     } else {
                         xr.render_multiview_frame_with(
                             &frame,
-                            &mut |device, queue, encoder, color_array| {
+                            &mut |device, queue, encoder, color| {
                                 screen.draw_multiview(
                                     device,
                                     queue,
                                     encoder,
-                                    color_array,
+                                    color,
                                     extent,
                                     formats,
                                     &frame.views,
@@ -394,13 +394,13 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                             xr.render_multiview_frame_with_space_warp(
                                 &frame,
                                 delta_pose,
-                                &mut |device, queue, encoder, color_array, sw| {
+                                &mut |device, queue, encoder, color, sw| {
                                     laps.lap(0);
                                     painter.draw_multiview(
                                         device,
                                         queue,
                                         encoder,
-                                        color_array,
+                                        color,
                                         extent,
                                         viewport,
                                         mv_formats,
@@ -425,12 +425,12 @@ pub fn run(app: &AndroidApp) -> BuildResult<()> {
                         (true, false) => {
                             xr.render_multiview_frame_with(
                                 &frame,
-                                &mut |device, queue, encoder, color_array| {
+                                &mut |device, queue, encoder, color| {
                                     painter.draw_multiview(
                                         device,
                                         queue,
                                         encoder,
-                                        color_array,
+                                        color,
                                         extent,
                                         viewport,
                                         mv_formats,
