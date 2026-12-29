@@ -936,6 +936,7 @@ dependencies = [
  "raw-window-handle",
  "rune-codecs",
  "rune-core",
+ "rune-cpu-boot",
  "rune-devtools",
  "rune-edit",
  "rune-el",
@@ -996,6 +997,19 @@ dependencies = [
  "rune-win32",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "rune-cpu-boot"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=655bc81815c098acc08d41abcd5fd0a6e81ec307#655bc81815c098acc08d41abcd5fd0a6e81ec307"
+dependencies = [
+ "bytemuck",
+ "procwatch",
+ "rune-core",
+ "rune-image",
+ "rune-paint",
+ "rune-text",
 ]
 
 [[package]]
@@ -1112,6 +1126,7 @@ dependencies = [
  "raw-window-handle",
  "rune-codecs",
  "rune-core",
+ "rune-cpu-boot",
  "rune-el",
  "rune-gpu",
  "rune-image",
@@ -1141,6 +1156,7 @@ name = "rune-image"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=655bc81815c098acc08d41abcd5fd0a6e81ec307#655bc81815c098acc08d41abcd5fd0a6e81ec307"
 dependencies = [
+ "js-sys",
  "procwatch",
  "rune-codecs",
  "rune-core",
@@ -1148,6 +1164,7 @@ dependencies = [
  "rune-objc",
  "rune-vector",
  "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1415,6 +1432,7 @@ dependencies = [
  "rune-text-types",
  "rune-unicode",
  "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1430,6 +1448,7 @@ dependencies = [
  "rune-text-types",
  "rune-unicode",
  "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1438,6 +1457,7 @@ version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=655bc81815c098acc08d41abcd5fd0a6e81ec307#655bc81815c098acc08d41abcd5fd0a6e81ec307"
 dependencies = [
  "bytemuck",
+ "js-sys",
  "libc",
  "procwatch",
  "rune-core",
@@ -1451,6 +1471,8 @@ dependencies = [
  "rune-text-fonts",
  "rune-text-types",
  "rune-win32",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -1458,10 +1480,12 @@ name = "rune-text-types"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=655bc81815c098acc08d41abcd5fd0a6e81ec307#655bc81815c098acc08d41abcd5fd0a6e81ec307"
 dependencies = [
+ "js-sys",
  "rune-core",
  "rune-motion",
  "rune-objc",
  "rune-unicode",
+ "wasm-bindgen",
 ]
 
 [[package]]
