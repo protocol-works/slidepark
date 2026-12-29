@@ -3,6 +3,12 @@
 A native OpenXR app for Meta Quest 3 and 3S. It lives in its own workspace outside the main
 crate so the desktop and browser builds never pull in OpenXR or Android dependencies.
 
+**It does not build at the moment.** slidepark's Relic draws with Rune's own graphics layer
+(`rune-gpu`), but its OpenXR bridge `relic-xr` is still written for wgpu 30, so the compiler stops
+in `relic-xr`. The last Relic it fits is `2f2bb9fa`, slidepark's pin before the move. What follows
+holds again once `relic-xr` has made the same move; `env.sh` and `patches/` then have to change
+with it, as they patch wgpu's Vulkan code.
+
 ```bash
 RELIC_DIR=../relic quest/run.sh zone=observatory   # build, install, start, follow the log
 RELIC_DIR=../relic quest/run.sh --build-only       # build out/quest/slidepark.apk
