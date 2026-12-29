@@ -329,19 +329,25 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         2.6,
         9.0,
     ));
-    // Gentle bounce across the right-side stalls so the velvet seats read without losing the
-    // auditorium's moody shadow contrast.
+    // Warm bounce across the stalls so the velvet seats and carpet read clearly without losing
+    // the auditorium's moody golden-hour contrast.
     set.baked.points.push(PointLight::new(
-        Vec3::new(3.5, 1.5, -1.2),
-        0xd4c8bc,
-        0.75,
-        8.5,
+        Vec3::new(3.5, 1.6, -1.2),
+        0xe4c6a4,
+        1.35,
+        9.5,
     ));
     set.baked.points.push(PointLight::new(
-        Vec3::new(3.6, 2.1, 4.4),
-        0xd8b898,
-        0.65,
-        8.5,
+        Vec3::new(3.6, 2.2, 4.4),
+        0xe2bc92,
+        1.25,
+        9.5,
+    ));
+    set.baked.points.push(PointLight::new(
+        Vec3::new(-3.4, 1.5, -1.6),
+        0xdcb894,
+        0.85,
+        7.5,
     ));
 
     let (rust, brass) = (set.mats.rust, set.mats.brass);

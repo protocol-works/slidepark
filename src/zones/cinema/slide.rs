@@ -179,42 +179,84 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         set.probe_lit.push(node);
     }
     let mut bricks = Kit::new();
-    for k in 0..46 {
-        let a = hash(k, 41) * TAU;
-        let r = 1.2 + 0.55 * hash(k, 42);
-        let size = Vec3::new(0.12 + 0.1 * hash(k, 43), 0.07, 0.2 + 0.05 * hash(k, 44));
+    // Jagged exposed masonry courses embedded tightly around the breach rim (no floating bricks).
+    for k in 0..32 {
+        let a = (k as f32 + shash(k, 41) * 0.28) / 32.0 * TAU;
+        let r = 1.08 + 0.26 * hash(k, 42);
+        let size = Vec3::new(0.14 + 0.06 * hash(k, 43), 0.072, 0.21 + 0.05 * hash(k, 44));
         bricks.cuboid_rot(
-            centre + Vec3::new(-0.02 - 0.1 * hash(k, 45), a.sin() * r, a.cos() * r * 1.15),
+            centre + Vec3::new(-0.01 - 0.035 * hash(k, 45), a.sin() * r, a.cos() * r * 1.12),
             size,
             Quat::from_euler(
                 relic::glam::EulerRot::XYZ,
-                a + shash(k, 46) * 0.5,
-                shash(k, 47) * 0.4,
-                shash(k, 48) * 0.3,
+                shash(k, 46) * 0.14,
+                shash(k, 47) * 0.18,
+                shash(k, 48) * 0.1,
+            ),
+        );
+    }
+    // Knocked-out bricks resting on the floor rubble below the breach.
+    for k in 0..18 {
+        let x = 5.65 + hash(k, 51) * 1.15;
+        let z = -5.5 + hash(k, 52) * 2.1;
+        bricks.cuboid_rot(
+            Vec3::new(x, floor_y(z) + 0.04 + hash(k, 53) * 0.1, z),
+            Vec3::new(0.215, 0.068, 0.105),
+            Quat::from_euler(
+                relic::glam::EulerRot::YXZ,
+                hash(k, 54) * TAU,
+                shash(k, 55) * 0.28,
+                shash(k, 56) * 0.28,
             ),
         );
     }
     bricks.add(&mut set.scene, set.mats.brick, "breach-bricks");
 
-    // The crash mat the slide ends on, two thick and knocked askew.
+    // The crash mat the slide ends on: two thick stitched-vinyl gym pads stacked slightly askew,
+    // with vertical side walls so the upper mat seats solidly without hovering corners.
     let mut mat = Kit::new();
     let pad = |seed: u32| {
-        sheet(28, 20, move |u, v| {
-            let (a, b) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
-            // A stuffed vinyl pad: soft pillowed edges, gentle quilting, and a landing hollow.
-            let edge = ((1.0 - a * a).max(0.0) * (1.0 - b * b).max(0.0)).powf(0.38);
+        const H: f32 = 0.155;
+        let (hx, hz) = (1.22_f32, 0.88_f32);
+        let top_h = move |a: f32, b: f32| {
+            let rim = ((1.0 - a * a).max(0.0) * (1.0 - b * b).max(0.0)).powf(0.18);
             let quilt = ((a * 7.8).cos() * (b * 5.2).cos()).abs().powf(0.45);
-            let hollow = 0.045 * (-((a * 1.4).powi(2) + (b * 1.4).powi(2))).exp();
-            let slump = 0.022 * ((a * 2.3 + seed as f32).sin() + (b * 3.1).cos());
-            (
-                Vec3::new(
-                    a * 1.25,
-                    edge * (0.165 + 0.025 * quilt + slump - hollow),
-                    -b * 0.9,
-                ),
-                [u * 2.5, v * 1.8],
-            )
-        })
+            let hollow = 0.032 * (-((a * 1.4).powi(2) + (b * 1.4).powi(2))).exp();
+            let slump = 0.012 * ((a * 2.3 + seed as f32).sin() + (b * 3.1).cos());
+            H * (0.72 + 0.28 * rim) + (0.016 * quilt + slump - hollow) * rim
+        };
+        let mut p = Kit::new();
+        p.append(
+            &sheet(24, 18, move |u, v| {
+                let (a, b) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
+                (Vec3::new(a * hx, top_h(a, b), -b * hz), [u * 2.4, v * 1.75])
+            }),
+            Mat4::IDENTITY,
+            false,
+        );
+        // Perimeter stitched side walls down to y = 0.
+        p.append(
+            &sheet(48, 2, move |u, v| {
+                let s = u * 4.0;
+                let (a, b) = if s < 1.0 {
+                    (-1.0 + 2.0 * s, -1.0)
+                } else if s < 2.0 {
+                    (1.0, -1.0 + 2.0 * (s - 1.0))
+                } else if s < 3.0 {
+                    (1.0 - 2.0 * (s - 2.0), 1.0)
+                } else {
+                    (-1.0, 1.0 - 2.0 * (s - 3.0))
+                };
+                let bulge = 1.0 + 0.025 * (v * std::f32::consts::PI).sin();
+                (
+                    Vec3::new(a * hx * bulge, v * top_h(a, b), -b * hz * bulge),
+                    [s * 2.0, v * 0.3],
+                )
+            }),
+            Mat4::IDENTITY,
+            false,
+        );
+        p.into_meshes().remove(0)
     };
     mat.append(
         &pad(1),
@@ -224,8 +266,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     mat.append(
         &pad(2),
         Mat4::from_rotation_translation(
-            Quat::from_rotation_y(0.62) * Quat::from_rotation_z(0.03),
-            Vec3::new(2.2, STAGE_Y + 0.17, -8.5),
+            Quat::from_rotation_y(0.6),
+            Vec3::new(2.18, STAGE_Y + 0.145, -8.5),
         ),
         false,
     );

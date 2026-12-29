@@ -138,26 +138,30 @@ fn rubble(set: &mut Set) {
         "plaster-chunks",
     );
 
-    // Laths and a length of joist that came down with the ceiling.
+    // Laths and a length of joist that came down with the ceiling, seated on the rubble mound.
     let mut timber = Kit::new();
     for k in 0..16 {
-        let (x, z) = (FALL.x + shash(k, 20) * 1.9, FALL.y + shash(k, 21) * 1.7);
-        let len = 0.6 + hash(k, 22) * 1.1;
+        let (x, z) = (FALL.x + shash(k, 20) * 1.45, FALL.y + shash(k, 21) * 1.25);
+        let len = 0.55 + hash(k, 22) * 0.9;
+        let rx = (x - FALL.x) / 1.7;
+        let rz = (z - FALL.y) / 1.5;
+        let r2 = (rx * rx + rz * rz).min(1.0);
+        let mound_y = 0.38 * (1.0 - r2).powf(0.8);
         timber.cuboid_rot(
-            Vec3::new(x, floor_y(z) + 0.35 + hash(k, 23) * 0.5, z),
+            Vec3::new(x, floor_y(z) + mound_y + 0.03, z),
             Vec3::new(len, 0.012, 0.04),
             Quat::from_euler(
                 relic::glam::EulerRot::YXZ,
                 hash(k, 24) * TAU,
-                shash(k, 25) * 0.3,
-                shash(k, 26) * 0.5,
+                shash(k, 25) * 0.16,
+                shash(k, 26) * 0.18,
             ),
         );
     }
     timber.cuboid_rot(
-        Vec3::new(FALL.x + 0.4, floor_y(0.2) + 0.78, 0.2),
-        Vec3::new(2.3, 0.2, 0.075),
-        Quat::from_rotation_y(0.5) * Quat::from_rotation_z(0.24),
+        Vec3::new(FALL.x + 0.35, floor_y(0.2) + 0.34, 0.2),
+        Vec3::new(2.1, 0.18, 0.075),
+        Quat::from_rotation_y(0.5) * Quat::from_rotation_z(0.14),
     );
     timber.add(
         &mut set.scene,
@@ -194,14 +198,15 @@ fn patch(
 }
 
 fn decals(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
-    let cutout = |map: TextureId, cutoff: f32| {
-        StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 0.95)
+    let cutout = |map: TextureId, hex: u32, cutoff: f32| {
+        StandardMaterial::from_hex(hex)
+            .with_roughness(0.96)
             .with_rim(0.0)
             .with_albedo_map(map)
             .with_alpha_cutoff(cutoff)
             .with_alpha_to_coverage(true)
     };
-    // Rot: bare floor showing through the carpet.
+    // Rot: bare concrete floor showing through the threadbare carpet.
     let rot_map = ctx.texture(&mut set.scene, "rot_albedo.png", TexKind::Color)?;
     let mut rot = Kit::new();
     let stalls = |z: f32| floor_y(z);
@@ -230,7 +235,7 @@ fn decals(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             &stalls,
         );
     }
-    for node in rot.add(&mut set.scene, cutout(rot_map, 0.5), "carpet-rot") {
+    for node in rot.add(&mut set.scene, cutout(rot_map, 0x6c665e, 0.62), "carpet-rot") {
         // A few millimetres over the carpet: the bake would leave a black patch under it, which is
         // there for good in the years that have no rot.
         if let Some(mut rot) = set.scene.node_mut_by_id(node) {

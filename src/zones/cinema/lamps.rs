@@ -174,9 +174,9 @@ pub(super) fn aisle_lights(set: &mut Set) {
     for x in [-2.4_f32, 0.0, 2.2] {
         set.baked.points.push(PointLight::new(
             Vec3::new(x, y + 0.1, Z_PROS + 0.55),
-            0xffb46a,
-            0.3,
-            4.5,
+            0xffbc72,
+            0.68,
+            5.0,
         ));
     }
 

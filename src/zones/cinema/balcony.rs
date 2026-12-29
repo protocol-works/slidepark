@@ -39,6 +39,19 @@ pub(super) fn build(set: &mut Set) {
     ] {
         plaster.span(c(-half, y0, zf - proj), c(half, y1, zf));
     }
+    // Art Deco gilded ribs on the central balcony plaque and slender brass rail stanchions.
+    for dx in [-0.28_f32, -0.14, 0.0, 0.14, 0.28] {
+        let h = 0.22 - dx.abs() * 0.35;
+        gilt.span(
+            c(dx - 0.025, 4.75 - h, zf - 0.235),
+            c(dx + 0.025, 4.75 + h, zf - 0.195),
+        );
+    }
+    gilt.span(c(-HW, 5.44, zf - 0.03), c(HW, 5.48, zf + 0.01));
+    for i in 0..9 {
+        let x = -HW + 0.875 + i as f32 * 1.53;
+        gilt.span(c(x - 0.018, 5.38, zf - 0.025), c(x + 0.018, 5.46, zf + 0.005));
+    }
     // Beams under the soffit and the stepped balcony floor.
     for x in [-4.67_f32, -2.33, 0.0, 2.33, 4.67] {
         plaster.span(

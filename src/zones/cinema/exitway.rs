@@ -160,14 +160,16 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             open_rot,
         );
     }
-    // Fallen leaf leaning against the wall on the `z0` side.
-    let fallen_rot = Quat::from_rotation_z(-0.26) * Quat::from_rotation_y(-0.08);
-    let fallen_center = c(-HW + 0.32, 0.98, z0 - 0.72);
-    wood.cuboid_rot(fallen_center, leaf, fallen_rot);
+    // Fallen leaf leaning cleanly against the front of the stage apron (`Z_APRON = -6.2`),
+    // resting on the stalls floor with its back supported by the apron lip (no stage clipping).
+    let fallen_leaf = Vec3::new(0.92, 2.08, 0.05);
+    let fallen_rot = Quat::from_rotation_y(0.1) * Quat::from_rotation_x(-0.26);
+    let fallen_center = c(-5.95, 1.025, super::Z_APRON + 0.11);
+    wood.cuboid_rot(fallen_center, fallen_leaf, fallen_rot);
     for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
         wood.cuboid_rot(
-            fallen_center + fallen_rot * Vec3::new(0.03, py - 0.98, 0.0),
-            Vec3::new(0.024, ph, 0.62),
+            fallen_center + fallen_rot * Vec3::new(0.0, py - 1.04, 0.03),
+            Vec3::new(0.62, ph, 0.024),
             fallen_rot,
         );
     }
@@ -213,8 +215,8 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     }
     set.probe_lit.extend(nodes);
     set.colliders.push(Collider::aabb(
-        c(-HW, 0.0, z0 - 1.25),
-        c(-HW + 0.6, 1.9, z0 - 0.2),
+        c(-6.5, 0.0, super::Z_APRON),
+        c(-5.4, 2.0, super::Z_APRON + 0.45),
     ));
 
     // The coral slide: its lip just inside the doorway, then away through the lobby wall and

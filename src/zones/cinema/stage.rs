@@ -189,6 +189,25 @@ fn stage_floor(set: &mut Set) {
         }
     }
     wood.add(&mut set.scene, set.mats.wood, "stage-front");
+    // Low rusted sheet-metal Art Deco footlight hoods along the apron edge, clear of the bottles.
+    let mut hoods = Kit::new();
+    for x in [-3.0_f32, -2.2, -1.5, 1.1, 1.9, 2.7] {
+        hoods.span(
+            c(x - 0.21, STAGE_Y + 0.008, Z_APRON - 0.06),
+            c(x + 0.21, STAGE_Y + 0.055, Z_APRON + 0.025),
+        );
+        hoods.cuboid_rot(
+            c(x, STAGE_Y + 0.066, Z_APRON - 0.015),
+            Vec3::new(0.43, 0.014, 0.11),
+            Quat::from_rotation_x(-0.32),
+        );
+    }
+    let nodes = hoods.add(
+        &mut set.scene,
+        set.mats.rust.with_color_hex(0x887c6e),
+        "stage-footlights",
+    );
+    set.probe_lit.extend(nodes);
 
     // Brick stage house.
     let mut brick = Kit::new();
@@ -501,14 +520,14 @@ fn curtains(set: &mut Set) {
         )
     });
     cloth.append(&pelmet, Mat4::IDENTITY, false);
-    // The heap of fallen velvet on the boards.
+    // The heap of fallen velvet on the boards, tucked cleanly beside/under the slide mouth.
     let heap = sheet(28, 20, |u, v| {
         let (a, b) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
         let r = (a * a + b * b).sqrt().min(1.0);
         let lump = 0.5 + 0.5 * ((a * 7.0).sin() * (b * 5.0 + 1.0).cos());
-        let y = STAGE_Y + 0.01 + (1.0 - r * r) * (0.16 + 0.24 * lump);
+        let y = STAGE_Y + 0.01 + (1.0 - r * r) * (0.12 + 0.16 * lump);
         (
-            Vec3::new(3.25 + a * 1.25, y, Z_CURTAIN + 0.35 - b * 0.75),
+            Vec3::new(3.75 + a * 1.05, y, Z_CURTAIN + 0.18 - b * 0.65),
             [a * 1.6, b * 1.1],
         )
     });

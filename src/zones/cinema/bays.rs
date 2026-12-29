@@ -75,7 +75,7 @@ pub(super) fn finish(set: &mut Set, ctx: &mut BuildCtx<'_>, panels: Vec<Bay>) ->
             }
             2 | 5 => paper
                 .with_uv_offset(shift.0, shift.1)
-                .with_color_hex(if k == 2 { 0xc8c8c8 } else { 0xa8b0a0 }),
+                .with_color_hex(if k == 2 { 0x9c9684 } else { 0x868e80 }),
             0 => set.mats.concrete.with_color_hex(0xd8d0c0),
             _ => set
                 .mats
