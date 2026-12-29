@@ -15,6 +15,9 @@ const DEEP: usize = 11;
 pub const REACH: f32 = (DEEP as f32 + 1.0) * NEXT;
 /// In how many of them somebody is to be seen, the nearest first.
 const PEOPLED: usize = 18;
+/// How much further off its wall the picture in small stones hangs with every room, in metres. Nobody
+/// sees that from here, but so far off its own depth and that of the tiles are nearly the same, and it would flicker.
+const OFF: f32 = 0.02;
 
 /// Every room but this one, as seen from it.
 pub struct Rooms {
@@ -81,10 +84,14 @@ impl Rooms {
                 (&open, &self.ends[1][..reach]),
                 (&twin.geometry, &over[..]),
             ] {
-                for there in rooms {
+                for (k, there) in rooms.iter().enumerate() {
                     let mut again = twin.clone();
                     again.geometry = shape.clone();
-                    let (_, turn, at) = there.to_scale_rotation_translation();
+                    let (_, turn, mut at) = there.to_scale_rotation_translation();
+                    if *of == Of::Frieze {
+                        // Every side has it on the same end of the room.
+                        at.z += OFF * (k + 1) as f32;
+                    }
                     again.transform = Transform::from_translation(at).with_rotation(turn);
                     nodes.push((scene.add_mesh_to(room, again), *of));
                 }

@@ -946,7 +946,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tube, which was a grey sheet; no strip of gold stones hangs in the trough before the mouth any more. The brass of the room
   looks like brass and not like crumpled foil, the boards of the bridge are worn where one walks, the signs have a back, and
   the pipe under the bowl has an end. The robes have no grey lid in their collars, and their slippers have soles. Noon and
-  the way out are less bleached, and the ring of a clap is round.
+  the way out are less bleached, and the ring of a clap is round. The pictures in small stones on the walls of the
+  rooms further back do not flicker any more.
 - The white door in the observatory is drawn in far fewer broken lines: its panels have a slope one can see from across the
   room, and the light under it is softer. At the last door the leaving star glares less beside the sun, and the evening light
   on the doorpost has no hard edge.
