@@ -419,7 +419,7 @@ impl Part {
 }
 
 /// How a finished [`Part`] is added to the scene.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Emit {
     /// Lit by the irradiance volume instead of a lightmap.
     pub(super) probe: bool,
@@ -463,10 +463,36 @@ pub(super) struct Stage {
     pub(super) probe_lit: Vec<NodeId>,
     /// What has grown in since the depot was shut.
     pub(super) overgrowth: Vec<NodeId>,
+    /// Static geometry merged by `(material, Emit)` to keep draw calls low.
+    batches: Vec<(StandardMaterial, Emit, Part)>,
 }
 
 impl Stage {
-    /// Adds `part` with `material`.
+    pub(super) fn new(scene: Scene) -> Self {
+        Self {
+            scene,
+            colliders: Vec::new(),
+            probe_lit: Vec::new(),
+            overgrowth: Vec::new(),
+            batches: Vec::new(),
+        }
+    }
+
+    /// Queues `part` to be merged with other static geometry sharing `material` and `how`.
+    #[expect(dead_code, reason = "available for untracked static prop batches")]
+    pub(super) fn emit_batched(&mut self, part: Part, material: StandardMaterial, how: Emit) {
+        if let Some((_, _, existing)) = self
+            .batches
+            .iter_mut()
+            .find(|(m, h, _)| *m == material && *h == how)
+        {
+            existing.extend(part);
+        } else {
+            self.batches.push((material, how, part));
+        }
+    }
+
+    /// Adds `part` immediately as its own mesh(es) and returns the created node IDs.
     pub(super) fn emit(
         &mut self,
         part: Part,
@@ -487,6 +513,14 @@ impl Stage {
             nodes.push(node);
         }
         nodes
+    }
+
+    /// Flushes all merged static batches into the scene.
+    pub(super) fn finish(&mut self) {
+        let batches = std::mem::take(&mut self.batches);
+        for (material, how, part) in batches {
+            let _ = self.emit(part, material, how);
+        }
     }
 
     /// A solid axis-aligned box between two corners.

@@ -288,14 +288,82 @@ pub(super) fn doors(stage: &mut Stage, mats: &Mats) -> (Vec<NodeId>, Vec<Collide
         let m = Mat4::from_rotation_translation(rot, hinge);
         const PLANKS: u32 = 10;
         let w = DOOR_HALF / PLANKS as f32;
+        let arch_y = |u: f32| {
+            let d = (DOOR_HALF - u).max(0.0);
+            DOOR_SPRING + (DOOR_HALF * DOOR_HALF - d * d).max(0.0).sqrt() - 0.04
+        };
+        let half_t = 0.03;
         for k in 0..PLANKS {
-            let u = (k as f32 + 0.5) * w;
-            // Height of the arch at this distance from the hinge.
-            let d = DOOR_HALF - u;
-            let top = DOOR_SPRING + (DOOR_HALF * DOOR_HALF - d * d).max(0.0).sqrt() - 0.06;
-            timber.bxm(
-                m * Mat4::from_translation(Vec3::new(u, top * 0.5 + 0.03, 0.0)),
-                Vec3::new(w - 0.012, top - 0.06, 0.06),
+            let u0 = k as f32 * w + 0.006;
+            let u1 = (k as f32 + 1.0) * w - 0.006;
+            let y_bot = 0.03;
+            let y0 = arch_y(u0);
+            let y1 = arch_y(u1);
+            let p = |u: f32, y: f32, z: f32| m.transform_point3(Vec3::new(u, y, z));
+            let uv = |u: f32, y: f32| Vec2::new(u + k as f32 * 0.37, y);
+            // Front and back faces with smooth curved-arch tops.
+            timber.quad_facing(
+                [
+                    p(u0, y_bot, half_t),
+                    p(u1, y_bot, half_t),
+                    p(u1, y1, half_t),
+                    p(u0, y0, half_t),
+                ],
+                [uv(u0, y_bot), uv(u1, y_bot), uv(u1, y1), uv(u0, y0)],
+                m.transform_vector3(Vec3::Z),
+            );
+            timber.quad_facing(
+                [
+                    p(u1, y_bot, -half_t),
+                    p(u0, y_bot, -half_t),
+                    p(u0, y0, -half_t),
+                    p(u1, y1, -half_t),
+                ],
+                [uv(u1, y_bot), uv(u0, y_bot), uv(u0, y0), uv(u1, y1)],
+                m.transform_vector3(Vec3::NEG_Z),
+            );
+            // Plank edges (left, right, top, bottom) so gaps between planks read solidly.
+            timber.quad_facing(
+                [
+                    p(u0, y_bot, -half_t),
+                    p(u0, y_bot, half_t),
+                    p(u0, y0, half_t),
+                    p(u0, y0, -half_t),
+                ],
+                [uv(0.0, y_bot), uv(0.06, y_bot), uv(0.06, y0), uv(0.0, y0)],
+                m.transform_vector3(Vec3::NEG_X),
+            );
+            timber.quad_facing(
+                [
+                    p(u1, y_bot, half_t),
+                    p(u1, y_bot, -half_t),
+                    p(u1, y1, -half_t),
+                    p(u1, y1, half_t),
+                ],
+                [uv(0.0, y_bot), uv(0.06, y_bot), uv(0.06, y1), uv(0.0, y1)],
+                m.transform_vector3(Vec3::X),
+            );
+            timber.quad_facing(
+                [
+                    p(u0, y0, half_t),
+                    p(u1, y1, half_t),
+                    p(u1, y1, -half_t),
+                    p(u0, y0, -half_t),
+                ],
+                [uv(u0, 0.0), uv(u1, 0.0), uv(u1, 0.06), uv(u0, 0.06)],
+                m.transform_vector3(Vec3::Y),
+            );
+        }
+        // Curved timber arch rail capping the top of the leaf smoothly.
+        const ARCH_SEGS: u32 = 12;
+        for s in 0..ARCH_SEGS {
+            let u0 = DOOR_HALF * s as f32 / ARCH_SEGS as f32;
+            let u1 = DOOR_HALF * (s + 1) as f32 / ARCH_SEGS as f32;
+            timber.beam(
+                m.transform_point3(Vec3::new(u0, arch_y(u0) - 0.03, 0.0)),
+                m.transform_point3(Vec3::new(u1, arch_y(u1) - 0.03, 0.0)),
+                0.085,
+                0.09,
             );
         }
         // Ledges and braces on the inside face.

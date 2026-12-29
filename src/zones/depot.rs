@@ -358,14 +358,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x1a1512);
     let groups = late::Groups::new(&mut scene);
     let sun = sun_dir();
-    // The evening sky seen through every opening; paired with restrained studio fill (0.38)
-    // so shadows stay warm without crushing the probe-lit wrecked tram or enamel signs.
+    // The evening sky seen through every opening; balanced studio fill keeps shadows rich
+    // without crushing the probe-lit wrecked tram, workbench tools, or enamel signs.
     scene.set_environment(Some(
         EnvironmentConfig::new(EnvironmentMap::sunset_sky(512, 256, sun))
-            .with_intensity(0.16)
-            .with_background_intensity(0.42),
+            .with_intensity(0.24)
+            .with_background_intensity(0.46),
     ));
-    scene.set_studio_fill_intensity(0.38);
+    scene.set_studio_fill_intensity(0.46);
     // Sky light through the skylights, windows and doors: baked, then switched off.
     scene.hemisphere_light = Some(HemisphereLight::new(0x9fb4d8, 0x6a5a48, 1.5));
     // The sun stays live for its shadows, highlights and shafts.
@@ -377,12 +377,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     scene.fog = Some(Fog::new(0xb89670, 10.0, 150.0));
 
     let mats = Mats::load(ctx, &mut scene)?;
-    let mut stage = Stage {
-        scene,
-        colliders: Vec::new(),
-        probe_lit: Vec::new(),
-        overgrowth: Vec::new(),
-    };
+    let mut stage = Stage::new(scene);
     let [floor, rails] = floor::build(&mut stage, &mats);
     let openings = shell::walls(&mut stage, &mats);
     let [panes, bars] = glazing::windows(&mut stage, &mats, &openings);
@@ -429,12 +424,14 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let [valley, scrub, yard] = yard::build(&mut stage, &mats);
     let land = [&valley, &scrub, &yard].map(|part| part.clone()).concat();
     pale.extend(scrub);
+    stage.finish();
 
     let Stage {
         scene,
         colliders,
         probe_lit,
         overgrowth,
+        ..
     } = stage;
 
     // Arrival: beside the trough, looking down the shed at the doors.
@@ -564,21 +561,28 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.baked.points.push(PointLight::new(
         props::DESK_LAMP - Vec3::Y * 0.16,
         0xffa24a,
-        6.0,
-        8.0,
+        9.0,
+        9.0,
+    ));
+    // Gentle warm bounce inside the foreman's office so timber panelling stays legible.
+    zone.baked.points.push(PointLight::new(
+        Vec3::new(5.2, 2.25, 15.6),
+        0xffb46a,
+        2.6,
+        5.5,
     ));
 
     zone.post = look::with_wet_reflections(
         look::base()
-            .with_exposure(1.32)
+            .with_exposure(1.34)
             .with_light_shafts(
                 LightShaftConfig::new()
-                    .with_intensity(0.44)
+                    .with_intensity(0.38)
                     .with_density(0.02)
                     .with_max_distance(26.0)
                     .with_steps(24)
                     .with_temporal(true)
-                    .with_anisotropy(0.3)
+                    .with_anisotropy(0.38)
                     .with_sky_mask(true)
                     .with_bounds([-HALF_W, -0.5, -HALF_L], [HALF_W, RIDGE, HALF_L]),
             )

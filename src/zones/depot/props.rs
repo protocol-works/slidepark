@@ -97,8 +97,16 @@ pub(super) fn arrival(stage: &mut Stage, mats: &Mats) {
     );
     // Two rusted lattice trestles carry the tube.
     for i in [11_usize, 21] {
-        let top = path[i] - Vec3::Y * (TUBE_R + 0.06);
-        let z = top.z;
+        let t_dir = tangent(i);
+        // `t_dir` runs toward -Z/-Y, so `X × t_dir` points upward (+Y) perpendicular to the tube.
+        let up = Vec3::X.cross(t_dir).normalize();
+        // Keep the flat horizontal cap strictly below the sloping underside of the tube.
+        let min_bot = (i.saturating_sub(2)..=(i + 2).min(last))
+            .map(|k| path[k].y - TUBE_R)
+            .fold(f32::INFINITY, f32::min);
+        let cap_y = (min_bot - 0.2).max(0.5);
+        let z = path[i].z;
+        let top = Vec3::new(TUBE_X, cap_y, z);
         let legs = [
             Vec3::new(TUBE_X - 0.95, 0.0, z - 0.4),
             Vec3::new(TUBE_X + 0.95, 0.0, z - 0.4),
@@ -107,14 +115,22 @@ pub(super) fn arrival(stage: &mut Stage, mats: &Mats) {
         ];
         let heads: Vec<Vec3> = legs
             .iter()
-            .map(|l| Vec3::new(TUBE_X + (l.x - TUBE_X) * 0.55, top.y, l.z))
+            .map(|l| Vec3::new(TUBE_X + (l.x - TUBE_X) * 0.55, cap_y, l.z))
             .collect();
         for (foot, head) in legs.iter().zip(&heads) {
             rust.beam(*foot, *head, 0.07, 0.07);
-            rust.bx(*foot + Vec3::Y * 0.02, Vec3::new(0.26, 0.04, 0.26));
+            rust.bx(*foot + Vec3::Y * 0.02, Vec3::new(0.28, 0.04, 0.28));
+            // Gusset bracket at each foot.
+            let inward = (Vec3::new(TUBE_X, 0.0, z) - *foot).normalize_or(Vec3::X);
+            rust.beam(
+                *foot + inward * 0.1 + Vec3::Y * 0.04,
+                foot.lerp(*head, 0.12),
+                0.03,
+                0.03,
+            );
         }
         // Lacing on all four faces.
-        let levels = (top.y / 0.75) as u32;
+        let levels = (cap_y / 0.75).max(1.0) as u32;
         for (a, b) in [(0, 1), (2, 3), (0, 2), (1, 3)] {
             for k in 0..levels {
                 let (t0, t1) = (k as f32 / levels as f32, (k + 1) as f32 / levels as f32);
@@ -125,25 +141,30 @@ pub(super) fn arrival(stage: &mut Stage, mats: &Mats) {
             }
         }
         rust.bx(top + Vec3::Y * 0.02, Vec3::new(1.3, 0.08, 0.9));
-        // The saddle that cradles the tube.
-        for dz in [-0.3_f32, 0.3] {
+        // Saddle arcs aligned perpendicular to the tube tangent so they cradle the underside
+        // cleanly without piercing the translucent coral walls.
+        for ds in [-0.26_f32, 0.26] {
+            let c = path[i] + t_dir * ds;
+            let cradle = |a: f32| c + (Vec3::X * a.cos() + up * a.sin()) * (TUBE_R + 0.055);
             for k in 0..6 {
-                let (a0, a1) = (
-                    PI * (1.15 + 0.117 * k as f32),
-                    PI * (1.15 + 0.117 * (k + 1) as f32),
+                let a0 = PI * (1.16 + 0.113 * k as f32);
+                let a1 = PI * (1.16 + 0.113 * (k + 1) as f32);
+                rust.beam(cradle(a0), cradle(a1), 0.055, 0.05);
+            }
+            // Vertical support struts from the cradle underside down to the trestle cap.
+            for a in [PI * 1.24, PI * 1.5, PI * 1.76] {
+                let pt = cradle(a);
+                let base = Vec3::new(
+                    pt.x.clamp(TUBE_X - 0.56, TUBE_X + 0.56),
+                    cap_y + 0.04,
+                    pt.z.clamp(z - 0.38, z + 0.38),
                 );
-                let c = path[i] + Vec3::Z * dz;
-                rust.beam(
-                    c + Vec3::new(a0.cos(), a0.sin(), 0.0) * (TUBE_R + 0.05),
-                    c + Vec3::new(a1.cos(), a1.sin(), 0.0) * (TUBE_R + 0.05),
-                    0.06,
-                    0.05,
-                );
+                rust.beam(base, pt, 0.045, 0.045);
             }
         }
         stage.solid(
             Vec3::new(TUBE_X - 1.0, 0.0, z - 0.45),
-            Vec3::new(TUBE_X + 1.0, top.y, z + 0.45),
+            Vec3::new(TUBE_X + 1.0, cap_y, z + 0.45),
         );
     }
 
@@ -245,8 +266,8 @@ pub(super) fn arrival(stage: &mut Stage, mats: &Mats) {
     stage.emit(dark, mats.black, Emit::GHOST.no_mirror());
 }
 
-/// The office footprint: `(min x, min z)`; it fills the corner out to the walls.
-pub(super) const OFFICE: (f32, f32) = (3.9, 13.3);
+/// The office footprint: `(min x, min z)`; it fills the corner out to the walls, clear of bay 6's window.
+pub(super) const OFFICE: (f32, f32) = (3.9, 13.85);
 /// The office doorway in its front wall, as an x range.
 pub(super) const OFFICE_DOOR: (f32, f32) = (4.25, 5.2);
 /// Where the desk lamp glows.
@@ -380,6 +401,10 @@ pub(super) fn office(stage: &mut Stage, mats: &Mats) {
         );
     }
     brass.ball(door.transform_point3(Vec3::new(0.8, 1.02, 0.05)), 0.03, 8);
+    brass.bxm(
+        door * Mat4::from_translation(Vec3::new(0.8, 1.02, 0.024)),
+        Vec3::new(0.05, 0.14, 0.008),
+    );
     // Ceiling of boards on joists, with a few forgotten crates on top.
     boards.bx(
         Vec3::new((ox + ex) * 0.5, TOP + 0.02, (oz + ez) * 0.5),
@@ -406,8 +431,8 @@ pub(super) fn office(stage: &mut Stage, mats: &Mats) {
     }
     // Plastered back walls up to the ceiling, over the brick.
     plaster.bx(
-        Vec3::new(ex - 0.02, TOP * 0.5, (oz + ez) * 0.5 + 0.2),
-        Vec3::new(0.04, TOP, ez - oz - 0.5),
+        Vec3::new(ex - 0.02, TOP * 0.5, (oz + ez) * 0.5),
+        Vec3::new(0.04, TOP, ez - oz - 0.08),
     );
     plaster.bx(
         Vec3::new((ox + ex) * 0.5, TOP * 0.5, ez - 0.02),
@@ -464,17 +489,17 @@ pub(super) fn office(stage: &mut Stage, mats: &Mats) {
             Quat::from_rotation_y(-0.2),
         );
     }
-    // Banker's lamp: brass stem, enamel shade, a bulb that still burns.
+    // Banker's lamp: brass stem, enamel shade, a bulb that still burns (base flush on desk y=0.785).
     brass.tube(
-        DESK_LAMP - Vec3::Y * 0.5,
-        DESK_LAMP - Vec3::Y * 0.48,
+        DESK_LAMP - Vec3::Y * 0.515,
+        DESK_LAMP - Vec3::Y * 0.49,
         0.09,
         0.08,
         12,
         true,
     );
     brass.rod(
-        DESK_LAMP - Vec3::Y * 0.5,
+        DESK_LAMP - Vec3::Y * 0.49,
         DESK_LAMP - Vec3::Y * 0.08,
         0.012,
         6,
@@ -522,10 +547,19 @@ pub(super) fn office(stage: &mut Stage, mats: &Mats) {
             stove + Vec3::Y * 0.82,
             stove + Vec3::Y * 2.2,
             stove + Vec3::new(0.0, 2.5, 0.3),
-            stove + Vec3::new(0.0, 7.4, 0.3),
+            stove + Vec3::new(0.0, 9.25, 0.3),
         ],
         0.07,
         10,
+    );
+    // Cast-iron ceiling thimble where the flue passes through the office roof.
+    iron.tube(
+        stove + Vec3::new(0.0, TOP - 0.04, 0.3),
+        stove + Vec3::new(0.0, TOP + 0.08, 0.3),
+        0.115,
+        0.115,
+        14,
+        true,
     );
     for k in 0..3 {
         let y = 1.3 + k as f32 * 0.38;
