@@ -311,7 +311,8 @@ impl Frames {
     /// Adds everything collected to `scene`.
     pub(super) fn finish(self, scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         let rust = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.55);
-        let footing = ctx.material(scene, "concrete", 2.0)?;
+        let mut footing = ctx.material(scene, "concrete", 2.0)?.with_roughness(0.95);
+        footing.color = [0.54, 0.56, 0.50];
         let boards = ctx.material(scene, "wood_planks", 1.6)?;
         add_batch(scene, self.steel, rust, "slide-steel", true);
         add_batch(scene, self.fine, rust, "slide-bracing", false);

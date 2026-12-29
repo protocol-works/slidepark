@@ -9,8 +9,10 @@ Every file here was generated for this project; nothing was downloaded.
 - Everything else: drawn by `tools/procedural.py` (`python3 assets/links/tools/procedural.py
   assets/links [names]`).
 - `hill_sky.jpg`: golden-hour panoramic sky dome upgraded for this project with an image model
-  (Nano Banana) over the original `tools/hill_sky.py` layout, resized to 2048x512 and blended for
-  seamless 360-degree horizontal wrapping.
+  (Nano Banana) over the original `tools/hill_sky.py` layout, resized to 2048x512 and C1 cosine-
+  feathered across the 360-degree horizontal wrap boundary for an invisible seam.
+- `tube_rim_albedo.png`: moss and weathered olive-rust seepage rim overlay derived from
+  `tools/tube_textures.py` with pale streaks toned down to organic water-seepage stains.
 - `tram_*`: the tram car's timber, paint, brass, leather, glass and its enamel adverts (all the
   brands are invented), drawn by `tools/tram_textures.py`
   (`python3 assets/links/tools/tram_textures.py assets/links [names]`).

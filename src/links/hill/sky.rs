@@ -58,7 +58,7 @@ pub(in super::super) const GOLDEN: Hour = Hour {
     sun_intensity: 6.4,
     sky_gain: [1.3, 1.3, 1.3],
     haze: 0x8696b2,
-    fog: (55.0, 1350.0),
+    fog: (48.0, 1120.0),
     hemisphere: (0x7f9be0, 0x6c5a3c, 0.5),
     environment: 0.45,
     ground: 1.0,

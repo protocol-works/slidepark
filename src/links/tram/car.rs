@@ -372,7 +372,8 @@ pub(super) fn add_car(
         (b.iron, tinted(iron, 0x4a4642, 1.0), "tram-iron", true),
         (
             b.livery,
-            ctx.material(scene, "tram_livery", BAY)?,
+            tinted(ctx.material(scene, "tram_livery", BAY)?, 0xc88a82, 1.0)
+                .with_roughness(0.58),
             "tram-livery",
             true,
         ),
