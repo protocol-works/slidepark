@@ -390,35 +390,41 @@ fn strut(a: Vec3, b: Vec3) -> MeshData {
     parts.mesh()
 }
 
-/// The mouth of the slide: a flared collar of coral gelcoat, and the bore behind it.
-fn mouth(works: &mut Works<'_>) {
-    let m = works.m;
-    let along = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+/// The flared collar round the mouth.
+fn collar() -> Parts {
     let mut collar = Parts::new();
     collar.turned(
+        // From the outside over the lip to the inside: the other way round one looks into its hollow.
         &[
-            (BORE + 0.02, -0.5),
-            (BORE + 0.05, -0.04),
-            (BORE + 0.16, 0.03),
-            (BORE + 0.22, 0.02),
-            (BORE + 0.23, -0.03),
+            (BORE + 0.12, -0.5),
             (BORE + 0.12, -0.10),
-            (BORE + 0.09, -0.5),
+            (BORE + 0.23, -0.03),
+            (BORE + 0.22, 0.02),
+            (BORE + 0.16, 0.03),
+            (BORE + 0.05, -0.04),
+            (BORE + 0.02, -0.3),
         ],
         56,
         MOUTH,
-        along.inverse(),
+        Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
     );
-    works.fix(collar, m.coral, "cutting-mouth");
+    collar
+}
+
+/// The mouth of the slide: its collar of coral gelcoat, and the bore behind it.
+fn mouth(works: &mut Works<'_>) {
+    let m = works.m;
+    works.fix(collar(), m.coral, "cutting-mouth");
     // Inside, as far as one can look into it, and outside all the way. The sun comes through the wall.
     let mut inner = Parts::new();
     inner.sheet(48, 48, |u, v| {
-        let (at, side, up) = bore(0.52 * v);
+        // It leaves at a slight angle, so it begins behind the collar and comes out from under its inner edge.
+        let deep = 0.2 + (0.52 * LONG - 0.2) * v;
+        let (at, side, up) = bore(deep / LONG);
         let (s, c) = (u * TAU).sin_cos();
-        // It comes out from behind the collar.
-        let r = BORE + 0.05 * (1.0 - v / 0.05).max(0.0);
+        let r = BORE + 0.10 * (1.0 - deep / 0.8).max(0.0);
         let spot = at + (side * s + up * c) * r;
-        (spot, [u * TAU * BORE, 0.52 * v * LONG])
+        (spot, [u * TAU * BORE, deep])
     });
     let mut shines = m.coral.with_double_sided(true);
     if let Some(map) = shines.albedo_map {
@@ -427,6 +433,8 @@ fn mouth(works: &mut Works<'_>) {
     works.fix(inner, shines, "cutting-bore");
     let mut outer = Parts::new();
     outer.sheet(40, 110, |u, v| {
+        // Its first edge lies within the collar.
+        let v = v.max(0.006);
         let (at, side, up) = bore(v);
         let (s, c) = (u * TAU).sin_cos();
         let joint = (v * LONG / 2.4).fract();
@@ -500,6 +508,21 @@ impl Slide {
 mod tests {
     use super::*;
     use crate::links::join::leave;
+
+    /// Whoever stands before the mouth sees the front of its lip, and not past it into the hollow behind.
+    #[test]
+    fn the_collar_is_not_inside_out() {
+        let mesh = collar().mesh();
+        let mut lip = 0;
+        for face in mesh.indices.chunks(3) {
+            let at = |k: usize| Vec3::from(mesh.vertices[usize::from(face[k])].pos);
+            if (0..3).all(|k| at(k).z > MOUTH.z + 0.015) {
+                lip += 1;
+                assert!((at(1) - at(0)).cross(at(2) - at(0)).z > 0.0);
+            }
+        }
+        assert_eq!(lip, 2 * 56);
+    }
 
     #[test]
     fn the_first_bend_of_the_ride_lies_in_the_slide() {

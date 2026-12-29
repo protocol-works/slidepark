@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The last ride: the sea does not flicker any more. No dark bars flash up in the distance while one comes down the valley,
   the ripples before the rider do not fade from one moment to the next, and the sand before the door, whose ripples went
   past too fast, comes to be seen only once one has come to rest: then the water clears.
+- The last ride: the top of the small table beside the white door does not twinkle any more while one comes nearer.
 - The rides of the fourth lap: what goes with the rider glides evenly, and does not tremble before them by a few
   centimetres.
 - The last ride has no tube at its end any more: the river spreads and turns into the still sea between the rims of its
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   late. Once the padlock is open the water comes back by itself, and the line stays at "The slide is open." No keys fly
   about but the one that is meant. Nobody gets into the awning, no dots of light lie under the cutting table, and no
   black crescents on the lawn.
+- The Cutting Room: the collar round the mouth of the slide is coral like the slide, without a black rim.
 - The Cutting Room: once the right wheel has been turned, the line says that the throw comes late until the key hangs there.
 - The Cutting Room: an amber bead on a scale over the rim of each wheel shows how far its take is from its end.
 - The Cutting Room: the wheels are named after what they wind: the dive, the gust and the throw.

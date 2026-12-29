@@ -344,6 +344,15 @@ mod tests {
         assert!((last - milky).abs() < 1e-4, "{last}");
     }
 
+    /// From the ride the top of the table is no deeper than a pixel, and what lies on it as thin as dust twinkled there.
+    #[test]
+    fn nobody_sees_the_dust_on_the_table_from_there() {
+        ride(|scene, s, _| {
+            let dust = find(scene, "table-dust")[0];
+            assert!(!scene.graph().world_visible(dust), "at {s} m");
+        });
+    }
+
     /// What lets something through is drawn in the order in which the middles of it lie. If that of the ripples ever came
     /// before that of a skin of the water, they would be under it from one picture to the next.
     #[test]

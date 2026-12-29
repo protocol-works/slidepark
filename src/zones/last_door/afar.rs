@@ -90,6 +90,7 @@ impl Afar {
             .collect();
         door.draw(scene, &still, 0.0);
         door.stand(scene, at);
+        door.stay_afar(scene);
         let sand = sea::sand(ctx, scene)?;
         let sand = scene.add(
             Mesh::new(Geometry::custom(shallows()), sand)

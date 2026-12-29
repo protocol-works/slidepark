@@ -29,6 +29,8 @@ const WARM: f32 = 1.5;
 pub(super) struct Threshold {
     whole: NodeId,
     leaf: NodeId,
+    /// The dust on the table.
+    dust: NodeId,
     goggles: NodeId,
     /// The tube of the goggles.
     screen: Option<NodeId>,
@@ -526,6 +528,7 @@ impl Threshold {
             Self {
                 whole,
                 leaf: turns,
+                dust: film,
                 goggles,
                 screen,
                 diamond,
@@ -552,6 +555,12 @@ impl Threshold {
                 light.position = at.position + at.rotation * light.position;
             }
         }
+    }
+
+    /// Leaves out what is too fine for whoever stays far away: there the top of the table is no deeper than a pixel, and
+    /// its dust would only twinkle.
+    pub fn stay_afar(&self, scene: &mut Scene) {
+        scene.set_visible(self.dust, false);
     }
 
     /// How bright its own light is, as a share of what it is there.
