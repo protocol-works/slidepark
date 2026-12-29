@@ -56,6 +56,7 @@ pub(super) use sky::{GOLDEN, Hour, add_light};
 pub(super) use terrain::{ground, track};
 
 use super::meshkit::smooth as meshkit_smooth;
+use crate::assets::TexKind;
 use crate::zone::{BuildCtx, BuildResult, blank_scene};
 
 /// Where each building stands in hill space: the centre of its floor at terrace level.
@@ -94,7 +95,7 @@ pub(super) fn hillside_scene(
             v.normal = bent.to_array();
         }
     }
-    let cover = scene.add_texture(cover::cover_map());
+    let cover = scene.add_texture(cover::cover_map(ctx.assets.max_texels(TexKind::Color)));
     scene.add(
         Mesh::new(
             Geometry::custom(cover::cover_mesh(&terrain)),

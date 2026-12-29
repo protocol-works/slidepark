@@ -405,7 +405,7 @@ build and adds the page and the assets. What differs in the browser:
 
 - **No baking.** A final bake takes minutes per building, too long for CI, so the bakes are
   committed: `--export-web web` loads the whole park at final quality (from `cache/` where it
-  can), writes each scene's bake to `web/bake/` and lists every file the load read, by the scene
+  can), writes the bake of each scene that has one to `web/bake/` and lists every file the load read, by the scene
   that first read it, in `web/files.txt`. In the browser `BakeQuality::Shipped` loads those bakes
   by name. Run it again after changing a scene, its textures or its lights.
 - **Files arrive over the network.** `Files` is the one loader: in the window it reads
@@ -438,7 +438,9 @@ build and adds the page and the assets. What differs in the browser:
   halved by 2x2 averaging until it has no more than 512 x 512 texels, or a quarter of that for
   relief and roughness maps (`assets/shrink.rs`). At full size the park's textures decode to
   about 3 GB of pixels, which a mobile browser tab cannot hold; halved they come to about
-  600 MB. The site ships one set of files, so nothing is
+  600 MB. Pictures the game draws itself keep to the same size, and colour that looks the same at
+  half of it is halved once more. On every device a picture that several scenes have is held once
+  (`world/textures.rs`). The site ships one set of files, so nothing is
   downloaded twice, and the shipped bakes still apply. `--mobile` loads textures the same way in
   the window, to see what a phone sees.
 - **The mouse** is captured with Rune's declarative pointer lock (`Capture::Element`): a click

@@ -313,6 +313,7 @@ fn main() -> BuildResult<()> {
         only_zone: args.zone,
         only_link: args.link,
         max_texels,
+        plain_halved: args.mobile,
         ..LoadOptions::default()
     };
     if let RunMode::Seams(out) = &args.mode {

@@ -66,6 +66,7 @@ const KEPT: &[&str] = &[
     "greenhouse/sky.jpg",
     "hall/ceiling_albedo.jpg",
     "hall/ceiling_height.jpg",
+    "hotel/marble_height.jpg",
     "house/sack_height.jpg",
     "observatory/ashlar_normal.jpg",
     "whale/ply_height.jpg",
@@ -149,6 +150,7 @@ impl Loading {
             files: files.clone(),
             max_texels: start.textures.max_texels(TexKind::Color),
             data_max_texels: start.textures.max_texels(TexKind::Data),
+            plain_halved: start.textures == TextureSize::Phone,
             ..LoadOptions::default()
         };
         let builder = Builder::new(options, None);

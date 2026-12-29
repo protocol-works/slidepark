@@ -995,6 +995,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Picture House's fire shutter, one eave of the tram's roof, one side of the Pier's boat, the cages of
   the Cistern's lamps, its net floats, and the lamp outside its slide. A test looks for such corners
   in every room and on every ride.
+- The browser version knows the rooms, the light and the sounds of the fourth lap. On a phone the pictures the game draws
+  itself are as small as the others, and what has nothing fine in it is smaller still; a picture that several rooms have
+  is held once.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the

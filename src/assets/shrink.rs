@@ -88,6 +88,43 @@ pub fn to_budget(texture: Texture2D, max_texels: u32) -> (Texture2D, u32) {
     (small, halvings)
 }
 
+/// How far a halved picture may be from the whole one, as the root of the mean square over the levels
+/// of its bytes, for nobody to see it.
+const PLAIN: f32 = 4.0;
+
+/// `texture`, at half the size if that is as good: soot, stains and paint in one colour have nothing in
+/// them as fine as a texel.
+pub fn halved_if_plain(texture: Texture2D) -> Texture2D {
+    let (w, h) = (texture.width(), texture.height());
+    if w < 2 || h < 2 || !texture.has_pixels() || texture.mip_level_count() > 1 {
+        return texture;
+    }
+    let (small, nw, nh) = halve(texture.rgba(), w, h);
+    // Between the middles of the texels, as it is drawn.
+    let at = |x: i64, y: i64, c: usize| {
+        let (x, y) = (x.rem_euclid(i64::from(nw)), y.rem_euclid(i64::from(nh)));
+        i32::from(small[(y as usize * nw as usize + x as usize) * 4 + c])
+    };
+    let mut off = 0_u64;
+    for (k, texel) in texture.rgba().as_chunks::<4>().0.iter().enumerate() {
+        let (x, y) = (k as i64 % i64::from(w), k as i64 / i64::from(w));
+        let (dx, dy) = (x % 2 * 2 - 1, y % 2 * 2 - 1);
+        let (x, y) = (x / 2, y / 2);
+        for (c, whole) in texel.iter().enumerate() {
+            let drawn = 9 * at(x, y, c)
+                + 3 * (at(x + dx, y, c) + at(x, y + dy, c))
+                + at(x + dx, y + dy, c);
+            let error = (drawn - 16 * i32::from(*whole)).unsigned_abs();
+            off += u64::from(error * error);
+        }
+    }
+    let mean = off as f32 / (texture.rgba().len() as f32 * 256.0);
+    if mean > PLAIN * PLAIN {
+        return texture;
+    }
+    to_budget(texture, nw * nh).0
+}
+
 /// An RGBA8 image `w` x `h` at half size (odd edges drop their last row or column), each texel
 /// the rounded mean of a 2x2 block.
 fn halve(src: &[u8], w: u32, h: u32) -> (Vec<u8>, u32, u32) {
@@ -133,6 +170,16 @@ mod tests {
         let (same, halvings) = to_budget(texture.clone(), 32);
         assert_eq!(halvings, 0);
         assert_eq!(same.content_id(), texture.content_id());
+    }
+
+    #[test]
+    fn only_a_picture_without_anything_fine_is_halved_once_more() {
+        let picture = |tone: fn(u32) -> u8| {
+            let rgba: Vec<u8> = (0..32 * 32).flat_map(|k| [tone(k % 32); 4]).collect();
+            halved_if_plain(Texture2D::from_rgba8(32, 32, rgba)).width()
+        };
+        assert_eq!(picture(|x| 60 + x.abs_diff(16) as u8 * 3), 16, "a slow change");
+        assert_eq!(picture(|x| 60 + (x % 2) as u8 * 30), 32, "threads");
     }
 
     #[test]

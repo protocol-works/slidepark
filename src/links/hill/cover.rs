@@ -9,7 +9,7 @@
 //! skin. The map spends most of its pixels on the park itself: its texture coordinates are
 //! stretched there ([`map_uv`]).
 
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
 
 use relic::prelude::*;
 
@@ -22,6 +22,7 @@ const DEPOT_HALF: (f32, f32) = ((MAIN.x1 - ANNEX.x0) * 0.5, HALF_Z);
 use super::flora::woodland;
 use super::terrain::{self, BOUNDS};
 use super::{CINEMA, DEPOT, GREENHOUSE, OBSERVATORY};
+use crate::assets::shrink::to_budget;
 
 /// Side of the cover map in pixels.
 const SIZE: usize = 2048;
@@ -210,25 +211,42 @@ impl Biome {
     }
 }
 
+/// The cover map, with the most texels it was asked to have: the same for every ride, and a few seconds'
+/// work, so it is painted once.
+static MAP: Mutex<Option<(Option<u32>, Texture2D)>> = Mutex::new(None);
+
 /// Lets go of the pixels of the cover map if it is painted and `keep` keeps a copy of it.
 pub(super) fn release_textures(keep: &mut dyn FnMut(&mut Texture2D) -> bool) {
-    if let Some(Ok(mut map)) = LazyLock::get(&MAP).map(Mutex::lock) {
-        keep(&mut map);
+    if let Ok(mut map) = MAP.lock()
+        && let Some((_, map)) = map.as_mut()
+    {
+        keep(map);
     }
 }
 
-/// The cover map: sRGB colour with the strength of the cover in alpha. The photograph of
-/// forest floor is no longer sampled: under trees the ground is litter-coloured and the
-/// litter itself is scattered as cards.
-pub(super) fn cover_map() -> Texture2D {
-    match MAP.lock() {
-        Ok(map) => map.clone(),
-        Err(poisoned) => poisoned.into_inner().clone(),
+/// The cover map, of no more than `max_texels`: sRGB colour with the strength of the cover in alpha.
+/// The photograph of forest floor is no longer sampled: under trees the ground is litter-coloured and
+/// the litter itself is scattered as cards.
+pub(super) fn cover_map(max_texels: Option<u32>) -> Texture2D {
+    let mut held = match MAP.lock() {
+        Ok(held) => held,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    match &*held {
+        Some((texels, map)) if *texels == max_texels => map.clone(),
+        _ => {
+            let map = match max_texels {
+                Some(texels) => to_budget(paint(), texels).0,
+                None => paint(),
+            };
+            *held = Some((max_texels, map.clone()));
+            map
+        }
     }
 }
 
-/// The same for every ride, and a few seconds' work: painted once, on every core.
-static MAP: LazyLock<Mutex<Texture2D>> = LazyLock::new(|| {
+/// Paints it, on every core.
+fn paint() -> Texture2D {
     let mut rgba = vec![0_u8; SIZE * SIZE * 4];
     // The browser build has one thread.
     #[cfg(target_arch = "wasm32")]
@@ -247,8 +265,7 @@ static MAP: LazyLock<Mutex<Texture2D>> = LazyLock::new(|| {
         .with_wrap(TextureWrap::ClampToEdge)
         .with_filter(TextureFilter::Linear)
         .with_anisotropy(8)
-        .into()
-});
+}
 
 /// Paints the rows of the cover map held in `rows`, the first of which is row `first`.
 fn paint_rows(rows: &mut [u8], first: usize) {

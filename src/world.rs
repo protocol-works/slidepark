@@ -6,7 +6,7 @@ use std::sync::Arc;
 use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
-use crate::assets::Assets;
+use crate::assets::{Assets, TexKind};
 use crate::bake::{
     BakeQuality, BakedLight, FilmLight, LightStore, SecondLight, light_model,
     light_scene_with_predecoded,
@@ -20,6 +20,7 @@ use crate::zone::{BuildCtx, BuildResult, Zone};
 use crate::zones::{LAST_DOOR, OBSERVATORY, ZONES};
 
 mod meshes;
+mod textures;
 #[cfg(test)]
 mod shape_tests;
 
@@ -86,6 +87,8 @@ pub struct LoadOptions {
     /// Optional tighter texel budget for non-color data maps (`_normal`, `_roughness`, `_ao`,
     /// `_height`); falls back to `max_texels` when `None`.
     pub data_max_texels: Option<u32>,
+    /// Whether colour with nothing fine in it is halved once more, as on a phone or tablet.
+    pub plain_halved: bool,
     /// Anisotropic filtering ratio applied to loaded textures (`1..=16`, default `8`).
     pub anisotropy: u8,
 }
@@ -103,6 +106,7 @@ impl Default for LoadOptions {
             second_light: SecondLight::Off,
             max_texels: None,
             data_max_texels: None,
+            plain_halved: false,
             anisotropy: 8,
         }
     }
@@ -181,6 +185,8 @@ pub struct Builder {
     linings: Vec<Lining>,
     /// The meshes of the scenes built so far.
     meshes: meshes::SharedMeshes,
+    /// Their textures.
+    textures: textures::SharedTextures,
     /// Index into [`Part::all`] of the next part.
     next: usize,
 }
@@ -193,6 +199,7 @@ impl Builder {
             assets: Assets::with_files(options.files.clone())
                 .with_max_texels(options.max_texels)
                 .with_data_max_texels(options.data_max_texels)
+                .with_plain_halved(options.plain_halved)
                 .with_anisotropy(options.anisotropy),
             options,
             ride,
@@ -200,6 +207,7 @@ impl Builder {
             links: Vec::new(),
             linings: Vec::new(),
             meshes: meshes::SharedMeshes::default(),
+            textures: textures::SharedTextures::default(),
             next: 0,
         }
     }
@@ -271,8 +279,9 @@ impl Builder {
     /// Lets go of the pixels of every texture that is held for later scenes and that `keep` keeps
     /// a copy of elsewhere ([`Assets::release`]). What the rides paint themselves they hold for
     /// every world there is: [`crate::links::release_textures`].
-    pub fn release_textures(&mut self, keep: impl FnMut(&mut Texture2D) -> bool) {
-        self.assets.release(keep);
+    pub fn release_textures(&mut self, mut keep: impl FnMut(&mut Texture2D) -> bool) {
+        self.assets.release(&mut keep);
+        self.textures.release(keep);
     }
 
     /// The world, once [`Self::step`] has returned `None`.
@@ -294,7 +303,7 @@ impl Builder {
 
     fn build_zone(&mut self, index: usize) -> BuildResult<LoadedZone> {
         let mut loaded = build_zone_single(index, &self.options, &mut self.assets, None)?;
-        self.meshes.share(&mut loaded.zone.scene);
+        self.share(&mut loaded.zone.scene, index == OBSERVATORY);
         Ok(loaded)
     }
 
@@ -307,14 +316,23 @@ impl Builder {
             &mut self.zones,
             None,
         )?;
-        self.meshes.share(&mut loaded.link.scene);
+        let filmed = loaded.link.bore.is_some_and(|bore| bore.open.0);
+        self.share(&mut loaded.link.scene, filmed);
         // Joining the ride has added to the zones at its ends.
         for end in [LINKS[index].from, LINKS[index].to] {
-            if let Some(Some(end)) = self.zones.get_mut(end) {
-                self.meshes.share(&mut end.zone.scene);
+            if let Some(mut zone) = self.zones.get_mut(end).and_then(Option::take) {
+                self.share(&mut zone.zone.scene, end == OBSERVATORY);
+                self.zones[end] = Some(zone);
             }
         }
         Ok(loaded)
+    }
+
+    /// Makes `scene` hold what an earlier one has too only once. See [`is_filmed`] for `filmed`.
+    fn share(&mut self, scene: &mut Scene, filmed: bool) {
+        self.meshes.share(scene);
+        let budget = [TexKind::Color, TexKind::Data].map(|kind| self.assets.max_texels(kind));
+        self.textures.share(scene, budget.into(), filmed);
     }
 }
 
