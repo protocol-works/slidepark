@@ -14,15 +14,15 @@ streaming = []
 
 [dependencies]
 # Pinned to a commit on relic's main branch; bump the rev to pick up engine changes.
-# wgpu comes from the engine (`relic::wgpu`) so the two can never disagree on its version.
-relic = { git = "https://github.com/protocol-works/relic", rev = "2f2bb9faa689357c8dcdcca1c57114e2ecf22b22", features = ["image", "webp", "compute", "ktx2", "foliage-wind", "water-caustics", "water-ripples", "lens-flare", "postfx-cinematic", "wide-lines"] }
+# The graphics layer comes from the engine: `relic::wgpu` is Rune's `rune-gpu` under wgpu's names.
+relic = { git = "https://github.com/protocol-works/relic", rev = "7fcbaae5e53d010295540dc4e7ce5b46288a9a3a", features = ["image", "webp", "compute", "ktx2", "foliage-wind", "water-caustics", "water-ripples", "lens-flare", "postfx-cinematic", "wide-lines"] }
 # The bridge that hosts Relic viewports inside Rune layouts. Same repository and rev as `relic`.
-relic-rune = { git = "https://github.com/protocol-works/relic", rev = "2f2bb9faa689357c8dcdcca1c57114e2ecf22b22", features = ["tooling", "postfx-cinematic", "wide-lines"] }
-# The HUD is written in Rune. This rev must be the one `relic-rune` pins, and every
-# `[patch.crates-io]` entry below must use it too. Keep optional Rune features (SVG, Hunspell,
+relic-rune = { git = "https://github.com/protocol-works/relic", rev = "7fcbaae5e53d010295540dc4e7ce5b46288a9a3a", features = ["tooling", "postfx-cinematic", "wide-lines"] }
+# The HUD is written in Rune. This rev must be the one `relic` and `relic-rune` pin: the game, the
+# engine and the HUD share one graphics layer. Keep optional Rune features (SVG, Hunspell,
 # media/video, embedded fonts, image codecs) off so the wasm32 bundle stays lean; `tooling`
 # keeps Rune's headless snapshot flags in release builds.
-rune = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf", default-features = false, features = ["tooling"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "655bc81815c098acc08d41abcd5fd0a6e81ec307", default-features = false, features = ["tooling"] }
 png = "0.18"
 
 # Sound: decoded once at start-up, mixed on its own thread (cpal backend).
@@ -32,7 +32,7 @@ gilrs = "0.11.2"
 
 # Native desktop windowing & headless PNG snapshot support for Rune (excluded on wasm32).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf", default-features = false, features = ["metal-backend", "png", "x11", "wayland-csd-title"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "655bc81815c098acc08d41abcd5fd0a6e81ec307", default-features = false, features = ["metal-backend", "png", "x11", "wayland-csd-title"] }
 
 # The browser build: the page hands the downloaded files and the download's progress to the
 # game through JavaScript values, and the page's clock stands in for `std::time::Instant`.
@@ -40,13 +40,9 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 
-# Cargo does not inherit a git dependency's patches: these are Rune's own, at Rune's rev.
-[patch.crates-io]
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "6f892d4753ebf2056ffe0ce273d0731e90bce1bf" }
+# The tests check every shader with the compiler that Rune's graphics layer uses.
+[dev-dependencies]
+rune-wgsl = { git = "https://github.com/anomalyco/rune", rev = "655bc81815c098acc08d41abcd5fd0a6e81ec307", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

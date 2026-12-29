@@ -8,7 +8,8 @@ slidepark builds on top of it.
 ## Layout and dependencies
 
 slidepark is one binary crate. Relic is a git dependency pinned to one commit in `Cargo.toml`,
-and Rune is pinned to the revision `relic-rune` uses, with Rune's own `[patch.crates-io]` block.
+and Rune is pinned to the revision Relic uses. Both draw with Rune's graphics layer (`rune-gpu`,
+which Relic hands on as `relic::wgpu`), so the game, the engine and the HUD share one GPU device.
 
 ```mermaid
 flowchart LR

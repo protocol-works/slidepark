@@ -488,7 +488,6 @@ fn her_back_carries_whoever_stands_on_it() {
 #[test]
 fn every_shader_is_sound() {
     use relic::prelude::SHADER_PRELUDE_WGSL;
-    use relic::wgpu::naga;
     /// What the engine adds for the light that was baked.
     const PROBES: &str = "
 fn relic_fog_color(p: vec3<f32>) -> vec3<f32> { return scene.fog_color.rgb * p.x; }
@@ -510,16 +509,8 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
             shader.wgsl.to_string()
         };
         let called = (zone.scene.graph().node(mesh.node)).map_or("", |n| n.name.as_str());
-        let checked = naga::front::wgsl::parse_str(&whole)
-            .map_err(|e| e.emit_to_string(&whole))
-            .and_then(|module| {
-                let (flags, can) = (
-                    naga::valid::ValidationFlags::all(),
-                    naga::valid::Capabilities::empty(),
-                );
-                (naga::valid::Validator::new(flags, can).validate(&module))
-                    .map_err(|e| e.emit_to_string(&whole))
-            });
+        let checked =
+            rune_wgsl::parse_and_validate_with_caps(&whole, rune_wgsl::WgslCapabilities::empty());
         if let Err(e) = checked {
             wrong.push(format!("{called}: {e}"));
         }

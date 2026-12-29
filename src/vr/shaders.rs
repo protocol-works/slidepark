@@ -197,7 +197,6 @@ mod tests {
     use std::collections::HashSet;
 
     use relic::prelude::SHADER_PRELUDE_WGSL;
-    use relic::wgpu::naga;
 
     use crate::bake::BakeQuality;
     use crate::files::Files;
@@ -244,14 +243,8 @@ fn relic_probe_ambient(p: vec3<f32>) -> vec3<f32> { return p; }
                 .node(mesh.node)
                 .map(|n| n.name.as_str())
                 .unwrap_or("unnamed");
-            let module = naga::front::wgsl::parse_str(&whole)
-                .unwrap_or_else(|e| panic!("{label}/{node_name}: {}", e.emit_to_string(&whole)));
-            naga::valid::Validator::new(
-                naga::valid::ValidationFlags::all(),
-                naga::valid::Capabilities::empty(),
-            )
-            .validate(&module)
-            .unwrap_or_else(|e| panic!("{label}/{node_name}: {}", e.emit_to_string(&whole)));
+            rune_wgsl::parse_and_validate_with_caps(&whole, rune_wgsl::WgslCapabilities::empty())
+                .unwrap_or_else(|e| panic!("{label}/{node_name}: {e}"));
         }
         for (_, rt) in scene.render_targets() {
             assert!(rt.width <= super::MAX_VR_RENDER_TARGET_DIM);

@@ -144,14 +144,7 @@ fn the_diamond_only_blinks() {
 /// The shader is sound: one that is not would only be missed when the goggles are first switched.
 #[test]
 fn what_covers_the_picture_can_be_drawn() {
-    use relic::wgpu::naga;
     let whole = format!("{MODULE_WGSL}{SCREEN_WGSL}");
-    let module = naga::front::wgsl::parse_str(&whole)
-        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&whole)));
-    naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::empty(),
-    )
-    .validate(&module)
-    .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&whole)));
+    rune_wgsl::parse_and_validate_with_caps(&whole, rune_wgsl::WgslCapabilities::empty())
+        .unwrap_or_else(|e| panic!("{e}"));
 }
