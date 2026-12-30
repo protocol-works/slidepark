@@ -4,6 +4,7 @@
 
 use relic::prelude::*;
 
+use super::exitway::fallen_leaf;
 use super::loose::{Fresh, loose_things};
 use super::reel;
 use super::shell::DOOR;
@@ -542,6 +543,8 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
             Vec3::new(-HW - 0.2, 0.0, z0),
             Vec3::new(-HW - 0.04, DOOR.1, z1),
         )],
+        // The leaf of the door that leans on the stage: in 1988 nothing is in the way there.
+        passages: vec![fallen_leaf()],
         // The shutter is up far enough to walk under.
         opens: lit + 2.8,
         solve,

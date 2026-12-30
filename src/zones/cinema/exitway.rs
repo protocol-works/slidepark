@@ -9,6 +9,29 @@ use crate::interact::things;
 use crate::zone::{BuildCtx, BuildResult, Collider};
 use relic::prelude::*;
 
+/// The leaf of the door that is off its hinges: how wide, high and thick it is.
+const FALLEN: Vec3 = Vec3::new(0.92, 2.08, 0.05);
+
+/// Where it leans today and how it is turned: on the floor of the stalls, with its back against the
+/// edge of the stage.
+fn fallen() -> (Vec3, Quat) {
+    (
+        Vec3::new(-5.95, 1.025, super::Z_APRON + 0.11),
+        Quat::from_rotation_y(0.1) * Quat::from_rotation_x(-0.26),
+    )
+}
+
+/// As solid as it looks, and a little thicker behind, where it leans. It is not among the zone's
+/// colliders: in the years the goggles show there is nothing there.
+pub fn fallen_leaf() -> Collider {
+    let (at, turn) = fallen();
+    Collider::Box {
+        center: at + turn * Vec3::NEG_Z * 0.035,
+        half_extents: Vec3::new(FALLEN.x, FALLEN.y, 0.12) * 0.5,
+        rotation: turn,
+    }
+}
+
 /// The side exit: a doorway through the left wall with the coral slide pushed into it.
 pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     let c = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
@@ -142,7 +165,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     );
     tile.add(&mut set.scene, set.mats.tile, "exit-lobby");
 
-    // Architrave, one leaf swung back against the wall, the other leaning where it fell.
+    // Architrave, and one leaf swung back against the wall.
     let mut wood = Kit::new();
     wood.span(c(-HW, 0.0, z0 - 0.14), c(-HW + 0.06, DOOR.1 + 0.14, z0));
     wood.span(c(-HW, 0.0, z1), c(-HW + 0.06, DOOR.1 + 0.14, z1 + 0.14));
@@ -161,24 +184,30 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             open_rot,
         );
     }
-    // Fallen leaf leaning cleanly against the front of the stage apron (`Z_APRON = -6.2`),
-    // resting on the stalls floor with its back supported by the apron lip (no stage clipping).
-    let fallen_leaf = Vec3::new(0.92, 2.08, 0.05);
-    let fallen_rot = Quat::from_rotation_y(0.1) * Quat::from_rotation_x(-0.26);
-    let fallen_center = c(-5.95, 1.025, super::Z_APRON + 0.11);
-    wood.cuboid_rot(fallen_center, fallen_leaf, fallen_rot);
-    for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
-        wood.cuboid_rot(
-            fallen_center + fallen_rot * Vec3::new(0.0, py - 1.04, 0.03),
-            Vec3::new(0.62, ph, 0.024),
-            fallen_rot,
-        );
-    }
     wood.add(
         &mut set.scene,
         set.mats.wood.with_color_hex(0xd0c0b0),
         "exit-door",
     );
+    // The other leaf is off its hinges, but only today: it is a mesh of its own.
+    let (at, turn) = fallen();
+    let mut leaf = Kit::new();
+    leaf.cuboid_rot(at, FALLEN, turn);
+    for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
+        leaf.cuboid_rot(
+            at + turn * Vec3::new(0.0, py - 1.04, 0.03),
+            Vec3::new(0.62, ph, 0.024),
+            turn,
+        );
+    }
+    // Without a shadow, or a dark patch would stay on the front of the stage in the years without it.
+    for node in leaf.add(
+        &mut set.scene,
+        set.mats.wood.with_color_hex(0xd0c0b0),
+        "fallen-leaf",
+    ) {
+        things::unshadowed(&mut set.scene, node);
+    }
     // Brass hardware on the swung-open exit door: three butt hinges along the jamb edge,
     // an Art Deco push plate with lever handle, and a bottom kickplate.
     let mut hardware = Kit::new();
@@ -215,12 +244,6 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         }
     }
     set.probe_lit.extend(nodes);
-    // The fallen leaf is as solid as it looks, and a little thicker behind, where it leans.
-    set.colliders.push(Collider::Box {
-        center: fallen_center + fallen_rot * Vec3::NEG_Z * 0.035,
-        half_extents: Vec3::new(fallen_leaf.x, fallen_leaf.y, 0.12) * 0.5,
-        rotation: fallen_rot,
-    });
 
     // The coral slide: its lip just inside the doorway, then away through the lobby wall and
     // down the hill. Nothing lights it but the room, so it goes dark a few metres in.

@@ -24,6 +24,7 @@ mod stage;
 mod tears;
 mod wreckage;
 
+pub(super) use exitway::fallen_leaf;
 pub(super) use loose::{Fresh, RUIN, as_new};
 pub(super) use meshkit::{hash, shash, sheet};
 

@@ -903,6 +903,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cinema: the leaf of the door that leans beside the exit is only there today, not in 1988, and nor is what one bumps
+  into there.
 - Picture House: the brass frame of the EXIT sign hangs round the sign, and no longer in the air before the shutter.
 - Depot: the lamp on the foreman's desk shines on the desk, the fuse and the panels round it today, which were nearly
   black, and its shade is of plain enamel.
