@@ -77,6 +77,36 @@ pub(super) fn fittings(out: &mut Masonry, plan: &Plan) {
     for side in [-1.0, 1.0] {
         let line = |x: f32| Vec3::new(x, SPRING - 0.215, side * (WIDE - 0.022));
         out.iron.rod(line(ends.0), line(ends.1), 0.0125, 10);
+        // Conduit saddle clips and cast-iron tie-rod pattress plates on each pier.
+        let mut sx = ends.0 + 0.9;
+        while sx < ends.1 - 0.4 {
+            let mut clip = Parts::new();
+            clip.ring(line(sx), Vec3::X, 0.018, 0.006);
+            out.iron.append(&clip.mesh(), Mat4::IDENTITY);
+            sx += 1.5;
+        }
+        for (px, lit) in plan.piers() {
+            if lit || px < ends.0 + 0.4 || px > ends.1 - 0.4 {
+                continue;
+            }
+            let at = Vec3::new(px, LAMP, side * (WIDE - 0.004));
+            let turn = Quat::from_rotation_arc(Vec3::Y, Vec3::NEG_Z * side);
+            let mut plate = Parts::new();
+            plate.turned(
+                &[
+                    (0.0, 0.0),
+                    (0.115, 0.0),
+                    (0.115, 0.014),
+                    (0.055, 0.022),
+                    (0.028, 0.044),
+                    (0.0, 0.044),
+                ],
+                6,
+                at,
+                turn,
+            );
+            out.iron.append(&plate.mesh(), Mat4::IDENTITY);
+        }
     }
     // The main: cast iron with a collar at every pier, on a hook.
     let main = |x: f32| Vec3::new(x, -2.62, -(WIDE - 0.17));

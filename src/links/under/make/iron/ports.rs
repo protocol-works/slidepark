@@ -201,6 +201,19 @@ fn fittings(to: &mut Standing<'_>) {
                 let (at, _, out) = on(a, GLASS + 0.088, 0.0);
                 super::head(&mut to.iron, 0.0125, at, -out);
             }
+            // Cast-brass hinge barrel on the aft rim and two swing-bolt butterfly dogs fore.
+            let (hinge_a, _, _) = on(PI - 0.14, GLASS + 0.056, 0.022);
+            let (hinge_b, _, _) = on(PI + 0.14, GLASS + 0.056, 0.022);
+            to.brass.rod(hinge_a, hinge_b, 0.013, 10);
+            for dog in [-0.52_f32, 0.52] {
+                let (root, along, out) = on(dog, GLASS + 0.064, 0.012);
+                let (tip, _, _) = on(dog, GLASS + 0.018, 0.032);
+                let across = out.cross(along).normalize_or(Vec3::Y);
+                to.brass.rod(root, tip, 0.009, 8);
+                let nut = tip - out * 0.012;
+                to.brass.rod(nut - across * 0.028, nut + across * 0.028, 0.007, 8);
+                to.brass.rod(tip, tip - out * 0.022, 0.006, 8);
+            }
         }
     }
 }

@@ -248,7 +248,14 @@ fn lamp(opal: &mut Batch, brass: &mut Batch, wall: Vec3, out: Vec3) -> Vec3 {
         22,
         globe - Vec3::Y * 0.112,
         Quat::IDENTITY,
-    );
+    )
+    .rod(
+        wall + out * 0.014 + Vec3::Y * 0.05,
+        wall + out * 0.014 + Vec3::Y * 0.92,
+        0.008,
+        8,
+    )
+    .ring(wall + out * 0.014 + Vec3::Y * 0.45, Vec3::Y, 0.013, 0.005);
     brass.append(&arm.mesh(), Mat4::IDENTITY);
     let mut glass = Parts::new();
     glass.egg(Vec3::splat(0.095), globe, Quat::IDENTITY);

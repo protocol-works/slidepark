@@ -363,6 +363,10 @@ fn platform(stretch: &Stretch) -> (Parts, Parts, Parts, Parts) {
     }
     for (s, x) in [(8.9, 1.76), (9.55, 1.84), (19.8, -1.80)] {
         stands(&mut resin, &drum, s, x, 0.0);
+        // Twin steel bung caps on top of each resin drum.
+        let top = stretch.at(s, x, level + 0.885);
+        tins.rod(top + stretch.along * 0.14, top + stretch.along * 0.14 + stretch.up * 0.025, 0.028, 10);
+        tins.rod(top - stretch.along * 0.14, top - stretch.along * 0.14 + stretch.up * 0.020, 0.016, 8);
     }
     // Rolls of glass mat, standing and fallen.
     for (s, x) in [(3.4, 1.7), (3.75, 1.85), (15.6, -1.75), (21.0, -1.7)] {
