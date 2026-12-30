@@ -88,6 +88,8 @@ fn bar(set: &mut Set) {
                 8,
             );
         }
+        // Art Deco brass counter trim strip under the marble lip.
+        p.slab(v(wide + 0.08, 0.024, 0.022), 0.005, v(x, 0.995, deep + 0.24), FLAT);
     });
     place.fine().of(Skin::Glass, |p| {
         for k in 0..42_u32 {
@@ -211,6 +213,11 @@ fn desk(set: &mut Set) {
                 FLAT,
             );
         }
+    });
+    place.of(Skin::Brass, |p| {
+        // Art Deco brass trim along the reception desk front lip and key-rack cornice.
+        p.slab(v(2.74, 0.022, 0.02), 0.004, v(x, 1.025, deep + 0.23), FLAT)
+            .slab(v(3.02, 0.02, 0.02), 0.004, v(0.0, 2.665, WALL + 0.24), FLAT);
     });
     place.fine().of(Skin::Brass, |p| {
         for k in 0..54_u32 {

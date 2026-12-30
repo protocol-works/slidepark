@@ -55,13 +55,13 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x000000);
     let stuff = Stuff::new(ctx, &mut scene);
     let skins = Skins::new(ctx, &mut scene, &stuff)?;
-    let signs = ctx.material(&mut scene, "signs", 1.0)?.with_roughness(0.72);
+    let signs = ctx.material(&mut scene, "signs", 1.0)?.with_roughness(1.0);
     let signs = signs.with_rim(0.0).with_double_sided(false);
     let coir = ctx.material(&mut scene, "husk", 0.17)?.with_roughness(0.95);
     let leaf = ctx.material(&mut scene, "leaf", 1.0)?.with_roughness(0.55);
     let lacquer = ctx
         .material(&mut scene, "lacquer", 1.1)?
-        .with_roughness(0.92);
+        .with_roughness(1.0);
     let coats = Coats {
         lacquer: lacquer.with_rim(0.0).with_color_hex(0x8f7a72),
         nut: [coir, plain(0x120b07, 0.85, 0.0)].map(|m| m.with_rim(0.0)),

@@ -18,8 +18,8 @@ Every file in this folder was made for this project; nothing is third-party.
   a script with the Inter typeface in `assets/hud/` (see `assets/hud/SOURCES.md`).
 - `husk_albedo.jpg`, `husk_height.jpg`, `leaf_albedo.jpg`: the coir of a coconut, strand by strand, and
   the leaflet of a palm, drawn by a script from noise.
-- `lacquer_albedo.jpg`, `lacquer_height.jpg`: red lacquer that has cracked and come off the wood, drawn by a
-  script from noise.
+- `lacquer_albedo.jpg`, `lacquer_height.jpg`, `lacquer_roughness.jpg`, `lacquer_ao.jpg`: red lacquer that has cracked and come off the wood, drawn by a script from noise, with roughness/AO derived by a wrap-safe Python PBR script.
 - `stencil.png`: the numbers and words painted on the flats and the floor, drawn by the same script.
+- Companion `_height`, `_roughness`, and `_ao` PBR maps (512 px) and wrap-safe micro-contrast enhancements across `marble`, `checker`, `parquet`, `bark`, `fans`/`fans-old`, `panel`/`panel-old`, `tile`/`tile-old`, `stripe`/`stripe-old`, `wallpaper`/`wallpaper-old`, `carpet`/`carpet-old`, `ticking`, `canvas`, and `signs`: generated procedurally for this project with Python/PIL/numpy/scipy preserving exact UV and pattern alignment.
 
 The room also uses textures of the cinema and the greenhouse, listed in their own folders.

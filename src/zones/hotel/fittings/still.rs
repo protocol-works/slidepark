@@ -279,7 +279,7 @@ pub fn tub(tub: &mut Place<'_>) {
 
 /// A bath on the ceiling, which to the ducks is the floor.
 fn bath(set: &mut Set) {
-    let world = Mat4::from_rotation_translation(Quat::from_rotation_x(PI), BATH);
+    let world = Mat4::from_rotation_translation(Quat::from_rotation_x(PI), BATH + Vec3::Y * 0.03);
     let mut place = set.at(world, Kind::Prop, When::Both);
     tub(&mut place);
     // It has a lamp to read by, on the same floor as the bath.

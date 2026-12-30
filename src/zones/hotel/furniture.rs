@@ -342,19 +342,35 @@ pub fn window(place: &mut Place<'_>, at: Vec3, wide: f32, high: f32) {
     });
 }
 
-/// A sconce on the wall behind: the arm, and its shade.
+/// A sconce on the wall behind: stepped Art Deco brass backplate, arm, collar, and fluted globe.
 pub fn sconce(place: &mut Place<'_>, at: Vec3) {
     place.of(Skin::Brass, |p| {
-        p.knob(v(0.045, 0.075, 0.018), at + Vec3::Z * 0.01, FLAT)
+        // Stepped Art Deco backplate + escutcheon + curved arm + shade collar.
+        p.slab(v(0.088, 0.155, 0.014), 0.004, at + Vec3::Z * 0.007, FLAT)
+            .slab(v(0.056, 0.115, 0.012), 0.004, at + Vec3::Z * 0.018, FLAT)
             .bent(
-                &[at, at + v(0.0, -0.05, 0.09), at + v(0.0, 0.05, 0.13)],
+                &[at + Vec3::Z * 0.02, at + v(0.0, -0.045, 0.09), at + v(0.0, 0.045, 0.13)],
                 0.009,
                 8,
+            )
+            .turned(
+                &[(0.016, 0.0), (0.042, 0.015), (0.044, 0.032), (0.036, 0.04)],
+                16,
+                at + v(0.0, 0.015, 0.13),
+                FLAT,
             );
     });
     place.of(Skin::Lamp, |p| {
+        // Stepped Art Deco ribbed glass shade.
         p.turned(
-            &[(0.035, 0.0), (0.075, 0.12), (0.085, 0.15)],
+            &[
+                (0.034, 0.0),
+                (0.068, 0.055),
+                (0.062, 0.065),
+                (0.082, 0.115),
+                (0.076, 0.125),
+                (0.088, 0.155),
+            ],
             20,
             at + v(0.0, 0.04, 0.13),
             FLAT,
@@ -367,15 +383,18 @@ pub fn lamp(place: &mut Place<'_>, at: Vec3, high: f32) {
     lamp_of(place, Skin::Brass, at, high);
 }
 
-/// A lamp with a foot of `skin`.
+/// A lamp with a foot of `skin`, stepped Art Deco base, and brass finial.
 pub fn lamp_of(place: &mut Place<'_>, skin: Skin, at: Vec3, high: f32) {
+    let wide = 0.10 + 0.05 * high;
     place.of(skin, |p| {
         p.turned(
             &[
-                (0.09, 0.0),
-                (0.085, 0.02),
-                (0.025, 0.05),
-                (0.018, 0.1),
+                (0.10, 0.0),
+                (0.096, 0.018),
+                (0.072, 0.024),
+                (0.066, 0.042),
+                (0.030, 0.058),
+                (0.020, 0.10),
                 (0.014, high - 0.04),
             ],
             16,
@@ -383,7 +402,15 @@ pub fn lamp_of(place: &mut Place<'_>, skin: Skin, at: Vec3, high: f32) {
             FLAT,
         );
     });
-    let wide = 0.10 + 0.05 * high;
+    place.of(Skin::Brass, |p| {
+        // Finial cap over the pleated shade.
+        p.turned(
+            &[(0.016, 0.0), (0.008, 0.016), (0.013, 0.03), (0.001, 0.046)],
+            12,
+            at + Vec3::Y * (high + wide * 0.84),
+            FLAT,
+        );
+    });
     place.of(Skin::Lamp, |p| {
         p.turned(
             &[(wide, 0.0), (wide * 0.55, wide * 1.25)],
@@ -391,6 +418,35 @@ pub fn lamp_of(place: &mut Place<'_>, skin: Skin, at: Vec3, high: f32) {
             at + Vec3::Y * (high - wide * 0.4),
             FLAT,
         );
+    });
+}
+
+/// A cast-iron 1930s hotel steam radiator with ribbed columns and a brass valve wheel.
+pub fn radiator(place: &mut Place<'_>, ribs: u32) {
+    let pitch = 0.068;
+    let span = (ribs.saturating_sub(1) as f32) * pitch;
+    place.of(Skin::Iron, |p| {
+        for k in 0..ribs {
+            let x = k as f32 * pitch - span * 0.5;
+            p.slab(v(0.038, 0.62, 0.14), 0.014, v(x, 0.37, 0.0), FLAT);
+            if k == 0 || k + 1 == ribs {
+                p.rod(v(x, 0.0, 0.0), v(x, 0.08, 0.0), 0.018, 8);
+            }
+        }
+        for y in [0.13_f32, 0.60] {
+            p.rod(
+                v(-span * 0.5 - 0.02, y, 0.0),
+                v(span * 0.5 + 0.02, y, 0.0),
+                0.02,
+                10,
+            );
+        }
+    });
+    place.of(Skin::Brass, |p| {
+        let vx = span * 0.5 + 0.065;
+        p.rod(v(span * 0.5 + 0.01, 0.13, 0.0), v(vx, 0.13, 0.0), 0.012, 8)
+            .rod(v(vx, 0.0, 0.0), v(vx, 0.20, 0.0), 0.011, 8)
+            .ring(v(vx, 0.21, 0.0), Vec3::Y, 0.032, 0.007);
     });
 }
 

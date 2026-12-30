@@ -102,11 +102,11 @@ impl Skins {
         let checker = ctx.material(scene, "checker", 2.4)?;
         same(Skin::Checker, checker, 0.55);
         // Waxed, but by now by many feet: a lamp behind it is not to set every scratch alight.
-        let parquet = ctx.material(scene, "parquet", 1.5)?.with_roughness(0.62);
+        let parquet = ctx.material(scene, "parquet", 1.5)?.with_roughness(1.0);
         same(Skin::Parquet, parquet, 0.75);
         let bark = ctx.material(scene, "bark", 1.1)?;
         same(Skin::Bark, bark, 1.0);
-        let ticking = ctx.material(scene, "ticking", 0.7)?.with_roughness(0.95);
+        let ticking = ctx.material(scene, "ticking", 0.7)?.with_roughness(1.0);
         same(Skin::Ticking, ticking, 0.6);
         let mut cinema = |name: &str, tile: f32| ctx.assets.material(scene, "cinema", name, tile);
         let wood = cinema("wood", 1.2)?.with_clearcoat(0.35, 0.25);
@@ -134,20 +134,20 @@ impl Skins {
         let glass = StandardMaterial::glass(0xdfe8ea, 0.22).with_roughness(0.08);
         same(Skin::Glass, glass, 1.0);
         same(Skin::Water, plain(0x5d7178, 0.07, 0.0), 1.0);
-        // Two surfaces that have a picture of their own for either year.
+        // Surfaces that have a picture of their own for either year, with authored roughness maps.
         let mut pair = |name: &str, tile: f32, rough: f32| -> BuildResult<_> {
             let new = ctx.material(scene, name, tile)?.with_roughness(rough);
             let old = ctx.material(scene, &format!("{name}-old"), tile)?;
-            Ok((old.with_roughness(0.95).with_rim(0.0), new.with_rim(0.0)))
+            Ok((old.with_roughness(1.0).with_rim(0.0), new.with_rim(0.0)))
         };
-        all.insert(Skin::Wallpaper, pair("wallpaper", 1.5, 0.78)?);
-        all.insert(Skin::Carpet, pair("carpet", 1.7, 0.92)?);
-        all.insert(Skin::Fans, pair("fans", 1.9, 0.6)?);
-        all.insert(Skin::Stripe, pair("stripe", 1.28, 0.8)?);
-        all.insert(Skin::Panel, pair("panel", 3.0, 0.5)?);
-        all.insert(Skin::Tile, pair("tile", 1.28, 0.22)?);
+        all.insert(Skin::Wallpaper, pair("wallpaper", 1.5, 1.0)?);
+        all.insert(Skin::Carpet, pair("carpet", 1.7, 1.0)?);
+        all.insert(Skin::Fans, pair("fans", 1.9, 1.0)?);
+        all.insert(Skin::Stripe, pair("stripe", 1.28, 1.0)?);
+        all.insert(Skin::Panel, pair("panel", 3.0, 1.0)?);
+        all.insert(Skin::Tile, pair("tile", 1.28, 1.0)?);
         // What is plaster today was canvas on frames, which is what a film set is made of.
-        let linen = ctx.material(scene, "canvas", 2.6)?.with_roughness(0.92);
+        let linen = ctx.material(scene, "canvas", 2.6)?.with_roughness(1.0);
         all.insert(Skin::Plaster, (salmon.with_rim(0.0), linen.with_rim(0.0)));
         // Lamps burn in 1936.
         // Pleated silk: bright enough to be lit, and no brighter than shows its folds.
@@ -322,10 +322,16 @@ impl Set {
         for ((kind, when, skin), heap) in self.heaps {
             let (today, film) = skins.of(skin);
             let material = if when == When::Film { film } else { today };
-            // Nobody misses the shadow of a door handle.
+            // Nobody misses the shadow of a door handle or painted wall stencil.
             let slight = matches!(
                 skin,
-                Skin::Glass | Skin::Brass | Skin::Paper | Skin::Enamel | Skin::Lamp | Skin::Pane
+                Skin::Glass
+                    | Skin::Brass
+                    | Skin::Paper
+                    | Skin::Enamel
+                    | Skin::Lamp
+                    | Skin::Pane
+                    | Skin::Stencil
             );
             for mesh in heap {
                 let node = scene.add(
