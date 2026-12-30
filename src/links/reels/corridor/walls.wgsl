@@ -36,12 +36,18 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     var c = mix(board * vec3<f32>(0.52, 0.38, 0.29), carpet * (0.80 + 0.3 * rough), on);
     c *= 1.0 - 0.5 * smoothstep(0.06, 0.0, abs(a - 0.86)) * (1.0 - on);
     var shine = mix(0.35, 0.05, on);
-    // The walls: panels, a rail, paper, a cornice.
+    // The walls: panels, a carved dado rail, paper, a gilded pinstripe, and a cornice.
     let plaster = vec3<f32>(0.70, 0.64, 0.53) * (0.90 + 0.16 * stain);
     var w = mix(pow(panel, vec3<f32>(0.82)), paper * (0.80 + 0.25 * stain), smoothstep(0.945, 0.95, h));
-    w *= 1.0 - 0.45 * smoothstep(0.05, 0.0, h - 0.95) * step(0.95, h);
+    // Carved mahogany dado cap highlight and cast shadow.
+    let dado_hi = smoothstep(0.018, 0.0, abs(h - 0.935));
+    w = mix(w, w * 1.28 + vec3<f32>(0.05, 0.03, 0.015), dado_hi * 0.65);
+    w *= 1.0 - 0.52 * smoothstep(0.055, 0.0, h - 0.95) * step(0.95, h);
     let line_ = h - (tall - 0.20);
-    let moulded = 0.72 + 0.28 * sin(line_ * 62.0 + 0.8) * smoothstep(0.20, 0.10, line_);
+    // Subtle Art Deco gilt picture-rail pinstripe just below the plaster cornice.
+    let gilt_line = smoothstep(0.014, 0.004, abs(line_ + 0.045));
+    w = mix(w, vec3<f32>(0.68, 0.46, 0.18), gilt_line * 0.72);
+    let moulded = 0.70 + 0.30 * sin(line_ * 62.0 + 0.8) * smoothstep(0.20, 0.10, line_);
     w = mix(w, plaster * moulded, smoothstep(-0.004, 0.004, line_));
     c = mix(c, w, wall);
     shine = mix(shine, mix(0.45, 0.04, smoothstep(0.94, 0.95, h)), wall);

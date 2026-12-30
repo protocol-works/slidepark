@@ -242,7 +242,13 @@ impl Site<'_> {
         self.block(Kind::Cream, v(12.0, 8.0, 17.0), v(0.0, 4.0, 5.0));
         self.block(Kind::Cream, v(14.0, 10.0, 3.0), v(0.0, 5.0, -4.0));
         self.block(Kind::Red, v(1.2, 15.0, 2.4), v(0.0, 7.5, -5.6));
+        // Stepped Art Deco vertical fins on the blade-sign tower and marquee cornice trim.
+        for side in [-1.0_f32, 1.0] {
+            self.block(Kind::Brass, v(0.18, 13.6, 0.35), v(side * 0.66, 7.2, -5.8));
+            self.block(Kind::Stone, v(0.45, 10.6, 3.2), v(side * 7.1, 5.3, -4.0));
+        }
         self.block(Kind::Red, v(11.0, 0.8, 3.2), v(0.0, 3.6, -6.6));
+        self.block(Kind::Brass, v(11.3, 0.16, 3.4), v(0.0, 4.05, -6.6));
         self.block(Kind::Window, v(10.4, 0.5, 0.2), v(0.0, 3.6, -8.25));
         // Its long sides: piers, a band under the eaves, doors out, a flat roof with a hatch.
         for side in [-1.0, 1.0] {
@@ -251,8 +257,10 @@ impl Site<'_> {
                 self.block(Kind::Stone, v(0.5, 7.6, 0.9), v(side * 6.1, 3.8, z));
             }
             self.block(Kind::Red, v(0.3, 0.5, 16.8), v(side * 6.05, 7.2, 5.0));
+            self.block(Kind::Stone, v(0.55, 0.45, 17.4), v(side * 6.0, 8.15, 5.0));
             self.block(Kind::Teal, v(0.3, 2.4, 1.7), v(side * 6.0, 1.2, 11.2));
         }
+        self.block(Kind::Stone, v(12.6, 0.45, 0.55), v(0.0, 8.15, 13.5));
         self.block(Kind::Black, v(11.4, 0.2, 16.4), v(0.0, 8.05, 5.0));
         self.block(Kind::Stone, v(2.4, 1.2, 2.0), v(2.0, 8.6, 9.0));
         for x in [-4.0, -2.4, 2.4, 4.0] {
@@ -405,6 +413,15 @@ fn pots(models: &mut Models, x: f32, at: Vec3, side: Vec3) {
             .parts(Kind::Black, x)
             .cone(top + way * 0.026, top + way * 0.07, 0.0082, 0.002, 10);
     }
+    // A brass scale ruler laid beside the paint pots on the table edge.
+    let rule = at + side * 0.34;
+    let tilt = Quat::from_rotation_y(0.32);
+    models.parts(Kind::Brass, x).block(
+        Vec3::new(0.32, 0.004, 0.028),
+        0.001,
+        rule + Vec3::Y * 0.003,
+        tilt,
+    );
 }
 
 pub(super) const MODEL_WGSL: &str = r#"

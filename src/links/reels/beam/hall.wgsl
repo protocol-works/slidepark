@@ -25,7 +25,8 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let wall = 1.0 - smoothstep(0.55, 0.85, abs(n.y));
     let nw = normalize(n + vec3<f32>(1.0, 0.0, 0.0) * cos(wave) * 0.85 * fine * wall);
     let nap = 0.75 + 0.5 * noise2(vec2<f32>(s * 23.0, v * 3.0)) * fine;
-    let velvet = vec3<f32>(0.200, 0.036, 0.036) * nap;
+    let velvet_rim = pow(1.0 - abs(dot(nw, way)), 2.8) * wall;
+    let velvet = vec3<f32>(0.200, 0.036, 0.036) * nap + vec3<f32>(0.14, 0.035, 0.038) * velvet_rim;
     let up_there = smoothstep(-0.55, -0.8, n.y);
     let coffers = smoothstep(0.02, 0.10, abs(fract(v / 1.1) - 0.5) - 0.02);
     var c = mix(velvet, mix(vec3<f32>(0.075, 0.052, 0.034), vec3<f32>(0.030, 0.021, 0.015), coffers), up_there);
@@ -38,6 +39,13 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let shine = pow(max(dot(reflect(way, ng), l), 0.0), 9.0);
     let gold = vec3<f32>(0.62, 0.38, 0.13) * (lamp * (0.12 + 0.55 * max(dot(ng, l), 0.0)) + 0.05) + vec3<f32>(1.0, 0.74, 0.36) * lamp * shine * 0.6;
     c = mix(c, gold, step_);
+    // Warm recessed cove-light bulbs tucked beside each gilded rib arch.
+    let bv = (fract(v / 0.52) - 0.5) * 0.52;
+    let bulb_d = length(vec2<f32>(abs(rib_at) - 0.31, bv));
+    let bulb_vis = smoothstep(0.75, 0.40, n.y) * smoothstep(9.8, 11.2, s) * smoothstep(glass - 1.5, glass - 3.0, s) * smoothstep(3.5, 8.0, span);
+    let bulb_dot = smoothstep(0.055 + px, 0.022, bulb_d);
+    let bulb_halo = exp(-bulb_d * 8.5) * 0.22;
+    c += vec3<f32>(1.0, 0.78, 0.44) * (bulb_dot * 0.85 + bulb_halo) * bulb_vis * shows();
 
     // The horn it all comes out of: gilded steps, light hidden in every one of them.
     let horn = smoothstep(9.6, 9.3, s);

@@ -106,7 +106,7 @@ impl Audience {
                 let side = if k % 2 == 0 { -1.0 } else { 1.0 };
                 let z =
                     side * (AISLE + (k / 2) as f32 * SEAT + if row % 2 == 0 { 0.0 } else { 0.3 });
-                if z.abs() > HALF - 1.4 {
+                if z.abs() > HALF - 1.75 {
                     continue;
                 }
                 let chance = |salt| hash1(row * 16 + k + show as u32 * 1009, salt);
@@ -245,23 +245,36 @@ fn seats(scene: &mut Scene, stuff: &Stuff, places: &[Mat4]) {
         v(0.27, 0.62, 0.0),
         Quat::from_rotation_z(-0.12),
     );
+    // Curved bolster roll at the front of the cushion for a 1930s cinema profile.
+    plush.rod(
+        v(-0.19, 0.385, -0.23),
+        v(-0.19, 0.385, 0.23),
+        0.048,
+        10,
+    );
     let mut wood = Parts::new();
     for side in [-1.0_f32, 1.0] {
         let z = side * 0.29;
+        // Shaped armrest pad.
         block(
             &mut wood,
-            v(0.40, 0.035, 0.055),
-            0.012,
-            v(0.03, 0.62, z),
+            v(0.44, 0.038, 0.060),
+            0.014,
+            v(0.02, 0.62, z),
             turn,
         );
-        wood.cuboid(v(0.06, 0.62, 0.035), v(0.20, 0.31, z), turn);
-        wood.cuboid(v(0.05, 0.24, 0.035), v(-0.13, 0.50, z), turn);
+        // Full-height Art Deco side standard extending below y=0 so outer seats ground into the
+        // curved auditorium floor with zero floating gap.
+        wood.cuboid(v(0.075, 0.84, 0.038), v(0.20, 0.20, z), turn);
+        wood.cuboid(v(0.060, 0.84, 0.038), v(-0.13, 0.20, z), turn);
+        // Lower side apron and weighted pedestal foot.
+        wood.cuboid(v(0.38, 0.22, 0.026), v(0.035, 0.24, z), turn);
+        wood.cuboid(v(0.44, 0.055, 0.075), v(0.035, -0.01, z), turn);
     }
     block(
         &mut wood,
-        v(0.05, 0.05, 0.60),
-        0.015,
+        v(0.055, 0.055, 0.62),
+        0.016,
         v(0.305, 0.89, 0.0),
         Quat::from_rotation_z(-0.12),
     );

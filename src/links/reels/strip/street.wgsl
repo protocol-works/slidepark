@@ -61,10 +61,16 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     c += vec3<f32>(1.0, 0.58, 0.24) * pane * step(0.72, cell.x) * 0.5;
 
     // Velvet and a silken sea.
-    let rim = pow(1.0 - max(dot(n, away), 0.0), 3.0);
+    let rim = pow(1.0 - max(dot(n, away), 0.0), 2.6);
     let fold = clamp(0.5 + 0.5 * n.x, 0.0, 1.0);
-    var velvet = vec3<f32>(0.34, 0.075, 0.078) * (0.34 + 1.6 * pow(max(dot(n, moon), 0.0), 1.4)) + vec3<f32>(0.20, 0.07, 0.08) * rim * 0.5;
-    velvet *= 0.35 + 0.65 * smoothstep(12.4, 2.0, high);
+    let valley = smoothstep(0.0, 0.75, abs(n.z));
+    let nap = 0.82 + 0.34 * noise2(vec2<f32>(s * 18.0, high * 4.5));
+    var velvet = vec3<f32>(0.32, 0.055, 0.060) * nap * (0.28 + 1.55 * pow(max(dot(n, moon), 0.0), 1.4)) * (0.45 + 0.55 * valley)
+        + vec3<f32>(0.30, 0.095, 0.105) * rim * (0.45 + 0.55 * fold);
+    // Gilded brocade hem band near the bottom of the stage curtain.
+    let hem = smoothstep(0.14, 0.04, abs(high - 0.55)) * (0.65 + 0.35 * sin(s * 24.0));
+    velvet = mix(velvet, vec3<f32>(0.58, 0.38, 0.14) * (0.45 + 0.85 * max(dot(n, moon), 0.0)), hem * 0.75);
+    velvet *= 0.38 + 0.62 * smoothstep(12.4, 2.0, high);
     let ripple = noise2(vec2<f32>(s * 3.1 + scene.time.x * 0.4, u * 2.2)) - noise2(vec2<f32>(s * 3.1 + 0.35 + scene.time.x * 0.4, u * 2.2));
     let w = normalize(n + vec3<f32>(ripple * 0.5, 0.0, ripple * 0.25));
     let glance = pow(1.0 - max(dot(w, away), 0.0), 4.0);

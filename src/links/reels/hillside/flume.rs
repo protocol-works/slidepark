@@ -172,9 +172,21 @@ pub(super) fn hardware(made: &Made<'_>, models: &mut Models) {
     }
 }
 
-/// A domed screw with a slot in its head, standing on a rim.
+/// A domed screw with a slot in its head and a washer under it, standing on a rim.
 fn screw(models: &mut Models, x: f32, at: Vec3, turn: Quat, r: f32, angle: f32) {
     let turn = turn * Quat::from_rotation_y(angle);
+    // Steel washer seated beneath the brass screw head.
+    models.parts(Kind::Steel, x).turned(
+        &[
+            (r * 0.60, -r * 0.14),
+            (r * 1.24, -r * 0.14),
+            (r * 1.24, -r * 0.06),
+            (r * 0.60, -r * 0.06),
+        ],
+        20,
+        at,
+        turn,
+    );
     models.parts(Kind::Brass, x).turned(
         &[
             (r * 0.40, -r * 1.10),
@@ -190,10 +202,11 @@ fn screw(models: &mut Models, x: f32, at: Vec3, turn: Quat, r: f32, angle: f32) 
         at,
         turn,
     );
+    // Inset cleanly inside the dome diameter while clearing the crown peak.
     models.parts(Kind::Slot, x).block(
-        Vec3::new(r * 1.86, r * 0.24, r * 0.24),
+        Vec3::new(r * 1.56, r * 0.22, r * 0.21),
         r * 0.02,
-        at + turn * Vec3::Y * r * 0.165,
+        at + turn * Vec3::Y * r * 0.20,
         turn,
     );
 }

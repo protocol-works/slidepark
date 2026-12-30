@@ -89,10 +89,13 @@ fn fs_main(in: VertOut, @builtin(front_facing) front: bool) -> @location(0) vec4
     var c = vec3<f32>(0.012, 0.011, 0.010) + warm * pow(picture, 1.5) * 0.80 * lamp * (1.0 + grain * 0.12);
     // Light creeps round the holes into the film.
     let halo = mix(holes(vec2<f32>(f, abs(u)), vec2<f32>(2.29, 0.16), 0.54, 0.32, blur + 0.22) + holes(vec2<f32>(f, abs(u)), vec2<f32>(0.88, 0.16), 0.54, 0.32, blur + 0.22), ha * 0.5, after);
-    // Numbers and ticks along the edge, as every film has them.
+    // Numbers, edge-code ticks and a 1936 variable-area optical soundtrack stripe along the margin.
     let tick = marks(f, 1.6, 0.03, max(blur, px)) * smoothstep(0.03, 0.02, abs(abs(u) - 0.70)) + marks(f + 0.4, 1.6, 0.16, max(blur, px)) * smoothstep(0.022, 0.012, abs(abs(u) - 0.70));
-    c += vec3<f32>(0.90, 0.55, 0.22) * tick * 0.5 * (1.0 - after);
-    c += vec3<f32>(0.10, 0.060, 0.030) * halo * lamp;
+    let wave_amp = 0.014 + 0.030 * (0.5 + 0.5 * sin(f * 19.0 + sin(f * 5.3) * 2.4)) * (0.4 + 0.6 * noise2(vec2<f32>(f * 8.0, 1.7)));
+    let track = smoothstep(wave_amp + pu, wave_amp - pu, abs(abs(u) - 0.99)) * (1.0 - after) * smoothstep(0.12, 0.02, pu);
+    c += vec3<f32>(0.90, 0.55, 0.22) * tick * 0.55 * (1.0 - after);
+    c += warm * track * 0.28 * lamp;
+    c += vec3<f32>(0.13, 0.078, 0.038) * halo * lamp;
     let side = at.y - eye.y;
     c = mix(c, warm * (0.74 + 0.10 * side) * (0.62 + 0.45 * lamp) * (1.0 - 0.22 * near), hole);
     // Scratches, along the film as they always are.

@@ -294,10 +294,29 @@ fn on_the_leaf(number: u32, mut put: impl FnMut(Parts, Made)) {
     let turn = Quat::IDENTITY;
     let w = LEAF.0;
     let mut brass = Parts::new();
-    brass.block(v(0.045, 0.2, 0.012), 0.004, v(w * 0.41, 1.0, 0.026), turn);
+    // Stepped Art Deco escutcheon backplate, keyhole collar, knob and kickplate.
+    brass.block(v(0.054, 0.23, 0.008), 0.003, v(w * 0.41, 1.0, 0.024), turn);
+    brass.block(v(0.038, 0.18, 0.012), 0.004, v(w * 0.41, 1.0, 0.027), turn);
+    brass.ring(v(w * 0.41, 0.94, 0.033), Vec3::Z, 0.009, 0.0025);
     brass.rod(v(w * 0.41, 1.03, 0.02), v(w * 0.41, 1.03, 0.075), 0.011, 10);
+    brass.ring(v(w * 0.41, 1.03, 0.034), Vec3::Z, 0.019, 0.004);
     brass.egg(v(0.031, 0.031, 0.024), v(w * 0.41, 1.03, 0.088), turn);
     brass.block(v(w - 0.12, 0.16, 0.006), 0.002, v(0.0, 0.12, 0.026), turn);
+    // Thin hollow brass border framing the room number so digits stay crisp against mahogany.
+    for dy in [-0.078_f32, 0.078] {
+        brass.block(v(0.31, 0.008, 0.006), 0.002, v(0.0, 1.62 + dy, 0.025), turn);
+    }
+    for dx in [-0.151_f32, 0.151] {
+        brass.block(v(0.008, 0.164, 0.006), 0.002, v(dx, 1.62, 0.025), turn);
+    }
+    for hy in [0.38, 1.68] {
+        brass.rod(
+            v(-w * 0.495, hy - 0.048, 0.032),
+            v(-w * 0.495, hy + 0.048, 0.032),
+            0.009,
+            8,
+        );
+    }
     put(brass, Made::Brass);
     let mut digits = Parts::new();
     let text = [number / 100, number / 10 % 10, number % 10];
@@ -305,7 +324,7 @@ fn on_the_leaf(number: u32, mut put: impl FnMut(Parts, Made)) {
         let cell = (digit + 9) % 10;
         let x = (i as f32 - 1.0) * 0.082;
         digits.card(
-            v(x, 1.62, 0.028),
+            v(x, 1.62, 0.029),
             Vec3::X * 0.10,
             Vec3::Y * 0.125,
             [cell as f32 / 10.0, 0.0, (cell + 1) as f32 / 10.0, 1.0],
@@ -318,10 +337,12 @@ fn lamp(mut put: impl FnMut(Parts, Made)) {
     let v = Vec3::new;
     let mut brass = Parts::new();
     let out = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    // Stepped Art Deco wall backplate behind the rosette.
+    brass.block(v(0.075, 0.19, 0.012), 0.004, v(0.0, 1.58, 0.006), Quat::IDENTITY);
     brass.turned(
         &[(0.055, 0.0), (0.05, 0.012), (0.02, 0.022), (0.0, 0.026)],
         18,
-        v(0.0, 1.58, 0.0),
+        v(0.0, 1.58, 0.008),
         out,
     );
     brass.bent(
@@ -340,6 +361,9 @@ fn lamp(mut put: impl FnMut(Parts, Made)) {
         v(0.0, 1.64, 0.15),
         Quat::IDENTITY,
     );
+    // Brass gallery ring at the bottom and top rim of the glass shade.
+    brass.ring(v(0.0, 1.69, 0.15), Vec3::Y, 0.088, 0.004);
+    brass.ring(v(0.0, 1.825, 0.15), Vec3::Y, 0.054, 0.0035);
     put(brass, Made::Brass);
     let mut shade = Parts::new();
     shade.sheet(20, 3, |a, b| {
