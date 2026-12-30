@@ -456,28 +456,36 @@ impl Clock {
 /// Two columns beside it and a bow over it.
 fn stand(iron: &mut Parts) {
     let at = CLOCK + Vec3::Y * HEART;
+    // Wide enough to stand cleanly outside the widest dais step.
+    const SPAN: f32 = 3.35;
     for side in [-1.0_f32, 1.0] {
-        let foot = CLOCK + Vec3::new(side * 2.95, 0.0, 0.1);
+        let foot = CLOCK + Vec3::new(side * SPAN, 0.0, 0.1);
         column(iron, foot, 4.9);
         let curl: Vec<Vec3> = (0..=10)
             .map(|k| {
                 let t = k as f32 / 10.0 * FRAC_PI_2;
-                CLOCK + Vec3::new(side * 2.95 * t.cos(), 4.9 + 1.0 * t.sin(), 0.1)
+                CLOCK + Vec3::new(side * SPAN * t.cos(), 4.9 + 1.05 * t.sin(), 0.1)
             })
             .collect();
         iron.bent(&curl, 0.07, 8);
     }
     for k in 1..10 {
         let t = k as f32 / 10.0 * PI;
-        let outer = CLOCK + Vec3::new(2.95 * t.cos(), 4.9 + t.sin(), 0.1);
+        let outer = CLOCK + Vec3::new(SPAN * t.cos(), 4.9 + 1.05 * t.sin(), 0.1);
         let r = CLOCK_RADIUS + 0.18;
-        let a = PI * 0.18 + t * 0.64;
-        iron.stick(
-            outer,
-            at + Vec3::new(a.cos() * r, a.sin() * r, 0.05),
-            0.022,
-            6,
-        );
+        let a = PI * 0.16 + t * 0.68;
+        let inner = at + Vec3::new(a.cos() * r, a.sin() * r, 0.05);
+        iron.stick(outer, inner, 0.022, 6);
+        // Wrought-iron spandrel rings nestled between the outer bow and the bezel.
+        if k < 9 {
+            let tm = (k as f32 + 0.5) / 10.0 * PI;
+            let om = CLOCK + Vec3::new(SPAN * tm.cos(), 4.9 + 1.05 * tm.sin(), 0.1);
+            let am = PI * 0.16 + tm * 0.68;
+            let im = at + Vec3::new(am.cos() * r, am.sin() * r, 0.05);
+            let gap = om.distance(im);
+            let rad = (gap * 0.36).clamp(0.12, 0.34);
+            super::set::eyelet(iron, om.lerp(im, 0.5), Vec3::Z, rad, 0.015);
+        }
     }
 }
 
@@ -487,11 +495,18 @@ fn dais(set: &mut Set<'_>) {
     for k in 0..4 {
         let (y, reach) = (DAIS - 0.3 * k as f32, 0.38 * k as f32);
         let size = Vec3::new(DAIS_HALF * 2.0 + reach * 0.9, 0.3, DAIS_DEEP + reach + 0.6);
+        let mid_z = size.z * 0.5 - 0.6;
         super::set::block(
             &mut stone,
             size,
             0.02,
-            CLOCK + Vec3::new(0.0, y - 0.15, size.z * 0.5 - 0.6),
+            CLOCK + Vec3::new(0.0, y - 0.15, mid_z),
+            Quat::IDENTITY,
+        );
+        // Subtle overhanging dressed-stone tread nosing cap on each step.
+        stone.cuboid(
+            Vec3::new(size.x + 0.06, 0.045, size.z + 0.05),
+            CLOCK + Vec3::new(0.0, y - 0.022, mid_z + 0.015),
             Quat::IDENTITY,
         );
     }
