@@ -9,8 +9,8 @@ use crate::zones::house::cord;
 use crate::zones::house::rig;
 use crate::zones::house::visits::{ASIDE, CROWD};
 
-/// How many heaps of rubble there are today.
-pub const HEAP_COUNT: usize = 3;
+/// How many heaps of rubble there are today, and the leaf of a door.
+pub const HEAP_COUNT: usize = 4;
 /// The indices of all of them, in the order of [`walls`].
 const WAY_OUT: u32 = 0;
 const AUDIENCE: u32 = 1;

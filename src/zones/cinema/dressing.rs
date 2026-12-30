@@ -432,6 +432,35 @@ fn hangings(set: &mut Set) {
     set.probe_lit.extend(nodes);
 }
 
+/// A ring from `base` along `axis`, as wide inside and outside as `radii` say.
+fn hood(kit: &mut Kit, base: Vec3, axis: Vec3, (inner, outer): (f32, f32)) {
+    let out = axis.normalize();
+    let side = out.cross(Vec3::X).normalize_or(Vec3::Z);
+    let up = side.cross(out);
+    let around = |k: u32| {
+        let a = k as f32 / 20.0 * TAU;
+        side * a.cos() + up * a.sin()
+    };
+    for k in 0..20 {
+        let (a, b) = (around(k), around(k + 1));
+        let facing = (a + b).normalize();
+        for (radius, normal) in [(inner, -facing), (outer, facing)] {
+            let (a, b) = (base + a * radius, base + b * radius);
+            kit.quad([a, b, b + axis, a + axis], normal);
+        }
+        let front = base + axis;
+        kit.quad(
+            [
+                front + a * inner,
+                front + b * inner,
+                front + b * outer,
+                front + a * outer,
+            ],
+            out,
+        );
+    }
+}
+
 /// The vintage 35mm cinema projector in its booth port: stepped brass lens barrel, upper
 /// and lower circular film magazines, cylindrical lamphouse drum with chimney vent, and base.
 /// Returns the glowing lens node.
@@ -441,7 +470,8 @@ fn projector(set: &mut Set) -> NodeId {
     let mut body = Kit::new();
     let mut brass_kit = Kit::new();
     // Stepped brass projection lens barrel & flared dust-catching hood protruding into the port.
-    brass_kit.rod(LENS + aim * 0.055, LENS + aim * 0.01, 0.098, 20);
+    // The hood is a ring: the glowing glass lies in it, and the light comes out of it.
+    hood(&mut brass_kit, LENS + aim * 0.01, aim * 0.045, (0.08, 0.098));
     brass_kit.rod(LENS + aim * 0.03, LENS - aim * 0.14, 0.088, 20);
     brass_kit.rod(LENS - aim * 0.03, LENS - aim * 0.08, 0.104, 20);
     brass_kit.rod(LENS - aim * 0.14, LENS - aim * 0.3, 0.112, 20);

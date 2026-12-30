@@ -9,7 +9,7 @@ use crate::interact::things::{self, Stuff};
 use crate::zone::{BuildCtx, BuildResult};
 
 /// What there was none of while the house was open.
-pub const RUIN: [&str; 21] = [
+pub const RUIN: [&str; 22] = [
     "fallen-laths",
     "fallen-timber",
     "fallen-slabs",
@@ -31,6 +31,7 @@ pub const RUIN: [&str; 21] = [
     "coffer-hole",
     "playbills",
     "ticket-stubs",
+    "stage-footlights",
 ];
 
 /// Bottles along the edge of the stage with things to throw at them, a bell, and the house as

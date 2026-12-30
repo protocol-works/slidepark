@@ -209,6 +209,8 @@ fn heaps(colliders: &mut Vec<Collider>) -> Vec<Collider> {
         Vec2::new(6.15, -4.5),
         Vec2::new(6.3, -0.55),
         Vec2::new(5.7, 9.75),
+        // The leaf of the door that leans on the stage.
+        Vec2::new(-5.95, -6.1),
     ];
     let is_one = |collider: &Collider| {
         let (middle, wide) = match collider {

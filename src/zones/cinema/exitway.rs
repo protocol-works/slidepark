@@ -226,10 +226,12 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         }
     }
     set.probe_lit.extend(nodes);
-    set.colliders.push(Collider::aabb(
-        c(-HW, 0.0, z0 - 1.25),
-        c(-HW + 0.6, 1.9, z0 - 0.2),
-    ));
+    // The fallen leaf is as solid as it looks, and a little thicker behind, where it leans.
+    set.colliders.push(Collider::Box {
+        center: fallen_center + fallen_rot * Vec3::NEG_Z * 0.035,
+        half_extents: Vec3::new(fallen_leaf.x, fallen_leaf.y, 0.12) * 0.5,
+        rotation: fallen_rot,
+    });
 
     // The coral slide: its lip just inside the doorway, then away through the lobby wall and
     // down the hill. Nothing lights it but the room, so it goes dark a few metres in.
