@@ -50,14 +50,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             .with_position(Vec3::new(0.0, WATER_Y, 0.0))
             .with_surface(surface()),
     );
-    gh.scene.set_caustics(Some(
-        CausticConfig::new()
-            .with_extent(28.0)
-            .with_intensity(0.65)
-            .with_dispersion(0.85)
-            .with_water_wave_amplitude(0.75)
-            .with_absorption_depth_scale(0.35),
-    ));
+    // No `set_caustics`: at this revision the engine's caustics flicker, patches of light on the
+    // floor of the pool that are there in one frame and gone in the next. The surface has its own.
 
     let y = WATER_Y + 0.006;
     let sheet = |b: &mut Builder, x0: f32, z0: f32, x1: f32, z1: f32, scale: f32| {

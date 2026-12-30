@@ -907,6 +907,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Greenhouse: no patches of light flash up on the floor of the pool and vanish again while one stands still.
 - Cinema and Picture House: the projector's light is back in its window over the balcony. A brass rod closed its lens.
 - Cinema: whoever walks at the door leaf that leans beside the exit stops at the leaf, and no longer in the air in front
   of it. In the Picture House of 1936, where there is no such leaf, nothing is in the way.
