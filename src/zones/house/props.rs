@@ -95,7 +95,44 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
                 16,
                 rail,
                 Quat::IDENTITY,
+            )
+            // Top cable-sheave pulley wheel under the projection booth soffit.
+            .turned(
+                &[
+                    (0.001, -0.018),
+                    (0.068, -0.018),
+                    (0.068, -0.012),
+                    (0.052, -0.004),
+                    (0.052, 0.004),
+                    (0.068, 0.012),
+                    (0.068, 0.018),
+                    (0.001, 0.018),
+                ],
+                18,
+                rail + Vec3::new(0.0, top - 0.06, 0.14),
+                Quat::from_rotation_z(FRAC_PI_2),
             );
+        // Wall-anchor brackets with bolt heads along the back rail.
+        for y in [0.05_f32, 0.86, top - 0.05] {
+            let bracket = rail + Vec3::new(0.0, y, 0.31);
+            shaft
+                .block(
+                    Vec3::new(0.075, 0.095, 0.016),
+                    0.003,
+                    bracket,
+                    Quat::IDENTITY,
+                )
+                .bead(
+                    0.006,
+                    bracket + Vec3::new(0.0, 0.03, -0.01),
+                    Quat::IDENTITY,
+                )
+                .bead(
+                    0.006,
+                    bracket + Vec3::new(0.0, -0.03, -0.01),
+                    Quat::IDENTITY,
+                );
+        }
     }
     for y in [0.05, 0.86, top - 0.05] {
         shaft.block(
@@ -200,11 +237,14 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
     let mut shade = Parts::new();
     shade.turned(
         &[
-            (0.001, 0.12),
-            (0.03, 0.12),
-            (0.035, 0.07),
-            (0.14, 0.0),
-            (0.146, 0.0),
+            (0.001, 0.145),
+            (0.024, 0.145),
+            (0.026, 0.12),
+            (0.034, 0.115),
+            (0.038, 0.07),
+            (0.144, 0.0),
+            (0.152, -0.004),
+            (0.148, 0.008),
             (0.04, 0.085),
         ],
         28,
@@ -212,11 +252,18 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Made {
         lean,
     );
     let wall = lamp_at.with_z(11.0) + Vec3::Y * 0.12;
-    shade.bent(
-        &[wall, wall.with_z(10.5), lamp_at + lean * (Vec3::Y * 0.12)],
-        0.012,
-        8,
-    );
+    shade
+        .bent(
+            &[wall, wall.with_z(10.5), lamp_at + lean * (Vec3::Y * 0.14)],
+            0.012,
+            8,
+        )
+        .turned(
+            &[(0.001, 0.0), (0.048, 0.0), (0.044, 0.012), (0.018, 0.022)],
+            16,
+            wall,
+            Quat::from_rotation_x(-FRAC_PI_2),
+        );
     shade.spawn(scene, looks.brass, "hoist-shade", origin());
     let mut bulb = Parts::new();
     bulb.egg(

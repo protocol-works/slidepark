@@ -57,12 +57,13 @@ pub fn build(scene: &mut Scene, brass: StandardMaterial, plush: StandardMaterial
         posts.turned(
             &[
                 (0.001, 0.0),
-                (0.155, 0.0),
-                (0.155, 0.018),
-                (0.13, 0.032),
-                (0.05, 0.05),
-                (0.028, 0.075),
-                (0.021, 0.11),
+                (0.162, 0.0),
+                (0.162, 0.012),
+                (0.152, 0.022),
+                (0.132, 0.036),
+                (0.052, 0.054),
+                (0.030, 0.078),
+                (0.021, 0.112),
                 (0.021, 0.86),
                 (0.036, 0.875),
                 (0.036, 0.9),
@@ -81,16 +82,42 @@ pub fn build(scene: &mut Scene, brass: StandardMaterial, plush: StandardMaterial
         // The ring the cord is hooked into.
         posts.ring(post + Vec3::Y * HIGH, Vec3::Z, 0.036, 0.006);
     }
-    let posts = posts.spawn(scene, brass, "cord-posts", origin);
     let [from, to] = POSTS.map(|post| post + Vec3::Y * HIGH);
     let way = (to - from).normalize_or(Vec3::X);
-    let (from, to) = (from + way * 0.05, to - way * 0.05);
+    let (from, to) = (from + way * 0.075, to - way * 0.075);
     let line: Vec<Vec3> = (0..=28_u8)
         .map(|k| {
             let k = f32::from(k) / 28.0;
             from.lerp(to, k) - Vec3::Y * (SAGS * 4.0 * k * (1.0 - k))
         })
         .collect();
+    // Turned brass end-ferrules and snap-hook clasps connecting the velvet rope to both rings.
+    for (end, dir) in [
+        (line[0], (line[1] - line[0]).normalize_or(way)),
+        (
+            line[line.len() - 1],
+            (line[line.len() - 2] - line[line.len() - 1]).normalize_or(-way),
+        ),
+    ] {
+        let align = Quat::from_rotation_arc(Vec3::Y, dir);
+        posts
+            .turned(
+                &[
+                    (0.001, -0.042),
+                    (0.011, -0.036),
+                    (0.015, -0.018),
+                    (0.025, -0.012),
+                    (0.026, 0.034),
+                    (0.022, 0.038),
+                    (0.001, 0.038),
+                ],
+                16,
+                end,
+                align,
+            )
+            .ring(end - dir * 0.044, Vec3::Z, 0.015, 0.0045);
+    }
+    let posts = posts.spawn(scene, brass, "cord-posts", origin);
     let mut cord = Parts::new();
     cord.bent(&line, 0.021, 14);
     let cord = cord.spawn(scene, plush, "cord", origin);

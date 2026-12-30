@@ -27,6 +27,10 @@ Every file in this folder was made for this project; nothing is third-party.
   and cropped.
 - `programme.jpg`: the cover of a programme, laid out by a script: the door of `stills.jpg` as a
   halftone on paper.
+- PBR micro-detail & monochrome contrast pass: wrap-safe periodic FFT multi-scale sharpening, height
+  relief, and roughness separation applied to `steel_*`, `brass_*`, `enamel_*`, `plush_*`, `bark_*`,
+  and `sack_*`; edge-safe micro-contrast and roughness calibration applied to `sundoor_*`,
+  `painted_*`, `popcorn.jpg`, and `programme.jpg` (Pillow, NumPy).
 
 The cloth of the guests, which every room of 1936 shares, has no file: its herringbone, the folds and
 the shade under hats and arms are worked out by `src/zones/guests/model/cloth.rs` when they are made.

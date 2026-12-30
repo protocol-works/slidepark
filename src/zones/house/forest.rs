@@ -103,7 +103,8 @@ fn seam(turned: f32) -> (f32, f32) {
         // It starts over the foot of the column.
         (3.3, 2.5)
     } else {
-        (5.65 - 0.8 * turned, 4.45 - 0.5 * turned)
+        // Kept clear above the Art Deco wall sconces (whose tops reach ~3.85..4.15 m).
+        (5.95 - 0.65 * turned, 4.9 - 0.45 * turned)
     }
 }
 
@@ -241,7 +242,7 @@ fn keep(scene: &mut Scene, looks: &Looks, stuff: &Stuff) -> Vec<NodeId> {
     let (mut brass, mut cord, mut lamps) = (Parts::new(), Parts::new(), Parts::new());
     for side in [-1.0_f32, 1.0] {
         for (z, turned) in TURNED {
-            let y = seam(turned).1 - 0.42;
+            let y = seam(turned).1 - 0.36;
             let wall = side * WALL;
             // Round the three sides of the column that there are.
             let half = Vec2::new(0.245, 0.402);
@@ -260,11 +261,24 @@ fn keep(scene: &mut Scene, looks: &Looks, stuff: &Stuff) -> Vec<NodeId> {
                     brass.egg(Vec3::splat(r), *corner + Vec3::Y * up, Quat::IDENTITY);
                 }
             }
-            brass.cuboid(
-                Vec3::new(0.012, 0.13, 0.22),
-                Vec3::new(wall - side * (half.x + 0.022), y, z),
-                Quat::IDENTITY,
-            );
+            // Stepped brass botanical nameplate with a raised bezel border and four corner rivets.
+            let plate = Vec3::new(wall - side * (half.x + 0.022), y, z);
+            brass
+                .block(Vec3::new(0.014, 0.145, 0.24), 0.004, plate, Quat::IDENTITY)
+                .cuboid(
+                    Vec3::new(0.018, 0.115, 0.21),
+                    plate - Vec3::X * (side * 0.004),
+                    Quat::IDENTITY,
+                );
+            for dy in [-0.046_f32, 0.046] {
+                for dz in [-0.092_f32, 0.092] {
+                    brass.bead(
+                        0.0055,
+                        plate + Vec3::new(-side * 0.011, dy, dz),
+                        Quat::IDENTITY,
+                    );
+                }
+            }
         }
         // From the first tree to the second and on to the third.
         let mut hooks: Vec<Vec3> = (TURNED.iter())
@@ -281,7 +295,18 @@ fn keep(scene: &mut Scene, looks: &Looks, stuff: &Stuff) -> Vec<NodeId> {
                 .collect();
             cord.bent(&points, 0.007, 5);
             for at in points.iter().skip(1).step_by(3) {
-                cord.rod(*at, *at - Vec3::Y * 0.05, 0.013, 8);
+                cord.rod(*at, *at - Vec3::Y * 0.046, 0.012, 8);
+                brass.turned(
+                    &[
+                        (0.012, -0.042),
+                        (0.019, -0.046),
+                        (0.019, -0.062),
+                        (0.014, -0.066),
+                    ],
+                    10,
+                    *at,
+                    Quat::IDENTITY,
+                );
                 lamps.egg(
                     Vec3::new(0.034, 0.045, 0.034),
                     *at - Vec3::Y * 0.09,
