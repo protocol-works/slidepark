@@ -9,10 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Greenhouse and Cistern: real-time spectral dispersion caustics from Relic Wave 30 cast refracted
-  prismatic light webs across the flooded quarry tiles, splash pool, and cistern brickwork on desktop
-  (automatically skipped on mobile VR `WaterMode::EnvOnly` presets to preserve Quest 3 stereo
-  frame budgets).
 - Performance and stutter elimination: planar water reflections in Greenhouse and Cistern now render
   at `0.5×` resolution (and `redraw_interval(2)` in Cistern) with no visible quality loss through
   rippled surfaces; headless `--pace` pre-warming now warms `look::warm_post_configs()` and hidden
@@ -913,7 +909,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of it. In the Picture House of 1936, where there is no such leaf, nothing is in the way.
 - Cinema and Picture House: the rusty hoods of the footlights are only there today, not in 1988 or 1936.
 - Greenhouse: the shards beside the stacks of pots are only there today, not in the tidy years the goggles show.
-- Greenhouse: the ironwork of the roof draws a quarter of a million triangles less in every picture and looks the same.
+- Greenhouse: the ironwork of the roof draws about 190,000 triangles less in a picture and looks the same.
 - Depot: the light in the foreman's office comes from the lamp on the desk again, bright under it and darker towards the
   ceiling, instead of from nowhere.
 - The late tram: no empty destination blind hangs between the car and the driver, and none hangs across the way through
