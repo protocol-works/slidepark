@@ -5,6 +5,7 @@ use super::shell::DOOR;
 use super::stage::TUBE_RADIUS;
 use super::{DOOR_Z, HW, Set, plain};
 use crate::assets::TexKind;
+use crate::interact::things;
 use crate::zone::{BuildCtx, BuildResult, Collider};
 use relic::prelude::*;
 
@@ -207,18 +208,6 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         0.013,
         8,
     );
-    // Stepped Art Deco brass bezel & wall-mounting brackets framing the EXIT sign housing.
-    let bx = -HW + 0.132;
-    hardware.span(c(bx - 0.016, 2.345, DOOR_Z - 0.355), c(bx + 0.012, 2.385, DOOR_Z + 0.355));
-    hardware.span(c(bx - 0.016, 2.715, DOOR_Z - 0.355), c(bx + 0.012, 2.755, DOOR_Z + 0.355));
-    hardware.span(c(bx - 0.016, 2.385, DOOR_Z - 0.355), c(bx + 0.012, 2.715, DOOR_Z - 0.315));
-    hardware.span(c(bx - 0.016, 2.385, DOOR_Z + 0.315), c(bx + 0.012, 2.715, DOOR_Z + 0.355));
-    for sz in [-0.24_f32, 0.24] {
-        hardware.span(
-            c(-HW, 2.74, DOOR_Z + sz - 0.025),
-            c(-HW + 0.12, 2.79, DOOR_Z + sz + 0.025),
-        );
-    }
     let nodes = hardware.add(&mut set.scene, set.mats.brass, "exit-door-brass");
     for node in nodes.iter().copied() {
         if let Some(mut n) = set.scene.node_mut_by_id(node) {
@@ -352,6 +341,35 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     );
     let nodes = housing.add(&mut set.scene, plain(0x14120f, 0.6), "exit-sign-box");
     set.probe_lit.extend(nodes);
+    // Its stepped brass frame, and the brackets it hangs on.
+    let mut brass = Kit::new();
+    let bx = -HW + 0.132;
+    brass.span(
+        c(bx - 0.016, 2.345, DOOR_Z - 0.355),
+        c(bx + 0.012, 2.385, DOOR_Z + 0.355),
+    );
+    brass.span(
+        c(bx - 0.016, 2.715, DOOR_Z - 0.355),
+        c(bx + 0.012, 2.755, DOOR_Z + 0.355),
+    );
+    brass.span(
+        c(bx - 0.016, 2.385, DOOR_Z - 0.355),
+        c(bx + 0.012, 2.715, DOOR_Z - 0.315),
+    );
+    brass.span(
+        c(bx - 0.016, 2.385, DOOR_Z + 0.315),
+        c(bx + 0.012, 2.715, DOOR_Z + 0.355),
+    );
+    for sz in [-0.24_f32, 0.24] {
+        brass.span(
+            c(-HW, 2.74, DOOR_Z + sz - 0.025),
+            c(-HW + 0.12, 2.79, DOOR_Z + sz + 0.025),
+        );
+    }
+    for node in brass.add(&mut set.scene, set.mats.brass, "exit-sign-brass") {
+        things::unshadowed(&mut set.scene, node);
+        set.probe_lit.push(node);
+    }
     let mut face = Kit::new();
     let x = -HW + 0.134;
     face.quad_uv(

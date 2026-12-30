@@ -245,11 +245,11 @@ fn settle(scene: &mut Scene) {
             things::unshadowed(scene, node);
         }
     }
-    // The hood of the shutter takes the place of the exit sign, which goes up over it.
+    // The hood of the shutter takes the place of the exit sign, which goes up over it, frame and all.
     const FROM: Vec3 = Vec3::new(-7.0, 2.36, rig::DOOR.z);
     const TO: Vec3 = Vec3::new(-7.0, 2.955, rig::DOOR.z);
     const SIZE: f32 = 0.78;
-    for name in ["exit-sign", "exit-sign-box"] {
+    for name in ["exit-sign", "exit-sign-box", "exit-sign-brass"] {
         for node in kit::find(scene, name) {
             if let Some(sign) = scene.transform_mut(node) {
                 sign.position = TO - FROM * SIZE;
