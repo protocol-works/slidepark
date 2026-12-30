@@ -907,6 +907,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cinema and Picture House: the projector's light is back in its window over the balcony. A brass rod closed its lens.
+- Cinema: whoever walks at the door leaf that leans beside the exit stops at the leaf, and no longer in the air in front
+  of it. In the Picture House of 1936, where there is no such leaf, nothing is in the way.
+- Cinema and Picture House: the rusty hoods of the footlights are only there today, not in 1988 or 1936.
+- Greenhouse: the shards beside the stacks of pots are only there today, not in the tidy years the goggles show.
+- Greenhouse: the ironwork of the roof draws a quarter of a million triangles less in every picture and looks the same.
+- Depot: the light in the foreman's office comes from the lamp on the desk again, bright under it and darker towards the
+  ceiling, instead of from nowhere.
+- The late tram: no empty destination blind hangs between the car and the driver, and none hangs across the way through
+  the long car over the cloud.
 - The late tram: whoever starts after the first lap, with `--reels` or by a jump in the VR menu, no longer finds the
   first lap's gate shut across its door.
 - Terminus: nobody can climb from the bench onto the guest who sits there.
