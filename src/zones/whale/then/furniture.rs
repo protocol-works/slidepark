@@ -1,6 +1,7 @@
 //! What was put out for the opening: deckchairs, benches, the bar, towels to rent.
 
 use super::*;
+use crate::zones::whale::kit::Eased;
 use crate::zones::whale::ladder;
 
 /// Where the stripes are in `signs.jpg`: across them `u`, along them `v`. Red first, then blue.
@@ -265,6 +266,32 @@ fn benches(put: &mut Put) {
             put.steel.add(&kit::wire(&leg, 0.017, 10), Mat4::IDENTITY);
         }
     }
+    // Folded beach towels and a rolled towel on the front bench so the sun hat rests on them
+    // instead of hanging in the air above the slats.
+    let stack = Vec3::new(3.10, 0.46, 10.77);
+    let fold = |put: &mut Put, y: f32, size: Vec3, yaw: f32, k: usize| {
+        let turn = Quat::from_rotation_y(yaw);
+        let mut pad = Parts::new();
+        pad.eased(size, 0.016, Vec3::ZERO, Quat::IDENTITY);
+        let mut mesh = pad.mesh();
+        for v in &mut mesh.vertices {
+            let u = (v.pos[0] / size.x + 0.5).clamp(0.0, 1.0);
+            let w = (v.pos[2] / size.z + 0.5).clamp(0.0, 1.0);
+            v.uv = stripe(k, u, w);
+        }
+        put.cloth.at(&mesh, stack.with_y(y + size.y * 0.5), turn);
+    };
+    fold(put, 0.460, Vec3::new(0.46, 0.072, 0.36), 0.08, 1);
+    fold(put, 0.530, Vec3::new(0.42, 0.068, 0.34), -0.05, 0);
+    fold(put, 0.596, Vec3::new(0.38, 0.066, 0.31), 0.14, 1);
+    fold(put, 0.660, Vec3::new(0.34, 0.068, 0.28), -0.09, 0);
+    roll(
+        put,
+        Vec3::new(2.62, 0.46 + 0.082, 10.88),
+        Quat::from_rotation_y(0.28),
+        0.52,
+        1,
+    );
 }
 
 /// The lying drum was going to be a table, and that one needed a parasol.

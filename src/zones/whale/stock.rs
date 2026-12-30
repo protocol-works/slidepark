@@ -113,7 +113,8 @@ fn kiosk(set: &mut Set<'_, '_>) {
     let grey = set
         .mats
         .formed
-        .with_color_hex(0xd2d6d8)
+        .with_color_hex(0xbcbab2)
+        .with_normal_scale(0.62)
         .with_uv_scale(1.7, 1.7);
     set.detail(blocks, grey, "kiosk");
     set.trim(mortar, set.stuff.matt(0x9a968d), "mortar");
@@ -265,7 +266,8 @@ fn stacks(set: &mut Set<'_, '_>, wood: &mut Batch) {
     let grey = set
         .mats
         .formed
-        .with_color_hex(0xd2d6d8)
+        .with_color_hex(0xbcbab2)
+        .with_normal_scale(0.62)
         .with_uv_scale(1.7, 1.7);
     set.detail(blocks, grey, "kiosk");
     set.trim(bands, set.mats.galv, "bands");

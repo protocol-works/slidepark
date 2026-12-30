@@ -158,6 +158,24 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<(NodeId, NodeId)> {
     // The bracket the plate is sprung from.
     let plate_y = HOOTER.y - BOARD.0;
     steel.rod(on(0.0, plate_y, 0.0), on(0.0, plate_y, 0.10), 0.045, 20);
+    // Galvanized cable glands where conduit enters the junction box and wall isolator box.
+    steel.rod(on(0.40, -0.685, 0.03), on(0.40, -0.715, 0.03), 0.030, 6);
+    steel.rod(
+        Vec3::new(HOOTER.x + 0.36, 1.845, -WALL_Z + 0.045),
+        Vec3::new(HOOTER.x + 0.36, 1.875, -WALL_Z + 0.045),
+        0.030,
+        6,
+    );
+    // Corner mounting screws on the wall switch box.
+    for (dx, dy) in [
+        (-0.068_f32, -0.102_f32),
+        (0.068, -0.102),
+        (-0.068, 0.102),
+        (0.068, 0.102),
+    ] {
+        let p = Vec3::new(HOOTER.x + 0.36 + dx, 1.72 + dy, -WALL_Z + 0.11);
+        steel.rod(p, p + Vec3::Z * 0.008, 0.006, 6);
+    }
     set.trim(steel, set.mats.galv, "hooter-steel");
     let mut run = Parts::new();
     let x = HOOTER.x + 0.36;
@@ -255,6 +273,15 @@ pub fn build(set: &mut Set<'_, '_>) -> BuildResult<(NodeId, NodeId)> {
         0.006,
         at + Vec3::new(0.0, 0.05, 0.012),
         Quat::IDENTITY,
+    );
+    // Rotary isolator switch dial on the wall switch box.
+    let dial = Vec3::new(HOOTER.x + 0.36, 1.72, -WALL_Z + 0.115);
+    cap.rod(dial, dial + Vec3::Z * 0.014, 0.038, 16);
+    cap.block(
+        Vec3::new(0.068, 0.016, 0.020),
+        0.004,
+        dial + Vec3::Z * 0.020,
+        Quat::from_rotation_z(0.45),
     );
     set.trim(cap, set.stuff.matt(0x1b1c1d), "hooter-cap");
     let lens = kit::lathe(

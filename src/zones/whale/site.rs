@@ -85,7 +85,8 @@ pub fn leaf(size: Vec2, rect: [f32; 4], curl: f32) -> MeshData {
 }
 
 fn table(set: &mut Set<'_, '_>, paper: StandardMaterial) {
-    let (mut ply, mut wood, mut steel) = (Batch::new(), Batch::new(), Batch::new());
+    let (mut ply, mut wood, mut steel, mut hardware) =
+        (Batch::new(), Batch::new(), Batch::new(), Batch::new());
     let top = TABLE.y;
     ply.block(
         Vec3::new(2.2, 0.018, 1.1),
@@ -119,6 +120,16 @@ fn table(set: &mut Set<'_, '_>, paper: StandardMaterial) {
                 Vec3::new(x, 0.26, TABLE.z + end * 0.455),
                 Quat::IDENTITY,
             );
+            // Galvanized steel hinge plates & carriage bolt heads at the trestle crown.
+            hardware.cuboid(
+                Vec3::new(0.082, 0.062, 0.006),
+                Vec3::new(x, top - 0.058, TABLE.z + end * 0.40),
+                Quat::IDENTITY,
+            );
+            for sx in [-0.024_f32, 0.024] {
+                let b = Vec3::new(x + sx, top - 0.068, TABLE.z + end * 0.403);
+                hardware.rod(b, b + Vec3::Z * (end * 0.008), 0.005, 6);
+            }
         }
     }
     set.colliders.push(Collider::cuboid(
@@ -246,6 +257,24 @@ fn table(set: &mut Set<'_, '_>, paper: StandardMaterial) {
     let mut pencils = Batch::new();
     pencils.parts(pencil);
     set.trim(pencils, set.stuff.paint(0xc4342a), "pencils");
+    // A builder's pocket tape measure beside the pencils.
+    let tape_at = lie(0.56, 0.036, 0.34);
+    let tape_turn = Quat::from_rotation_y(-0.55);
+    let mut tape_case = Batch::new();
+    tape_case.cuboid(Vec3::new(0.074, 0.072, 0.034), tape_at, tape_turn);
+    set.trim(tape_case, set.stuff.plastic(0xd99b1e), "tape-case");
+    let mut tape_grip = Batch::new();
+    tape_grip.cuboid(
+        Vec3::new(0.052, 0.054, 0.038),
+        tape_at + tape_turn * Vec3::new(-0.006, 0.004, 0.0),
+        tape_turn,
+    );
+    set.trim(tape_grip, set.stuff.matt(0x1b1c1d), "tape-grip");
+    hardware.cuboid(
+        Vec3::new(0.024, 0.014, 0.004),
+        tape_at + tape_turn * Vec3::new(0.044, -0.024, 0.0),
+        tape_turn,
+    );
 
     // The goalpost of scaffold tube that carries the lamp.
     for side in [-1.0_f32, 1.0] {
@@ -259,6 +288,20 @@ fn table(set: &mut Set<'_, '_>, paper: StandardMaterial) {
         );
         let brace = p + Vec3::Z * 0.62;
         steel.rod(brace, p.with_y(1.35) + Vec3::Z * 0.03, 0.024, 12);
+        // Baseplate for the diagonal brace and swivel coupler where it meets the upright.
+        hardware.cuboid(
+            Vec3::new(0.15, 0.007, 0.15),
+            brace + Vec3::Y * 0.0035,
+            Quat::IDENTITY,
+        );
+        let join = p.with_y(1.35) + Vec3::Z * 0.018;
+        hardware.cuboid(Vec3::new(0.072, 0.080, 0.084), join, Quat::IDENTITY);
+        hardware.rod(
+            join + Vec3::new(0.036, 0.0, 0.01),
+            join + Vec3::new(0.056, 0.0, 0.01),
+            0.008,
+            6,
+        );
         set.colliders.push(Collider::cylinder(p, 0.05, 2.8));
     }
     let y = HOOK.y + 0.046;
@@ -269,16 +312,19 @@ fn table(set: &mut Set<'_, '_>, paper: StandardMaterial) {
         14,
     );
     for side in [-1.0_f32, 1.0] {
-        steel.block(
-            Vec3::new(0.085, 0.07, 0.07),
-            0.010,
-            Vec3::new(TABLE.x + side * 1.42, y, TABLE.z + 0.02),
-            Quat::IDENTITY,
+        let c = Vec3::new(TABLE.x + side * 1.42, y, TABLE.z + 0.02);
+        hardware.cuboid(Vec3::new(0.085, 0.07, 0.07), c, Quat::IDENTITY);
+        hardware.rod(
+            c + Vec3::new(0.0, 0.0, 0.034),
+            c + Vec3::new(0.0, 0.0, 0.052),
+            0.008,
+            6,
         );
     }
     set.detail(ply, set.mats.ply, "site-table");
     set.detail(wood, set.mats.timber, "site-trestles");
     set.detail(steel, set.mats.galv, "site-goalpost");
+    set.trim(hardware, set.mats.galv, "site-hardware");
 }
 
 /// The lamp over the table: a bulb in a wire cage under a tin shade, on its lead.

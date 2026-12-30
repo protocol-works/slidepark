@@ -194,9 +194,27 @@ fn frame(set: &mut Set<'_, '_>) {
                 20,
             );
         }
+        // Rubber foot caps on the front stand leg.
+        tyres.rod(
+            at(0.52, 0.03, side * 0.31),
+            at(0.52, 0.03, side * 0.355),
+            0.025,
+            10,
+        );
     }
-    let (mut rubber, mut hub) = (Batch::new(), Batch::new());
+    // Engine housing micro-detail: recessed louvre backing, fuel cap, pull-starter & exhaust.
+    let mut rubber = Batch::new();
     rubber.parts(tyres);
+    let mut engine = Batch::new();
+    engine.cuboid(Vec3::new(0.006, 0.18, 0.19), at(-0.471, 0.69, -0.02), yaw);
+    engine.rod(at(-0.24, 0.850, -0.06), at(-0.24, 0.878, -0.06), 0.028, 10);
+    engine.rod(at(-0.30, 0.70, -0.150), at(-0.30, 0.70, -0.185), 0.068, 12);
+    engine.rod(at(-0.30, 0.74, -0.195), at(-0.30, 0.74, -0.222), 0.010, 6);
+    engine.rod(at(-0.33, 0.74, -0.222), at(-0.27, 0.74, -0.222), 0.011, 6);
+    let mut exhaust = Batch::new();
+    exhaust.cuboid(Vec3::new(0.11, 0.13, 0.065), at(-0.34, 0.73, 0.138), yaw);
+    exhaust.rod(at(-0.34, 0.78, 0.145), at(-0.38, 0.86, 0.175), 0.016, 8);
+    let mut hub = Batch::new();
     hub.parts(hubs);
     // Where it was shovelled into: what missed lies on the frame.
     let mut rng = Rng::new(83);
@@ -213,6 +231,8 @@ fn frame(set: &mut Set<'_, '_>) {
     }
     set.detail(painted, set.stuff.paint(0xb04a22), "mixer-frame");
     set.detail(rubber, set.stuff.matt(0x1a1b1c), "mixer-tyres");
+    set.trim(engine, set.stuff.matt(0x1a1b1c), "mixer-engine");
+    set.trim(exhaust, set.mats.rust, "mixer-exhaust");
     set.trim(hub, set.stuff.paint(0xd8cfb8), "mixer-hubs");
     set.trim(spilt, set.stuff.matt(0x9b978d), "mixer-spilt");
 }
