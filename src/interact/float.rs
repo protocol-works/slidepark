@@ -6,6 +6,7 @@ use relic::physics::RigidBody;
 use relic::prelude::*;
 
 use super::current::{self, Current};
+use super::fall::Fall;
 use super::runtime::Walker;
 use super::spec::{Item, Water};
 
@@ -38,26 +39,28 @@ pub fn bob(time: f32, index: usize, still: f32, on_water: bool) -> Vec3 {
 }
 
 /// Pushes `item`, whose body is `body`, out of the way of the walking player, at their pace and
-/// a little more.
-pub fn push(body: &mut RigidBody, item: &Item, walker: &Walker) {
+/// a little more. `up` is where their head is.
+pub fn push(body: &mut RigidBody, item: &Item, walker: &Walker, up: Vec3) {
     let half = item.half.abs();
+    let (tall, round) = (half.dot(up.abs()), Vec3::ONE - up.abs());
     let reach = BODY_RADIUS
         + if item.nature.ball {
             half.x
         } else {
-            half.x.max(half.z)
+            (half * round).max_element()
         };
     let to = body.position - walker.feet;
-    if to.y < -half.y || to.y > BODY_HEIGHT + half.y {
+    let high = to.dot(up);
+    if high < -tall || high > BODY_HEIGHT + tall {
         return;
     }
-    let flat = Vec3::new(to.x, 0.0, to.z);
+    let flat = to * round;
     let distance = flat.length();
     if distance > reach {
         return;
     }
-    let pace = Vec3::new(walker.velocity.x, 0.0, walker.velocity.z);
-    let away = flat.normalize_or(pace.normalize_or(Vec3::X));
+    let pace = walker.velocity * round;
+    let away = flat.normalize_or(pace.normalize_or(up.any_orthonormal_vector()));
     let wanted = pace.dot(away) * 1.35;
     // Standing beside a thing does not move it.
     if wanted < 0.25 {
@@ -69,16 +72,18 @@ pub fn push(body: &mut RigidBody, item: &Item, walker: &Walker) {
         body.linear_velocity += away * (wanted - has);
         if item.nature.gravity > 0.0 && item.nature.ball {
             // The toe gets a little under a ball.
-            body.linear_velocity.y += 0.12 * wanted;
+            body.linear_velocity += up * (0.12 * wanted);
         }
     }
 }
 
-/// Lifts and slows `item` by the water it is in over `dt` seconds, and returns which that is.
+/// Gives `item`, which falls as `said` or by its nature, its weight, lifts and slows it by the water it
+/// is in over `dt` seconds, and returns which that is.
 /// `tides` shifts the surface of each, and `currents` say where one of them runs.
 pub fn water(
     body: &mut RigidBody,
     item: &Item,
+    said: Option<Fall>,
     waters: &[Water],
     tides: &[f32; MOST_WATERS],
     currents: &[Current],
@@ -93,7 +98,7 @@ pub fn water(
         (up.abs() * half).element_sum()
     }
     .max(0.01);
-    body.gravity_scale = item.nature.gravity;
+    body.gravity_scale = said.map_or(item.nature.gravity, Fall::upright);
     // Half a step ahead, so that a light thing on stiff water neither gains nor loses by it.
     let at = body.position + body.linear_velocity * (0.5 * dt);
     let (index, sunk, up, flow) = waters
@@ -135,7 +140,9 @@ pub fn water(
     body.gravity_scale -= up * sunk / density;
     // Asleep level at its own waterline it stays asleep, until the water moves.
     if body.sleeping {
-        if density >= 1.0 || ((sunk - density).abs() < 0.12 && turn.length() < LEVEL) {
+        // The share of it that is under when the water carries all its weight.
+        let draught = density * said.map_or(1.0, |fall| fall.upright() * up);
+        if draught >= 1.0 || ((sunk - draught).abs() < 0.12 && turn.length() < LEVEL) {
             return Some(index);
         }
         body.wake_up();
@@ -188,9 +195,9 @@ pub fn spin(item: &Item, rotation: Quat) -> Option<Vec3> {
     flat.then(|| rotation * Vec3::new(0.5, 7.5, 0.0))
 }
 
-/// The velocity that carries a thing of `gravity` (in multiples of it) from `from` to `to`.
-pub fn lob(from: Vec3, to: Vec3, gravity: f32) -> Vec3 {
+/// The velocity that carries a thing that falls as `fall` from `from` to `to`.
+pub fn lob(from: Vec3, to: Vec3, fall: Fall) -> Vec3 {
     let way = to - from;
     let seconds = (way.length() / 9.5).clamp(0.22, 1.5);
-    way / seconds + Vec3::Y * (0.5 * GRAVITY * gravity * seconds)
+    way / seconds - fall.pull() * (0.5 * GRAVITY * seconds)
 }

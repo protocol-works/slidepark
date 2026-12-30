@@ -1,11 +1,12 @@
 //! Loading: builds every zone and link, bakes or loads its light, and gets it ready to play.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 
-use crate::assets::Assets;
+use crate::assets::{Assets, TexKind};
 use crate::bake::{
     BakeQuality, BakedLight, FilmLight, LightStore, SecondLight, light_model,
     light_scene_with_predecoded,
@@ -16,9 +17,10 @@ use crate::links::seam::{self, Ends, Gates, Laid, Lining};
 use crate::links::{LINKS, Link};
 use crate::player::collision_world;
 use crate::zone::{BuildCtx, BuildResult, Zone};
-use crate::zones::ZONES;
+use crate::zones::{LAST_DOOR, OBSERVATORY, ZONES};
 
 mod meshes;
+mod textures;
 #[cfg(test)]
 mod shape_tests;
 
@@ -85,6 +87,8 @@ pub struct LoadOptions {
     /// Optional tighter texel budget for non-color data maps (`_normal`, `_roughness`, `_ao`,
     /// `_height`); falls back to `max_texels` when `None`.
     pub data_max_texels: Option<u32>,
+    /// Whether colour with nothing fine in it is halved once more, as on a phone or tablet.
+    pub plain_halved: bool,
     /// Anisotropic filtering ratio applied to loaded textures (`1..=16`, default `8`).
     pub anisotropy: u8,
 }
@@ -102,6 +106,7 @@ impl Default for LoadOptions {
             second_light: SecondLight::Off,
             max_texels: None,
             data_max_texels: None,
+            plain_halved: false,
             anisotropy: 8,
         }
     }
@@ -180,6 +185,8 @@ pub struct Builder {
     linings: Vec<Lining>,
     /// The meshes of the scenes built so far.
     meshes: meshes::SharedMeshes,
+    /// Their textures.
+    textures: textures::SharedTextures,
     /// Index into [`Part::all`] of the next part.
     next: usize,
 }
@@ -192,6 +199,7 @@ impl Builder {
             assets: Assets::with_files(options.files.clone())
                 .with_max_texels(options.max_texels)
                 .with_data_max_texels(options.data_max_texels)
+                .with_plain_halved(options.plain_halved)
                 .with_anisotropy(options.anisotropy),
             options,
             ride,
@@ -199,6 +207,7 @@ impl Builder {
             links: Vec::new(),
             linings: Vec::new(),
             meshes: meshes::SharedMeshes::default(),
+            textures: textures::SharedTextures::default(),
             next: 0,
         }
     }
@@ -208,7 +217,13 @@ impl Builder {
         match (part, self.ride) {
             (Part::Zone(index), Some(link)) => index == LINKS[link].from || index == LINKS[link].to,
             (Part::Link(index), Some(link)) => index == link,
-            (Part::Zone(index), None) => !restricted || self.options.only_zone == Some(index),
+            (Part::Zone(index), None) => {
+                let only = self.options.only_zone;
+                // The observatory is what one sees through the last door.
+                !restricted
+                    || only == Some(index)
+                    || (only == Some(LAST_DOOR) && index == OBSERVATORY)
+            }
             (Part::Link(index), None) => !restricted || self.options.only_link == Some(index),
         }
     }
@@ -256,16 +271,23 @@ impl Builder {
         }
     }
 
+    /// See [`is_filmed`].
+    pub fn is_filmed(&self, part: Part) -> bool {
+        is_filmed(part, &self.links)
+    }
+
     /// Lets go of the pixels of every texture that is held for later scenes and that `keep` keeps
     /// a copy of elsewhere ([`Assets::release`]). What the rides paint themselves they hold for
     /// every world there is: [`crate::links::release_textures`].
-    pub fn release_textures(&mut self, keep: impl FnMut(&mut Texture2D) -> bool) {
-        self.assets.release(keep);
+    pub fn release_textures(&mut self, mut keep: impl FnMut(&mut Texture2D) -> bool) {
+        self.assets.release(&mut keep);
+        self.textures.release(keep);
     }
 
     /// The world, once [`Self::step`] has returned `None`.
-    pub fn finish(self) -> World {
+    pub fn finish(mut self) -> World {
         crate::links::clear_build_caches();
+        open_portals(&mut self.zones);
         World {
             zones: self.zones,
             links: self.links,
@@ -281,7 +303,7 @@ impl Builder {
 
     fn build_zone(&mut self, index: usize) -> BuildResult<LoadedZone> {
         let mut loaded = build_zone_single(index, &self.options, &mut self.assets, None)?;
-        self.meshes.share(&mut loaded.zone.scene);
+        self.share(&mut loaded.zone.scene, index == OBSERVATORY);
         Ok(loaded)
     }
 
@@ -294,14 +316,57 @@ impl Builder {
             &mut self.zones,
             None,
         )?;
-        self.meshes.share(&mut loaded.link.scene);
+        let filmed = loaded.link.bore.is_some_and(|bore| bore.open.0);
+        self.share(&mut loaded.link.scene, filmed);
         // Joining the ride has added to the zones at its ends.
         for end in [LINKS[index].from, LINKS[index].to] {
-            if let Some(Some(end)) = self.zones.get_mut(end) {
-                self.meshes.share(&mut end.zone.scene);
+            if let Some(mut zone) = self.zones.get_mut(end).and_then(Option::take) {
+                self.share(&mut zone.zone.scene, end == OBSERVATORY);
+                self.zones[end] = Some(zone);
             }
         }
         Ok(loaded)
+    }
+
+    /// Makes `scene` hold what an earlier one has too only once. See [`is_filmed`] for `filmed`.
+    fn share(&mut self, scene: &mut Scene, filmed: bool) {
+        self.meshes.share(scene);
+        let budget = [TexKind::Color, TexKind::Data].map(|kind| self.assets.max_texels(kind));
+        self.textures.share(scene, budget.into(), filmed);
+    }
+}
+
+/// Whether the scene of `part` is also filmed for an opening of a room ([`crate::portal`]): what films it
+/// fetches its textures anew, and needs their pixels. `links` are those that are loaded.
+pub(crate) fn is_filmed(part: Part, links: &[Option<LoadedLink>]) -> bool {
+    match part {
+        // One looks into it through the last door.
+        Part::Zone(index) => index == OBSERVATORY,
+        Part::Link(index) => (links.get(index).and_then(Option::as_ref))
+            .and_then(|loaded| loaded.link.bore)
+            .is_some_and(|bore| bore.open.0),
+    }
+}
+
+/// Puts the rooms of `zones` behind the doorways that show them, as they are now that they are lit. A copy of a room
+/// shares its meshes and textures, so this is cheap enough for a room that comes in during play.
+pub(crate) fn open_portals(zones: &mut [Option<LoadedZone>]) {
+    let mut seen = Vec::new();
+    for (at, zone) in zones.iter().enumerate() {
+        let portals = zone.iter().flat_map(|zone| zone.zone.portals.iter());
+        for (i, portal) in portals.enumerate() {
+            if let Some(Some(other)) = zones.get(portal.zone) {
+                seen.push((at, i, Arc::new(other.zone.scene.clone())));
+            }
+        }
+    }
+    for (at, i, room) in seen {
+        if let Some(Some(zone)) = zones.get_mut(at) {
+            let zone = &mut zone.zone;
+            if let Some(portal) = zone.portals.get(i) {
+                portal.show(&mut zone.scene, room);
+            }
+        }
     }
 }
 
@@ -383,7 +448,16 @@ pub(crate) fn build_link_single(
     predecoded: Option<BakedLight>,
 ) -> BuildResult<LoadedLink> {
     let link = build_link_alone(index, options, assets, predecoded, None)?;
-    join_link(index, assets, linings, zones, link).map(|(loaded, _)| loaded)
+    let (loaded, joined) = join_link(index, assets, linings, zones, link)?;
+    for (end, from) in [
+        (LINKS[index].from, joined.from),
+        (LINKS[index].to, joined.to),
+    ] {
+        if let (Some(Some(zone)), Some(from)) = (zones.get_mut(end), from) {
+            meshes::settle(&mut zone.zone.scene, from);
+        }
+    }
+    Ok(loaded)
 }
 
 /// A link built and lit on its own, perhaps with its own side of the joins laid.

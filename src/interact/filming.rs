@@ -122,9 +122,9 @@ pub(super) fn work(
             if runtime.cradle(gameplay, index, held) {
                 done.holds = Some(None);
             } else {
-                let filmed = (runtime.film.as_ref()).is_some_and(|f| f.year() == Year::Film);
+                let now = (runtime.film.as_ref()).map_or(Year::Today, |f| f.year());
                 let cradle = set.cradles.get(index);
-                done.why = cradle.and_then(|c| c.refusal(c.takes(held), filmed));
+                done.why = cradle.and_then(|c| c.refusal(c.takes(held), now));
             }
         }
         Target::Swap(index) => {
@@ -152,6 +152,16 @@ pub(super) fn remark(runtime: &ZoneRuntime, gameplay: &Gameplay, target: Target)
         }
         _ => None,
     }
+}
+
+/// What there is to be said about whoever is at `target`, who takes what is in the hand.
+pub(super) fn about(runtime: &ZoneRuntime, target: Target) -> &'static str {
+    let Target::Cradle(index) = target else {
+        return "";
+    };
+    let film = runtime.film.as_ref();
+    film.and_then(|film| film.acts.hand(index))
+        .map_or("", |hand| hand.says)
 }
 
 impl Remark {
@@ -223,6 +233,14 @@ impl Play {
     /// The two years of `zone`, if it has them.
     pub fn film(&self, zone: usize) -> Option<&super::film::FilmState> {
         self.zones.get(zone)?.as_ref()?.film.as_ref()
+    }
+
+    /// Tells the machine of `zone` that the switch of the goggles has been held down for a second.
+    pub fn hold(&mut self, zone: usize) {
+        let runtime = self.zones.get_mut(zone).and_then(Option::as_mut);
+        if let Some(film) = runtime.and_then(|runtime| runtime.film.as_mut()) {
+            film.hold();
+        }
     }
 
     /// Where item `index` of `zone` is.

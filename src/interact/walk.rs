@@ -5,11 +5,11 @@ use relic::prelude::*;
 use super::aim::{Target, aim, prompt};
 use super::carry::{self, Grip, Handle, Hands, HoldView};
 use super::filming::{self, Cover};
-use super::runtime::{Walker, wheel_of};
+use super::runtime::{Place, Walker, wheel_of};
 use super::spec::Trigger;
 use super::wheel::Rim;
 use super::{Deed, Play, ZONE_NAMES, film, float};
-use crate::hud_state::{Chapter, Phase};
+use crate::hud_state::{Chapter, Phase, Prompt};
 use crate::input::Input;
 use crate::player::Player;
 use crate::puzzle::Outcome;
@@ -38,12 +38,15 @@ impl Play {
         let waiting = gameplay.goggles.as_ref();
         let waiting = waiting.filter(|_| self.signals.waiting());
         let exits = &loaded.zone.exits;
+        let route = self.signals.route;
+        let leads = |exit: usize| route.opens(zone, exit);
         let walkers = &mut loaded.physics;
         let view = HoldView {
             eye: player.eye(),
             dir: player.look_dir(),
             yaw: player.yaw,
             velocity: player.velocity,
+            stance: player.footing().stance,
         };
         let puzzle = self.session.puzzle(zone);
         if puzzle.solved(&gameplay.puzzle) {
@@ -77,6 +80,7 @@ impl Play {
                 vr_hands.as_ref().unwrap_or(&self.hands),
                 walkers,
                 exits,
+                leads,
                 waiting.is_some(),
                 solved,
                 |step| puzzle.is_done(step),
@@ -84,14 +88,19 @@ impl Play {
             ),
         };
         let mut found = false;
+        // What letting go would do just now, for a hand that has nothing else before it.
+        let sets = (runtime.film.as_ref())
+            .and_then(|film| film.acts.sets)
+            .filter(|_| matches!(self.target, Target::None | Target::Remark(_)));
 
         let mut ride = exits
             .iter()
-            .position(|exit| solved && exit.triggered_by(player.feet))
+            .enumerate()
+            .position(|(index, exit)| solved && exit.triggered_by(player.feet) && leads(index))
             .or_else(|| {
                 self.vr_exit_requested
                     .take()
-                    .filter(|&index| solved && index < exits.len())
+                    .filter(|&index| solved && index < exits.len() && leads(index))
             });
         self.vr_exit_requested = None;
         let mut complete = None;
@@ -115,8 +124,10 @@ impl Play {
                         let radius = carry::sweep_radius(half);
                         let hold = def.map_or(Quat::IDENTITY, |def| def.hold);
                         grip.cover(dt, &view, (at, out), radius, hold, runtime.props());
+                        let seen = grip.seen(view.eye, radius, half, runtime.props());
                         if let Some(state) = runtime.items.get_mut(item) {
                             state.pose = grip.pose();
+                            state.shown = Some(seen);
                         }
                     }
                     Cover::Covers => {
@@ -137,16 +148,16 @@ impl Play {
             Hands::Carrying { item, grip } => {
                 let item = *item;
                 if let Some(def) = gameplay.items.get(item) {
-                    grip.step(
-                        dt,
-                        &view,
-                        carry::sweep_radius(def.half),
-                        def.hold,
-                        runtime.props(),
-                    );
-                }
-                if let Some(state) = runtime.items.get_mut(item) {
-                    state.pose = grip.pose();
+                    let bulky = (gameplay.film.as_ref())
+                        .filter(|_| def.nature.ball)
+                        .map_or(0.0, |set| set.bulky);
+                    let radius = carry::sweep_radius(def.half) + bulky;
+                    grip.step(dt, &view, radius, def.hold, runtime.props());
+                    let seen = grip.seen(view.eye, radius, def.half, runtime.props());
+                    if let Some(state) = runtime.items.get_mut(item) {
+                        state.pose = grip.pose();
+                        state.shown = Some(seen);
+                    }
                 }
                 let fits = |socket: usize| {
                     gameplay.sockets.get(socket).filter(|s| {
@@ -173,7 +184,26 @@ impl Play {
                                 }
                             }
                         }
-                        Target::Toy(toy) => runtime.play(gameplay, toy),
+                        Target::Toy(toy) => {
+                            // A large wheel takes one hand, and the other keeps what it has.
+                            let one = (gameplay.film.as_ref()).is_some_and(|set| set.one_handed);
+                            let def = (gameplay.toys.get(toy))
+                                .filter(|toy| toy.runs_free() || (one && toy.wheel.is_some()));
+                            if let Some(def) = def {
+                                hands = Hands::Using {
+                                    what: Handle::Toy(toy),
+                                    rim: if def.runs_free() {
+                                        Rim::on_flywheel()
+                                    } else {
+                                        Rim::on_dial()
+                                    },
+                                    turned: 0.0,
+                                    keeps: Some((item, *grip)),
+                                };
+                            } else {
+                                runtime.play(gameplay, toy);
+                            }
+                        }
                         Target::Goggles => found = true,
                         Target::Mark(_) => throw = true,
                         Target::Exit(exit) if solved => ride = Some(exit),
@@ -203,16 +233,16 @@ impl Play {
                                 hands = Hands::Empty;
                             }
                         }
-                        Target::Remark(_) => {
+                        Target::Remark(_) if sets.is_none() => {
                             if let Some(remark) = filming::remark(runtime, gameplay, self.target) {
                                 self.hud.push_toast(remark.says);
                             }
                         }
                         // Putting it down has a key of its own.
-                        Target::None | Target::Trace(_) => {}
+                        Target::None | Target::Trace(_) | Target::Remark(_) => {}
                     }
                 }
-                let let_go = input.drop || throw;
+                let let_go = input.drop || throw || (input.interact && sets.is_some());
                 if let Hands::Carrying { item, grip } = hands
                     && (let_go || ride.is_some())
                 {
@@ -229,7 +259,7 @@ impl Play {
                     {
                         // Aimed at something: the arm finds the arc.
                         let from = grip.pose().position;
-                        linear = float::lob(from, mark.centre, def.nature.gravity);
+                        linear = float::lob(from, mark.centre, runtime.falls(item, def));
                     }
                     runtime.release(gameplay, item, grip.pose(), linear, angular);
                     hands = Hands::Empty;
@@ -241,19 +271,21 @@ impl Play {
                     }
                 }
             }
-            Hands::Using { what, rim, turned } => {
+            Hands::Using {
+                what, rim, turned, ..
+            } => {
                 let what = *what;
                 if !input.interact_held || self.target != what.into() {
                     match (what, wheel_of(gameplay, what)) {
                         // Hardly touched: a press.
                         (Handle::Toy(toy), Some(wheel)) if *turned < 0.2 * wheel.travel.abs() => {
-                            runtime.settle(toy);
+                            runtime.settle(gameplay, toy, rim.speed());
                             runtime.play(gameplay, toy);
                         }
-                        (Handle::Toy(toy), _) => runtime.settle(toy),
+                        (Handle::Toy(toy), _) => runtime.settle(gameplay, toy, rim.speed()),
                         (Handle::Fixture(_), _) => {}
                     }
-                    hands = Hands::Empty;
+                    hands = hands.off();
                 } else {
                     let drag = Vec2::new(-input.look_yaw, input.look_pitch);
                     let worked = runtime.work(dt, gameplay, what, rim, drag);
@@ -298,16 +330,23 @@ impl Play {
                                         what: Handle::Fixture(fixture),
                                         rim: Rim::on_wheel(),
                                         turned: 0.0,
+                                        keeps: None,
                                     };
                                 }
                             }
                         }
                         Target::Toy(toy) => {
-                            if gameplay.toys.get(toy).is_some_and(|t| t.wheel.is_some()) {
+                            let def = gameplay.toys.get(toy).filter(|t| t.wheel.is_some());
+                            if let Some(def) = def {
                                 hands = Hands::Using {
                                     what: Handle::Toy(toy),
-                                    rim: Rim::on_dial(),
+                                    rim: if def.runs_free() {
+                                        Rim::on_flywheel()
+                                    } else {
+                                        Rim::on_dial()
+                                    },
                                     turned: 0.0,
+                                    keeps: None,
                                 };
                             } else {
                                 runtime.play(gameplay, toy);
@@ -316,8 +355,12 @@ impl Play {
                         Target::Goggles => found = true,
                         Target::Exit(exit) if solved => ride = Some(exit),
                         Target::Exit(_) => self.hud.push_toast(locked),
-                        Target::None
-                        | Target::Mark(_)
+                        Target::None => {
+                            if let Some(film) = &mut runtime.film {
+                                film.wave();
+                            }
+                        }
+                        Target::Mark(_)
                         | Target::Spot(_)
                         | Target::Cradle(_)
                         | Target::Swap(_)
@@ -336,6 +379,12 @@ impl Play {
             .map(|(fixture, _)| Handle::Fixture(fixture))
             .or_else(|| self.hands.on());
         runtime.relax(dt, gameplay, held_handle);
+        if let Some(film) = &mut runtime.film {
+            film.work(match held_handle {
+                Some(Handle::Fixture(index)) => Some(index),
+                _ => None,
+            });
+        }
         runtime.pass(gameplay, walkers, self.signals.then, player.feet);
 
         let walker = Walker {
@@ -344,8 +393,20 @@ impl Play {
         };
         let eyes = Some((walker, view.eye, view.dir));
         runtime.roll(dt, gameplay, eyes, puzzle.mask(), self.signals.story);
+        if (runtime.film.as_ref()).is_some_and(|film| film.acts.empties) {
+            if self.hands.item().is_some() {
+                self.hands = Hands::Empty;
+            }
+            // Hands in VR hold what these know nothing of.
+            for state in runtime.items.iter_mut().filter(|state| state.is_held()) {
+                state.place = Place::Driven;
+            }
+        }
         let (made, said) =
             (runtime.film.as_ref()).map_or((0, None), |film| (film.acts.steps, film.acts.toast));
+        if let Some(old) = (runtime.film.as_ref()).and_then(|film| film.acts.unsays) {
+            self.hud.drop_toast(old);
+        }
         if let Some(said) = said {
             self.hud.push_toast(said);
         }
@@ -381,8 +442,9 @@ impl Play {
         }
         runtime.attend(dt, gameplay, walkers);
         self.drift += runtime.carry_walker(gameplay, walkers, player.feet);
+        self.drift += (runtime.film.as_ref()).map_or(Vec3::ZERO, |film| film.acts.carry);
         // The goggles take the lens, once; what it came in stays in the hand, and comes along.
-        let searching = self.signals.story.chapter != Chapter::Summer;
+        let searching = self.signals.story.chapter < Chapter::Summer;
         let lens = runtime.lens(gameplay).filter(|_| searching);
 
         // The HUD.
@@ -405,6 +467,13 @@ impl Play {
                 .and_then(|film| film.acts.objective)
                 .unwrap_or_else(|| puzzle.objective(&gameplay.puzzle, stuck)),
         };
+        let acts = runtime.film.as_ref().map(|film| &film.acts);
+        self.hints.step(
+            dt,
+            acts.and_then(|acts| acts.hints),
+            acts.is_some_and(|acts| acts.unoffered),
+        );
+        self.hud.hint = self.hints.line();
         self.hud.reticle = true;
         let then = self.signals.then;
         let gives =
@@ -417,10 +486,7 @@ impl Play {
             gameplay,
             hands,
             gives,
-            runtime
-                .film
-                .as_ref()
-                .is_some_and(|film| film.year() == film::Year::Film),
+            (runtime.film.as_ref()).map_or(film::Year::Today, |film| film.year()),
             open,
             locked,
             |step| puzzle.blocked(&gameplay.puzzle, step),
@@ -436,6 +502,17 @@ impl Play {
             && (carried.is_none() || matches!(self.target, Target::Remark(_)))
         {
             self.hud.prompt = Some(remark.prompt());
+        }
+        if let (Some(verb), Some(item)) = (sets, carried) {
+            self.hud.prompt = Some(Prompt {
+                verb,
+                object: item.name,
+                available: true,
+                ..Prompt::default()
+            });
+        }
+        if let Some(prompt) = self.hud.prompt.as_mut().filter(|prompt| prompt.available) {
+            prompt.reason = filming::about(runtime, self.target);
         }
         if let Some(prompt) = &mut self.hud.prompt {
             prompt.object = gameplay.called(prompt.object, then);

@@ -256,6 +256,38 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         }
     }
 
+    // Jagged broken glass shards still wedged in the glazing bars around the coral slide's
+    // roof breach, catching golden sunlight along the rim of the hole.
+    let (hole, hole_r) = roof_hole();
+    let mut shard_rng = Rng::new(8821);
+    for k in 0..18 {
+        let a = k as f32 / 18.0 * std::f32::consts::TAU + shard_rng.jitter(0.12);
+        let dz = a.cos() * (hole_r + 0.04);
+        let d_theta = a.sin() * (hole_r + 0.04) / VAULT_R;
+        let theta = 2.74 + d_theta;
+        let base = vault_point(theta, VAULT_R + 0.06, hole.z + dz);
+        let inward = (hole - base).normalize_or(Vec3::Y);
+        let normal = Vec3::new(theta.cos(), theta.sin(), 0.0);
+        let tangent = normal.cross(inward).normalize_or(Vec3::Z);
+        let len = shard_rng.range(0.28, 0.62);
+        let half_w = shard_rng.range(0.11, 0.22);
+        let droop = -normal * shard_rng.range(0.05, 0.18);
+        let tip = base + inward * len + droop + tangent * shard_rng.jitter(0.09);
+        let side_l = base - tangent * half_w;
+        let side_r = base + tangent * half_w;
+        let mid_r = base + inward * (len * 0.42) + tangent * (half_w * 0.55) + droop * 0.4;
+        panes.clear.quad(
+            [side_l, side_r, mid_r, tip],
+            [
+                Vec2::new(0.01, 0.12),
+                Vec2::new(0.12, 0.12),
+                Vec2::new(0.09, 0.05),
+                Vec2::new(0.04, 0.01),
+            ],
+            normal,
+        );
+    }
+
     // Clear glass under decades of dirt: the film, the rain runs and the algae are the
     // texture's alpha, and everything else is the hillside and the sky seen through it.
     let grime = gh
@@ -289,7 +321,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
     gh.add_probe_lit(
         "glass-blind-sun",
         panes.blind_sun.finish(),
-        blind.with_emissive(1.25).with_color_hex(0xffd498),
+        blind.with_emissive(0.78).with_color_hex(0xffe0ac),
         true,
     );
     gh.add_probe_lit(

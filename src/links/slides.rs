@@ -248,6 +248,7 @@ fn bore(index: usize) -> Bore {
         style: style(index),
         colors: ((slide.color)(0.0), (slide.color)(rails()[index].length())),
         gaze: slide.gaze,
+        open: (false, false),
         signs: None,
     }
 }
@@ -376,6 +377,7 @@ fn build_slide(ctx: &mut BuildCtx<'_>, index: usize) -> BuildResult<Link> {
             })
             .collect(),
         bore: Some(bore(index)),
+        cord: None,
         carriage: None,
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

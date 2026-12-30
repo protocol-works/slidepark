@@ -3,6 +3,7 @@
 //! could not say it reliably: the system hands out no frames while something covers it.
 
 use crate::app::playthrough::{Playthrough, Route};
+use crate::app::window::{KEEPS, two_years};
 use crate::clock::Stopwatch;
 use crate::quality::Rendering;
 use crate::render::Headless;
@@ -31,10 +32,26 @@ struct Scene {
     frames: Vec<f32>,
 }
 
+/// A change of what the goggles show, with the room staying the same.
+#[derive(Clone, Copy, Debug)]
+struct Turn {
+    name: &'static str,
+    /// Frames since.
+    since: u32,
+    /// The slowest of them so far, in milliseconds: all of it, and what of that was the game's own work.
+    worst: (f32, f32),
+    /// Which of them that was.
+    at: u32,
+}
+
+/// Frames after such a change that are timed one by one: whatever it holds up, it does so at once.
+const TURNS: u32 = SETTLE as u32 * BATCH;
+
 /// The timed run.
 #[derive(Clone, Debug, Default)]
 struct Pace {
     scenes: Vec<Scene>,
+    turns: Vec<Turn>,
     /// The scene of the last batch and how many batches it has been on.
     current: Option<(usize, usize)>,
 }
@@ -51,16 +68,57 @@ pub fn pace(
     let mut run = Playthrough::new(world, route)?.at_later(later);
     let mut pace = Pace::default();
     let mut done = false;
+    let (mut frames, mut seen) = (0_u32, usize::MAX);
+    let mut shown = (run.scene_name(), run.game.shown());
     while !done {
         let (name, then) = (run.scene_name(), run.game.goggles_on());
+        // The window has a room ready before anybody comes in, and keeps the year of it that is not to be seen.
+        if let Some(view) = run.game.view(headless.aspect())
+            && std::mem::replace(&mut seen, view.slot) != view.slot
+        {
+            headless.warm(view.slot, view.scene);
+            if let Some(other) = two_years(&run.game) {
+                headless.warm(view.slot, other);
+            }
+        }
         let began = Stopwatch::start();
         for _ in 0..BATCH {
+            let one = Stopwatch::start();
             for _ in 0..TICKS {
                 done = done || run.advance()?.done;
             }
+            let moved = one.seconds();
+            let now = (run.scene_name(), run.game.shown());
+            let before = std::mem::replace(&mut shown, now);
+            if now.0 == before.0 && now.1 != before.1 {
+                // The frames before it are not its own.
+                headless.finish();
+                pace.turns.push(Turn {
+                    name: now.0,
+                    since: 0,
+                    worst: (0.0, 0.0),
+                    at: 0,
+                });
+            }
+            let drawn = Stopwatch::start();
             run.game.prepare_frame();
+            let game = moved + drawn.seconds();
+            if frames.is_multiple_of(KEEPS)
+                && let Some(scene) = two_years(&run.game)
+            {
+                headless.keep_warm(seen, scene);
+            }
+            frames = frames.wrapping_add(1);
             let view = run.game.view(headless.aspect()).ok_or("nothing to draw")?;
             headless.draw_live(&view);
+            if let Some(turn) = pace.turns.last_mut().filter(|turn| turn.since < TURNS) {
+                headless.finish();
+                let all = ((moved + drawn.seconds()) * 1000.0) as f32;
+                turn.since += 1;
+                if all > turn.worst.0 {
+                    (turn.worst, turn.at) = ((all, (game * 1000.0) as f32), turn.since);
+                }
+            }
         }
         headless.finish();
         pace.count(name, then, (began.seconds() * 1000.0) as f32 / BATCH as f32);
@@ -109,6 +167,17 @@ impl Pace {
                 at(0.95),
                 at(0.99),
                 late as f32 * 100.0 / sorted.len() as f32,
+            );
+        }
+        for (k, turn) in self.turns.iter().enumerate() {
+            out += &format!(
+                "{:<32}{:>8}{:>6.1} ms the slowest of {} frames after the goggles changed: no. {}, {:.1} ms of it the game\n",
+                turn.name,
+                k + 1,
+                turn.worst.0,
+                turn.since,
+                turn.at,
+                turn.worst.1,
             );
         }
         out.truncate(out.trim_end().len());

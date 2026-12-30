@@ -19,7 +19,7 @@ pub struct Wheel {
     pub travel: f32,
     /// Teeth its pawl drops into in a whole turn, each of them heard, and the last of them holds it
     /// when it is let go; `0` if it has none and stays where it is. A toy settles in the nearest
-    /// state instead.
+    /// state instead, unless it runs freely ([`super::spec::Toy::runs_free`]).
     pub teeth: u8,
 }
 
@@ -34,6 +34,11 @@ impl Wheel {
         (progress.max(0.0) * self.travel.abs() / TAU * f32::from(self.teeth) + 1e-3) as u32
     }
 
+    /// Which tooth a wheel that runs freely is at after `turns` of its travels, either way.
+    pub fn notch(&self, turns: f32) -> i32 {
+        (turns * self.travel.abs() / TAU * f32::from(self.teeth)).floor() as i32
+    }
+
     /// Where a fixture at `progress` is `dt` seconds after it was let go.
     pub fn let_go(&self, progress: f32, dt: f32) -> f32 {
         // Back onto the last tooth, and there it stays.
@@ -46,14 +51,17 @@ impl Wheel {
     }
 }
 
+/// Seconds for which a wheel that runs freely goes on when it is let go, evenly slower.
+pub const RUN_ON: f32 = 0.6;
 /// Teeth per second at which a wheel that was let go drops back onto its pawl.
 const PAWL_DROP: f32 = 7.0;
 /// How far from the middle of the rim the hand is, in radians of looking: a circle of the mouse at
 /// least this big turns the wheel as fast as it goes round.
 const GRIP: f32 = 0.045;
 /// Seconds the wheel takes to catch up with the hand, and to come up to speed.
-const FOLLOW: f32 = 0.08;
-const HEFT: f32 = 0.035;
+const LIGHT: (f32, f32) = (0.08, 0.035);
+/// The same for a large one that runs freely.
+const HEAVY: (f32, f32) = (0.14, 0.07);
 /// How many times as fast as the key alone a hand can turn it.
 const HASTE: f32 = 3.2;
 /// Seconds a hand may rest before the key alone goes on.
@@ -72,6 +80,10 @@ pub struct Rim {
     speed: f32,
     /// Seconds since the hand last moved.
     idle: f32,
+    /// Whether the key alone turns it.
+    alone: bool,
+    /// Seconds the wheel takes to catch up with the hand, and to come up to speed.
+    heft: (f32, f32),
 }
 
 impl Rim {
@@ -83,6 +95,8 @@ impl Rim {
             lead: 0.0,
             speed: 0.0,
             idle: f32::INFINITY,
+            alone: true,
+            heft: LIGHT,
         }
     }
 
@@ -95,6 +109,21 @@ impl Rim {
             idle: 0.0,
             ..Self::on_wheel()
         }
+    }
+
+    /// A hand that has just taken hold of a large wheel that runs freely, at the top of its rim. It
+    /// turns as far as the hand goes, and the key alone does nothing but hold it.
+    pub const fn on_flywheel() -> Self {
+        Self {
+            alone: false,
+            heft: HEAVY,
+            ..Self::on_dial()
+        }
+    }
+
+    /// How fast the wheel turns, radians per second.
+    pub const fn speed(&self) -> f32 {
+        self.speed
     }
 
     /// Moves the hand by `drag` (right and up, in radians of looking) in `dt` seconds. The key
@@ -110,21 +139,22 @@ impl Rim {
         } else {
             self.idle += dt;
         }
-        let wanted = if self.idle > PATIENCE {
+        let (follow, heft) = self.heft;
+        let wanted = if self.alone && self.idle > PATIENCE {
             self.lead = 0.0;
             self.at = self.at.map(|at| wrap_angle(at + pace * dt));
             pace
         } else {
             let most = pace.abs() * HASTE;
-            (self.lead / FOLLOW).clamp(-most, most)
+            (self.lead / follow).clamp(-most, most)
         };
         if self.at.is_none() {
             self.speed = wanted;
         } else {
-            self.speed += (wanted - self.speed) * (1.0 - (-dt / HEFT).exp());
+            self.speed += (wanted - self.speed) * (1.0 - (-dt / heft).exp());
         }
         let turned = self.speed * dt;
-        if self.idle <= PATIENCE {
+        if !self.alone || self.idle <= PATIENCE {
             self.lead -= turned;
         }
         turned
@@ -208,6 +238,27 @@ mod tests {
                 assert!(turned * side < -0.3, "{pace} {side}: {turned}");
             }
         }
+    }
+
+    #[test]
+    fn a_flywheel_goes_exactly_as_far_as_the_hand_and_no_further() {
+        let mut rim = Rim::on_flywheel();
+        let still: f32 = (0..240).map(|_| rim.step(DT, Vec2::ZERO, 3.0)).sum();
+        assert_eq!(still, 0.0, "the key alone only holds it");
+        // Three quarters of a turn clockwise from the top, and then the hand rests.
+        let round = -0.75 * TAU;
+        let mut turned = 0.0;
+        for k in 0..360 {
+            let way = Vec2::from_angle(round * k as f32 / 120.0);
+            let drag = if k < 120 {
+                way * (GRIP * -round * DT)
+            } else {
+                Vec2::ZERO
+            };
+            turned += rim.step(DT, drag, 3.0);
+        }
+        assert!((turned - round).abs() < 0.15, "{turned}");
+        assert!(rim.speed().abs() < 1e-3);
     }
 
     #[test]

@@ -18,6 +18,9 @@ pub(super) struct Bits {
     pub(super) iron: Part,
     pub(super) rust: Part,
     pub(super) drum: Part,
+    /// What of a drum is not its side: these are taken away with it.
+    pub(super) lids: Part,
+    pub(super) caps: Part,
     pub(super) tin: Part,
     pub(super) red: Part,
     pub(super) paper: Part,
@@ -42,13 +45,38 @@ fn chain(links: &mut Vec<Mat4>, top: Vec3, bottom: Vec3) {
     }
 }
 
-/// Builds all the clutter.
-pub(super) fn build(stage: &mut Stage, mats: &Mats) {
+/// Where the oil drums are, `(x, z)`: the first [`GROUPED`] in groups, and then strays, the first of which lies.
+pub(super) const DRUMS: [(f32, f32); 10] = [
+    (-6.3, -5.4),
+    (-6.25, -4.7),
+    (-5.7, -5.0),
+    (-6.3, -3.9),
+    (6.3, 7.6),
+    (6.25, 8.3),
+    (5.7, 7.9),
+    (-5.3, -3.5),
+    (5.6, 9.6),
+    (1.3, 12.4),
+];
+const GROUPED: usize = 7;
+
+/// One of them: its middle, how it is turned from upright, and what one walks into.
+pub(super) struct Drum {
+    pub(super) middle: Vec3,
+    pub(super) turn: Quat,
+    pub(super) solid: crate::zone::Collider,
+}
+
+/// Builds all the clutter. Returns the drums with their meshes: they have not got a floor to stand on in every
+/// year, and whoever takes them has to make them solid.
+pub(super) fn build(stage: &mut Stage, mats: &Mats) -> (Vec<Drum>, Vec<NodeId>) {
     let mut b = Bits {
         wood: Part::new(),
         iron: Part::new(),
         rust: Part::new(),
         drum: Part::new(),
+        lids: Part::new(),
+        caps: Part::new(),
         tin: Part::new(),
         red: Part::new(),
         paper: Part::new(),
@@ -66,21 +94,17 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     bench(&mut b, stage, v(east, 0.0, 5.2), -FRAC_PI_2, 2.2, &mut rng);
 
     // Drums: a group by the west wall, a group by the east wall, strays.
-    for (x, z) in [
-        (-6.3, -5.4),
-        (-6.25, -4.7),
-        (-5.7, -5.0),
-        (-6.3, -3.9),
-        (6.3, 7.6),
-        (6.25, 8.3),
-        (5.7, 7.9),
-    ] {
-        let wobble = v(rng.jitter(0.05), 0.0, rng.jitter(0.05));
-        drum(&mut b, stage, v(x, 0.0, z) + wobble, None, &mut rng);
+    let mut drums = Vec::with_capacity(DRUMS.len());
+    for (k, (x, z)) in DRUMS.into_iter().enumerate() {
+        let at = if k < GROUPED {
+            v(x, 0.0, z) + v(rng.jitter(0.05), 0.0, rng.jitter(0.05))
+        } else {
+            v(x, 0.0, z)
+        };
+        // One of them has fallen over.
+        let lying = (k == GROUPED).then_some(0.5);
+        drums.push(drum(&mut b, at, lying, &mut rng));
     }
-    drum(&mut b, stage, v(-5.3, 0.0, -3.5), Some(0.5), &mut rng);
-    drum(&mut b, stage, v(5.6, 0.0, 9.6), None, &mut rng);
-    drum(&mut b, stage, v(1.3, 0.0, 12.4), None, &mut rng);
 
     // Lockers on the east wall.
     lockers(
@@ -104,7 +128,12 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             b.rust
                 .beam(v(rx, 0.5, z - 0.68), v(rx, 0.05, z + 0.1), 0.05, 0.08);
         }
-        stage.solid(v(x - 1.1, 0.0, z - 0.2), v(x + 1.1, 1.1, z + 0.2));
+        // Round at its ends, or one would stick on corners that nobody looks down at.
+        stage.solid(v(x - 0.88, 0.0, z - 0.2), v(x + 0.88, 1.1, z + 0.2));
+        for side in [-1.0_f32, 1.0] {
+            let end = x + side * 1.0;
+            stage.solid(v(end - 0.12, 0.0, z - 0.09), v(end + 0.12, 1.1, z + 0.09));
+        }
     }
 
     // A spare wheelset on baulks in the west aisle, under the hoist.
@@ -216,8 +245,8 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     );
     chain(&mut b.links, v(4.6, EAVES - 0.2, 5.3), v(4.62, 3.3, 5.3));
 
-    // A ladder against the east wall and a sack barrow in the aisle.
-    let ladder = Mat4::from_rotation_translation(Quat::from_rotation_z(0.22), v(6.05, 0.0, -4.2));
+    // A ladder leaning against the east wall.
+    let ladder = Mat4::from_rotation_translation(Quat::from_rotation_z(-0.22), v(5.95, 0.0, -4.2));
     {
         let mut l = Local {
             part: &mut b.wood,
@@ -230,7 +259,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
             l.bx(v(0.0, 0.3 + k as f32 * 0.29, 0.0), v(0.03, 0.03, 0.44));
         }
     }
-    stage.solid(v(5.2, 0.0, -4.5), v(6.2, 2.0, -3.9));
+    stage.solid(v(5.9, 0.0, -4.5), v(7.0, 2.0, -3.9));
     // A caged work lamp on a crate beside the working tram, its flex run to the car.
     let mut bulb = Part::new();
     b.wood.bxr(
@@ -296,28 +325,40 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     stage.solid(v(5.95, 0.0, -14.95), v(6.55, 0.6, -14.45));
     stage.emit(bulb, mats.bulb, Emit::GHOST);
 
-    // Fire buckets on a rail, the enamel board between the doors, a fuse cupboard.
+    // Fire buckets hanging on curved iron hooks from a wall rail, plus a fuse cupboard.
     for k in 0..3 {
-        let c = v(HALF_W - 0.2, 1.3, -13.0 + k as f32 * 0.42);
+        let bz = -13.0 + k as f32 * 0.42;
+        let c = v(HALF_W - 0.2, 1.24, bz);
         b.red.tube(c, c + Vec3::Y * 0.3, 0.1, 0.15, 12, false);
         b.red.tube(c, c + Vec3::Y * 0.005, 0.1, 0.1, 12, true);
         b.iron
             .torus(c + Vec3::Y * 0.36, Vec3::Z, 0.13, 0.008, (12, 4));
+        // Wall hook connecting the rail to the top of the bucket handle.
+        b.iron.pipe(
+            &[
+                v(HALF_W - 0.06, 1.72, bz),
+                v(HALF_W - 0.2, 1.72, bz),
+                v(HALF_W - 0.23, 1.75, bz),
+            ],
+            0.011,
+            6,
+        );
     }
     b.iron
         .bx(v(HALF_W - 0.06, 1.72, -12.58), v(0.04, 0.05, 1.4));
-    b.tin.bx(v(HALF_W - 0.12, 1.55, -6.4), v(0.22, 0.9, 0.6));
-    b.iron.pipe(
-        &[v(HALF_W - 0.12, 2.0, -6.4), v(HALF_W - 0.12, 5.95, -6.4)],
-        0.02,
-        6,
-    );
-    for k in 0..3 {
-        b.iron.bx(
-            v(HALF_W - 0.25, 1.3 + k as f32 * 0.22, -6.4),
-            v(0.04, 0.12, 0.08),
-        );
+    // The cupboard, below the ledge of the window: a board on the wall, a box on that, and a door with two hinges, a
+    // knob and a plate.
+    let cup = v(HALF_W, 1.28, -6.3);
+    b.wood.bx(cup + v(-0.012, 0.0, 0.0), v(0.034, 0.86, 0.64));
+    b.tin.bx(cup + v(-0.095, 0.0, 0.0), v(0.15, 0.70, 0.48));
+    b.tin.bx(cup + v(-0.179, 0.0, 0.0), v(0.014, 0.65, 0.43));
+    for y in [-0.22_f32, 0.22] {
+        b.iron.bx(cup + v(-0.189, y, 0.135), v(0.006, 0.035, 0.16));
+        b.iron.tube(cup + v(-0.187, y - 0.03, 0.222), cup + v(-0.187, y + 0.03, 0.222), 0.011, 0.011, 8, true);
     }
+    b.brass.tube(cup + v(-0.186, 0.0, -0.17), cup + v(-0.215, 0.0, -0.17), 0.017, 0.021, 12, true);
+    b.paper.bx(cup + v(-0.1865, 0.17, 0.0), v(0.002, 0.075, 0.15));
+    b.iron.pipe(&[cup + v(-0.07, -0.34, 0.12), cup + v(-0.07, -1.26, 0.12)], 0.016, 8);
 
     // Stacks: sleepers, a pallet of rail offcuts, crates, a pile of bricks.
     for k in 0..7 {
@@ -337,7 +378,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         b.rust.bxr(
             v(
                 5.4 + rng.jitter(0.25),
-                0.2 + k as f32 * 0.01,
+                0.20,
                 -2.2 + k as f32 * 0.16,
             ),
             v(1.6 + rng.jitter(0.4), 0.13, 0.07),
@@ -388,10 +429,48 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
         false,
     );
 
+    // The enamel board between the doors, and its twin on the end wall by the tank,
+    // each backed by a rusted steel plate with four corner mounting bolts.
+    let mut sign = Part::new();
+    for (center, right, up, normal) in [
+        (
+            v(0.0, 3.0, -HALF_L + 0.05),
+            v(1.05, 0.0, 0.0),
+            v(0.0, 0.7, 0.0),
+            Vec3::Z,
+        ),
+        (
+            v(2.3, 2.7, HALF_L - 0.05),
+            v(-0.9, 0.0, 0.0),
+            v(0.0, 0.6, 0.0),
+            Vec3::NEG_Z,
+        ),
+    ] {
+        sign.card(center, right, up, [0.0, 0.0, 1.0, 1.0]);
+        b.rust.bx(
+            center - normal * 0.014,
+            v(right.x.abs() * 2.0 + 0.04, up.y * 2.0 + 0.04, 0.022),
+        );
+        for sx in [-0.92_f32, 0.92] {
+            for sy in [-0.88_f32, 0.88] {
+                let bolt = center + right * sx + up * sy;
+                b.iron.tube(
+                    bolt - normal * 0.005,
+                    bolt + normal * 0.016,
+                    0.018,
+                    0.015,
+                    6,
+                    true,
+                );
+            }
+        }
+    }
     stage.emit(b.wood, mats.wood, Emit::GHOST.no_mirror());
     stage.emit(b.iron, mats.iron, Emit::GHOST.no_mirror());
     stage.emit(b.rust, mats.rust, Emit::GHOST.no_mirror());
-    stage.emit(b.drum, mats.drum, Emit::PROP);
+    let mut nodes = stage.emit(b.drum, mats.drum, Emit::PROP);
+    nodes.extend(stage.emit(b.lids, mats.rust, Emit::GHOST.no_mirror()));
+    nodes.extend(stage.emit(b.caps, mats.iron, Emit::GHOST.no_mirror()));
     stage.emit(b.tin, mats.tin, Emit::GHOST.no_mirror());
     stage.emit(b.red, mats.red, Emit::GHOST.no_mirror());
     stage.emit(b.paper, mats.paper, Emit::GHOST.no_mirror());
@@ -409,20 +488,6 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats) {
     .with_reflect_in_mirrors(false)
     .with_pickable(false);
     stage.scene.add_instanced_mesh(links);
-
-    // The enamel board between the doors, and its twin on the end wall by the tank.
-    let mut sign = Part::new();
-    sign.card(
-        v(0.0, 3.0, -HALF_L + 0.05),
-        v(1.05, 0.0, 0.0),
-        v(0.0, 0.7, 0.0),
-        [0.0, 0.0, 1.0, 1.0],
-    );
-    sign.card(
-        v(2.3, 2.7, HALF_L - 0.05),
-        v(-0.9, 0.0, 0.0),
-        v(0.0, 0.6, 0.0),
-        [0.0, 0.0, 1.0, 1.0],
-    );
     stage.emit(sign, mats.sign, Emit::GHOST);
+    (drums, nodes)
 }

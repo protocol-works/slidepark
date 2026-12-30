@@ -3,6 +3,7 @@
 use relic::physics::{PhysicsShape, RigidBody};
 use relic::prelude::*;
 
+use super::fall::{self, Fall};
 use super::spec::{Gameplay, Item, Pose3};
 use crate::zone::Collider;
 
@@ -34,8 +35,9 @@ pub(super) fn fixed_body(collider: &Collider) -> RigidBody {
     }
 }
 
-/// A rigid body for `item` at `pose`.
-pub(super) fn loose_body(item: &Item, pose: Pose3) -> RigidBody {
+/// A rigid body for `item` at `pose`, which falls as `said` or, if nothing is, as it is its nature.
+pub(super) fn loose_body(item: &Item, said: Option<Fall>, pose: Pose3) -> RigidBody {
+    let fall = said.unwrap_or_else(|| fall::of(item));
     let nature = item.nature;
     let half = item.half.abs().max(Vec3::splat(0.01));
     let shape = if nature.ball {
@@ -45,7 +47,7 @@ pub(super) fn loose_body(item: &Item, pose: Pose3) -> RigidBody {
     };
     // The air holds a drifting thing back more than a falling one, and a ball rolls on.
     let (linear, angular) = match nature {
-        n if n.gravity == 0.0 => (0.75, 0.5),
+        _ if fall.weight == 0.0 => (0.75, 0.5),
         n if n.ball => (0.16, 0.3),
         _ => (0.08, 0.6),
     };
@@ -55,7 +57,7 @@ pub(super) fn loose_body(item: &Item, pose: Pose3) -> RigidBody {
         .with_friction(0.85)
         .with_restitution(nature.bounce)
         .with_damping(linear, angular)
-        .with_gravity_scale(nature.gravity)
+        .with_gravity_scale(fall.upright())
 }
 
 /// The mark that `item` hits on its way from `from` to `to` in `dt` seconds. `since` is how long

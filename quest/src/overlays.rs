@@ -371,12 +371,17 @@ impl VrOverlays {
         Ok(())
     }
 
-    /// The film is over, and the picture opens again on the observatory.
+    /// It is all over, and the game goes on in the observatory. Whoever walked there through the last door stands
+    /// in it already; for anybody else the picture opens again on it.
     pub fn open_again(
         &mut self,
         player: &mut Player,
         streamer: Option<&mut ZoneStreamer>,
     ) -> BuildResult<()> {
+        if player.game().mode() == (Mode::Walk { zone: OBSERVATORY }) && !player.game().in_title() {
+            self.arrive(OBSERVATORY);
+            return Ok(());
+        }
         player.game_mut().rewind();
         make_ready(player, streamer, OBSERVATORY)?;
         if player.open_again() {

@@ -113,7 +113,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         }
     }
     // The projector's picture falls on them too.
-    set.glow(nodes.iter().copied(), 0.4);
+    set.glow(nodes.iter().copied(), 0.22);
     set.probe_lit.extend(nodes);
 
     // The timber frame the cloth was laced to.
@@ -178,7 +178,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     );
     drape.add(
         &mut set.scene,
-        plain(0x5a554e, 0.95).with_double_sided(true),
+        plain(0x282420, 0.96).with_double_sided(true),
         "screen-backing",
     );
 
@@ -221,7 +221,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     set.baked.points.push(PointLight::new(
         c(-1.6, 3.0, SCREEN.z - 0.25),
         0xc8c4b8,
-        0.8,
+        0.42,
         4.5,
     ));
     // A little of the evening comes in round the dock door behind.

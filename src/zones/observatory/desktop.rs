@@ -245,6 +245,124 @@ pub fn armillary(brass: &mut Batch, foot: Vec3) {
     }
 }
 
+/// Victorian brass-capped glass inkwell with hinged lid and a dip pen resting beside it.
+pub fn inkwell_set(brass: &mut Batch, dark: &mut Batch, at: Vec3, yaw: f32) {
+    let rot = Quat::from_rotation_y(yaw);
+    // Heavy dark-glass stepped ink bottle.
+    dark.at(
+        &kit::lathe(
+            &[
+                (0.0, 0.0),
+                (0.034, 0.0),
+                (0.036, 0.008),
+                (0.032, 0.014),
+                (0.034, 0.032),
+                (0.022, 0.042),
+                (0.015, 0.048),
+                (0.0, 0.048),
+            ],
+            14,
+        ),
+        at,
+        Quat::IDENTITY,
+    );
+    // Turned brass neck collar & hinged dome cap.
+    brass.at(
+        &kit::lathe(
+            &[
+                (0.015, 0.044),
+                (0.019, 0.046),
+                (0.019, 0.054),
+                (0.016, 0.058),
+                (0.008, 0.062),
+                (0.0, 0.063),
+            ],
+            14,
+        ),
+        at,
+        Quat::IDENTITY,
+    );
+    // Dip pen resting on the desk beside the inkwell: wooden shaft, brass nib ferrule & nib.
+    let tail = at + rot * Vec3::new(0.055, 0.005, 0.055);
+    let nib_base = at + rot * Vec3::new(0.145, 0.005, -0.045);
+    let nib_tip = at + rot * Vec3::new(0.168, 0.004, -0.070);
+    dark.rod(tail, nib_base, 0.0042, 6);
+    brass.rod(nib_base, nib_tip, 0.0032, 6);
+}
+
+/// Open pair of brass drafting dividers lying flat on a chart.
+pub fn dividers(brass: &mut Batch, dark: &mut Batch, at: Vec3, yaw: f32) {
+    let rot = Quat::from_rotation_y(yaw);
+    let head = at + Vec3::Y * 0.007;
+    // Circular hinge joint & top finial handle.
+    brass.at(
+        &cylinder_mesh(0.011, 0.011, 0.009, 12, false),
+        head,
+        Quat::IDENTITY,
+    );
+    brass.rod(
+        head + rot * Vec3::new(0.0, 0.0, -0.011),
+        head + rot * Vec3::new(0.0, 0.0, -0.032),
+        0.0038,
+        6,
+    );
+    // Two splayed brass legs with fine dark-steel needle points.
+    for side in [-1.0_f32, 1.0] {
+        let knee = head + rot * Vec3::new(side * 0.034, -0.001, 0.115);
+        let tip = head + rot * Vec3::new(side * 0.044, -0.004, 0.152);
+        brass.rod(head + rot * Vec3::new(side * 0.005, 0.0, 0.008), knee, 0.0038, 6);
+        dark.rod(knee, tip, 0.0018, 5);
+    }
+    // Curved wing-nut adjustment arc spanning between the two legs.
+    let arc_pts = [
+        head + rot * Vec3::new(-0.025, 0.002, 0.068),
+        head + rot * Vec3::new(0.0, 0.002, 0.078),
+        head + rot * Vec3::new(0.025, 0.002, 0.068),
+    ];
+    brass.at(&kit::pipe(&arc_pts, 0.0022, 5, true), Vec3::ZERO, Quat::IDENTITY);
+}
+
+/// Pocket brass celestial/surveying compass resting on the desk.
+pub fn pocket_compass(brass: &mut Batch, dark: &mut Batch, at: Vec3, yaw: f32) {
+    let rot = Quat::from_rotation_y(yaw);
+    // Stepped brass case & knurled bezel.
+    brass.at(
+        &kit::lathe(
+            &[
+                (0.0, 0.0),
+                (0.032, 0.0),
+                (0.034, 0.004),
+                (0.034, 0.013),
+                (0.030, 0.016),
+                (0.027, 0.016),
+                (0.027, 0.011),
+                (0.0, 0.011),
+            ],
+            20,
+        ),
+        at,
+        Quat::IDENTITY,
+    );
+    // Dark dial face and brass pointer needle.
+    dark.at(
+        &cylinder_mesh(0.0265, 0.0265, 0.002, 18, false),
+        at + Vec3::Y * 0.0115,
+        Quat::IDENTITY,
+    );
+    brass.rod(
+        at + Vec3::Y * 0.0135 - rot * Vec3::new(0.021, 0.0, 0.006),
+        at + Vec3::Y * 0.0135 + rot * Vec3::new(0.021, 0.0, 0.006),
+        0.0018,
+        4,
+    );
+    // Suspension pendant ring at the crown.
+    brass.at(
+        &torus_mesh(0.009, 0.002, 5, 14),
+        at + Vec3::Y * 0.008 + rot * Vec3::new(0.0, 0.0, -0.041),
+        Quat::from_rotation_x(FRAC_PI_2),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

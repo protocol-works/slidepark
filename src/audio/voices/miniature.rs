@@ -2,7 +2,7 @@
 
 use super::super::cue::Sound::*;
 use super::super::zones::{Anchor, t};
-use super::{Voice, voice};
+use super::{Keeps, Voice, keeps, voice};
 use Anchor::{Head, Used};
 
 /// What the room calls out.
@@ -177,13 +177,7 @@ pub const VOICES: &[Voice] = &[
         &[t(0.0, ImpactBall, Used, 0.6).at_rate(1.6)],
     )
     .spaced(0.12),
-    Voice {
-        name: "giant-roll",
-        list: &[],
-        size: 10.0,
-        gap: 0.0,
-        keeps: Some(LoopRoll),
-    },
+    keeps("giant-roll", 10.0, Keeps::Loop(LoopRoll)),
     voice(
         "tree-rolls",
         10.0,

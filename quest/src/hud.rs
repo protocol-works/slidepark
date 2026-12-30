@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use relic::prelude::*;
 use relic_xr::{XrPose, XrStereoViews};
-use slidepark::goggles::Viewer;
+use slidepark::goggles::{View, Viewer};
 use slidepark::hud::strip::Signs;
 use slidepark::hud_state::{Chapter, HudState, MAX_TOASTS, Phase, PuzzleProgress, STOP_COUNT};
 use slidepark::script::wrap_angle;
@@ -82,6 +82,20 @@ struct HudKey {
     bare: bool,
 }
 
+/// What the switch of the goggles leads to on the last lap, by the room's own words if it has any. `None` where it
+/// does nothing.
+fn switch_leads_to(hud: &HudState) -> Option<&'static str> {
+    if hud.fixed {
+        return None;
+    }
+    hud.leads_to.or(match hud.turns_to {
+        Some(View::Then) => Some("1988"),
+        Some(View::Film) => Some("1936"),
+        Some(View::Beside) => Some("BESIDE"),
+        None => (hud.viewer != Viewer::Now).then_some("TODAY"),
+    })
+}
+
 impl HudKey {
     fn from_state(hud: &HudState, tracked: &TrackedHud, ride_progress: f32) -> Self {
         let (prompt_verb, prompt_obj, prompt_avail, prompt_reason, hold_step, wheel) =
@@ -122,14 +136,16 @@ impl HudKey {
         let objective = if tracked.bare { "" } else { hud.objective };
         let on_foot = hud.phase == Phase::Playing && !tracked.bare;
         let summer = hud.chapter == Chapter::Summer;
-        let goggles = (on_foot && hud.chapter != Chapter::Home)
-            .then_some(match hud.viewer {
-                Viewer::Now if summer => "1936",
-                Viewer::Now => "THEN",
-                Viewer::Film => "TODAY",
-                _ => "",
-            })
-            .filter(|year| !year.is_empty());
+        let goggles = match hud.viewer {
+            _ if !on_foot || hud.chapter == Chapter::Home => None,
+            Viewer::None => None,
+            // On the last lap it depends on the place where they lead to, if anywhere.
+            _ if hud.chapter == Chapter::Late => switch_leads_to(hud),
+            Viewer::Now if summer => Some("1936"),
+            Viewer::Now => Some("THEN"),
+            Viewer::Film => Some("TODAY"),
+            Viewer::Then | Viewer::Beside => None,
+        };
 
         Self {
             phase: hud.phase,

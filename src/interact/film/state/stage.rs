@@ -1,23 +1,29 @@
 //! What the machine of a room does to it: things that move by themselves, walls that go out of the
 //! way and floors that carry whoever stands on them.
 
-use relic::physics::{PhysicsWorld, RigidBodyId};
+use relic::physics::{PhysicsShape, PhysicsWorld, RigidBodyId, collide_shapes};
 use relic::prelude::*;
 
 use super::super::{Drive, FilmSet, Year};
 use super::{FilmState, Tint};
-use crate::interact::bodies::fixed_body;
+use crate::interact::bodies::{fixed_body, loose_body};
 use crate::interact::runtime::{ItemState, Place};
 use crate::interact::spec::Gameplay;
+use crate::player::{HEIGHT, RADIUS};
 use crate::zone::Collider;
 
 /// One moving floor.
 pub(super) struct DeckState {
-    bodies: Vec<(RigidBodyId, RigidBodyId, Vec3)>,
+    bodies: Vec<(RigidBodyId, Option<RigidBodyId>, Vec3)>,
     /// The box to stand on, at the start.
     top: (Vec3, Vec3),
     at: Vec3,
+    /// It is not there now.
+    gone: bool,
 }
+
+/// How far down the bodies of a floor are kept that is not there.
+const AWAY: f32 = 1000.0;
 
 impl FilmState {
     /// Does to the items what the machine wanted.
@@ -28,6 +34,31 @@ impl FilmState {
         items: &mut [ItemState],
         props: &mut PhysicsWorld,
     ) {
+        for &(index, fall) in &self.acts.falls {
+            let (Some(state), Some(item)) = (items.get_mut(index), gameplay.items.get(index))
+            else {
+                continue;
+            };
+            if state.fall == fall {
+                continue;
+            }
+            state.fall = fall;
+            if let Place::Loose(id) = state.place
+                && let Some(body) = props.body_mut(id)
+            {
+                let as_new = loose_body(item, fall, state.pose);
+                (
+                    body.linear_damping,
+                    body.angular_damping,
+                    body.gravity_scale,
+                ) = (
+                    as_new.linear_damping,
+                    as_new.angular_damping,
+                    as_new.gravity_scale,
+                );
+                body.wake_up();
+            }
+        }
         for &(index, drive) in &self.acts.drives {
             let (Some(state), Some(item)) = (items.get_mut(index), gameplay.items.get(index))
             else {
@@ -40,13 +71,22 @@ impl FilmState {
             let brought = matches!(state.place, Place::Away);
             if let (true, Some(tint)) = (brought, self.tints.get_mut(index)) {
                 tint.year = self.year;
-                tint.colour = self.year == Year::Today;
+                tint.colour = self.year != Year::Film;
             }
             match drive {
                 Drive::To(pose) => {
                     state.take_away(props);
                     state.place = Place::Driven;
                     state.pose = pose;
+                }
+                Drive::Offer(pose) => {
+                    state.take_away(props);
+                    state.place = Place::Riding;
+                    state.pose = pose;
+                    // It is there for whoever is to take it.
+                    if let Some(tint) = self.tints.get_mut(index) {
+                        tint.year = self.year;
+                    }
                 }
                 Drive::Free(velocity) => {
                     if !matches!(state.place, Place::Loose(_)) {
@@ -63,12 +103,14 @@ impl FilmState {
                     state.take_away(props);
                     state.pose = item.home;
                     state.put_down(item, props);
-                    // What belongs to today goes back there, whichever year is on show.
-                    if let (Year::Today, Some(tint)) =
-                        (set.thing(index).year, self.tints.get_mut(index))
+                    // What belongs to today goes back there, whichever year is on show, and where the
+                    // years are kept apart so does everything.
+                    let year = set.thing(index).year;
+                    if let Some(tint) =
+                        (self.tints.get_mut(index)).filter(|_| year == Year::Today || set.apart)
                     {
                         *tint = Tint::at_home(set, index);
-                        if self.year != Year::Today {
+                        if self.year != year {
                             state.take_away(props);
                             state.place = Place::Elsewhen;
                         }
@@ -100,18 +142,22 @@ impl FilmState {
             passage.keep(open, wall, gameplay, items, walkers, props, feet);
         }
         let mut carried = Vec3::ZERO;
-        for (deck, to) in self.decks.iter_mut().zip(self.acts.decks) {
+        for (index, (deck, to)) in self.decks.iter_mut().zip(self.acts.decks).enumerate() {
+            let wanted = self.acts.gone & 1_u32.checked_shl(index as u32).unwrap_or(0) == 0;
+            let there = wanted && !(deck.gone && deck.meets(to, feet, walkers));
             let by = to - deck.at;
-            if by.length_squared() < 1e-12 {
+            if there != deck.gone && (!there || by.length_squared() < 1e-12) {
                 continue;
             }
-            if deck.bears(feet) {
+            if there && !deck.gone && deck.bears(feet) {
                 carried += by;
             }
+            deck.gone = !there;
             deck.at = to;
+            let to = if there { to } else { to - Vec3::Y * AWAY };
             for &(walk, prop, home) in &deck.bodies {
-                for (world, id) in [(&mut *walkers, walk), (&mut *props, prop)] {
-                    if let Some(body) = world.body_mut(id) {
+                for (world, id) in [(&mut *walkers, Some(walk)), (&mut *props, prop)] {
+                    if let Some(body) = id.and_then(|id| world.body_mut(id)) {
                         body.position = home + to;
                     }
                 }
@@ -142,7 +188,7 @@ impl DeckState {
     pub(super) fn new(
         solids: &[Collider],
         walkers: &mut PhysicsWorld,
-        props: &mut PhysicsWorld,
+        mut props: Option<&mut PhysicsWorld>,
     ) -> Self {
         let mut top = (Vec3::ZERO, Vec3::ZERO);
         let bodies = solids
@@ -155,14 +201,47 @@ impl DeckState {
                     top = (bounds.min, bounds.max);
                 }
                 let home = body.position;
-                (walkers.add_body(body.clone()), props.add_body(body), home)
+                let walk = walkers.add_body(body.clone());
+                let prop = props.as_deref_mut().map(|props| props.add_body(body));
+                (walk, prop, home)
             })
             .collect();
         Self {
             bodies,
             top,
             at: Vec3::ZERO,
+            gone: false,
         }
+    }
+
+    /// Whether somebody at `feet` would be in it at `to`: who only touches it is not, nor who stands next to one that
+    /// hangs askew or is round.
+    fn meets(&self, to: Vec3, feet: Vec3, walkers: &PhysicsWorld) -> bool {
+        const TOUCH: f32 = 0.01;
+        let reach = Vec3::new(RADIUS, 0.0, RADIUS) - TOUCH;
+        let (low, high) = (self.top.0 + to - reach, self.top.1 + to + reach);
+        let near = (feet + Vec3::Y * HEIGHT).cmpgt(low).all() && feet.cmplt(high).all();
+        let Some(&(id, _, home)) = self.bodies.first().filter(|_| near) else {
+            return false;
+        };
+        walkers.body(id).is_some_and(|body| {
+            let own = PhysicsShape::capsule(RADIUS, HEIGHT * 0.5 - RADIUS);
+            let at = feet + Vec3::Y * HEIGHT * 0.5;
+            let (shape, there) = (&body.shape, home + to);
+            collide_shapes(
+                id,
+                &own,
+                at,
+                Quat::IDENTITY,
+                id,
+                shape,
+                there,
+                body.rotation,
+            )
+            .iter()
+            .flat_map(|touched| touched.points.as_slice())
+            .any(|point| point.penetration > TOUCH)
+        })
     }
 
     /// Whether somebody at `feet` stands on it.

@@ -4,6 +4,7 @@ use relic::physics::{PhysicsWorld, RigidBodyId};
 use relic::prelude::*;
 
 use crate::interact::bodies::loose_body;
+use crate::interact::fall::Fall;
 use crate::interact::float;
 use crate::interact::spec::{Item, Pose3};
 
@@ -34,9 +35,21 @@ pub struct ToyState {
     pub(super) turns: f32,
     /// Where its dial is on the way there.
     pub(super) shown: f32,
+    /// How fast a wheel that runs freely was when it was let go, in states per second, and for how
+    /// many more seconds it runs on.
+    pub(super) runs_on: (f32, f32),
 }
 
 impl ToyState {
+    /// One that has been turned that far, for the tests of a room's machine.
+    #[cfg(test)]
+    pub fn turned(turns: f32) -> Self {
+        Self {
+            turns,
+            ..Self::default()
+        }
+    }
+
     /// Continuous turns accumulated by a rotary wheel or dial, in state units.
     pub const fn turns(&self) -> f32 {
         self.turns
@@ -84,14 +97,21 @@ pub enum Place {
 /// One item's state.
 #[derive(Clone, Copy, Debug)]
 pub struct ItemState {
-    /// Where it is drawn.
+    /// Where it is, and where it is drawn unless a hand has it.
     pub pose: Pose3,
+    /// Where it is drawn while a hand has it, and how large ([`crate::interact::carry::Grip::seen`]).
+    pub shown: Option<(Vec3, f32)>,
     /// What holds it there.
     pub place: Place,
+    /// How fast it was when the player last let go of it.
+    pub went: Vec3,
     /// Seconds it has been left alone, for the slow bob of what floats.
     pub(super) still: f32,
     /// The water it is in.
     pub(super) water: Option<usize>,
+    /// How it falls, if its room has said so ([`crate::interact::film::Acts::falls`]) since it was last
+    /// put back where it starts. Otherwise it goes by its nature, and in 1936 by its colour.
+    pub fall: Option<Fall>,
     /// Whether it is a tracked hand in VR that holds it when it is held: such a hand hangs down
     /// when nothing is wanted of it.
     pub tracked: bool,
@@ -128,7 +148,7 @@ impl ItemState {
     pub fn put_down(&mut self, item: &Item, props: &mut PhysicsWorld) {
         self.still = 0.0;
         self.water = None;
-        self.place = Place::Loose(props.add_body(loose_body(item, self.pose)));
+        self.place = Place::Loose(props.add_body(loose_body(item, self.fall, self.pose)));
     }
 
     /// `item` where it starts: asleep in `props`, or on what carries it.
@@ -136,15 +156,18 @@ impl ItemState {
         let place = if carried {
             Place::Riding
         } else {
-            let mut body = loose_body(item, item.home);
+            let mut body = loose_body(item, None, item.home);
             body.sleeping = true;
             Place::Loose(props.add_body(body))
         };
         Self {
             pose: item.home,
+            shown: None,
             place,
+            went: Vec3::ZERO,
             still: float::SETTLED,
             water: None,
+            fall: None,
             tracked: false,
         }
     }

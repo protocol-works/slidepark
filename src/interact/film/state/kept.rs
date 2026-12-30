@@ -2,17 +2,17 @@
 
 use std::any::Any;
 
-use super::FilmState;
+use super::{FilmState, Story};
 use crate::interact::film::Machine;
 
 impl FilmState {
     /// Goes on from where `was` had come to: the same room, before it was unloaded. A machine that
-    /// cannot do that comes to where a player who has done `done` would find it.
-    pub fn resume(&mut self, was: Self, done: u8, reels: u8) {
+    /// cannot do that comes to where a player who has done `done` would find it, as far as `story` is.
+    pub fn resume(&mut self, was: Self, done: u8, story: Story) {
         if let (Some(machine), Some(before)) = (&self.machine, &was.machine) {
             let mut machine = machine.borrow_mut();
             if !machine.resume(&*before.borrow()) {
-                machine.restore(done, reels);
+                machine.restore(done, story);
             }
         }
         self.year = was.year;

@@ -7,7 +7,7 @@ use crate::game::{EBB, Ending, Game, Mode};
 use crate::goggles::Viewer;
 use crate::hud_state::{Chapter, Phase};
 use crate::interact::heard::Heard;
-use crate::links::{MATINEE, TRAM};
+use crate::links::{EVENING, LATE_TRAM, MATINEE, TRAM};
 
 use super::cue::Listener;
 
@@ -104,6 +104,8 @@ pub struct ItemPos {
 pub struct Snapshot {
     /// Seconds of game time.
     pub time: f32,
+    /// Times the cord was pulled on the ride in progress.
+    pub pulls: u32,
     /// The broad state.
     pub place: Where,
     /// Registry name of the current zone ("observatory"), or `""`.
@@ -116,6 +118,12 @@ pub struct Snapshot {
     pub velocity: Vec3,
     /// Whether the player stands on ground.
     pub grounded: bool,
+    /// Which way is up for the player: on the last lap a wall can be the floor.
+    pub up: Vec3,
+    /// Whether what is round the player is water.
+    pub swims: bool,
+    /// How far the picture has gone over from the room to the car that takes the player out of it, `0.0..=1.0`.
+    pub leaves: f32,
     /// What the player carries, an index into [`Self::items`].
     pub carrying: Option<usize>,
     /// Whether that has its colour, on a film set.
@@ -178,7 +186,7 @@ fn ride(game: &Game, link: usize, speed: f32, s: f32) -> Where {
         link,
         // The game names its rides the same way (`ride_name` in game.rs).
         tram: loaded.name.starts_with("tram"),
-        under: link > TRAM && link != MATINEE,
+        under: link > TRAM && ![MATINEE, EVENING, LATE_TRAM].contains(&link),
         speed,
         max_speed: spec.max_speed.max(0.1),
         s,
@@ -236,6 +244,9 @@ pub fn snapshot(game: &Game) -> Snapshot {
         }
         Mode::Ride { link, rider, .. } => {
             snap.place = ride(game, link, rider.speed, rider.s);
+            snap.pulls = (game.world.link(link))
+                .and_then(|loaded| loaded.link.cord.as_ref())
+                .map_or(0, |cord| cord.aboard.borrow().pulls);
             None
         }
     };
@@ -243,6 +254,7 @@ pub fn snapshot(game: &Game) -> Snapshot {
     snap.feet = player.feet;
     snap.velocity = player.velocity;
     snap.grounded = player.grounded;
+    (snap.up, snap.swims) = (player.up(), player.swims());
     snap.carrying = game.play().held();
     snap.viewer = hud.viewer;
     snap.home = matches!(hud.chapter, Chapter::Home | Chapter::Farewell);
@@ -259,7 +271,11 @@ pub fn snapshot(game: &Game) -> Snapshot {
     snap.solved = solved;
     snap.zone_name = loaded.name;
     snap.heard = game.play().heard(zone);
-    let tints = game.play().film(zone).map(|film| &film.tints);
+    let film = game.play().film(zone);
+    snap.leaves = film
+        .and_then(|film| film.acts.departs)
+        .map_or(0.0, |departs| departs.over);
+    let tints = film.map(|film| &film.tints);
     snap.coloured = tints
         .zip(snap.carrying)
         .and_then(|(tints, held)| tints.get(held))
@@ -294,14 +310,19 @@ pub fn snapshot(game: &Game) -> Snapshot {
         let over = 2.0 * pose.rotation.w.abs().min(1.0).acos();
         Some((pose.position, over > 1.0))
     });
-    for (slot, item) in snap.items.iter_mut().zip(&gameplay.items) {
+    // What is in the hand is drawn nearer to the eye than it is where there is no room for it. Heard from where it
+    // is drawn, it would leap when it is let go.
+    let held = (snap.carrying).and_then(|item| Some((item, game.play().item_at(zone, item)?)));
+    for (index, (slot, item)) in snap.items.iter_mut().zip(&gameplay.items).enumerate() {
         *slot = item
             .parts
             .first()
             .and_then(|part| graph.node(*part))
             .map(|node| ItemPos {
                 name: item.name,
-                at: node.transform.position,
+                at: held
+                    .filter(|(item, _)| *item == index)
+                    .map_or(node.transform.position, |(_, at)| at),
             });
     }
     snap

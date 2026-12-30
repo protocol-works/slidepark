@@ -7,7 +7,8 @@
 //!
 //! The picture never cuts and never fades. Zones and links are separate scenes, exchanged at
 //! a moment when both show the same thing: inside a hidden bend of slide tube that is built
-//! into both, or with the tram's door filling the view (see [`crate::links::seam`]).
+//! into both, with the tram's door filling the view, or in the plane of an opening through which the
+//! room showed the ride all along (see [`crate::links::seam`] and `game/open.rs`).
 
 mod ending;
 mod eye;
@@ -15,6 +16,14 @@ mod film;
 mod frame;
 #[cfg(test)]
 mod ground_tests;
+#[cfg(test)]
+mod late_tests;
+mod later;
+mod mode;
+mod narrate;
+mod open;
+#[cfg(test)]
+mod open_tests;
 mod peek;
 mod step;
 #[cfg(test)]
@@ -24,6 +33,9 @@ mod vr;
 
 pub use ending::{CUE, EBB, Ending};
 pub use eye::Eye;
+use later::Behind;
+use mode::OnSwitch;
+pub use mode::{Event, Mode, Stage};
 pub use view::{shot_camera, slot};
 
 use relic::prelude::*;
@@ -31,15 +43,15 @@ use relic::prelude::*;
 use crate::goggles::{self, Goggles};
 use crate::hud_state::{HudState, Phase, STOP_COUNT};
 use crate::interact::{Play, kit};
-use crate::links::join::Placement;
-use crate::links::seam::{DoorEnd, End, TubeEnd};
+use crate::links::seam::{DoorEnd, End};
 use crate::links::{LINKS, Rider};
+use crate::narrator::Narrator;
 use crate::player::{self, Player};
-use crate::route::{Later, Route};
+use crate::route::Route;
 use crate::title::{Logo, Title};
 use crate::world::World;
 use crate::zone::yaw_forward;
-use crate::zones::{GREENHOUSE, HOUSE, OBSERVATORY, SKY_BALL};
+use crate::zones::GREENHOUSE;
 
 /// Seconds a fade from black takes when the game starts.
 const FADE_IN_SECONDS: f32 = 0.7;
@@ -58,95 +70,6 @@ const DOOR_PACE: f32 = 1.0;
 const STEP_OUT: f32 = 1.4;
 /// Metres into a tube at which the rider can no longer see the room behind.
 const ENCLOSED: f32 = 2.0;
-
-/// What the player is doing.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Mode {
-    /// Walking around a zone.
-    Walk {
-        /// Registry index of the zone.
-        zone: usize,
-    },
-    /// Getting into the zone's slide, or stepping up to the tram's door: the camera is on
-    /// rails, still in the zone.
-    Enter {
-        /// Registry index of the zone being left.
-        zone: usize,
-        /// Which of the zone's ways out.
-        exit: usize,
-        /// Registry index of the link it leads to.
-        link: usize,
-        /// Seconds since the entry began.
-        t: f32,
-        /// The player's point of view when the entry began.
-        from: Eye,
-        /// The player's velocity when the entry began.
-        velocity: Vec3,
-    },
-    /// Walking from the tram's door to the seat, in the link.
-    Settle {
-        /// Registry index of the link.
-        link: usize,
-        /// Seconds since the door began to open.
-        t: f32,
-    },
-    /// Riding a link. A slide's rail runs from the mouth in one room to the lip in the next,
-    /// so the ride begins and ends in the zones' own scenes.
-    Ride {
-        /// Registry index of the link.
-        link: usize,
-        /// Which of the ways out of the zone it leaves was taken.
-        exit: usize,
-        /// The ride's state.
-        rider: Rider,
-    },
-    /// Walking from the tram's seat back to its door, in the link.
-    Rise {
-        /// Registry index of the link.
-        link: usize,
-        /// The ride's state, at the end of the rail.
-        rider: Rider,
-        /// Seconds since the passenger got up.
-        t: f32,
-    },
-    /// Coming out of a slide and standing up, or stepping in through the tram's door: the
-    /// camera is on rails, already in the zone.
-    Alight {
-        /// Registry index of the zone arrived in.
-        zone: usize,
-        /// Registry index of the link that led here.
-        link: usize,
-        /// Seconds since the ride ended.
-        t: f32,
-        /// The point of view when the ride ended.
-        from: Eye,
-        /// The rider's velocity when the ride ended.
-        velocity: Vec3,
-    },
-}
-
-/// Something that happened during a step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event {
-    /// The player entered the slide of this zone and the ride on this link began.
-    RideStarted(usize),
-    /// A ride ended and the player now stands in this zone.
-    Arrived(usize),
-    /// The player entered the slide mouth but the link is not loaded (`--zone`): the walk
-    /// through the zone is complete.
-    ZoneCompleted(usize),
-    /// The last picture has closed, and the title is up again.
-    Ended,
-}
-
-/// Which scene is on screen.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Stage {
-    /// A zone, by registry index.
-    Zone(usize),
-    /// A link, by registry index.
-    Link(usize),
-}
 
 /// External pose and state for the zone's flashlight spot light (used by VR hand/toolbelt torch).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -170,11 +93,15 @@ pub struct Game {
     route: Route,
     /// The then-and-now goggles.
     goggles: Goggles,
+    /// The hand on their switch, where it means something to hold that down.
+    on_switch: OnSwitch,
     player: Player,
     /// Seconds of game time.
     time: f32,
     /// Exposure multiplier for the fade from black when the game starts.
     fade: f32,
+    /// Seconds the fade from black takes that is under way.
+    fade_in: f32,
     flashlight_on: bool,
     flashlight_override: Option<FlashlightOverride>,
     frame: u32,
@@ -190,7 +117,7 @@ pub struct Game {
     hiding: Vec<(Stage, NodeId)>,
     /// Scratch for `dress`: the water in each zone's hidden bends, and whether to show it.
     pools: Vec<(usize, NodeId, bool)>,
-    /// Whether the last reel has been shown: the ball is in the sky from then on.
+    /// Whether the last door has been reached: the ball is in the sky from then on.
     encore: bool,
     /// By zone, the ride that last arrived there.
     came_by: Vec<Option<usize>>,
@@ -199,10 +126,14 @@ pub struct Game {
     /// How far the end of the second lap has come, and the node the greenhouse reads it from.
     ending: Ending,
     cue: Option<NodeId>,
+    /// The inner voice.
+    narrator: Narrator,
     /// By zone, what the switch of the goggles is drawn on.
     tubes: Vec<Option<NodeId>>,
     /// What riders on their way into a room see of it.
     peeks: Vec<peek::Peek>,
+    /// The ride whose scene is lent to an opening of a room now, from one frame to the next step.
+    lent: Option<open::Lent>,
 }
 
 impl Game {
@@ -221,19 +152,23 @@ impl Game {
             cue: Self::cue_in(&world),
             tubes: Self::tubes_in(&mut world),
             peeks: peek::Peek::all(&world),
+            lent: None,
             world,
             mode: Mode::Walk { zone },
             route: Route::starting(zone),
             goggles: Self::goggles_at(zone),
+            on_switch: OnSwitch::Free,
             player: Player::at(spawn),
             time: 0.0,
             fade: 0.0,
+            fade_in: FADE_IN_SECONDS,
             encore: false,
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
             cuts: 0,
             ending: Ending::default(),
+            narrator: Narrator::default(),
         };
         game.settle();
         Some(game)
@@ -282,6 +217,7 @@ impl Game {
             cue: Self::cue_in(&world),
             tubes: Self::tubes_in(&mut world),
             peeks: peek::Peek::all(&world),
+            lent: None,
             world,
             mode: Mode::Ride {
                 link,
@@ -290,77 +226,32 @@ impl Game {
             },
             route: Route::starting(beneath),
             goggles: Self::goggles_at(beneath),
+            on_switch: OnSwitch::Free,
             player: Player::at(crate::zone::Pose::new(Vec3::ZERO, 0.0)),
             time: 0.0,
             fade: 0.0,
+            fade_in: FADE_IN_SECONDS,
             encore: false,
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
             cuts: 0,
             ending: Ending::default(),
+            narrator: Narrator::default(),
         };
         game.settle();
         Some(game)
-    }
-
-    /// Puts the player into `zone`, on foot where one arrives, if it is loaded and they are on foot.
-    fn stand_in(&mut self, zone: usize) {
-        if !matches!(self.mode, Mode::Walk { .. }) {
-            return;
-        }
-        let Some(loaded) = self.world.zone(zone) else {
-            return;
-        };
-        self.player = Player::at(loaded.zone.arrival);
-        self.mode = Mode::Walk { zone };
-        if self.title.take().is_some() {
-            // The title belongs to the room the game would have begun in.
-            let hud = self.play.hud_mut();
-            (hud.phase, hud.title_fade) = (Phase::Playing, 0.0);
-        }
-        self.cut();
-    }
-
-    /// Puts the game on its second lap with `found` of the hall's right mouths behind the player,
-    /// for looking at it without playing the first.
-    pub fn on_lap_two(mut self, found: u8) -> Self {
-        self.route = Route::lap_two(found);
-        if self.route.home() {
-            // Out of the last slide, where there is nothing left to do but look round.
-            self.goggles = Goggles::worn();
-            self.stand_in(Later::LapTwo(found).starts_in());
-        }
-        for stop in 0..STOP_COUNT {
-            self.play.finish(stop, &mut self.world);
-        }
-        self.settle();
-        self
-    }
-
-    /// Puts the game wherever in the story `later` is, and the player into the room it starts in if
-    /// that is loaded.
-    pub fn at_later(mut self, later: Later) -> Self {
-        let reels = match later {
-            Later::LapTwo(found) => return self.on_lap_two(found),
-            Later::Summer(reels) => reels,
-        };
-        self.route = Route::later(later);
-        self.goggles = Goggles::worn();
-        self.stand_in(later.starts_in());
-        // What was done on the visits before: two steps on each.
-        let done = (0..usize::from(reels) * 2).fold(0, |mask, step| mask | 1 << step);
-        self.settle();
-        self.play.finish_steps(HOUSE, done, reels, &mut self.world);
-        self.settle();
-        self
     }
 
     /// A game starting two paces in front of the mouth `link` leaves by and already getting
     /// in: for looking at a ride without walking to it first.
     pub fn start_at_exit(world: World, link: usize) -> Option<Self> {
         let zone = LINKS.get(link)?.from;
-        let exit = *world.zone(zone)?.zone.exits.first()?;
+        // The first of those it can be taken by: one with a tube by all that have one.
+        let way = (0..world.zone(zone)?.zone.exits.len())
+            .find(|exit| (world.link(link)).is_some_and(|l| l.ends.out.place(*exit).is_some()))
+            .unwrap_or(0);
+        let exit = *world.zone(zone)?.zone.exits.get(way)?;
         let mut game = Self::start_in_zone(world, zone)?;
         let floor = exit.trigger_center.y - exit.trigger_half.y;
         let feet = exit.mouth - exit.direction * 2.0;
@@ -371,7 +262,7 @@ impl Game {
         game.fade = 1.0;
         game.mode = Mode::Enter {
             zone,
-            exit: 0,
+            exit: way,
             link,
             t: 0.0,
             from: Eye::looking(
@@ -426,15 +317,30 @@ impl Game {
         self.goggles.on()
     }
 
+    /// What the goggles show, if they are on.
+    pub(crate) fn shown(&self) -> crate::goggles::Viewer {
+        self.goggles.viewer()
+    }
+
+    /// Whether the player's eyes are shut in this picture, because the diamond has been switched.
+    #[cfg(test)]
+    pub fn eyes_shut(&self) -> bool {
+        self.goggles.shut()
+    }
+
     /// Whether the player has found the then-and-now goggles.
     pub fn goggles_found(&self) -> bool {
         self.goggles.found()
     }
 
-    /// Starts the game with the then-and-now goggles worn and settled on `1988` (for captures or
-    /// VR inspection).
+    /// Starts the game with the goggles worn and settled on the first thing they have to show where
+    /// the player is (for captures or VR inspection).
     pub fn with_goggles_settled(mut self) -> Self {
-        self.goggles = Goggles::settled();
+        let shows = match self.mode {
+            Mode::Walk { zone } => self.route.views(zone).first().copied(),
+            _ => None,
+        };
+        self.goggles = Goggles::settled(shows.unwrap_or_default());
         self.settle();
         self
     }
@@ -454,8 +360,14 @@ impl Game {
         &mut self.play
     }
 
+    /// The hint key: returns whether the room answers. If not, the key is for the labels on its things.
+    pub fn ask(&mut self) -> bool {
+        self.play.ask()
+    }
+
     /// Split mutable access to gameplay interaction state and the loaded world.
     pub fn split_mut(&mut self) -> (&mut Play, &mut World) {
+        self.recall();
         (&mut self.play, &mut self.world)
     }
 
@@ -470,7 +382,9 @@ impl Game {
         self.cut();
         self.came_by.fill(None);
         self.ending = Ending::default();
+        self.narrator = Narrator::default();
         self.play.reset(&mut self.world);
+        self.hang_behind(Behind::Tram);
         if let Some((zone, loaded)) = self
             .world
             .zones
@@ -492,32 +406,7 @@ impl Game {
         self.settle();
     }
 
-    /// The film is over, and the game is back where it began, but for the ball in the sky.
-    pub(crate) fn encore(&mut self) {
-        self.encore = true;
-        self.restart();
-        // The picture opens again out of the dark it closed to.
-        self.fade = 0.0;
-        self.hang_the_ball();
-    }
-
-    /// Shows the ball in the observatory's sky, where it is once the film is over.
-    fn hang_the_ball(&mut self) {
-        if let Some(scene) = (self.world.zones.get_mut(OBSERVATORY))
-            .and_then(Option::as_mut)
-            .map(|loaded| &mut loaded.zone.scene)
-        {
-            let ball: Vec<NodeId> = (scene.graph().iter())
-                .filter(|(_, node)| node.name == SKY_BALL)
-                .map(|(id, _)| id)
-                .collect();
-            for node in ball {
-                scene.set_visible(node, true);
-            }
-        }
-    }
-
-    /// Whether the last reel has been shown.
+    /// Whether the last door has been reached.
     pub fn seen_it_all(&self) -> bool {
         self.encore
     }
@@ -527,8 +416,11 @@ impl Game {
         &self.world
     }
 
-    /// Ends the game and gives its world back.
-    pub fn into_world(self) -> World {
+    /// Ends the game and gives its world back, as it was before: no gate of this game stands in the way of the next.
+    pub fn into_world(mut self) -> World {
+        self.recall();
+        self.play.retire(&mut self.world);
+        self.hang_behind(Behind::Tram);
         self.world
     }
 
@@ -588,32 +480,6 @@ impl Game {
         self.route.leads(zone, 0)
     }
 
-    /// The tube by which `link` leaves its first zone, if it is joined that way.
-    fn tube_out(&self, link: usize) -> Option<&TubeEnd> {
-        match &self.world.link(link)?.ends.out {
-            End::Tube(end) => Some(end),
-            _ => None,
-        }
-    }
-
-    /// The tube by which `link` arrives in its second zone.
-    fn tube_in(&self, link: usize) -> Option<&TubeEnd> {
-        match &self.world.link(link)?.ends.into {
-            End::Tube(end) => Some(end),
-            _ => None,
-        }
-    }
-
-    /// Link space into the first zone of `link`, at its way out `exit`.
-    fn place_out(&self, link: usize, exit: usize) -> Option<Placement> {
-        Some(self.tube_out(link)?.mouths.get(exit)?.place)
-    }
-
-    /// Link space into the second zone of `link`.
-    fn place_in(&self, link: usize) -> Option<Placement> {
-        Some(self.tube_in(link)?.mouths.first()?.place)
-    }
-
     /// The door by which `link` leaves its first zone.
     fn door_out(&self, link: usize) -> Option<DoorEnd> {
         match &self.world.link(link)?.ends.out {
@@ -667,6 +533,8 @@ impl Game {
         }
         if let Some(door) = self.door_out(link) {
             let (at, forward) = door.zone_leaf.stand(player::EYE_HEIGHT, 1.0);
+            let zone = self.world.zone(zone)?;
+            let at = at + Vec3::Y * door.zone_leaf.raised(&zone.zone.scene);
             let eye = Eye::looking(at, forward, Vec3::Y, player::FOV_Y);
             let seconds = ((at - from.at).length() / 1.1).clamp(0.6, 1.6);
             return Some((eye, forward * DOOR_PACE, seconds));

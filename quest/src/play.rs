@@ -35,7 +35,7 @@ pub struct WearerState {
     visuals: VrVisuals,
     /// Most recent zone walked in, for releasing held items on ride entry.
     last_walk_zone: Option<usize>,
-    /// The last reel has been shown, and nobody has asked yet.
+    /// The game is over, and nobody has asked yet.
     ended: bool,
 }
 
@@ -174,7 +174,7 @@ impl Player {
         }
     }
 
-    /// Whether the last reel has been shown since this was asked last.
+    /// Whether the game has come to its end since this was asked last.
     pub fn take_ended(&mut self) -> bool {
         match self {
             Self::Wearer(state) => std::mem::take(&mut state.ended),
@@ -182,7 +182,7 @@ impl Player {
         }
     }
 
-    /// The film is over: the game begins again in the observatory, which is loaded.
+    /// It is all over: the game begins again in the observatory, which is loaded.
     pub fn open_again(&mut self) -> bool {
         self.jump_to_zone(OBSERVATORY) && self.game_mut().open_again()
     }
@@ -321,12 +321,21 @@ impl Player {
                 }
                 let steps = (dt / LONGEST_STEP).ceil().max(1.0);
                 for _ in 0..steps as u32 {
-                    *ended |= game.step(dt / steps, &input) == Some(Event::Ended);
+                    let over = game.step(dt / steps, &input) == Some(Event::Ended);
+                    *ended |= over;
+                    if let Mode::Walk { zone } = game.mode() {
+                        // Some rooms of the last lap put the player elsewhere, and so does its last door.
+                        let put = (game.play().film(zone)).is_some_and(|film| film.acts.put.is_some());
+                        if put || (over && !game.in_title()) {
+                            rig.face(game.player().yaw, head);
+                        }
+                    }
                     // Turns and presses happen once.
                     input = Input {
                         forward: input.forward,
                         strafe: input.strafe,
                         sprint: input.sprint,
+                        goggles_held: input.goggles_held,
                         ..Input::default()
                     };
                 }

@@ -5,14 +5,14 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::assets::Assets;
 use crate::game::{Mode, Stage};
-use crate::links::LINKS;
 use crate::links::seam::{self, Gates, Lining};
+use crate::links::{EVENING, LINKS};
 use crate::route::{Later, MOUTHS, REELS, Route};
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
-use crate::world::{LoadOptions, Part, World, build_link_alone, build_zone_single};
+use crate::world::{LoadOptions, Part, World, build_link_alone, build_zone_single, open_portals};
 use crate::zone::BuildResult;
-use crate::zones::{HALL, HOUSE, OBSERVATORY, ZONES};
+use crate::zones::{HOUSE, LAST_DOOR, OBSERVATORY, ZONES};
 
 use super::{WarmStatus, ZoneStreamer};
 
@@ -118,8 +118,9 @@ impl StreamingBoot {
 
     /// Finishes the initial boot window into `(World, ZoneStreamer)` and spawns the background
     /// texture/lightmap pre-decoder thread.
-    pub fn finish(self) -> (World, ZoneStreamer) {
+    pub fn finish(mut self) -> (World, ZoneStreamer) {
         crate::links::clear_build_caches();
+        open_portals(&mut self.zones);
         let mut warm_state = HashMap::new();
         for (z, slot) in self.zones.iter().enumerate() {
             if slot.is_some() {
@@ -153,9 +154,8 @@ impl StreamingBoot {
 }
 
 pub(super) fn outgoing_links(zone: usize, route: Route) -> Vec<usize> {
-    let exits = if zone == HALL { MOUTHS } else { 1 };
     let mut links = Vec::new();
-    for exit in 0..exits {
+    for exit in 0..MOUTHS {
         if let Some(l) = route.leads(zone, exit)
             && !links.contains(&l)
         {
@@ -195,6 +195,10 @@ pub fn desired_window(stage: Stage, route: Route) -> Vec<Part> {
             push_link(l);
         }
     }
+    // The last door opens on the room where everything began, without a ride.
+    if zones.contains(&LAST_DOOR) && !zones.contains(&OBSERVATORY) {
+        zones.push(OBSERVATORY);
+    }
 
     zones
         .into_iter()
@@ -219,9 +223,10 @@ pub(super) fn lookahead_preheat(stage: Stage, route: Route, desired: &[Part]) ->
             }
         }
     }
-    // After the last reel the game begins again where it began.
-    if stage == Stage::Zone(HOUSE) && usize::from(route.reels()) >= REELS {
-        zones.push(Part::Zone(OBSERVATORY));
+    // After the last reel the lights go up, and the way on leads to the depot.
+    if stage == Stage::Zone(HOUSE) && route.summer() && usize::from(route.reels()) >= REELS {
+        zones.push(Part::Zone(LINKS[EVENING].to));
+        links.push(Part::Link(EVENING));
     }
     zones.into_iter().chain(links).collect()
 }

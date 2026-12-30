@@ -14,6 +14,7 @@ pub mod field;
 pub mod icon;
 pub mod install;
 pub mod model;
+pub mod narration;
 pub mod overlay;
 pub mod pins;
 pub mod settings;
@@ -203,12 +204,13 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
         );
     }
 
-    if in_play && !model.objective.is_empty() && model.fresh {
+    let told = !model.objective.is_empty() || model.hint.is_some();
+    if in_play && told && model.fresh {
         // A shade at the head of the frame: what is new must hold against a bright sky.
         layer = layer.child(
             el().key("head-shade")
                 .pin(Some(0.0), Some(0.0), Some(0.0), None)
-                .h(150.0 + safe_top)
+                .h(if model.hint.is_some() { 190.0 } else { 150.0 } + safe_top)
                 .linear_gradient(
                     0.0,
                     [
@@ -226,6 +228,15 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
             el().key("objective-anchor")
                 .absolute(MARGIN + safe_left, MARGIN - 4.0 + safe_top)
                 .child(field::objective(model.objective, model.fresh)),
+        );
+    }
+    if in_play && let Some(line) = model.hint {
+        // Right under the objective, which is as large as when it was news.
+        let under = if model.objective.is_empty() { 0.0 } else { field::OBJECTIVE_HIGH };
+        layer = layer.child(
+            el().key("hint-anchor")
+                .absolute(MARGIN + safe_left, MARGIN - 4.0 + under + safe_top)
+                .child(field::hint(line, model.overlays.device)),
         );
     }
 
@@ -295,11 +306,12 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
             el().key("call-anchor")
                 .pin(Some(0.0), Some(height * 0.27), Some(0.0), None)
                 .center()
-                .child(viewer::call(model.overlays.device)),
+                .child(viewer::call(model.overlays.device, model.story.0)),
         );
     }
 
     let strip_foot = 30.0 + safe_bottom;
+    let words_foot = strip_foot + strip::HEIGHT + 26.0;
     if in_play && model.strip {
         // A soft shade at the foot of the frame, so the strip reads over any floor.
         layer = layer.child(
@@ -335,11 +347,20 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
                     Some(0.0),
                     None,
                     Some(0.0),
-                    Some(strip_foot + strip::HEIGHT + 26.0),
+                    Some(words_foot + if model.raised { narration::HEIGHT } else { 0.0 }),
                 )
                 .center()
                 .child(field::toasts(&model.toasts)),
         );
+        // What the narrator says, clear of the strip and of the toasts.
+        let mut words = el()
+            .key("subtitle-anchor")
+            .pin(Some(0.0), None, Some(0.0), Some(words_foot))
+            .center();
+        if let Some(line) = model.subtitle {
+            words = words.child(narration::subtitle(line, width));
+        }
+        layer = layer.child(words);
     }
     // On a touchscreen the thumbs own the lower corners: the carried chip moves up under the
     // objective.
@@ -382,7 +403,12 @@ fn play_layer(model: &HudModel, live: &HudLive, layout: &Layout) -> El {
     if (model.viewer == Viewer::Then || model.phase == Phase::Playing)
         && in_play
         && !model.bare
-        && let Some(corner) = viewer::corner(model.viewer, model.overlays.device, model.story.0)
+        && let Some(corner) = viewer::corner(
+            model.viewer,
+            (model.phase == Phase::Playing && !model.fixed).then_some((model.turns_to, model.leads_to)),
+            model.overlays.device,
+            model.story.0,
+        )
     {
         // Left of the pause button on a touchscreen, and under the statistics.
         let beside = if touch { touch::PAUSE_SIZE + 18.0 } else { 0.0 };

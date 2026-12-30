@@ -146,6 +146,11 @@ impl Rig {
         self.pressed = Pressed::of(actions);
     }
 
+    /// The game has put the player somewhere else, facing `yaw`: so does the head now.
+    pub fn face(&mut self, yaw: f32, head: Head) {
+        self.yaw = wrap_angle(yaw - head.yaw);
+    }
+
     /// The controls of this frame, for a player who now faces `yaw` and `pitch`.
     pub fn input(&mut self, head: Head, actions: &XrActions, yaw: f32, pitch: f32) -> Input {
         self.input_with(1.0 / 90.0, head, actions, yaw, pitch, LocomotionConfig::default(), false)
@@ -207,6 +212,7 @@ impl Rig {
             interact_held: !vr_hands && now.interact,
             flashlight: !vr_hands && now.flashlight && !before.flashlight,
             goggles: now.goggles && !before.goggles,
+            goggles_held: now.goggles,
             drop: !vr_hands && now.drop && !before.drop,
             throw: !vr_hands && now.throw && !before.throw,
             start: (now.interact && !before.interact) || (now.jump && !before.jump),
@@ -272,6 +278,20 @@ mod tests {
 
     fn turned(yaw: f32, pitch: f32) -> Head {
         Head::looking(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch))
+    }
+
+    #[test]
+    fn whoever_is_put_somewhere_faces_what_the_game_says() {
+        let head = turned(0.7, 0.0);
+        let mut rig = Rig::facing(0.2, head);
+        rig.face(-1.1, head);
+        let ahead = rig.origin(Vec3::ZERO, Vec3::X, false, 0.0).orientation
+            * Quat::from_rotation_y(0.7)
+            * Vec3::NEG_Z;
+        assert!((heading(ahead) + 1.1).abs() < 1e-4);
+        // And the next frame turns them no further.
+        let input = rig.input(head, &right_stick(0.0), -1.1, 0.0);
+        assert!(input.look_yaw.abs() < 1e-4);
     }
 
     fn right_stick(x: f32) -> XrActions {

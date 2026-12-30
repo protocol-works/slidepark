@@ -29,8 +29,22 @@ pub enum Step {
     WalkTo(Vec3),
     /// Like [`Step::WalkTo`], sprinting.
     SprintTo(Vec3),
+    /// Walk straight ahead for this many seconds: for where there is no getting anywhere.
+    Stride(f32),
+    /// Swim until the eyes are at this point, up and down as well, looking the way they go. It takes
+    /// water ([`crate::player::Footing::water`]).
+    SwimTo(Vec3),
     /// Write a screenshot named `<zone>-<name>`.
     Shot(&'static str),
+    /// Write one that somebody else would see: from `eye` towards `target`.
+    ShotFrom {
+        /// Its name, as in [`Step::Shot`].
+        name: &'static str,
+        /// Where they look from.
+        eye: Vec3,
+        /// Where to.
+        target: Vec3,
+    },
     /// Press E.
     Interact,
     /// Hold E for this many seconds (a valve that must be turned).
@@ -51,6 +65,8 @@ pub enum Step {
     Flashlight,
     /// Switch the then-and-now goggles on or off.
     Goggles,
+    /// Holds the switch of the goggles down for this many seconds.
+    HoldGoggles(f32),
     /// Film what happens next: `frames` pictures named `<zone>-<name>-01` and so on, the first at
     /// once and then one every `every` seconds, while the script carries on. Only `--film` writes
     /// them.
@@ -77,6 +93,8 @@ pub struct PlayerView {
     pub yaw: f32,
     /// Pitch in radians.
     pub pitch: f32,
+    /// From the player's own upright frame, which heading and pitch are in, to the room's.
+    pub stance: Quat,
     /// Where the item is that [`ScriptRunner::seeks`] asks for.
     pub item: Option<Vec3>,
 }
@@ -88,6 +106,8 @@ pub struct ScriptTick {
     pub input: Input,
     /// A screenshot to take after this tick, if a [`Step::Shot`] was reached.
     pub shot: Option<&'static str>,
+    /// Where that is taken from and what it looks at, if not what the player sees.
+    pub from: Option<(Vec3, Vec3)>,
     /// A strip of pictures to start, if a [`Step::Film`] was reached: its name, the number of
     /// pictures and the seconds between them.
     pub film: Option<(&'static str, u8, f32)>,
@@ -97,6 +117,9 @@ pub struct ScriptTick {
 const TURN_RATE: f32 = 2.6;
 /// How close, in metres, counts as having reached a walk target.
 const ARRIVE_RADIUS: f32 = 0.3;
+/// The same for a swimmer, who drifts, and how far off the course they may look and still go on.
+const SWIM_RADIUS: f32 = 0.45;
+const COURSE: f32 = 0.45;
 /// How close is close enough to an item.
 const REACH_RADIUS: f32 = 1.05;
 
@@ -176,8 +199,18 @@ impl ScriptRunner {
                     self.advance();
                 }
             }
+            Step::Stride(seconds) => {
+                out.input.forward = 1.0;
+                if self.timer >= seconds {
+                    self.advance();
+                }
+            }
             Step::Shot(name) => {
                 out.shot = Some(name);
+                self.advance();
+            }
+            Step::ShotFrom { name, eye, target } => {
+                (out.shot, out.from) = (Some(name), Some((eye, target)));
                 self.advance();
             }
             Step::Interact => {
@@ -222,6 +255,13 @@ impl ScriptRunner {
                 out.input.goggles = true;
                 self.advance();
             }
+            Step::HoldGoggles(seconds) => {
+                out.input.goggles = self.timer <= dt;
+                out.input.goggles_held = self.timer < seconds;
+                if self.timer >= seconds {
+                    self.advance();
+                }
+            }
             Step::Film {
                 name,
                 frames,
@@ -245,10 +285,31 @@ impl ScriptRunner {
                     self.advance();
                 }
             }
+            Step::SwimTo(target) => {
+                let (yaw_err, pitch_err) = aim_error(player, target);
+                let to = player.stance.inverse() * (target - player.eye);
+                // Straight above or below it does not matter which way they are turned.
+                let yaw_err = if to.x.hypot(to.z) < 0.25 {
+                    0.0
+                } else {
+                    yaw_err
+                };
+                out.input.look_yaw = turn(yaw_err, dt);
+                out.input.look_pitch = turn(pitch_err, dt);
+                if yaw_err.abs().max(pitch_err.abs()) < COURSE {
+                    out.input.forward = 1.0;
+                }
+                if to.length() < SWIM_RADIUS {
+                    self.advance();
+                } else if self.timer > 30.0 {
+                    self.stuck.push((self.index, step));
+                    self.advance();
+                }
+            }
             Step::WalkTo(target) | Step::SprintTo(target) => {
-                let flat = Vec3::new(target.x - player.feet.x, 0.0, target.z - player.feet.z);
-                let distance = flat.length();
-                let yaw_err = wrap_angle(yaw_towards(player.feet, target) - player.yaw);
+                let way = player.stance.inverse() * (target - player.feet);
+                let distance = Vec3::new(way.x, 0.0, way.z).length();
+                let yaw_err = wrap_angle(yaw_towards(Vec3::ZERO, way) - player.yaw);
                 out.input.look_yaw = turn(yaw_err, dt);
                 // Level the view while walking.
                 out.input.look_pitch = turn(-0.04 - player.pitch, dt);
@@ -277,8 +338,8 @@ pub fn wrap_angle(angle: f32) -> f32 {
 
 /// Heading and pitch error between where the player looks and `target`.
 fn aim_error(player: &PlayerView, target: Vec3) -> (f32, f32) {
-    let to = target - player.eye;
-    let yaw_err = wrap_angle(yaw_towards(player.eye, target) - player.yaw);
+    let to = player.stance.inverse() * (target - player.eye);
+    let yaw_err = wrap_angle(yaw_towards(Vec3::ZERO, to) - player.yaw);
     let flat = Vec3::new(to.x, 0.0, to.z).length();
     let pitch = to.y.atan2(flat.max(1e-4));
     (yaw_err, pitch - player.pitch)
@@ -308,6 +369,7 @@ mod tests {
             eye: Vec3::Y,
             yaw: 0.0,
             pitch: 0.0,
+            stance: Quat::IDENTITY,
             item: None,
         };
         assert_eq!(runner.tick(0.016, &view).shot, Some("a"));

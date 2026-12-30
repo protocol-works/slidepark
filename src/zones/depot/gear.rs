@@ -298,7 +298,7 @@ pub(super) fn roof_gear(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             );
         }
     }
-    // Pantograph base on four insulators.
+    // Pantograph base on four multi-shed petticoat porcelain insulators with iron flanges.
     let head_height = if car.wreck {
         0.52
     } else {
@@ -308,13 +308,76 @@ pub(super) fn roof_gear(p: &mut CarParts, car: &Car, rng: &mut Rng) {
     for side in [-1.0_f32, 1.0] {
         for z in [-0.75_f32, 0.75] {
             let foot = v(side * 0.5, 3.21 - (side * 0.5_f32).abs() * 0.1, z);
-            on!(porcelain).tube(foot, v(side * 0.5, BASE - 0.03, z), 0.06, 0.045, 10, true);
-            on!(porcelain).torus(foot + Vec3::Y * 0.07, Vec3::Y, 0.06, 0.016, (10, 5));
+            on!(iron).tube(foot, foot + Vec3::Y * 0.022, 0.078, 0.072, 12, true);
+            on!(porcelain).tube(
+                foot + Vec3::Y * 0.02,
+                v(side * 0.5, BASE - 0.03, z),
+                0.056,
+                0.042,
+                10,
+                true,
+            );
+            for shed in [0.045_f32, 0.09, 0.135] {
+                on!(porcelain).torus(foot + Vec3::Y * shed, Vec3::Y, 0.058, 0.014, (12, 5));
+            }
+            on!(brass).tube(
+                v(side * 0.5, BASE - 0.038, z),
+                v(side * 0.5, BASE - 0.016, z),
+                0.036,
+                0.034,
+                10,
+                true,
+            );
         }
         on!(iron).bx(v(side * 0.5, BASE, 0.0), v(0.06, 0.05, 1.7));
     }
     for z in [-0.75_f32, 0.75] {
         on!(iron).bx(v(0.0, BASE, z), v(1.06, 0.05, 0.06));
+    }
+    // High-voltage roof busbar on ceramic stand-off insulators + trolley-pole catch hook.
+    for z in [-2.0_f32, -1.25, 1.25, 2.2] {
+        let post = v(-0.42, 3.19, z);
+        on!(porcelain).tube(post, post + Vec3::Y * 0.12, 0.032, 0.024, 8, true);
+        on!(porcelain).torus(post + Vec3::Y * 0.06, Vec3::Y, 0.036, 0.01, (8, 4));
+    }
+    on!(wire).rod(v(-0.42, 3.32, -2.0), v(-0.42, 3.32, 2.2), 0.012, 6);
+    // Cast-iron trolley-pole rest hook at the rear roof end.
+    on!(iron).rod(v(0.0, 3.24, 3.85), v(0.0, 3.44, 3.85), 0.016, 6);
+    on!(iron).pipe(
+        &[
+            v(-0.11, 3.52, 3.85),
+            v(-0.07, 3.44, 3.85),
+            v(0.07, 3.44, 3.85),
+            v(0.11, 3.52, 3.85),
+        ],
+        0.014,
+        6,
+    );
+    // Cast-brass tramway warning gong (bell) mounted under the front/rear canopy fascia.
+    for end in [-1.0_f32, 1.0] {
+        let bell = v(0.36 * end, 2.74, end * (HALF_LEN - 0.14));
+        on!(iron).rod(
+            bell + Vec3::Y * 0.12,
+            bell + Vec3::Y * 0.02,
+            0.012,
+            6,
+        );
+        on!(brass).tube(
+            bell + Vec3::Y * 0.035,
+            bell - Vec3::Y * 0.045,
+            0.045,
+            0.095,
+            16,
+            true,
+        );
+        on!(brass).torus(bell - Vec3::Y * 0.045, Vec3::Y, 0.094, 0.01, (16, 5));
+        on!(iron).rod(
+            bell + Vec3::new(-0.04 * end, 0.02, 0.0),
+            bell + Vec3::new(-0.09 * end, -0.055, 0.0),
+            0.008,
+            5,
+        );
+        on!(brass).ball(bell + Vec3::new(-0.095 * end, -0.058, 0.0), 0.016, 6);
     }
     // Diamond frame: lower arms out to the knuckles, upper arms in to the head.
     const ARM: f32 = 1.3;

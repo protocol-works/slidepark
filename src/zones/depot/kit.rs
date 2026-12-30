@@ -466,6 +466,15 @@ pub(super) struct Stage {
 }
 
 impl Stage {
+    pub(super) fn new(scene: Scene) -> Self {
+        Self {
+            scene,
+            colliders: Vec::new(),
+            probe_lit: Vec::new(),
+            overgrowth: Vec::new(),
+        }
+    }
+
     /// Adds `part` with `material`.
     pub(super) fn emit(
         &mut self,

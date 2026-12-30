@@ -8,7 +8,8 @@ slidepark builds on top of it.
 ## Layout and dependencies
 
 slidepark is one binary crate. Relic is a git dependency pinned to one commit in `Cargo.toml`,
-and Rune is pinned to the revision `relic-rune` uses, with Rune's own `[patch.crates-io]` block.
+and Rune is pinned to the revision Relic uses. Both draw with Rune's graphics layer (`rune-gpu`,
+which Relic hands on as `relic::wgpu`), so the game, the engine and the HUD share one GPU device.
 
 ```mermaid
 flowchart LR
@@ -40,6 +41,7 @@ flowchart LR
 | `src/sea.rs` | The sea that the rooms under the hill have for a sky |
 | `src/assets.rs`, `src/look.rs`, `src/render.rs` | Textures and materials, the shared post-processing look, the headless render path |
 | `src/hud_state.rs`, `src/hud/` | What the HUD shows, as plain data, and the Rune view that draws it |
+| `src/narrator.rs`, `src/narrator/` | The inner voice: what it can say, and when it does |
 | `src/audio.rs`, `src/audio/` | Sound, which watches the game |
 | `src/app/` | The ways to run it: the window, the headless captures, the seam measurements, the browser's loading screen (`app/boot`) and the web export |
 | `src/quality.rs` | Render quality presets, device detection and the governor |
@@ -108,6 +110,22 @@ headset's renderer), and a test fails for one that is not. What post-processing 
 the shafts of light take the colour of their lamps, which a room makes white for the film, and the
 flares of the lens are off in it (`Goggles::film`).
 
+The last lap is `Route::Late`, which counts the constellations lit. When the last reel has been shown
+the picture closes, and `Game::lights_up` opens it again on the same house today, whose door leads to the
+depot and the late tram. The tram's last stop, Terminus, has four ways out that are one mouth, moved and
+turned, so every ride can be laid at all of them, and `Route::opens` says which of them is open. It is
+entered by the tram's door (`Zone::door_in`) and by slides (`Zone::way_in`). A zone closes the picture
+for good by raising `Acts::curtain`: on this lap that is the end of the game. What the goggles show in a
+room is `Route::views`, a list the switch goes through: 1936 and 1988 in the depot, and from Terminus on
+the world next door, in full colour, once the room has given the diamond (`Acts::diamond`). A thing in
+these rooms may weigh anything and fall to any wall (`Acts::fall`, `interact/fall.rs`), and so may the
+player stand (`Acts::footing`) or swim. What is there in whatever year is on show, held or not, is named in
+`Acts::follows`. Terminus is built twice (`zones/terminus/double.rs`): everything that stands still has a
+copy overhead that shares its meshes, so whatever is added to it is there as well. `Terminus::seen` is the
+state its pictures are drawn from: on the last visit it is that of the first one while the diamond is on,
+and on the second its one clock stands still. In The Other Yous nothing turns the view: a turn ends behind
+shut lids (`Acts::blinks`, `Acts::put`), and the room stands on another of its walls when they open.
+
 The end of the second lap is one clock (`game/ending.rs`), started by the first look through the
 goggles at home. What goes over the greenhouse, what is heard of it, when the HUD keeps out of the
 way and when the last card comes are all read off it, so the game ends whatever is done with the
@@ -127,7 +145,7 @@ A zone is one building. Its `build` function returns a `Zone` (`src/zone.rs`):
 | `colliders` | What the player walks on and bumps into. Collision is separate from rendering |
 | `spawn`, `arrival` | Where the game starts in the zone, and where a ride delivers the player |
 | `exits` | The slide mouths: for each a trigger box in front of it, and an interact radius |
-| `ways_out`, `way_in` | The tubes or doors its rides use, so the links can join them seamlessly |
+| `ways_out`, `way_in` | The tubes, doors or openings its rides use, so the links can join them seamlessly |
 | `shots` | Named still cameras for review |
 | `post` | The zone's post-processing, starting from `look::base()` |
 | `baked`, `bake` | Lights that exist only in the bake, and how the bake is laid out |
@@ -152,6 +170,9 @@ both scenes show the same thing:
   visible, and both are drawn by shaders that take nothing from the scene around them, so the
   two scenes give the same picture. A slide's rail runs from the mouth in one room to the lip in
   the next.
+- **Openings:** where a ride begins in the open the room shows the ride's own scene in the opening, filmed from
+  the eye (`portal/hole.rs`, `game/open.rs`), and in that plane the two are exchanged. Where one ends in the open
+  both scenes have the same things in the same places.
 - **Tram:** the same unlit door leaf hangs in the car and in the building (`links/door.rs`).
   While the shut leaf fills the view the scene is changed, then the leaf slides open on the new
   one.
@@ -168,8 +189,14 @@ same difference a tick earlier. The [links guide](src/links/README.md) lists the
 2. adds what must not be baked: the player's flashlight and the puzzle props, which move;
 3. joins each ride to the rooms at its ends (`links::seam::join`), which adds only things that
    light themselves;
-4. packs its meshes without spare room and shares each mesh that an earlier scene already has
-   (`world/meshes.rs`), because neighbouring rides are built over the same hillside.
+4. packs its meshes (`world/meshes.rs`): no spare room, no vertices without a triangle, and equal
+   meshes once for all scenes, because neighbouring rides are built over the same hillside and one
+   room has the same thing many times. This is after the bake, so it does not make a bake stale.
+   Equal vertices are not joined: it would save 12 MiB more, but changes pixels along the edges.
+
+So whatever stands in many places is built round its own origin and placed by its node, or added as
+one `InstancedMesh` (`links::meshkit::add_copies`) where there are hundreds of it: copies written
+into one large mesh are each held in memory.
 
 The bake (`bake.rs`) uses Relic's CPU path tracer. It writes a lightmap atlas for static meshes
 and an irradiance volume of probes for everything else. Lights listed in `Zone::baked` are baked
@@ -214,6 +241,29 @@ change of scene) are not counted, and it never steps up, so it cannot swing back
 Headless captures and tests use High, fixed, unless `--quality` asks for another preset. A
 phone or tablet in the browser never starts above Balanced (Low with four cores or fewer, or
 four gigabytes or less), whatever its GPU.
+
+### What Terminus costs
+
+The fullest room is Terminus on the last visit: a hall of glass, thirteen guests, and all of it once more
+overhead. What each part of the picture costs there was measured in pairs, the same picture with it and
+without it in turn, 60 of each (Apple M-series, 1600x900, High, on a machine busy with other work, so that
+only the differences count; twice the same picture came out within 0.3 ms):
+
+| Without | Saves |
+| --- | --- |
+| light shafts | 3.1 ms: off here since, there is nothing thick enough for a beam |
+| screen-space reflections | 2.2 ms: kept, the wet setts are made of them; fewer steps save nothing |
+| all ambient occlusion | 1.0 to 1.5 ms: kept; its bounce alone is 0.4 ms |
+| the twelve lights that stand for the panes | 0.7 to 0.9 ms: eight of them now, by colour and side |
+| the whole copy overhead | 0.4 to 0.9 ms: kept as it is, since a stand-in could save no more than that |
+| contact shadows | 0.5 ms |
+| shadows received by glass, lead and small iron; opaque panes | under 0.3 ms: left alone |
+| shadows thrown by small iron; one cascade for two | under 0.3 ms, but the fullest picture had 1.41 million triangles instead of 1.77: done |
+| end caps inside bent bars, which are one piece each now | 5 of 30 MiB of meshes, and 0.14 million triangles in the fullest picture: 1.27 |
+
+On a calm machine, every visit measured in the same run (`--pace`, batches of four frames): the first
+6.0 to 6.5 ms, the second 9.9, the third 9.1 and the last 10.9 to 11.5 ms, 1 batch in 20 of it over 13.9 ms
+and none late; it was 16.2 ms before.
 
 ## Look
 
@@ -315,9 +365,30 @@ however fast the rider is; in the same way `audio/winding.rs` has what a wheel d
 under the hand. The film sets of 1936 call out what can be heard by a name (`Acts::cue`); what each
 name sounds like is in `audio/voices.rs`, and a test there fails for a name without a sound. The film
 over those rooms and the applause of opening night are in `audio/director/film.rs`, and
-`audio/reels.rs` has the rides between them. Every file is decoded at start-up. Only the windowed
+`audio/reels.rs` has the rides between them. A room says once that something is heard (`Acts::cue`,
+or `Acts::note` for a sound that is played at an exact pitch), or in every tick that something goes on
+(`Acts::keep`): that is over soon after it is not said any more. Every file is decoded at start-up. Only the windowed
 game opens a device; headless runs and tests never do. Most of the sounds were generated with Stable
-Audio 3 Small-SFX, and a few computed by a script ([sources](assets/audio/SOURCES.md)).
+Audio 3 Small-SFX, and some computed by scripts ([sources](assets/audio/SOURCES.md)). For whoever cannot listen, a
+test writes down what a run is heard to do (`audio/tape.rs`) and `assets/audio/tools/listen.py` mixes and measures it.
+
+## The narrator
+
+`narrator.rs` is pure state. Once per tick `game/narrate.rs` tells it a `Moment` (the place by its
+name in the zone registry, the chapter and visit, the puzzle's steps, the goggles, what is carried), and it
+says the first line of the lap's table that fits and has not been said, at least 20 seconds after the last. It
+waits for toasts, and breaks off for the title, the last card and any picture that is to be looked at with
+nothing over it. A line for a zone that is not in the registry is never reached and does no harm.
+
+The line goes out as `HudState::subtitle`, whatever the player has chosen: the setting only decides whether
+the HUD writes it and whether `Audio` plays it, so a run is the same with it on or off.
+
+A recording is `assets/voice/<id>.ogg`, best mono at 24 kHz; a line without one is only written. The audio
+library keeps what it decodes at eight bytes a sample, so `audio/speech.rs` decodes with it at start-up,
+keeps 16-bit mono (2.9 MB a minute at 24 kHz), and is a sound of its own to the mixer: the recording in the
+middle and a faint second copy 42 ms behind. Everything else is on a track that goes down 5 dB meanwhile.
+`cargo test narrator::tests::the_lines_as_a_page -- --ignored` writes all lines into the file that
+`LINES_PAGE` names, for whoever records them.
 
 ## One frame
 
@@ -341,7 +412,7 @@ build and adds the page and the assets. What differs in the browser:
 
 - **No baking.** A final bake takes minutes per building, too long for CI, so the bakes are
   committed: `--export-web web` loads the whole park at final quality (from `cache/` where it
-  can), writes each scene's bake to `web/bake/` and lists every file the load read, by the scene
+  can), writes the bake of each scene that has one to `web/bake/` and lists every file the load read, by the scene
   that first read it, in `web/files.txt`. In the browser `BakeQuality::Shipped` loads those bakes
   by name. Run it again after changing a scene, its textures or its lights.
 - **Files arrive over the network.** `Files` is the one loader: in the window it reads
@@ -364,7 +435,8 @@ build and adds the page and the assets. What differs in the browser:
   for it, decodes every texture halved until it has no more than 1024 x 1024 texels. A change to
   or from Low later, by the player or the governor, leaves the textures as they are; the page has
   to be loaded again for that. The test `the_site_loads_scene_by_scene_within_its_memory` holds every
-  scene and the park to a budget.
+  scene and the park to a budget: the meshes, instances and probes of all four laps take 629 of
+  640 MiB.
 - **The loading screen** (`app/boot`) is Rune, in the HUD's style: bytes loaded of the total,
   one pip per scene, and what it is fetching or building. It lifts into the title.
 - **Sound** decodes from memory and opens on the first click or key, as browsers require.
@@ -374,7 +446,9 @@ build and adds the page and the assets. What differs in the browser:
   halved by 2x2 averaging until it has no more than 512 x 512 texels, or a quarter of that for
   relief and roughness maps (`assets/shrink.rs`). At full size the park's textures decode to
   about 3 GB of pixels, which a mobile browser tab cannot hold; halved they come to about
-  600 MB. The site ships one set of files, so nothing is
+  600 MB. Pictures the game draws itself keep to the same size, and colour that looks the same at
+  half of it is halved once more. On every device a picture that several scenes have is held once
+  (`world/textures.rs`). The site ships one set of files, so nothing is
   downloaded twice, and the shipped bakes still apply. `--mobile` loads textures the same way in
   the window, to see what a phone sees.
 - **The mouse** is captured with Rune's declarative pointer lock (`Capture::Element`): a click

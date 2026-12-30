@@ -30,6 +30,8 @@ pub struct Input {
     pub throw: bool,
     /// The goggles key (V) was pressed this tick.
     pub goggles: bool,
+    /// The goggles key (V) is held down.
+    pub goggles_held: bool,
     /// Start (Enter, or a click) was pressed this tick: leaves the title.
     pub start: bool,
     /// Restart (F5) was pressed this tick: a new game, from the title.

@@ -14,17 +14,6 @@ that file is the record for every file in it.
 | [`kira`](https://github.com/tesselode/kira) | Audio playback and mixing (`cpal` backend, FLAC) | MIT OR Apache-2.0 |
 | [`png`](https://github.com/image-rs/image-png) | PNG output for headless captures and the bake cache | MIT OR Apache-2.0 |
 
-`Cargo.toml` patches five crates with the copies Rune carries at its pinned revision, as Rune
-requires:
-
-| Crate | License |
-| --- | --- |
-| `wgpu-hal` | MIT OR Apache-2.0 |
-| `naga` | MIT OR Apache-2.0 |
-| `winit` | Apache-2.0 |
-| `sctk-adwaita` | MIT |
-| `parley_engine` | Apache-2.0 OR MIT |
-
 Transitive dependencies are covered by their own licenses; run `cargo tree` to list them.
 
 ## Fonts

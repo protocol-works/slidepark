@@ -520,6 +520,9 @@ fn livery_uv(p: Vec3, n: Vec3) -> (bool, f32, f32) {
     }
 }
 
+/// How many metres of bodywork the whole of the wreck's livery atlas covers, along and up.
+pub(super) const SHEET: [f32; 2] = [11.2, 5.6];
+
 /// Projects the wreck's livery atlas onto its painted bodywork, so rust, dirt and lettering
 /// sit where the atlas was painted for them: the side along the top half of the sheet, the end
 /// in the bottom left corner.
@@ -554,13 +557,22 @@ fn paint_fine(part: Part, at: Mat4) -> (Part, Part) {
     })
 }
 
-/// Adds both cars to the stage. Returns the lamp meshes of the working car, which the
-/// depot's puzzle lights when the power comes back.
-pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Vec<NodeId> {
-    let mut lamps = Vec::new();
-    // Shared parts whose material is identical on both cars are merged into one draw batch.
-    let mut shared = CarParts::new();
+/// The working car, as far as anything happens to it.
+#[derive(Clone, Default)]
+pub(super) struct Running {
+    /// All of its meshes: on the last lap it leaves the ground.
+    pub(super) parts: Vec<NodeId>,
+    /// Those of its lamps, which the depot's puzzle lights when the power comes back.
+    pub(super) lamps: Vec<NodeId>,
+    /// What its roof is in: its painted sides with the ceiling, its wood with the planks up there, and the canvas.
+    pub(super) lid: [Vec<NodeId>; 3],
+}
+
+/// Adds both cars to the stage, each with meshes of its own.
+pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Running {
+    let mut running = Running::default();
     for car in cars {
+        let first = stage.probe_lit.len();
         let mut rng = Rng::new(car.seed);
         let mut p = CarParts::new();
         body(&mut p, car, &mut rng);
@@ -574,7 +586,7 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Vec<NodeId>
             stage.emit(livery, mats.livery_wreck, Emit::PROP);
         } else {
             let (sides, ends) = paint_fine(livery, car.at);
-            stage.emit(sides, mats.livery_run, Emit::PROP);
+            running.lid[0] = stage.emit(sides, mats.livery_run, Emit::PROP);
             stage.emit(ends, mats.livery_run_end, Emit::PROP);
         }
         // Slats run the length of the car: turn the grain to follow them.
@@ -583,13 +595,11 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Vec<NodeId>
             let q = inv.transform_point3(q);
             Vec2::new((q.x + q.y) / 0.7, q.z / 0.7)
         });
-        shared.roof.extend(p.roof);
-        stage.emit(
+        let wood = stage.emit(
             p.wood,
             if car.wreck { mats.wood } else { mats.varnish },
             Emit::PROP,
         );
-        shared.iron.extend(p.iron);
         stage.emit(
             p.rust,
             if car.wreck { mats.rust } else { mats.gear },
@@ -604,23 +614,15 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Vec<NodeId>
             },
             Emit::GHOST.no_mirror(),
         );
-        shared.glass.extend(p.glass);
-        shared.grimy.extend(p.grimy);
         let glowing = stage.emit(p.lamp, mats.bulb, Emit::GHOST);
         if !car.wreck {
-            lamps.extend(glowing);
+            running.lamps = glowing;
         }
-        shared.blind.extend(p.blind);
-        shared.black.extend(p.black);
-        shared.porcelain.extend(p.porcelain);
-        shared.wire.extend(p.wire);
-        shared.deck.extend(p.deck);
         stage.emit(
             p.slat,
             if car.wreck { mats.wood } else { mats.slat },
             Emit::GHOST.no_mirror(),
         );
-        shared.leather.extend(p.leather);
         stage.emit(
             p.globe,
             if car.wreck {
@@ -630,18 +632,25 @@ pub(super) fn build(stage: &mut Stage, mats: &Mats, cars: &[Car]) -> Vec<NodeId>
             },
             Emit::GHOST,
         );
-        shared.cards.extend(p.cards);
+        let roof = stage.emit(p.roof, mats.canvas, Emit::PROP);
+        if !car.wreck {
+            [running.lid[1], running.lid[2]] = [wood, roof];
+        }
+        stage.emit(p.iron, mats.iron, Emit::PROP);
+        stage.emit(p.glass, mats.tram_glass, Emit::GHOST);
+        stage.emit(p.grimy, mats.tram_glass_dead, Emit::GHOST);
+        stage.emit(p.blind, mats.blind, Emit::GHOST);
+        stage.emit(p.black, mats.black, Emit::GHOST.no_mirror());
+        stage.emit(p.porcelain, mats.porcelain, Emit::GHOST.no_mirror());
+        stage.emit(p.wire, mats.wire, Emit::GHOST.no_mirror());
+        stage.emit(p.deck, mats.deck, Emit::GHOST.no_mirror());
+        stage.emit(p.leather, mats.leather, Emit::GHOST.no_mirror());
+        stage.emit(p.cards, mats.notices, Emit::GHOST.no_mirror());
+        if !car.wreck {
+            // All of a car is lit by the probes: what has come since is what it is made of.
+            running.parts = stage.probe_lit.split_off(first);
+            stage.probe_lit.extend(&running.parts);
+        }
     }
-    stage.emit(shared.roof, mats.canvas, Emit::PROP);
-    stage.emit(shared.iron, mats.iron, Emit::PROP);
-    stage.emit(shared.glass, mats.tram_glass, Emit::GHOST);
-    stage.emit(shared.grimy, mats.tram_glass_dead, Emit::GHOST);
-    stage.emit(shared.blind, mats.blind, Emit::GHOST);
-    stage.emit(shared.black, mats.black, Emit::GHOST.no_mirror());
-    stage.emit(shared.porcelain, mats.porcelain, Emit::GHOST.no_mirror());
-    stage.emit(shared.wire, mats.wire, Emit::GHOST.no_mirror());
-    stage.emit(shared.deck, mats.deck, Emit::GHOST.no_mirror());
-    stage.emit(shared.leather, mats.leather, Emit::GHOST.no_mirror());
-    stage.emit(shared.cards, mats.notices, Emit::GHOST.no_mirror());
-    lamps
+    running
 }

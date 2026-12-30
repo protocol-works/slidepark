@@ -5,7 +5,7 @@ use relic::render::{TargetFormats, WarmBudget};
 use relic_xr::wgpu;
 use slidepark::game::{Game, Stage};
 use slidepark::streaming::ZoneStreamer;
-use slidepark::world::{Part, World};
+use slidepark::world::Part;
 
 use crate::draw::Painter;
 
@@ -59,7 +59,7 @@ impl Warming<'_> {
             .map(|(at, _)| Part::Link(at));
         let parts: Vec<Part> = zones.chain(links).collect();
         for part in parts {
-            if self.part(painter, &game.world, part, WarmBudget::unlimited()) {
+            if self.part(painter, game, part, WarmBudget::unlimited()) {
                 streamer.mark_gpu_warmed(part, frame_index);
                 streamer.release_pixels(game, part, |texture| painter.keep_texture(texture));
             }
@@ -83,7 +83,7 @@ impl Warming<'_> {
             self.scenes(painter, light.hidden(), exposure, PLAY_WARM_BUDGET);
         }
         if let Some((part, _)) = streamer.next_gpu_warm_part(frame_index, game.stage())
-            && self.part(painter, &game.world, part, PLAY_WARM_BUDGET)
+            && self.part(painter, game, part, PLAY_WARM_BUDGET)
         {
             streamer.mark_gpu_warmed(part, frame_index);
             streamer.release_pixels(game, part, |texture| painter.keep_texture(texture));
@@ -98,18 +98,20 @@ impl Warming<'_> {
         }
     }
 
-    /// Warms all that `part` of `world` can show. Whether it is all there.
-    fn part(self, painter: &mut Painter, world: &World, part: Part, budget: WarmBudget) -> bool {
+    /// Warms all that `part` of `game` can show. Whether it is all there.
+    fn part(self, painter: &mut Painter, game: &Game, part: Part, budget: WarmBudget) -> bool {
         match part {
-            Part::Zone(z) => world.zone(z).is_some_and(|zone| {
+            Part::Zone(z) => game.world.zone(z).is_some_and(|zone| {
                 let exposure = zone.zone.post.exposure;
                 self.scenes(painter, zone.scenes(), exposure, budget)
             }),
-            Part::Link(l) => world.link(l).is_some_and(|link| {
-                let exposure = link.link.post.exposure;
-                let once = std::iter::once(&link.link.scene);
-                self.scenes(painter, once, exposure, budget)
-            }),
+            // Its scene may be lent to an opening of the room.
+            Part::Link(l) => {
+                (game.world.link(l).zip(game.scene(Stage::Link(l)))).is_some_and(|(link, scene)| {
+                    let exposure = link.link.post.exposure;
+                    self.scenes(painter, std::iter::once(scene), exposure, budget)
+                })
+            }
         }
     }
 

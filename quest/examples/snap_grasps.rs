@@ -1,8 +1,8 @@
 //! Headless studio snapshot generator for visually auditing and calibrating every [`GraspPose`]
-//! across all 12 Slidepark zones, the chest-holstered brass flashlight, and the seaside TV goggles.
+//! across all Slidepark zones, the chest-holstered brass flashlight, and the seaside TV goggles.
 //!
 //! Renders 2 crisp studio angles per item (`Palm / Radial 3/4` + `Dorsal / Front 3/4`) with the
-//! sculpted right leather glove articulated at its exact `GraspPose` (`k = 1.0`), grouped into 6
+//! sculpted right leather glove articulated at its exact `GraspPose` (`k = 1.0`), grouped into 7
 //! contact-sheet PNGs under `out/vr-grasps/`.
 //!
 //! Usage:
@@ -37,7 +37,7 @@ const TILE_W: u32 = 340;
 const TILE_H: u32 = 290;
 const PAIR_W: u32 = TILE_W * 2;
 
-const SHEET_SPECS: [(&str, &[&str]); 6] = [
+const SHEET_SPECS: [(&str, &[&str]); 7] = [
     (
         "01_park.png",
         &[
@@ -127,6 +127,22 @@ const SHEET_SPECS: [(&str, &[&str]); 6] = [
             "empty can",
             "jug",
             "snow globe",
+        ],
+    ),
+    (
+        "07_late.png",
+        &[
+            "headphones",
+            "sunglasses",
+            "cap",
+            "strip of photos",
+            "ball",
+            "tram board",
+            "step",
+            "plant",
+            "star",
+            "parasol",
+            "key",
         ],
     ),
 ];
@@ -315,7 +331,7 @@ fn main() -> BuildResult<()> {
         write_sheet(&out_dir.join(sheet_name), names, &rendered)?;
     }
     println!(
-        "snap_grasps: rendered {} unique items across 6 sheets in {}",
+        "snap_grasps: rendered {} unique items across 7 sheets in {}",
         rendered.len(),
         out_dir.display()
     );

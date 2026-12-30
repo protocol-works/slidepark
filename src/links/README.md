@@ -39,6 +39,15 @@ leads to: the map's on the first lap, the rides under the hill on the second.
 | `corridor-house-hotel` | To the Hotel: the tube squares off into a hotel corridor that turns over round the rider, waiter and all. |
 | `model-house-miniature` | To the Miniature: the hillside of the first lap again, whose trees turn to sponge and whose bolts grow. |
 | `beam-pier-house`, `beam-hotel-house`, `beam-miniature-house` | Back: up the beam of the projector and out through its lens, with the reel just found playing in it. The third time the film jams, and burns. |
+| `slide-house-depot` | The last lap: the first lap's own slide from the cinema to the depot, from the house it was. |
+| `tram-depot-terminus` | The late tram, which does not stop: `late.rs`, with a table of what happens when, and `late/`. The car stays level while the rails climb (`Rail::upright`). `passage.rs` is the tunnel out of the depot's night, which hides the hill until its mouth has passed the car, `sign.rs` the lit box with the destination, `evening.rs` takes the valley from the last sun into the blue hour, `stop.rs` is the halt by the observatory, `mist.rs` what is within the cloud, `whale.rs` with `whale/` the old whale at the window, `water.rs` water and kelp, `lights.rs` the neon and the lamps that go round with it, `train.rs` the front that opens onto the same car, and `landing.rs` the lantern at the end, with Terminus behind it (`zones/terminus/distant.rs`). The bell cord sends a hoop of light down the train (`rings.rs`). |
+| `slide-terminus-*`, `slide-*-terminus` | From Terminus to the Deep Sky, the Cutting Room, the Other Yous and the last door, and back. One tube at both ends (`lucid.rs`). To the Deep Sky it is the star tube, a lattice of iron and lit glass through the night, twice under the cloud into the sea (`lucid/down.rs`), with a shoal that is fish below and shooting stars above (`lucid/down/escort.rs`); back it goes through the whale and out by her blowhole (`lucid/through.rs`), on nothing but water (`through/flow.rs`): from her tongue to a bank of cloud there is no tube and no trough, and the tube begins in that cloud, where nobody sees it. Her throat and the water in it have one shape and one look in the room and in the ride (`zones/deep_sky/looks/whale/gullet.rs` and `stream.rs`), so that they meet in the plane of the opening. To the Cutting Room it is a vortex of slides on a light table (`lucid/vortex.rs`), back a ribbon of film, a projector and its beam (`lucid/projector.rs`); both show the sheet `assets/links/late/vortex.jpg` (`lucid/film.rs`). To the last door it is a river down a valley of mushrooms to that room's sea (`lucid/again.rs`), full at first and then quieter and quieter; `lucid/again/course.rs` has the way and is where everything else gets its places from, by metres along it. To the Other Yous it is a tube of glass in mist, among sixteen others that wind round it like a rope (`lucid/rope.rs`; `strands.rs` has where they are, `waves.rs` who waves when), back a bore of tiles that three streams wind round (`lucid/spiral.rs`); the robes in both are `lucid/crowd.rs`. |
+
+## Something to use on the way
+
+A ride can have one thing to use, by the key that uses things in a room (`cord.rs`): put a `Cord` into
+`Link::cord` and keep a clone of its `aboard`, which says how far the ride is, how often it was pulled and
+where. `animate` reads that. `scripted` is where the scripted player pulls it.
 
 ## How a link is built
 
@@ -76,7 +85,28 @@ A link is its own `Scene` in hill space (`hill.rs`: metres, `+Y` up, the slope f
   A way in with no window or gap may say so (`Chute::without_windows`): what does not show through
   its lip, or in the water that does, is then not drawn until the rider is out (`src/game/peek.rs`).
 
-Keep the first and last 6 m of every rail enclosed, so the change of scene happens out of sight.
+Keep the first and last 6 m of every rail enclosed, so the change of scene happens out of sight. Or let the
+ride begin or end in the open.
+
+### In the open
+
+A ride can go through an opening of a room instead of a tube. One sees the ride in it from afar, its own scene
+and no picture of it, and the scenes are exchanged a hand's breadth before its plane. Nothing is built at that end.
+
+- The ride: `Bore::open` says at which of its ends (`(begins, ends)`), and it lays no tube there. Its first metres
+  are seen from the room, so there has to be something round them, and nothing may stand in the plane.
+- The way out of the room: `Gate::Open(Gap)` in `Zone::ways_out`, with the middle of the opening, the way through,
+  its `radius` and how deep `within` the room it lies from where the ride is taken. Hang a
+  `portal::hole::Hole` in the same `Gap`, put a clone of it into `Zone::holes`, and tell it in `animate` what is to be
+  seen: `Shows::Nothing` (free), `Shows::Soon` a few seconds before it opens, `Shows::Ride(light)`. While the player
+  is on their way through it is open whatever the room says.
+- The way into a room: `Zone::way_in = Some(Gate::Open(gap))`, `within` metres before where the rider gets off. There
+  is no picture here: what the ride's last metres show has to stand in the room in the same place (`Placement::align`
+  puts the end of the rail in the middle of the gap), and `--seams` says how well it does.
+- With `--zone` the ride is not loaded, and the opening is a soft dark. One ride at a time is filmed, and only
+  while its opening is in the picture: it is drawn once more then, so look at the frame time.
+  The first filming is one long frame (some 0.12 s), and so is the first after the goggles changed: let `Shows::Soon`
+  begin where that does not hurt.
 Record where every file in `assets/links/` came from in
 [`assets/links/SOURCES.md`](../../assets/links/SOURCES.md); the scripts that draw them are in
 `assets/links/tools/`.

@@ -520,6 +520,21 @@ mod tests {
     }
 
     #[test]
+    fn every_room_has_a_button_that_lies_over_no_other() {
+        let buttons = layout::build_layout();
+        let rooms = buttons.iter().filter(|b| matches!(b.id, ControlId::Zone(_)));
+        assert_eq!(rooms.clone().count(), slidepark::zones::ZONES.len());
+        assert!(rooms.clone().all(|b| b.y + b.h < 540.0));
+        for (k, a) in buttons.iter().enumerate() {
+            for b in &buttons[k + 1..] {
+                let beside = a.x + a.w <= b.x || b.x + b.w <= a.x;
+                let above = a.y + a.h <= b.y || b.y + b.h <= a.y;
+                assert!(beside || above, "{} and {}", a.label, b.label);
+            }
+        }
+    }
+
+    #[test]
     fn left_menu_toggles_open_and_right_laser_clicks_msaa_and_hints_controls() {
         let font = UiFont::try_embedded().expect("embedded Inter-SemiBold.ttf");
         let mut menu = VrMenu::new(font);

@@ -72,7 +72,7 @@ impl ZoneRuntime {
         self.time = was.time;
         self.heard = was.heard;
         if let (Some(film), Some(was)) = (&mut self.film, was.film) {
-            film.resume(was, done, story.reels);
+            film.resume(was, done, story);
         }
         // Walls and floors are where the room's machine had them, before anybody stands there.
         self.carry_walker(gameplay, walkers, Vec3::splat(1e6));

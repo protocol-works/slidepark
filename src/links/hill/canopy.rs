@@ -25,7 +25,7 @@ const TILE: f32 = 30.0;
 pub(super) fn closed(camera: &Field, x: f32, z: f32) -> f32 {
     // The edge of what is drawn this way wanders, so that it never shows as a line.
     let start = START + 12.0 * noise(x / 13.0, z / 13.0, 140);
-    smooth(0.12, 0.5, woodland(x, z)) * smooth(start - 6.0, start + 6.0, camera.at(x, z))
+    smooth(0.10, 0.62, woodland(x, z)) * smooth(start - 14.0, start + 14.0, camera.at(x, z))
 }
 
 /// Height of the crowns' tops over the ground at a place in a closed wood.
@@ -48,8 +48,9 @@ pub(super) fn add_canopy(
     camera: &Field,
 ) -> BuildResult<()> {
     let albedo = veg::mipped(ctx, "veg_canopy.jpg", 8, TextureWrap::Repeat)?;
-    let mut material =
-        StandardMaterial::new([1.0, 1.0, 1.0], 0.0, 1.0).with_albedo_map(register(scene, &albedo));
+    let mut material = StandardMaterial::new([0.86, 0.90, 0.84], 0.0, 1.0)
+        .with_albedo_map(register(scene, &albedo))
+        .with_hex_tiling(true);
     material.rim = 0.0;
 
     let (west, east, north, south) = terrain::BOUNDS;
@@ -58,7 +59,7 @@ pub(super) fn add_canopy(
         ((south - north) / STEP) as usize,
     );
     // In bands across the slope, each small enough to index.
-    const BAND: usize = 24;
+    const BAND: usize = 48;
     for band in 0..rows.div_ceil(BAND) {
         let mut mesh = MeshData::new(Vec::new(), Vec::new());
         let first = band * BAND;
@@ -111,18 +112,21 @@ pub(super) fn add_canopy(
     }
 
     // The hills round the site are wooded to their crests: the same surface, a little over
-    // the ground, lumpier towards the eye.
+    // the ground, with deeper woodland colour and larger hex-tiled grain so far ridges read
+    // softly through the valley haze.
     let mut hills = terrain::far_hills();
     for v in &mut hills.vertices {
         let (x, z) = (v.pos[0], v.pos[2]);
         v.pos[1] += 4.0 + 9.0 * noise(x / 23.0, z / 23.0, 144);
-        v.uv = [x / (TILE * 1.6), z / (TILE * 1.6)];
-        v.normal = (Vec3::from(v.normal) + Vec3::Y * 0.6)
+        v.uv = [x / (TILE * 2.4), z / (TILE * 2.4)];
+        v.normal = (Vec3::from(v.normal) + Vec3::Y * 1.4)
             .normalize()
             .to_array();
     }
+    let mut far_material = material;
+    far_material.color = [0.64, 0.74, 0.64];
     scene.add(
-        Mesh::new(Geometry::custom(hills), material)
+        Mesh::new(Geometry::custom(hills), far_material)
             .with_name("canopy-hills")
             .with_pickable(false)
             .with_cast_shadow(false)

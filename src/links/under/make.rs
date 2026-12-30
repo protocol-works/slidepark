@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 
 use relic::prelude::*;
 
-use super::super::meshkit::{Batch, add_batch};
+use super::super::meshkit::{Batch, add_batch, add_copies};
 use super::super::rail::Rail;
 use super::super::tube::sections;
 use super::style;
@@ -413,15 +413,16 @@ pub(super) fn relay(
             .with_double_sided(true);
         add_batch(scene, bands, iron, "tube-straps", false);
         let iron = StandardMaterial::new([0.085, 0.102, 0.086], 0.1, 0.5);
-        add_batch(scene, heads, iron, "tube-rivets", false);
+        let dome = relic::core::sphere_mesh(0.0165, 5, 10);
+        add_copies(scene, dome, heads, iron, "tube-rivets");
     }
     Ok(())
 }
 
 /// What holds an iron trough together, which its picture does not have: straps over the joints of
 /// the plates, between the hoops and along both sides, with a row of rivets down either edge.
-/// Returns them without a material.
-fn straps(rail: &Rail, (from, to): (f32, f32)) -> (Batch, Batch) {
+/// Returns the straps without a material, and where the rivets are.
+fn straps(rail: &Rail, (from, to): (f32, f32)) -> (Batch, Vec<Mat4>) {
     /// Half the width of a strap across and along the trough, and how thick it is.
     const WIDE: (f32, f32, f32) = (0.088, 0.072, 0.008);
     /// How far apart the rivets are, and how far in from the edge.
@@ -436,11 +437,10 @@ fn straps(rail: &Rail, (from, to): (f32, f32)) -> (Batch, Batch) {
         let out = -up * phi.cos() + right * phi.sin();
         (rail.position(s) + out * (radius - high), -out)
     };
-    let (mut bands, mut heads) = (Batch::new(), Batch::new());
-    let dome = relic::core::sphere_mesh(0.0165, 5, 10);
+    let (mut bands, mut heads) = (Batch::new(), Vec::new());
     let mut rivet = |s: f32, phi: f32| {
         let (at, _) = on(s, phi, WIDE.2 - 0.003);
-        heads.append(&dome, Mat4::from_translation(at));
+        heads.push(Mat4::from_translation(at));
     };
     // One plate of a band: its two edges and its face, between two places on either side of it.
     let mut plate = |a: [(f32, f32); 2], b: [(f32, f32); 2]| {

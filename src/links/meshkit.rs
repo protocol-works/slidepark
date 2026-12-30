@@ -84,10 +84,12 @@ impl Batch {
 
     fn flush(&mut self) {
         if !self.indices.is_empty() {
-            self.done.push(MeshData::new(
+            let mut mesh = MeshData::new(
                 std::mem::take(&mut self.vertices),
                 std::mem::take(&mut self.indices),
-            ));
+            );
+            weld(&mut mesh);
+            self.done.push(mesh);
         }
         self.vertices.clear();
         self.indices.clear();
@@ -221,6 +223,32 @@ impl Batch {
     }
 }
 
+/// Keeps of every set of equal vertices only the first. Quads laid side by side have two or four of
+/// each; what is drawn stays the same to the last bit.
+fn weld(mesh: &mut MeshData) {
+    let bits = |v: &Vertex| {
+        (
+            v.pos.map(f32::to_bits),
+            v.normal.map(f32::to_bits),
+            v.uv.map(f32::to_bits),
+        )
+    };
+    let mut first = std::collections::HashMap::with_capacity(mesh.vertices.len());
+    let mut kept = Vec::with_capacity(mesh.vertices.len());
+    let place: Vec<u16> = (mesh.vertices.iter())
+        .map(|vertex| {
+            *first.entry(bits(vertex)).or_insert_with(|| {
+                kept.push(*vertex);
+                (kept.len() - 1) as u16
+            })
+        })
+        .collect();
+    for index in &mut mesh.indices {
+        *index = place[usize::from(*index)];
+    }
+    mesh.vertices = kept;
+}
+
 /// A flat ring around a tube's axis at `center`: radii `radii.0..radii.1`, `half` thick either way
 /// along `tangent`, over the arc `half_arc` from the bottom.
 #[allow(
@@ -308,6 +336,22 @@ pub(super) fn add_batch(
             )
         })
         .collect()
+}
+
+/// Adds `mesh` once at each of `places`, held in memory only once. For what there are hundreds of.
+pub(super) fn add_copies(
+    scene: &mut Scene,
+    mesh: MeshData,
+    places: Vec<Mat4>,
+    material: StandardMaterial,
+    name: &str,
+) -> NodeId {
+    scene.add_instanced_mesh(
+        InstancedMesh::from_matrices(Geometry::custom(mesh), material, places)
+            .with_name(name)
+            .with_pickable(false)
+            .with_cast_shadow(false),
+    )
 }
 
 #[cfg(test)]

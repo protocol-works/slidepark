@@ -6,6 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 
+use super::props::DESK_LAMP;
 use super::{HALF_W, TRACKS, TRAM_Z, board, tram};
 use crate::interact::PuzzleBuilder;
 use crate::interact::kit::{self, Parts};
@@ -50,7 +51,8 @@ pub struct AsNew {
 
 impl AsNew {
     fn effects(&self, scene: &mut Scene) -> Vec<Effect> {
-        const CHANGE: (Trigger, Trigger) = (Trigger::Now, Trigger::Then);
+        // As new in 1936 as in 1988.
+        const CHANGE: (Trigger, Trigger) = (Trigger::Present, Trigger::Past);
         let mut effects = Vec::new();
         for &(material, hex, roughness) in &self.painted {
             let nodes = kit::made_of(scene, material);
@@ -66,7 +68,7 @@ impl AsNew {
         }
         for &material in &self.gone {
             let nodes = kit::made_of(scene, material);
-            let today = |node| Effect::new(Trigger::Now, 0.0, EffectKind::Show(node));
+            let today = |node| Effect::new(Trigger::Present, 0.0, EffectKind::Show(node));
             effects.extend(nodes.into_iter().map(today));
         }
         effects
@@ -85,9 +87,17 @@ pub fn plan(power: Power) -> PuzzleBuilder {
         let mut gameplay = build(scene, power);
         gameplay.effects.extend(renewed);
         loose_things(scene, &stuff, &mut gameplay);
-        let grown = |node| Effect::new(Trigger::Now, 0.0, EffectKind::Show(node));
+        let grown = |node| Effect::new(Trigger::Present, 0.0, EffectKind::Show(node));
         gameplay.effects.extend(overgrowth.into_iter().map(grown));
         gameplay
+    })
+}
+
+/// The strings of flags of the summer: from where to where, and how far each sags.
+pub(super) fn strings() -> [(Vec3, Vec3, f32); 4] {
+    [-14.0_f32, -5.0, 4.0, 13.0].map(|z| {
+        let end = |side: f32| Vec3::new(side * (HALF_W - 0.25), 5.4, z - side * 1.2);
+        (end(-1.0), end(1.0), 0.8)
     })
 }
 
@@ -113,16 +123,31 @@ fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
     let (bell, swings) = things::bell(scene, stuff, wall, Vec3::NEG_X, gameplay.marks.len());
     gameplay.marks.push(bell);
     gameplay.effects.extend(swings);
-    let strings = [-14.0_f32, -5.0, 4.0, 13.0].map(|z| {
-        let end = |side: f32| Vec3::new(side * (HALF_W - 0.25), 5.4, z - side * 1.2);
-        (end(-1.0), end(1.0), 0.8)
-    });
     let shown = |node| Effect::new(Trigger::Then, 0.0, EffectKind::Show(node));
     gameplay.effects.extend(
-        things::buntings(scene, stuff, &strings)
+        things::buntings(scene, stuff, &strings())
             .into_iter()
             .map(shown),
     );
+}
+
+/// Lets the lamp on the foreman's desk shine on what is under it today. The walls and the floor have
+/// its light baked, but the desk, the fuse on it and the panels round it are lit by probes more than
+/// a metre apart, and those miss it. With the goggles on all of that is seen twice as bright, and
+/// needs no more. It ends at the partitions: hardly any of it gets into the shed.
+fn under_the_lamp(scene: &mut Scene) -> Effect {
+    let index = scene.add_point_light(PointLight::new(
+        DESK_LAMP - Vec3::Y * 0.2,
+        0xffa24a,
+        0.0,
+        2.3,
+    ));
+    let on = EffectKind::PointLight {
+        index,
+        from: 0.0,
+        to: 0.65,
+    };
+    Effect::new(Trigger::Present, 0.0, on)
 }
 
 fn build(scene: &mut Scene, power: Power) -> Gameplay {
@@ -130,7 +155,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
     // foreman's desk.
     let board = board::build(scene, &power);
     let home = Pose3::new(
-        Vec3::new(6.2, 0.8 + 0.052, 16.0),
+        Vec3::new(6.2, 0.785 + 0.0485, 16.0),
         Quat::from_rotation_y(0.5),
     );
     let rest = Pose3::new(board.fuse, Quat::from_rotation_z(FRAC_PI_2));
@@ -166,6 +191,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
 
     // --- What the power does. ---------------------------------------------------------------
     let mut effects = board.effects;
+    effects.push(under_the_lamp(scene));
     for node in power.lamps {
         let full = scene.material_mut(node).map_or(9.0, |m| m.emissive);
         effects.push(

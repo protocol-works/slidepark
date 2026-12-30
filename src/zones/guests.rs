@@ -12,6 +12,8 @@
 mod crowd;
 mod gesture;
 mod model;
+pub mod robe;
+pub mod summer;
 
 use relic::prelude::*;
 
@@ -27,6 +29,9 @@ const REACH: f32 = 4.0;
 const NECK: (f32, f32) = (1.25, 0.6);
 /// The two halves of an arm, to the wrist and to the middle of the palm.
 const ARM: (f32, f32) = (0.29, 0.31);
+
+/// How much lower the hips of a guest without a head are on a bench than on their feet.
+const PERCH: f32 = 0.29;
 
 /// How somebody is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +69,33 @@ pub enum Act {
     /// Taking something off that sits where their eyes would be, with both gloves, and holding it
     /// out: how one says "take the goggles off" without a mouth.
     Peer,
+    /// Letting both arms hang, as people do in a queue in summer.
+    Hang,
+    /// A flat hand over where the eyes would be, against the sun.
+    Shade,
+    /// Patting the air over the collar, where something is missing.
+    Pat,
+    /// The left wrist up before the chest, where a watch is.
+    Watch,
+    /// Hanging something up with both hands on a hook over there, and showing how.
+    HangUp(Vec3),
+    /// Both arms up and dancing.
+    Dance,
+    /// Hand in hand: the left one, or else the right one, is there.
+    Take { left: bool, at: Vec3 },
+}
+
+/// What somebody of 1988 has with them. Their hands are where it is, unless they have to do something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Held {
+    /// A radio with a handle, on the right shoulder.
+    Radio,
+    /// A beach ball under the right arm.
+    Ball,
+    /// An ice cream in the right hand.
+    Cone,
+    /// A towel over the left shoulder.
+    Towel,
 }
 
 /// What a guest is doing.
@@ -107,6 +139,16 @@ pub struct Manner {
     bow: f32,
     /// How tall they are; a grown-up is `1.0`.
     size: f32,
+    /// How far they look to the side before the shoulders come along, in radians.
+    neck: f32,
+    /// How much lower everything over the hips is when they sit, in metres.
+    sits: f32,
+    /// How far the hands that hang swing with the steps they take, in metres.
+    swing: f32,
+    /// What they have with them.
+    holds: Option<Held>,
+    /// How much further from the hips the hands hang, for whoever has something round them, in metres.
+    clear: f32,
 }
 
 /// Where the parts of a guest are, in the room.
@@ -187,7 +229,23 @@ impl Manner {
             bows: 0.0,
             bow: 0.0,
             size: 1.0,
+            neck: NECK.0 * 0.5,
+            sits: bearing.drop(),
+            swing: 0.0,
+            holds: None,
+            clear: 0.0,
         }
+    }
+
+    /// The same guest without a head: they turn the whole of themselves to what they look at, and
+    /// let their arms hang. Somebody can see how they sit, so they sit up on the seat.
+    pub fn headless(mut self) -> Self {
+        self.neck = 0.12;
+        if self.bearing == Bearing::Seated {
+            self.sits = PERCH;
+        }
+        self.act = Act::Hang;
+        self
     }
 
     /// The same guest, `size` times as tall as a grown-up.
@@ -237,6 +295,11 @@ impl Manner {
         }
     }
 
+    /// How far they have lifted what is on their head, `0.0..=1.0`.
+    pub fn tipped(&self) -> f32 {
+        self.lift
+    }
+
     /// What they are doing.
     pub fn doing(&self) -> Act {
         self.act
@@ -264,13 +327,20 @@ impl Manner {
 
     /// How much lower everything over the hips is than for somebody on their feet.
     fn drop(&self) -> f32 {
-        self.bearing.drop() * (1.0 - smooth(self.risen))
+        self.sits * (1.0 - smooth(self.risen))
     }
 
     /// Where the right hand rests, in their own space.
     fn rest(&self) -> Vec3 {
         let up = Bearing::Standing.rest();
-        (self.bearing.rest()).lerp(up, smooth(self.risen))
+        // The lap is higher for whoever sits higher.
+        let lap = Vec3::Y * ((self.bearing.drop() - self.sits) * 0.6);
+        (self.bearing.rest() + lap).lerp(up, smooth(self.risen))
+    }
+
+    /// Moves them `by` so much, as they are.
+    pub fn shift(&mut self, by: Vec3) {
+        self.feet += by;
     }
 
     /// Moves them to `feet`, looking along `yaw`.
@@ -308,7 +378,7 @@ impl Manner {
             Bearing::Seated if self.turns => 0.3 + (std::f32::consts::PI - 0.3) * self.risen,
             Bearing::Seated => 0.3 + 0.5 * self.risen,
         };
-        let body = (yaw - yaw.clamp(-NECK.0 * 0.5, NECK.0 * 0.5)).clamp(-most, most);
+        let body = (yaw - yaw.clamp(-self.neck, self.neck)).clamp(-most, most);
         self.shoulders = after(self.shoulders, body, TURN * 0.6, dt);
         let neck = (yaw - self.shoulders).clamp(-NECK.0, NECK.0);
         self.look.x = after(self.look.x, neck, TURN, dt);

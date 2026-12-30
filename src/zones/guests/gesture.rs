@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
-use super::{ARM, Act, Manner, REACH, after, mirrored, smooth};
+use super::{ARM, Act, Held, Manner, REACH, after, mirrored, smooth};
 
 /// Seconds it takes to lift a hat and put it back.
 pub(super) const TIP: f32 = 2.4;
@@ -61,7 +61,12 @@ impl Manner {
         let shoulder = self.shoulder();
         let own = Quat::from_rotation_y(-(self.yaw + self.shoulders));
         let toward = |at: Vec3| own * (at - self.base()) / self.size;
-        let rest = self.rest();
+        // Nobody folds their hands inside a swimming ring.
+        let rest = if self.clear > 0.0 && self.drop() < 0.1 {
+            self.hanging()[0]
+        } else {
+            self.rest()
+        };
         let resting = mirrored(rest);
         let one = |hand: Vec3, roll: f32| Aim {
             hands: [hand, resting],
@@ -100,8 +105,10 @@ impl Manner {
             }
             Act::Offer(at) => {
                 let way = toward(at) - shoulder;
-                let way = Vec3::new(way.x, 0.0, way.z).normalize_or(Vec3::NEG_Z);
-                one(shoulder + way * 0.46 - Vec3::Y * 0.22, PI)
+                let way = Vec3::new(way.x, 0.0, way.z);
+                // No further than there, if that is close.
+                let far = way.length().clamp(0.24, 0.46);
+                one(shoulder + way.normalize_or(Vec3::NEG_Z) * far - Vec3::Y * 0.22, PI)
             }
             Act::Want(at) => {
                 let to = toward(at);
@@ -116,6 +123,99 @@ impl Manner {
                     roll: PI,
                     lift: 0.0,
                     rate: 7.0,
+                }
+            }
+            Act::Hang => Aim {
+                hands: self.hanging(),
+                roll: if self.holds == Some(Held::Radio) { FRAC_PI_2 } else { 0.0 },
+                lift: 0.0,
+                rate: if self.swing == 0.0 { REACH } else { 16.0 },
+            },
+            Act::Take { left, at } => {
+                let mut hands = self.hanging();
+                hands[usize::from(left)] = toward(at);
+                Aim {
+                    hands,
+                    roll: 0.0,
+                    lift: 0.0,
+                    rate: REACH,
+                }
+            }
+            Act::Shade => {
+                // Flat before the collar and over it, with the elbow well out: where a peak would be.
+                let eyes = Vec3::new(0.05, shoulder.y + 0.17, -0.20);
+                Aim {
+                    hands: [eyes, mirrored(Vec3::new(0.262 + self.clear, shoulder.y - 0.585, -0.05))],
+                    roll: 0.0,
+                    lift: 0.0,
+                    rate: REACH,
+                }
+            }
+            Act::Pat => {
+                // Twice, a pause, and again.
+                let k = (self.since / 2.6).fract();
+                let pats = if k < 0.5 {
+                    (k * 8.0 * PI).sin().abs()
+                } else {
+                    1.0
+                };
+                let over = self.crown() + Vec3::new(0.02, 0.10 + 0.07 * pats, -0.02);
+                Aim {
+                    hands: [over, mirrored(Vec3::new(0.262 + self.clear, shoulder.y - 0.585, -0.05))],
+                    roll: 0.0,
+                    lift: 0.0,
+                    rate: 9.0,
+                }
+            }
+            Act::Watch => {
+                // The right hand holds the wrist that has it.
+                let left = Vec3::new(-0.04, shoulder.y - 0.17, -0.31);
+                Aim {
+                    hands: [left + Vec3::new(0.10, -0.03, 0.03), left],
+                    roll: 0.0,
+                    lift: 0.0,
+                    rate: REACH,
+                }
+            }
+            Act::HangUp(at) => {
+                let to = toward(at);
+                let way = Vec3::new(to.x, 0.0, to.z).normalize_or(Vec3::NEG_Z);
+                let across = Vec3::Y.cross(way);
+                let k = (self.since / 4.2).fract();
+                // Picked up at the waist, lifted, let down on the hook, and the hands come away.
+                let low = Vec3::Y * (shoulder.y - 0.35) + way * 0.30;
+                let high = Vec3::Y * (shoulder.y + 0.12) + way * 0.50;
+                let on = high - Vec3::Y * 0.09;
+                let mid = if k < 0.45 {
+                    low.lerp(high, smooth(k / 0.45))
+                } else {
+                    high.lerp(on, smooth((k - 0.45) / 0.15))
+                };
+                let away = 0.5 * smooth((k - 0.68) / 0.2);
+                let mid = mid.lerp(low, away);
+                let half = 0.17 + 0.14 * away;
+                Aim {
+                    hands: [mid - across * half, mid + across * half],
+                    roll: -FRAC_PI_2,
+                    lift: 0.0,
+                    rate: 9.0,
+                }
+            }
+            Act::Dance => {
+                let beat = self.time * TAU * 0.95;
+                let one = 0.5 + 0.5 * beat.sin();
+                let hand = |k: f32| {
+                    Vec3::new(
+                        0.24 + 0.05 * k,
+                        shoulder.y - 0.12 + 0.34 * k,
+                        -0.26 + 0.06 * k,
+                    )
+                };
+                Aim {
+                    hands: [hand(one), mirrored(hand(1.0 - one))],
+                    roll: -0.6,
+                    lift: 0.0,
+                    rate: 9.0,
                 }
             }
             Act::Clap => {
@@ -182,6 +282,22 @@ impl Manner {
                 }
             }
         }
+    }
+
+    /// Where the hands are that have nothing to do: they hang a sleeve's breadth from the hips and sway a
+    /// little, or hold what somebody has with them.
+    fn hanging(&self) -> [Vec3; 2] {
+        let sway = 0.012 * (self.time * 0.9).sin();
+        let high = self.shoulder().y;
+        let low = high - (ARM.0 + ARM.1) * 0.975;
+        let hand = |swing: f32| Vec3::new(0.262 + self.clear, low + 0.3 * swing.abs(), -0.05 + sway - swing);
+        let right = match self.holds {
+            Some(Held::Radio) => Vec3::new(0.27, high + 0.20, -0.17),
+            Some(Held::Ball) => Vec3::new(0.40, high - 0.50, -0.10),
+            Some(Held::Cone) => Vec3::new(0.12, high - 0.20 + sway, -0.31),
+            Some(Held::Towel) | None => hand(-self.swing),
+        };
+        [right, mirrored(hand(self.swing))]
     }
 
     /// Where the right hand is while the hat is on its way into it, or waved with it.

@@ -117,23 +117,28 @@ fn cushion_mesh() -> MeshData {
     kit.into_meshes().remove(0)
 }
 
-/// Dust lying along the top of a back, where the light catches it.
+/// Dust lying along the top crest of a back, flush with the upholstery.
 fn dust_mesh() -> MeshData {
     sheet(14, 2, |u, v| {
-        let x = (u * 2.0 - 1.0) * 0.215;
+        let x = (u * 2.0 - 1.0) * 0.195;
         let t = ((1.0 - x.abs() / 0.235) / 0.4).clamp(0.0, 1.0).cbrt();
-        let y = 0.58 * (0.6 + 0.4 * t.min(1.0)) + 0.003;
-        (Vec3::new(x, y, 0.055 - v * 0.08), [u * 0.4, v * 0.1])
+        let y = 0.58 * (0.6 + 0.4 * t.min(1.0)) + 0.002;
+        (Vec3::new(x, y, 0.042 - v * 0.046), [u * 0.4, v * 0.08])
     })
 }
 
 /// How much of the room's light reaches a seat: most by the screen and under the roof hole,
-/// least under the balcony.
+/// least under the balcony, with a soft fill near the wall sconces so right-side stalls stay readable.
 fn reach(at: Vec3) -> f32 {
     let depth = ((at.z + 3.3) / 11.0).clamp(0.0, 1.0);
     let (dx, dz) = (at.x - super::SUN_TARGET.x, at.z - super::SUN_TARGET.z);
     let pool = (-(dx * dx + dz * dz) / 7.0).exp();
-    (1.0 - 0.5 * depth + 0.45 * pool).min(1.25)
+    let sconce = if at.x > 0.5 {
+        0.18 * (-(at.z + 0.2).powi(2) / 14.0).exp()
+    } else {
+        0.0
+    };
+    (1.04 - 0.42 * depth + 0.42 * pool + sconce).min(1.28)
 }
 
 /// Whole blocks that came off the floor together, as `(row, side, angle)`: positive angles
@@ -222,19 +227,26 @@ pub(super) fn build(set: &mut Set) {
             for i in 0..PER_BLOCK {
                 let id = block * 16 + i;
                 let base = Vec3::new(x_of(i), y, z + shash(id, 1) * 0.012);
-                // Under the hole the ceiling came down on the seats.
+                // Under the hole the ceiling came down on the seats: seats directly beneath the
+                // fallen plaster slabs are crushed/cleared so upright backs never poke through.
                 let hit =
                     !upstairs && (base.x - FALL.x).abs() < 1.5 && (base.z - FALL.y).abs() < 1.4;
+                let under_slab = !upstairs
+                    && (((base.x - (FALL.x - 0.2)).abs() < 1.15
+                        && (base.z - (FALL.y + 0.2)).abs() < 0.9)
+                        || ((base.x - (FALL.x + 1.25)).abs() < 0.8
+                            && (base.z - (FALL.y + 0.75)).abs() < 0.75));
                 // Seats went missing a few at a time, and whole runs have been ripped out.
                 let stripped = !upstairs && !toppled && hash(block * 16 + i / 3, 30) < 0.13;
-                let gone = hash(id, 2)
-                    < if hit {
-                        0.45
-                    } else if stripped {
-                        0.8
-                    } else {
-                        0.05
-                    };
+                let gone = under_slab
+                    || hash(id, 2)
+                        < if hit {
+                            0.55
+                        } else if stripped {
+                            0.8
+                        } else {
+                            0.05
+                        };
                 if gone {
                     continue;
                 }
@@ -312,12 +324,21 @@ pub(super) fn build(set: &mut Set) {
                     occluders.cuboid(base + Vec3::new(0.0, 0.3, 0.05), Vec3::new(0.44, 0.2, 0.05));
                 }
             }
-            // A standard on each side of every seat that is still there.
+            // A standard on each side of every seat that is still there, omitting standards
+            // directly underneath the fallen ceiling slabs so none pierce the plaster sheets.
             for i in 0..=PER_BLOCK {
+                let edge = side * (BLOCK_X + PITCH * i as f32);
+                let under_slab_edge = !upstairs
+                    && (((edge - (FALL.x - 0.2)).abs() < 1.2
+                        && (z - (FALL.y + 0.2)).abs() < 0.95)
+                        || ((edge - (FALL.x + 1.25)).abs() < 0.85
+                            && (z - (FALL.y + 0.75)).abs() < 0.8));
+                if under_slab_edge {
+                    continue;
+                }
                 let left = i > 0 && present[(i - 1) as usize];
                 let right = i < PER_BLOCK && present[i as usize];
                 if left || right || hash(block * 16 + i, 11) < 0.6 {
-                    let edge = side * (BLOCK_X + PITCH * i as f32);
                     let at = fell * Mat4::from_translation(Vec3::new(edge + PITCH * 0.5, y, z));
                     standards.push(at);
                     iron_tints.push(reach(Vec3::new(edge, y, z)));
@@ -442,7 +463,7 @@ pub(super) fn build(set: &mut Set) {
     set.scene.add_instanced_mesh({
         let mut caps = InstancedMesh::from_matrices(
             Geometry::custom(dust_mesh()),
-            super::plain(0x4e4840, 1.0).with_double_sided(true),
+            super::plain(0x362e2a, 1.0).with_double_sided(true),
             dust.iter().map(|d| d.0),
         )
         .with_name("seat-dust");

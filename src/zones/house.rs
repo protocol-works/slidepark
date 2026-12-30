@@ -205,7 +205,7 @@ const IN_THE_WAY: [&str; 2] = ["film-ribbon", "film-cans"];
 /// Takes what fell or was piled up on the carpets since 1936 out of the `colliders`: it is only in the
 /// way today.
 fn heaps(colliders: &mut Vec<Collider>) -> Vec<Collider> {
-    const PLACES: [Vec2; state::HEAP_COUNT] = [
+    const PLACES: [Vec2; state::HEAP_COUNT - 1] = [
         Vec2::new(6.15, -4.5),
         Vec2::new(6.3, -0.55),
         Vec2::new(5.7, 9.75),
@@ -228,8 +228,10 @@ fn heaps(colliders: &mut Vec<Collider>) -> Vec<Collider> {
         let near = |place: &Vec2| Vec2::new(middle.x, middle.z).distance(*place) < 0.35;
         wide < 1.2 && PLACES.iter().any(near)
     };
-    let (gone, stay) = colliders.drain(..).partition(|collider| is_one(collider));
+    let (mut gone, stay): (Vec<_>, _) = colliders.drain(..).partition(|collider| is_one(collider));
     *colliders = stay;
+    // And the leaf of the door that leans on the stage.
+    gone.push(cinema::fallen_leaf());
     gone
 }
 
@@ -243,11 +245,11 @@ fn settle(scene: &mut Scene) {
             things::unshadowed(scene, node);
         }
     }
-    // The hood of the shutter takes the place of the exit sign, which goes up over it.
+    // The hood of the shutter takes the place of the exit sign, which goes up over it, frame and all.
     const FROM: Vec3 = Vec3::new(-7.0, 2.36, rig::DOOR.z);
     const TO: Vec3 = Vec3::new(-7.0, 2.955, rig::DOOR.z);
     const SIZE: f32 = 0.78;
-    for name in ["exit-sign", "exit-sign-box"] {
+    for name in ["exit-sign", "exit-sign-box", "exit-sign-brass"] {
         for node in kit::find(scene, name) {
             if let Some(sign) = scene.transform_mut(node) {
                 sign.position = TO - FROM * SIZE;

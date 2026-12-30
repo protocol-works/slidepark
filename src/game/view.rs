@@ -2,17 +2,24 @@
 
 use relic::prelude::*;
 
-use crate::links::door::Leaf;
-use crate::links::join::Placement;
-use crate::links::{LINKS, Rider};
+use crate::goggles::Viewer;
+use crate::interact::film::Departs;
+use crate::links::seam::DoorEnd;
+use crate::links::{LINKS, Own, Rider};
 use crate::look;
 use crate::player;
 use crate::render::FrameView;
 use crate::title;
-use crate::zones::GREENHOUSE;
+use crate::zones::{DEPOT, GREENHOUSE};
 
 use super::eye::{Eye, ease, hermite, paced, soft_floor, through};
 use super::{AISLE_SECONDS, DOOR_PACE, Game, Mode, Stage};
+
+/// How much of the light goes while a ride takes over from a room in the middle of a drive, how far that has come when it
+/// begins to go, and in how many seconds it is back.
+const DARK: f32 = 0.62;
+const DARKENS: f32 = 0.80;
+const LIGHTENS: f32 = 0.9;
 
 /// An end of a ride.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,9 +36,9 @@ impl Game {
     /// tube into it, and neither in between. A ride may join a room to itself, so this goes by
     /// where the rider is and not by which room it is.
     fn room_shown(&self, link: usize, rider: &Rider) -> Option<Side> {
-        if self.tube_out(link).is_some_and(|end| rider.s < end.swap) {
+        if self.change_out(link).is_some_and(|end| rider.s < end.swap) {
             Some(Side::Out)
-        } else if self.tube_in(link).is_some_and(|end| rider.s >= end.swap) {
+        } else if self.change_in(link).is_some_and(|end| rider.s >= end.swap) {
             Some(Side::Into)
         } else {
             None
@@ -56,7 +63,8 @@ impl Game {
     /// The scene that will be on screen next, while a change of scene is coming.
     fn upcoming(&self) -> Option<Stage> {
         match self.mode {
-            Mode::Walk { .. } | Mode::Alight { .. } => None,
+            Mode::Walk { .. } => self.car_out().map(|(_, link, _)| Stage::Link(link)),
+            Mode::Alight { .. } => None,
             Mode::Enter { link, .. } => self.world.link(link).map(|_| Stage::Link(link)),
             Mode::Settle { .. } => None,
             Mode::Rise { link, .. } => Some(Stage::Zone(LINKS[link].to)),
@@ -82,9 +90,9 @@ impl Game {
                 Stage::Link(link)
             }
         };
-        if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
+        if self.change_out(link).is_some_and(|end| rider.s < end.span.1) {
             Some(other(LINKS[link].from))
-        } else if self.tube_in(link).is_some_and(|end| rider.s > end.span.0) {
+        } else if self.change_in(link).is_some_and(|end| rider.s > end.span.0) {
             Some(other(LINKS[link].to))
         } else {
             None
@@ -96,7 +104,10 @@ impl Game {
     pub(super) fn crossing(&self) -> Option<(usize, usize, f32)> {
         let ramp = |a: f32, b: f32, x: f32| ((x - a) / (b - a).max(1e-3)).clamp(0.0, 1.0);
         match self.mode {
-            Mode::Walk { .. } => None,
+            Mode::Walk { .. } => {
+                let (zone, link, departs) = self.car_out()?;
+                Some((zone, link, 0.5 * departs.over))
+            }
             Mode::Enter {
                 zone,
                 exit,
@@ -106,7 +117,8 @@ impl Game {
                 ..
             } => {
                 let seconds = self.entry(zone, exit, link, &from)?.2;
-                let door = self.door_out(link).is_some();
+                // In the open there is no tube in which the look could go over unseen: it does on the way there.
+                let door = self.door_out(link).is_some() || self.in_the_open(link).0;
                 Some((zone, link, if door { 0.5 * ease(t / seconds) } else { 0.0 }))
             }
             Mode::Settle { link, t } => {
@@ -118,7 +130,7 @@ impl Game {
                 1.0 - 0.5 * ramp(AISLE_SECONDS - 1.4, AISLE_SECONDS, t),
             )),
             Mode::Alight { zone, link, t, .. } => {
-                let door = self.door_in(link).is_some();
+                let door = self.door_in(link).is_some() || self.in_the_open(link).1;
                 Some((
                     zone,
                     link,
@@ -131,25 +143,55 @@ impl Game {
             }
             Mode::Ride { link, rider, .. } => {
                 let s = rider.s;
-                if let Some(end) = self.tube_out(link).filter(|end| s < end.span.1) {
-                    let k = if s < end.swap {
+                let (opens, ends) = self.in_the_open(link);
+                if let Some(end) = self.change_out(link).filter(|end| s < end.span.1) {
+                    let k = if s < end.swap && opens {
+                        0.5
+                    } else if s < end.swap {
                         0.5 * ramp(end.span.0, end.swap, s)
                     } else {
                         0.5 + 0.5 * ramp(end.swap, end.span.1, s)
                     };
                     return Some((LINKS[link].from, link, k));
                 }
-                if let Some(end) = self.tube_in(link).filter(|end| s > end.span.0) {
+                if let Some(end) = self.change_in(link).filter(|end| s > end.span.0) {
                     let k = if s < end.swap {
                         1.0 - 0.5 * ramp(end.span.0, end.swap, s)
+                    } else if ends {
+                        0.5
                     } else {
                         0.5 - 0.5 * ramp(end.swap, end.span.1, s)
                     };
                     return Some((LINKS[link].to, link, k));
                 }
-                Some((LINKS[link].from, link, 1.0))
+                let own = rider.own().map_or(1.0, |own| 0.5 + 0.5 * ramp(0.0, LIGHTENS, own.since()));
+                Some((LINKS[link].from, link, own))
             }
         }
+    }
+
+    /// The car on its way out of the room the player is in, with that room and the ride it goes over to, if that is
+    /// loaded, once the picture goes over to it.
+    fn car_out(&self) -> Option<(usize, usize, Departs)> {
+        let (Mode::Walk { zone }, Some(departs)) = (self.mode, self.departs()) else {
+            return None;
+        };
+        let link = self.route.leads(zone, 0).filter(|link| self.world.link(*link).is_some())?;
+        (departs.over > 0.0).then_some((zone, link, departs))
+    }
+
+    /// How much of the light there is while the ride takes over from a room in the middle of a drive.
+    fn light(&self) -> f32 {
+        let dark = match self.mode {
+            Mode::Walk { .. } => {
+                (self.car_out()).map_or(0.0, |(.., departs)| ease((departs.over - DARKENS) / (1.0 - DARKENS)))
+            }
+            Mode::Ride { rider, .. } => {
+                rider.own().map_or(0.0, |own| 1.0 - ease((own.since() - 0.1) / LIGHTENS))
+            }
+            _ => 0.0,
+        };
+        1.0 - DARK * dark
     }
 
     /// The point of view now, in the coordinates of the scene on screen.
@@ -164,7 +206,7 @@ impl Game {
                 if let Some(title) = &self.title {
                     shot = title.camera(shot);
                 }
-                Some(Eye::looking(shot.eye, shot.dir, Vec3::Y, shot.fov))
+                Some(Eye::looking(shot.eye, shot.dir, self.player.up(), shot.fov))
             }
             Mode::Enter {
                 zone,
@@ -251,11 +293,13 @@ impl Game {
         }
     }
 
-    /// The scene `stage`, if it is loaded.
-    fn scene(&self, stage: Stage) -> Option<&Scene> {
+    /// The scene `stage`, if it is loaded, wherever it is now: that of a ride may be lent to an opening of
+    /// the room it begins in.
+    pub fn scene(&self, stage: Stage) -> Option<&Scene> {
         match stage {
             Stage::Zone(zone) => self.world.zone(zone).map(|z| &z.zone.scene),
-            Stage::Link(link) => self.world.link(link).map(|l| &l.link.scene),
+            Stage::Link(link) => (self.lent_scene(link))
+                .or_else(|| self.world.link(link).map(|l| &l.link.scene)),
         }
     }
 
@@ -292,31 +336,42 @@ impl Game {
         }
         // The lens of 1936 is before the camera on the rides as well, and goes over from a room's
         // to the ride's like the rest of the look.
-        if self.route.summer() {
-            let of = |zone: usize| Some(self.world.zone(zone)?.zone.then_gain);
-            let gain = match (self.crossing(), stage) {
-                (Some((zone, _, k)), _) => of(zone).map_or(1.0, |gain| gain + (1.0 - gain) * k),
-                (None, Stage::Zone(zone)) => of(zone)?,
-                (None, Stage::Link(_)) => 1.0,
-            };
-            post = self.goggles.film(post, self.time, gain);
+        let of = |zone: usize| Some(self.world.zone(zone)?.zone.then_gain);
+        let gain = match (self.goggles.viewer(), self.crossing(), stage) {
+            (Viewer::Then | Viewer::Now, _, Stage::Zone(zone)) if !self.route.summer() => of(zone)?,
+            (_, Some((zone, _, k)), _) => of(zone).map_or(1.0, |gain| gain + (1.0 - gain) * k),
+            (_, None, Stage::Zone(zone)) => of(zone)?,
+            (_, None, Stage::Link(_)) => 1.0,
+        };
+        let room = matches!(stage, Stage::Zone(_));
+        let plain = post;
+        post = self.goggles.look(post, room, self.time, gain);
+        // Whoever steps through the door of the late tram sees 1988 to the last, and the night behind it bare.
+        let rides_on = matches!(self.mode, Mode::Ride { rider, .. } if rider.own().is_some());
+        if let (true, Some((_, _, k))) = (self.leaves_late() || rides_on, self.crossing()) {
+            post = look::fading(&post, &plain, (1.0 - 2.0 * k).max(0.0));
         }
         if let Stage::Zone(zone) = stage {
-            if !self.route.summer() {
-                let gain = self.world.zone(zone)?.zone.then_gain;
-                post = self.goggles.picture(post, self.time, gain);
-            }
             if matches!(self.mode, Mode::Walk { .. }) {
                 eye.turn *= Quat::from_rotation_x(self.goggles.jump());
             }
             if zone == GREENHOUSE {
                 post.light_shafts.intensity *= self.ending.haze();
             }
+            // On the last lap the shed of 1988 is swept, and there is only so much dust in the sun.
+            if zone == DEPOT && self.route.is_late() && self.goggles.viewer() == Viewer::Then {
+                post.light_shafts.intensity *= 0.18;
+                post.light_shafts.steps = 40;
+            }
+            // Where the sun has gone down there is nothing for its light to be seen in.
+            if self.scene(stage).is_some_and(|scene| scene.directional_light.intensity <= 0.0) {
+                post.light_shafts.intensity = 0.0;
+            }
         }
         Some(FrameView {
             scene: self.scene(stage)?,
             camera: eye.camera(aspect),
-            post: look::for_frame(post, self.fade, self.frame),
+            post: look::for_frame(post, self.fade * self.light(), self.frame),
             slot: slot(stage),
             next: self.upcoming().map(slot),
             cut: self.cuts(),
@@ -327,55 +382,94 @@ impl Game {
     /// two scenes of the ride in progress.
     fn carried(&self, eye: Eye, from: Stage, to: Stage) -> Option<Eye> {
         // Link space into the zone's, for the door or tube of `link` that the player is at.
-        let place = match self.mode {
+        let door = match self.mode {
+            Mode::Ride { link, rider, .. } if rider.own().is_some_and(|own| own.since() < LIGHTENS) => {
+                return beside(eye, from, to, rider.own()?.room, self.car(link, &rider)?);
+            }
             Mode::Ride { link, exit, rider } => {
-                if self.tube_out(link).is_some_and(|end| rider.s < end.span.1) {
-                    self.place_out(link, exit)?
-                } else if let Some(place) = self.place_in(link) {
-                    place
+                let tube = if self.change_out(link).is_some_and(|end| rider.s < end.span.1) {
+                    Some(self.place_out(link, exit)?)
                 } else {
-                    let door = self.door_in(link)?;
-                    self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                    self.place_in(link)
+                };
+                if let Some(place) = tube {
+                    return match (from, to) {
+                        (Stage::Zone(_), Stage::Link(_)) => Some(eye.placed(&place.inverse())),
+                        (Stage::Link(_), Stage::Zone(_)) => Some(eye.placed(&place)),
+                        _ => None,
+                    };
                 }
+                self.doorway(link, &rider, &self.door_in(link)?)?
             }
             Mode::Enter { link, .. } | Mode::Settle { link, .. } => {
-                let door = self.door_out(link)?;
                 let rider = Rider::new(&self.world.link(link)?.link.ride);
-                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                self.doorway(link, &rider, &self.door_out(link)?)?
             }
             Mode::Rise { link, rider, .. } => {
-                let door = self.door_in(link)?;
-                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                self.doorway(link, &rider, &self.door_in(link)?)?
             }
             Mode::Alight { link, .. } => {
-                let door = self.door_in(link)?;
                 let loaded = self.world.link(link)?;
                 let mut rider = Rider::new(&loaded.link.ride);
                 rider.s = loaded.link.rail.length();
-                self.door_place(link, &rider, &door.car_leaf, &door.zone_leaf)?
+                self.doorway(link, &rider, &self.door_in(link)?)?
             }
-            Mode::Walk { .. } => return None,
+            Mode::Walk { .. } => {
+                let (_, link, departs) = self.car_out()?;
+                let loaded = &self.world.link(link)?.link;
+                let own = Own::new(eye.at, eye.forward(), eye.fov, departs.car);
+                let rider = Rider::aboard(&loaded.rail, &loaded.ride, departs.ride, own);
+                return beside(eye, from, to, departs.car, self.car(link, &rider)?);
+            }
         };
-        match (from, to) {
-            (Stage::Zone(_), Stage::Link(_)) => Some(eye.placed(&place.inverse())),
-            (Stage::Link(_), Stage::Zone(_)) => Some(eye.placed(&place)),
-            _ => None,
-        }
-    }
-
-    /// The rigid move from the coordinates of `link`, with its car where `rider` puts it, into
-    /// those of the zone, that carries the car's door leaf onto the zone's: both leaves then
-    /// stand in the same place before the eye.
-    fn door_place(&self, link: usize, rider: &Rider, car: &Leaf, zone: &Leaf) -> Option<Placement> {
-        let (at, turn) = self.car(link, rider)?;
-        let car_turn = turn * car.rotation;
-        let car_sill = at + turn * car.sill;
-        let rotation = (zone.rotation * car_turn.inverse()).normalize();
-        Some(Placement {
-            rotation,
-            shift: zone.sill - rotation * car_sill,
+        let (from, to, turn) = match (from, to) {
+            (Stage::Zone(_), Stage::Link(_)) => (door.room, door.car, door.turn.inverse()),
+            (Stage::Link(_), Stage::Zone(_)) => (door.car, door.room, door.turn),
+            _ => return None,
+        };
+        Some(Eye {
+            at: to + turn * (eye.at - from),
+            turn: (turn * eye.turn).normalize(),
+            fov: eye.fov,
         })
     }
+
+    /// The door that the car of `link`, where `rider` puts it, and a zone have in common.
+    fn doorway(&self, link: usize, rider: &Rider, door: &DoorEnd) -> Option<Doorway> {
+        let (at, turn) = self.car(link, rider)?;
+        let (car, zone) = (&door.car_leaf, &door.zone_leaf);
+        Some(Doorway {
+            car: at + turn * car.sill,
+            room: zone.sill,
+            turn: (zone.rotation * (turn * car.rotation).inverse()).normalize(),
+        })
+    }
+}
+
+/// `eye` in the car `ride` of a ride or in the one at `room` in the room it leaves, which heads along `-Z`, in the other.
+fn beside(eye: Eye, from: Stage, to: Stage, room: Vec3, (ride, heads): (Vec3, Quat)) -> Option<Eye> {
+    Some(match (from, to) {
+        (Stage::Zone(_), Stage::Link(_)) => {
+            Eye { at: ride + heads * (eye.at - room), turn: heads * eye.turn, ..eye }
+        }
+        (Stage::Link(_), Stage::Zone(_)) => {
+            let back = heads.inverse();
+            Eye { at: room + back * (eye.at - ride), turn: back * eye.turn, ..eye }
+        }
+        _ => return None,
+    })
+}
+
+/// The rigid move from the coordinates of a link into those of a zone that carries the car's door leaf onto
+/// the zone's: both leaves then stand in the same place before the eye. It is told by the two sills and not as
+/// a turn and a shift: most of a kilometre from the origin the shift would lose a third of a millimetre, and
+/// the leaf is half a metre before the eye.
+struct Doorway {
+    /// The sill in the link and in the zone.
+    car: Vec3,
+    room: Vec3,
+    /// From the one to the other.
+    turn: Quat,
 }
 
 /// The renderer's slot for `stage`: every scene keeps its own, so nothing is loaded when the

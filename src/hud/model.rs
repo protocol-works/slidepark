@@ -8,10 +8,11 @@
 use rune::{Live, LiveText};
 
 use crate::app::touch::TouchButton;
-use crate::goggles::Viewer;
+use crate::goggles::{View, Viewer};
 use crate::hud::settings::{AaMode, DEFAULT_FOV_DEG, PauseTab};
 use crate::hud::strip::{self, Signs};
-use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
+use crate::hud_state::{Chapter, HintLine, HudState, Narration, Phase, PuzzleProgress, STOP_COUNT, map_stop};
+use crate::narrator::Line;
 use crate::quality::{QualityPreset, TemporalAa};
 use crate::zones::{HOUSE, ZONES};
 
@@ -42,7 +43,7 @@ pub struct PromptView {
     pub object: &'static str,
     /// Whether the action is possible now.
     pub available: bool,
-    /// Why not, when it is not.
+    /// Why not, when it is not; when it is, a line about whoever it is done to.
     pub reason: &'static str,
     /// The action needs the key held; a progress bar is shown.
     pub holds: bool,
@@ -87,9 +88,11 @@ pub struct Overlays {
     pub paused: bool,
     /// The render-statistics plate is open.
     pub stats: bool,
-    /// Labels on the puzzle things still waiting for the player are shown (H). Off by default,
-    /// so the puzzles are found by looking; the prompt at the reticle always shows.
+    /// Labels on the puzzle things still waiting for the player are shown (H, in a room that has no
+    /// hints in words). Off by default, so the puzzles are found by looking; the prompt at the reticle always shows.
     pub hints: bool,
+    /// What the player wants of the narrator, which decides whether its words are written down.
+    pub narration: Narration,
     /// What was used last: prompts, the title and the pause panel show its glyphs, and on
     /// [`Device::Touch`] the on-screen controls are drawn.
     pub device: Device,
@@ -144,6 +147,8 @@ pub struct SettingsView {
     pub muted: bool,
     /// Master audio volume (`0.0..=1.0`).
     pub volume: f32,
+    /// What the player wants of the narrator.
+    pub narration: Narration,
     /// Render statistics plate visible (F1).
     pub stats: bool,
 }
@@ -164,6 +169,7 @@ impl Default for SettingsView {
             invert_y: false,
             muted: false,
             volume: 1.0,
+            narration: Narration::default(),
             stats: false,
         }
     }
@@ -183,6 +189,8 @@ pub struct HudModel {
     pub zone_name: &'static str,
     /// The objective line, or empty.
     pub objective: &'static str,
+    /// What the hint key has said about it.
+    pub hint: Option<HintLine>,
     /// The prompt beside the reticle.
     pub prompt: Option<PromptView>,
     /// Whether the reticle is drawn.
@@ -195,6 +203,10 @@ pub struct HudModel {
     pub seen: [bool; STOP_COUNT],
     /// Toasts on screen, oldest first.
     pub toasts: Vec<ToastView>,
+    /// What the narrator is saying, if the player wants to read it.
+    pub subtitle: Option<&'static Line>,
+    /// The toasts keep clear of the subtitle, and stay where they are when it goes before them.
+    pub raised: bool,
     /// The zone whose title card is up, and the chapter it belongs to.
     pub card: Option<(usize, Chapter)>,
     /// How far the story has come, and how deep under the hill the player is.
@@ -203,6 +215,12 @@ pub struct HudModel {
     pub signs: Signs,
     /// The then-and-now goggles.
     pub viewer: Viewer,
+    /// What switching them leads to: `None` is the park as it is.
+    pub turns_to: Option<View>,
+    /// What the room calls that, where the usual words do not do.
+    pub leads_to: Option<&'static str>,
+    /// See [`crate::hud_state::HudState::fixed`].
+    pub fixed: bool,
     /// Neither the strip nor the way on is shown.
     pub quiet: bool,
     /// The stop strip is up: for a while after anything on it has changed.
@@ -343,8 +361,10 @@ impl ModelTracker {
                 && *last != Some(chapter)
             {
                 *last = Some(chapter);
-                // The first look at 1936 speaks for itself, and only its own rooms have a card.
-                let silent = chapter == Chapter::Summer && index < HOUSE;
+                // The first look at 1936 speaks for itself, and only its own rooms have a card. Nor
+                // does the picture house need another once the film is over.
+                let silent = chapter == Chapter::Summer && index < HOUSE
+                    || chapter == Chapter::Late && index == HOUSE;
                 self.card_window =
                     (!silent).then_some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
             }
@@ -375,6 +395,13 @@ impl ModelTracker {
         if on_foot {
             seen[zone] = true;
         }
+
+        let subtitle = (hud.subtitle).filter(|_| overlays.narration != Narration::Off);
+        let raised = if model.toasts.is_empty() {
+            subtitle.is_some()
+        } else {
+            model.raised || subtitle.is_some()
+        };
 
         // Toasts: one that was up last tick has the same text and is older; anything else is new.
         self.scratch.clear();
@@ -414,12 +441,16 @@ impl ModelTracker {
             }};
         }
         assign!(phase, hud.phase);
+        assign!(subtitle, subtitle);
+        assign!(raised, raised);
         assign!(title_prompt, hud.title_prompt);
         assign!(zone, zone);
         assign!(zone_name, hud.zone_name);
         assign!(objective, if closing { "" } else { hud.objective });
         assign!(strip, strip);
-        assign!(fresh, now < self.fresh_until);
+        assign!(hint, hud.hint.filter(|_| !closing));
+        // Whoever asks wants to know what it was about as well.
+        assign!(fresh, now < self.fresh_until || hud.hint.is_some());
         assign!(bare, hud.bare || closing);
         assign!(prompt, prompt);
         assign!(reticle, hud.reticle);
@@ -430,6 +461,9 @@ impl ModelTracker {
         assign!(story, (hud.chapter, hud.depth));
         assign!(signs, signs);
         assign!(viewer, hud.viewer);
+        assign!(turns_to, hud.turns_to);
+        assign!(leads_to, hud.leads_to);
+        assign!(fixed, hud.fixed);
         assign!(quiet, hud.quiet);
         assign!(markers, markers);
         assign!(exit_to, exit_to);

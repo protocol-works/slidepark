@@ -7,7 +7,6 @@ use relic::prelude::*;
 
 use super::super::aim::{self, Target};
 use super::super::carry::{Grip, Hands, HoldView, REACH};
-use super::super::film::Year;
 use super::super::film::state::Taker;
 use super::super::filming::{self, refusal, work};
 use super::super::runtime::ZoneRuntime;
@@ -78,7 +77,11 @@ impl Play {
         let runtime = self.zones.get(zone)?.as_ref()?;
         let puzzle = self.session.puzzle(zone);
         let in_reach = |target: &Target| {
-            focus(runtime, gameplay, *target).is_some_and(|(at, r)| at.distance(eye) - r <= REACH)
+            let arm = match target {
+                Target::Cradle(_) => aim::arm(gameplay, runtime).0,
+                _ => REACH,
+            };
+            focus(runtime, gameplay, *target).is_some_and(|(at, r)| at.distance(eye) - r <= arm)
         };
         let touched = touched(runtime, gameplay, puzzle, held).filter(in_reach);
         touched.or_else(|| {
@@ -111,6 +114,7 @@ impl Play {
             eye: ray.origin,
             dir: ray.dir,
             yaw: 0.0,
+            stance: Quat::IDENTITY,
             velocity: Vec3::ZERO,
         };
         Some(aim::aim(
@@ -120,6 +124,7 @@ impl Play {
             &Self::vr_hands(Some(held), runtime)?,
             &loaded.physics,
             &[],
+            |_| false,
             false,
             false,
             |step| puzzle.is_done(step),
@@ -169,7 +174,7 @@ impl Play {
             gameplay,
             &Self::vr_hands(Some(held), runtime)?,
             film.has_colour(held),
-            film.year() == Year::Film,
+            film.year(),
             false,
             "",
             |step| puzzle.blocked(&gameplay.puzzle, step),
@@ -181,6 +186,9 @@ impl Play {
                 _ => None,
             },
         )?;
+        if prompt.available {
+            prompt.reason = filming::about(runtime, target);
+        }
         prompt.object = gameplay.called(prompt.object, self.signals.then);
         Some(prompt)
     }
@@ -248,7 +256,11 @@ impl Play {
         let loaded = world.zone(zone)?;
         let gameplay = &loaded.zone.gameplay;
         let film = self.zones.get(zone)?.as_ref()?.film.as_ref()?;
-        let gravity = gameplay.items.get(item)?.nature.gravity;
+        let fall = self
+            .zones
+            .get(zone)?
+            .as_ref()?
+            .falls(item, gameplay.items.get(item)?);
         if linear.length() < THROWN {
             return None;
         }
@@ -276,7 +288,7 @@ impl Play {
                 (meant && seen && distance - mark.radius < THROW_REACH).then_some((off, mark))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, mark)| float::lob(from, mark.centre, gravity))
+            .map(|(_, mark)| float::lob(from, mark.centre, fall))
     }
 }
 
@@ -284,6 +296,13 @@ impl Play {
 fn angles(way: Vec3) -> (f32, f32) {
     let flat = Vec2::new(way.x, way.z).length();
     ((-way.x).atan2(-way.z), way.y.atan2(flat.max(1e-4)))
+}
+
+/// Where cradle `index` is now, which starts at `focus`: some are hands of somebody who moves.
+fn cradle_at(runtime: &ZoneRuntime, index: usize, focus: Vec3) -> Vec3 {
+    let film = runtime.film.as_ref();
+    film.and_then(|film| film.acts.hand(index))
+        .map_or(focus, |hand| hand.at)
 }
 
 /// Where `target` is, and how large.
@@ -295,7 +314,10 @@ fn focus(runtime: &ZoneRuntime, gameplay: &Gameplay, target: Target) -> Option<(
             Some((runtime.items.get(index)?.pose.position, radius))
         }
         Target::Spot(index) => set.spots.get(index).map(|s| (s.focus, s.radius)),
-        Target::Cradle(index) => set.cradles.get(index).map(|c| (c.focus, c.radius)),
+        Target::Cradle(index) => {
+            let cradle = set.cradles.get(index)?;
+            Some((cradle_at(runtime, index, cradle.focus), cradle.radius))
+        }
         Target::Swap(index) => set.swaps.get(index).map(|s| (s.centre, s.radius)),
         _ => None,
     }
@@ -350,7 +372,7 @@ fn nearest_cradle(
             cradle.year == film.year() && cradle.takes(held) && film.cradled(*index).is_none()
         })
         .map(|(index, cradle)| {
-            let gap = cradle.focus.distance(at) - cradle.radius;
+            let gap = cradle_at(runtime, index, cradle.focus).distance(at) - cradle.radius;
             (gap, Target::Cradle(index))
         })
         .filter(|(gap, _)| *gap < reach)

@@ -50,10 +50,13 @@ use relic::prelude::*;
 pub(super) use clear::KeepClear;
 pub(super) use glass::{OldGlass, add_glass, old_glass};
 pub(super) use lattice::{add_mast, add_towers};
-pub(super) use sky::{GOLDEN, Hour};
+pub(super) use meadow::{Sprig, Sprout, sow};
+pub(super) use props::lanterns;
+pub(super) use sky::{GOLDEN, Hour, add_light};
 pub(super) use terrain::{ground, track};
 
 use super::meshkit::smooth as meshkit_smooth;
+use crate::assets::TexKind;
 use crate::zone::{BuildCtx, BuildResult, blank_scene};
 
 /// Where each building stands in hill space: the centre of its floor at terrace level.
@@ -92,7 +95,7 @@ pub(super) fn hillside_scene(
             v.normal = bent.to_array();
         }
     }
-    let cover = scene.add_texture(cover::cover_map());
+    let cover = scene.add_texture(cover::cover_map(ctx.assets.max_texels(TexKind::Color)));
     scene.add(
         Mesh::new(
             Geometry::custom(cover::cover_mesh(&terrain)),
@@ -153,7 +156,7 @@ pub(super) fn release_textures(keep: &mut dyn FnMut(&mut Texture2D) -> bool) {
 pub(super) fn outdoor_look(exposure: f32, haze: f32) -> PostProcessConfig {
     let mut post = crate::look::base().with_exposure(exposure);
     post.light_shafts = LightShaftConfig::new()
-        .with_intensity(0.02 * haze)
+        .with_intensity(0.025 * haze)
         .with_density(0.002)
         .with_max_distance(500.0)
         .with_steps(24)

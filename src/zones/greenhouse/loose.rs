@@ -130,7 +130,7 @@ pub fn add(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
     tidied(scene, gameplay);
 }
 
-/// In the summer the chair stands on its feet, and no pot has rolled into the water.
+/// In the summer the chair stands on its feet, no pot has rolled into the water, and none lies in shards.
 fn tidied(scene: &mut Scene, gameplay: &mut Gameplay) {
     let mut swap = |now: NodeId, then: NodeId| {
         gameplay.effects.extend([
@@ -163,8 +163,9 @@ fn tidied(scene: &mut Scene, gameplay: &mut Gameplay) {
             let mut mesh = entry.geometry.to_mesh_data();
             let rolled = |i: &u16| {
                 let p = Vec3::from(mesh.vertices[usize::from(*i)].pos);
-                (super::props::ROLLED.iter())
-                    .any(|(x, z)| p.y < 0.5 && Vec2::new(p.x - x, p.z - z).length() < 0.42)
+                let in_water = (super::props::ROLLED.iter())
+                    .any(|(x, z)| p.y < 0.5 && Vec2::new(p.x - x, p.z - z).length() < 0.42);
+                in_water || super::clutter::on_a_shard(p)
             };
             let left = (mesh.indices.as_chunks::<3>().0.iter())
                 .filter(|tri| !tri.iter().any(rolled))

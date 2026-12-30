@@ -96,14 +96,14 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
             .with_cast_shadow(true),
     );
     // The wet patches: the same flagstones with puddle-shaped holes cut by the albedo's alpha,
-    // lying just above one planar mirror.
+    // lying just above one planar mirror. Match the dry floor's base wetness so the rectangular
+    // patch border disappears; per-texel roughness & albedo halos handle the damp puddle rims.
     for (rect, name) in [(WET_MAIN, "floorwet"), (WET_SLIDE, "floordrip")] {
         let material = set
             .ctx
             .material_with(&mut set.scene, name, 1.0, WET_FLAGS)?
             .with_color_hex(0xfff0de)
-            .with_wetness(0.68)
-            .with_glints(0.18, 96.0)
+            .with_wetness(0.18)
             // Blended, so the water's edge feathers into the wet stone.
             .transparent(0.999);
         // The card's texture covers it once: grain and joints sized and placed to run on
@@ -129,10 +129,10 @@ fn floor(set: &mut Set<'_, '_>) -> BuildResult<()> {
         Reflector::new(size.0, size.1)
             .with_name("puddles")
             .with_position(centre - Vec3::Y * 0.006)
-            .with_color_hex(0x68747e)
-            .with_reflectivity(0.62)
-            .with_roughness(0.11)
-            .with_ripples(0.012, 6.5, 0.7)
+            .with_color_hex(0x707c84)
+            .with_reflectivity(0.72)
+            .with_roughness(0.075)
+            .with_ripples(0.008, 7.5, 0.6)
             .with_resolution_scale(0.6),
     );
     // Round the stair well, off which the railings keep the player.

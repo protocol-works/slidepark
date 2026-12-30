@@ -1,11 +1,15 @@
 //! Tests of the director with hand-made snapshots.
 
+use super::super::cue::{HALL_BED, HILLSIDE_BED, LOOPS, LoopLevel};
 use super::super::observe::{Aimed, ItemPos, PartKind};
+use super::beds::{BED_FADE, TUBE_HILLSIDE};
 use super::*;
 use crate::goggles::Viewer;
 
 #[path = "director_tests/film.rs"]
 mod film;
+#[path = "director_tests/late.rs"]
+mod late;
 #[path = "director_tests/rides.rs"]
 mod rides;
 

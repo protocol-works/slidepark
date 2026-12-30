@@ -1,14 +1,17 @@
 //! The scripted playthrough as a GPU-free state machine: it feeds each zone's script to the
 //! real game one tick at a time and says when a screenshot is due.
 
+use std::f32::consts::PI;
+
+use relic::prelude::Vec3;
+
 use crate::game::{Event, Game, Mode};
-use crate::goggles::Viewer;
 use crate::input::Input;
 use crate::route::{Later, MOUTHS};
 use crate::script::{ScriptRunner, Step};
 use crate::world::World;
 use crate::zone::{BuildResult, Visit};
-use crate::zones::{GREENHOUSE, HALL};
+use crate::zones::{GREENHOUSE, HALL, LAST_DOOR, ZONES};
 
 /// The fixed tick of the playthrough, seconds.
 pub const TICK: f32 = 1.0 / 60.0;
@@ -16,8 +19,11 @@ pub const TICK: f32 = 1.0 / 60.0;
 const IDLE_LIMIT: f32 = 6.0;
 /// Seconds the playthrough looks at the title before it presses Enter.
 const TITLE_SECONDS: f32 = 2.0;
+/// Seconds for which somebody goes on into the room at the very end, and in which they then turn round once.
+const GOES_IN: f32 = 0.9;
+const LOOKS_ROUND: f32 = 2.0;
 /// Longest playthrough, in seconds of game time.
-const TIME_LIMIT: f32 = 3600.0;
+const TIME_LIMIT: f32 = 4800.0;
 /// Where the full route ends: the second time the player reaches it, after everything.
 const LAST_STOP: usize = GREENHOUSE;
 
@@ -34,10 +40,12 @@ pub enum Route {
 }
 
 /// What one tick of the playthrough produced.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tick {
     /// A screenshot to take now, named `<scene>-<mark>`.
     pub shot: Option<String>,
+    /// Where it is taken from and what it looks at, if not what the player sees.
+    pub from: Option<(Vec3, Vec3)>,
     /// The playthrough is over.
     pub done: bool,
 }
@@ -53,6 +61,8 @@ pub struct Playthrough {
     idle: f32,
     /// Countdown to the closing screenshot once the route is complete.
     closing: Option<f32>,
+    /// Whether they are back in the first room through the last door.
+    came_through: bool,
     /// Seconds spent on the title, and whether Enter has been pressed.
     title: f32,
     title_started: bool,
@@ -100,6 +110,7 @@ impl Playthrough {
             marks_taken: 0,
             idle: 0.0,
             closing: None,
+            came_through: false,
             title: 0.0,
             title_started: false,
             warnings: Vec::new(),
@@ -134,9 +145,10 @@ impl Playthrough {
     fn steps(&mut self, zone: usize) -> Option<Vec<Step>> {
         let route = self.game.route();
         let loaded = self.game.world.zone(zone)?;
-        let home = self.homecomings == 2 && !route.summer();
+        let home = self.homecomings == 2 && !route.summer() && !route.is_late();
         let reels = route.reels();
-        let again = route.astray() || home || (route.summer() && reels > 0);
+        let lit = route.is_late().then(|| route.lit());
+        let again = route.astray() || home || (route.summer() && reels > 0) || lit.is_some();
         if let (true, Some(revisit)) = (again, loaded.zone.revisit) {
             let clue = route.clue().filter(|_| zone == HALL);
             let mut take = clue.map_or(0, |clue| clue.mouth);
@@ -145,7 +157,12 @@ impl Playthrough {
                 self.missed = true;
                 take = (take + 4) % MOUTHS;
             }
-            let mut steps = revisit(&Visit { clue, reels, take });
+            let mut steps = revisit(&Visit {
+                clue,
+                reels,
+                lit,
+                take,
+            });
             if home && self.route == Route::Full {
                 // And on into the third lap, by the slide the lens has opened.
                 let exit = loaded.zone.exits.first().map(|exit| exit.trigger_center);
@@ -169,7 +186,7 @@ impl Playthrough {
             // First the puzzle that opens the exit, then the zone's own walk.
             Mode::Walk { zone } => self.steps(zone).map(|mut steps| {
                 let route = self.game.route();
-                if route.summer() && !matches!(self.game.hud().viewer, Viewer::None | Viewer::Now) {
+                if (route.summer() || route.is_late()) && self.game.goggles_on() {
                     // The rooms of the film are written for somebody who comes in today.
                     steps.splice(0..0, [Step::Goggles, Step::Wait(1.0)]);
                 }
@@ -197,10 +214,24 @@ impl Playthrough {
     pub fn advance(&mut self) -> BuildResult<Tick> {
         let mut tick = Tick::default();
         if let Some(left) = &mut self.closing {
-            self.game.step(TICK, &Input::default());
+            let before = *left;
             *left -= TICK;
-            if *left <= 0.0 {
+            let now = *left;
+            // Out of the last door they look round once more.
+            let turns = self.came_through && now < 0.0;
+            let mut input = Input::default();
+            if turns && now > -GOES_IN {
+                input.forward = 1.0;
+            } else if turns {
+                input.look_yaw = PI / LOOKS_ROUND * TICK;
+                input.look_pitch = -0.12 / LOOKS_ROUND * TICK;
+            }
+            self.game.step(TICK, &input);
+            if before > 0.0 && now <= 0.0 {
                 tick.shot = Some(format!("{}-return", self.scene_name()));
+                tick.done = !self.came_through;
+            } else if now <= -GOES_IN - LOOKS_ROUND {
+                tick.shot = Some(format!("{}-way-back", self.scene_name()));
                 tick.done = true;
             }
             return Ok(tick);
@@ -235,6 +266,7 @@ impl Playthrough {
             input = scripted.input;
             if let Some(name) = scripted.shot {
                 tick.shot = Some(format!("{scene_before}-{name}"));
+                tick.from = scripted.from;
             }
             if let Some((name, frames, every)) = scripted.film.filter(|_| self.filming) {
                 self.film = Some(Film {
@@ -267,6 +299,11 @@ impl Playthrough {
                     .into());
                 }
             }
+        }
+        if let Mode::Ride { link, .. } = self.game.mode()
+            && let Some(cord) = (self.game.world.link(link)).and_then(|l| l.link.cord.as_ref())
+        {
+            input.interact = cord.is_due();
         }
         let event = self.game.step(TICK, &input);
         if let Some(film) = &mut self.film {
@@ -318,6 +355,7 @@ impl Playthrough {
                 self.runner = None;
                 // The title again, once it has come up out of the dark.
                 self.closing = Some(4.5);
+                self.came_through = scene_before == ZONES[LAST_DOOR].name;
             }
             Some(Event::ZoneCompleted(_)) => {
                 self.note_stuck();
@@ -368,15 +406,16 @@ mod tests {
         .expect("every zone and link builds")
     }
 
-    /// Runs the full route and returns the camera path, the shot names and the warnings,
-    /// checking on the way that it is one unbroken movement.
-    fn run() -> (Vec<Vec3>, Vec<String>, Vec<String>) {
+    /// Runs the full route and returns the camera path, the shot names, the warnings and what the
+    /// narrator said, checking on the way that it is one unbroken movement.
+    fn run() -> (Vec<Vec3>, Vec<String>, Vec<String>, Vec<&'static str>) {
         let mut run = Playthrough::new(world(), Route::Full).expect("starts");
         let (mut path, mut shots) = (Vec::new(), Vec::new());
         let view = |run: &Playthrough| run.game.view(16.0 / 9.0).expect("a view").camera;
         let mut before = (run.game.stage(), view(&run));
         let (mut changes, mut rides) = (0, 0);
         let mut walked = false;
+        let (mut said, mut saying) = (Vec::new(), None);
         loop {
             let tick = run.advance().expect("the route does not get stuck");
             let now = (run.game.stage(), view(&run));
@@ -395,14 +434,29 @@ mod tests {
                 let walking = matches!(run.game.mode(), Mode::Walk { .. }) && walked;
                 let moved = (now.1.eye - before.1.eye).length();
                 assert!(walking || moved < 0.4, "the eye jumped {moved} m {place}");
-                let turned = (now.1.target - now.1.eye)
-                    .normalize()
-                    .dot((before.1.target - before.1.eye).normalize());
-                assert!(turned > 0.9, "the view swung round in one tick {place}");
+                let [was, is] =
+                    [&before.1, &now.1].map(|view| (view.target - view.eye).normalize());
+                // Who shuts their eyes as one of them opens them as another.
+                assert!(
+                    is.dot(was) > 0.9 || run.game.eyes_shut(),
+                    "the view swung round in one tick {place}, from {was:.2} at {:.2} to {is:.2} at {:.2}",
+                    before.1.eye,
+                    now.1.eye
+                );
             } else {
                 changes += 1;
             }
             path.push(now.1.eye);
+            let line = run.game.hud().subtitle.map(|line| line.id);
+            if line != saying {
+                said.extend(line);
+                saying = line;
+            }
+            let hud = run.game.hud();
+            assert!(
+                line.is_none() || !(run.game.in_title() || hud.quiet || hud.bare),
+                "{line:?} is said over a picture that is not to be talked over {place}"
+            );
             if let (Stage::Zone(_), Stage::Link(_)) = (before.0, now.0) {
                 rides += 1;
             }
@@ -414,8 +468,9 @@ mod tests {
             }
         }
         // Four rides round the park, one down to the hall, one wrong, three rooms there and
-        // back, and the way out. Then one to the pictures and three there and back.
-        assert_eq!(rides, 4 + 1 + 1 + 6 + 1 + 1 + 6);
+        // back, and the way out. Then one to the pictures and three there and back, and at last one
+        // to the depot, the tram, three there and back and one to the last door.
+        assert_eq!(rides, 4 + 1 + 1 + 6 + 1 + 1 + 6 + 2 + 6 + 1);
         assert_eq!(
             changes,
             2 * rides + 1,
@@ -425,8 +480,8 @@ mod tests {
             !run.game.route().astray(),
             "and the park keeps to its map again"
         );
-        assert!(run.game.seen_it_all(), "the last reel has been shown");
-        (path, shots, run.warnings().to_vec())
+        assert!(run.game.seen_it_all(), "the last door has been reached");
+        (path, shots, run.warnings().to_vec(), said)
     }
 
     /// The picture house is where a game with reels starts, wherever it would have begun, and its
@@ -493,7 +548,7 @@ mod tests {
     /// Each visit to the picture house can be played through, and its door stays shut until then.
     #[test]
     fn every_visit_to_the_picture_house_can_be_played() {
-        for reels in 0..3 {
+        for later in (0..4).map(Later::Summer).chain([Later::Late(0)]) {
             let world = World::load(&LoadOptions {
                 quality: BakeQuality::Off,
                 cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
@@ -504,15 +559,15 @@ mod tests {
             .expect("the zone builds");
             let mut run = Playthrough::new(world, Route::Zone(HOUSE))
                 .expect("starts")
-                .at_later(Some(Later::Summer(reels)));
+                .at_later(Some(later));
             let mut told = false;
             while !run.advance().expect("it does not get stuck").done {
                 told |= !run.game.hud().objective.is_empty();
             }
-            assert!(told, "nobody says what to do with {reels} reels");
+            assert!(told, "nobody says what to do on {later:?}");
             assert!(
                 run.warnings().is_empty(),
-                "with {reels} reels: {:?}",
+                "on {later:?}: {:?}",
                 run.warnings()
             );
         }
@@ -520,7 +575,8 @@ mod tests {
 
     #[test]
     fn the_full_route_completes_and_replays_exactly() {
-        let (path, shots, warnings) = run();
+        let (path, shots, warnings, said) = run();
+        println!("the narrator: {said:?}");
         assert!(warnings.is_empty(), "{warnings:?}");
         // Every zone and every link produced at least one screenshot, and it ended where it began.
         for name in (crate::zones::ZONES.iter().map(|z| z.name))
@@ -537,11 +593,18 @@ mod tests {
             assert!(shots.contains(&solved), "{solved} missing: {shots:?}");
         }
         assert_eq!(shots.first().map(String::as_str), Some("observatory-title"));
-        assert_eq!(shots.last().map(String::as_str), Some("observatory-return"));
+        assert_eq!(
+            shots.last().map(String::as_str),
+            Some("observatory-way-back")
+        );
         assert!(path.iter().all(|p| p.is_finite()));
 
-        let (again, shots_again, _) = run();
+        let (again, shots_again, _, said_again) = run();
         assert_eq!(shots, shots_again);
+        assert_eq!(said, said_again);
+        assert_eq!(said.first(), Some(&"dome-early"));
+        let once: std::collections::HashSet<_> = said.iter().collect();
+        assert_eq!(once.len(), said.len(), "something is said twice: {said:?}");
         assert!(
             path == again,
             "the same script produced a different camera path"

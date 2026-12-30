@@ -1,5 +1,5 @@
 //! The zone registry: the four buildings in route order, then the rooms under the hill, then those
-//! of the film.
+//! of the film and those the tram goes on to.
 //!
 //! Each zone lives in its own file and its own `assets/<name>/` directory, and is owned by one
 //! agent. To work on a zone, edit only its file (and add files under its asset directory); this
@@ -7,22 +7,33 @@
 
 mod cinema;
 mod cistern;
+mod cutting;
 mod deep_end;
+pub(crate) mod deep_sky;
 mod depot;
+pub(crate) use depot::{CAP_SITS, SKY_SIGN, conductors_cap};
 mod greenhouse;
 pub(crate) mod guests;
 mod hall;
 mod hotel;
 mod house;
+mod last_door;
+#[cfg(test)]
+pub(crate) use last_door::clarity;
+pub(crate) use last_door::{
+    Afar, DAWN_WGSL, DAY, LEAST, SUN, dawn_there, landing, sees_into, sun_from_there, surface,
+};
 mod miniature;
 mod observatory;
 mod pier;
 #[cfg(test)]
 mod surface_tests;
+pub(crate) mod terminus;
 pub(crate) mod whale;
+mod yous;
 
 pub use greenhouse::away as to_the_matinee;
-pub use observatory::SKY_BALL;
+pub use observatory::{SKY_BALL, WAY_BACK};
 
 use relic::prelude::Vec3;
 
@@ -77,10 +88,20 @@ pub const PIER: usize = 9;
 pub const HOTEL: usize = 10;
 /// Registry index of the Miniature, a model of the park and the park of the model.
 pub const MINIATURE: usize = 11;
+/// Registry index of Terminus, the last stop of the tram on the last lap, on a cloud.
+pub const TERMINUS: usize = 12;
+/// Registry index of the Deep Sky, night air and sea in one.
+pub const DEEP_SKY: usize = 13;
+/// Registry index of the Cutting Room, where time goes both ways.
+pub const CUTTING: usize = 14;
+/// Registry index of the Other Yous, one room with a floor for everybody one might be.
+pub const YOUS: usize = 15;
+/// Registry index of the last door.
+pub const LAST_DOOR: usize = 16;
 
 /// The four buildings on the park's map, in the order its route visits them, then the rooms under
-/// the hill, then those of the third lap. Each entry of [`crate::links::LINKS`] names the two it joins.
-pub const ZONES: [ZoneDef; 12] = [
+/// the hill, then those of the third lap and of the last. Each entry of [`crate::links::LINKS`] names the two it joins.
+pub const ZONES: [ZoneDef; 17] = [
     ZoneDef {
         name: "observatory",
         build: observatory::build,
@@ -128,5 +149,25 @@ pub const ZONES: [ZoneDef; 12] = [
     ZoneDef {
         name: "miniature",
         build: miniature::build,
+    },
+    ZoneDef {
+        name: "terminus",
+        build: terminus::build,
+    },
+    ZoneDef {
+        name: "deep-sky",
+        build: deep_sky::build,
+    },
+    ZoneDef {
+        name: "cutting",
+        build: cutting::build,
+    },
+    ZoneDef {
+        name: "yous",
+        build: yous::build,
+    },
+    ZoneDef {
+        name: "last-door",
+        build: last_door::build,
     },
 ];

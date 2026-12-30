@@ -189,11 +189,13 @@ pub(in crate::links) fn house_to_miniature(ctx: &mut BuildCtx<'_>) -> BuildResul
             style: style(),
             colors: (CORAL, YELLOW),
             gaze: &[],
+            open: (false, false),
             signs: Some(Signs {
                 traces: (Trace::Grass, Trace::Screw),
                 closed: (from, to),
             }),
         }),
+        cord: None,
         carriage: Some(rider),
         baked: BakedLights::default(),
         bake: BakeSpec::disabled(),

@@ -5,7 +5,7 @@ use std::process::Command;
 
 use relic_xr::XrLayerSharpening;
 use slidepark::links::LINKS;
-use slidepark::route::{Later, REELS};
+use slidepark::route::{CONSTELLATIONS, Later, REELS};
 use slidepark::vr::{
     MirrorMode, VrConfig, VrFinish, VrFoveation, VrPreset, VrShadowQuality, WaterMode,
 };
@@ -32,7 +32,8 @@ pub struct Settings {
     /// `script`: `1` plays the scripted route by itself, for measuring without a player.
     pub script: bool,
     /// `lap_two` / `pick`: start on the second lap (choices 1 to 5), or `reels`: in the picture
-    /// house of the third lap with so many of its reels (0 to 3).
+    /// house of the third lap with so many of its reels (0 to 3), or `late`: on the last lap with so
+    /// many constellations lit (0 to 3).
     pub later: Option<Later>,
     /// `then`: `1` starts with the then-and-now goggles worn and settled on `1988`.
     pub then: bool,
@@ -265,6 +266,18 @@ impl Settings {
             if zone.is_some_and(|zone| zone != start.starts_in()) {
                 // The other rooms of the film each have their own number of reels.
                 return Err("debug.slidepark.reels goes with zone=house or no zone".into());
+            }
+            later = Some(start);
+        }
+        if let Some(lit) = property("late")? {
+            let lit = (lit.parse::<u8>().ok())
+                .filter(|&lit| usize::from(lit) <= CONSTELLATIONS)
+                .ok_or_else(|| {
+                    format!("debug.slidepark.late '{lit}': expected 0 to {CONSTELLATIONS}")
+                })?;
+            let start = Later::Late(lit);
+            if zone.is_some_and(|zone| zone != start.starts_in()) {
+                return Err("debug.slidepark.late goes with the zone it starts in or no zone".into());
             }
             later = Some(start);
         }

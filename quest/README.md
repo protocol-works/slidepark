@@ -4,13 +4,13 @@ A native OpenXR app for Meta Quest 3 and 3S. It lives in its own workspace outsi
 crate so the desktop and browser builds never pull in OpenXR or Android dependencies.
 
 ```bash
-RELIC_DIR=../relic quest/run.sh zone=observatory   # build, install, start, follow the log
-RELIC_DIR=../relic quest/run.sh --build-only       # build out/quest/slidepark.apk
-ASTC=0 RELIC_DIR=../relic quest/run.sh --build-only # skip ASTC KTX2 transcoding
+quest/run.sh zone=observatory   # build, install, start, follow the log
+quest/run.sh --build-only       # build out/quest/slidepark.apk
+ASTC=0 quest/run.sh --build-only # skip ASTC KTX2 transcoding
 ```
 
-`RELIC_DIR` points at a Relic checkout with Android/OpenXR support in `relic-xr` and VR rendering
-features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
+Set `RELIC_DIR` to a Relic checkout to build with it instead of the pinned revision. See `env.sh` for
+the Android SDK/NDK requirements.
 
 | File | Purpose |
 |---|---|
@@ -23,9 +23,12 @@ features in `relic-render`. See `env.sh` for the Android SDK/NDK requirements.
 | `src/pack.rs` | Reads staged assets and shipped light bakes from the APK |
 | `src/settings.rs` | Runtime `debug.slidepark.*` property overrides |
 | `bake_vr.py`, `transcode_astc.py` | Offline Mac VR procedural LUT baker (`cache/vr-bake/`) & cached ASTC KTX2 transcoder (`cache/quest-astc/`) |
-| `src/warm.rs`, `examples/arrivals.rs` | Puts scenes on the GPU before they are seen; plays the script on the desktop with streaming, and names every frame that takes long and all that is made for it |
-| `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture (with `every`, a picture for each tick, to look for flashes) and 5-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
+| `src/warm.rs`, `examples/arrivals.rs` | Puts scenes on the GPU before they are seen; plays the script on the desktop with streaming, and names every frame that takes long (needs one pass for both eyes, see below) |
+| `examples/stereo.rs`, `examples/snap_grasps.rs` | Headless desktop side-by-side stereo PNG capture (with `every`, a picture for each tick, to look for flashes) and 7-sheet studio `GraspPose` contact-sheet generator (`out/vr-grasps/`) |
 | `examples/hands.rs` | Pictures of a room of the third lap played with two hands, with the gloves and the HUD |
+
+`examples/arrivals.rs` and `examples/hands.rs` draw both eyes in one pass, as the headset does. The engine's graphics
+layer can do that with Vulkan only, so for now they stop with a message on a Mac.
 
 Controls: left stick walks (press to run), right stick snap-turns 30° (or smooth-turns with
 `turn=smooth`), **Left Menu button** toggles the floating VR Settings Overlay (point with the right
@@ -82,9 +85,11 @@ Every setting is passed to `quest/run.sh` as `NAME=VALUE` (or set via
   - `fidelity`: `scale=0.85`, `msaa=4`, keeps detail/translucency/coats.
   - `raw`: unmodified desktop scene for A/B benchmarking.
 - Individual overrides:
-  `zone=observatory|greenhouse|cinema|depot|hall|whale|cistern|deep-end|house|pier|hotel|miniature`,
+  `zone=observatory|greenhouse|cinema|depot|hall|whale|cistern|deep-end|house|pier|hotel|miniature|`
+  `terminus|deep-sky|cutting|yous|last-door`,
   `lap_two=0|1`, `pick=1..5`, `reels=0..3` (the picture house of the third lap with so many of its
-  reels back; the pier, the hotel and the miniature each start with their own number), `then=0|1`,
+  reels back; the pier, the hotel and the miniature each start with their own number),
+  `late=0..3` (the last lap with so many constellations lit), `then=0|1`,
   `scale=`, `msaa=1|2|4`, `ffr=off|low|medium|high|high_top`, `drs=0|1`,
   `lod_bias=-2..2`, `refresh=72|80|90`, `space_warp=0|1`, `multiview=0|1`, `aniso=1..16`,
   `finish=direct|low|balanced|high`, `prepass=0|1`, `mirrors=full|glossy|off`,

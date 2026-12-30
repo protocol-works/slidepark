@@ -25,18 +25,18 @@ fn surface() -> WaterSurface {
             1,
             WaveLayer::new(Vec2::new(-0.4, 1.0), 1.1, 0.03).with_strength(0.14),
         )
-        .with_distortion(0.28)
+        .with_distortion(0.22)
         .with_colors_hex(0x7ea07e, 0x0e1812)
-        .with_clarity(0.25)
+        .with_clarity(0.32)
         .with_shore_softness(0.03)
-        .with_reflectivity(0.26)
-        .with_roughness(0.035)
+        .with_reflectivity(0.36)
+        .with_roughness(0.024)
         .with_planar_reflection(true)
-        .with_resolution_scale(0.75)
+        .with_resolution_scale(0.5)
         .with_max_draw_distance(32.0)
         .with_cache_motion_threshold(0.015, 0.008)
         .with_redraw_interval(2)
-        .with_caustics(0.14)
+        .with_caustics(0.18)
         .with_shoreline_foam(0.04)
         .with_ripples_sim(true)
         .with_ripple_damping(0.986)
@@ -50,6 +50,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
             .with_position(Vec3::new(0.0, WATER_Y, 0.0))
             .with_surface(surface()),
     );
+    // No `set_caustics`: at this revision the engine's caustics flicker, patches of light on the
+    // floor of the pool that are there in one frame and gone in the next. The surface has its own.
 
     let y = WATER_Y + 0.006;
     let sheet = |b: &mut Builder, x0: f32, z0: f32, x1: f32, z1: f32, scale: f32| {

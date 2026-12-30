@@ -28,9 +28,11 @@ use crate::links::LINKS;
 use crate::links::seam::{self, Gates, Lining};
 use crate::vr::VrConfig;
 use crate::vr::bake::VrBakedTextures;
-use crate::world::{LinkAlone, LoadOptions, LoadedLink, LoadedZone, Part, World, join_link};
+use crate::world::{
+    LinkAlone, LoadOptions, LoadedLink, LoadedZone, Part, World, is_filmed, join_link, open_portals,
+};
 use crate::zone::BuildResult;
-use crate::zones::ZONES;
+use crate::zones::{LAST_DOOR, OBSERVATORY, ZONES};
 
 use boot::windows_for_mode;
 pub use boot::{StreamingBoot, desired_window};
@@ -151,6 +153,7 @@ impl ZoneStreamer {
     /// installs ready ones (at most one tube join per frame unless the player needs it now).
     pub fn step(&mut self, game: &mut Game) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
+        game.recall();
         self.drain_worker()?;
 
         let (desired, preheat) = windows_for_mode(game.mode(), game.route());
@@ -190,6 +193,7 @@ impl ZoneStreamer {
         game: &mut Game,
     ) -> BuildResult<&[StreamEvent]> {
         self.events.clear();
+        game.recall();
         self.drain_worker()?;
         let route = game.route().moved_to(zone);
         let desired = desired_window(Stage::Zone(zone), route);
@@ -313,6 +317,9 @@ impl ZoneStreamer {
                 }
                 game.world.zones[z] = Some(*loaded);
                 self.installed.insert(z, build);
+                if [LAST_DOOR, OBSERVATORY].contains(&z) {
+                    open_portals(&mut game.world.zones);
+                }
                 game.refresh_streamed_zone(z);
                 self.warm_state.insert(part, WarmStatus::Pending);
                 self.events.push(StreamEvent::ZoneInstalled(z));
@@ -368,13 +375,19 @@ impl ZoneStreamer {
 
     /// Lets go of the pixels, in main memory, of all textures of `part` that `keep` keeps a copy of on
     /// the GPU, releasing the handle it is given: they take three times the room of that copy. Call
-    /// it once the part is on the GPU. The textures that later parts are built with stay.
+    /// it once the part is on the GPU. The textures that later parts are built with stay, and those of a
+    /// scene that is seen through an opening of a room, which something else draws.
     pub fn release_pixels(
         &mut self,
         game: &mut Game,
         part: Part,
         mut keep: impl FnMut(&mut Texture2D) -> bool,
     ) {
+        // The last door is there only on the last lap.
+        let opens = part_is_link(part) || game.route().is_late();
+        if opens && is_filmed(part, &game.world.links) {
+            return;
+        }
         let world = &mut game.world;
         let mut scenes: Vec<&mut Scene> = Vec::new();
         match part {

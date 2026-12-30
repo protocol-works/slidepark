@@ -121,6 +121,7 @@ impl Assets {
         Self::with_files(self.files.clone())
             .with_max_texels(self.max_texels)
             .with_data_max_texels(self.data_max_texels)
+            .with_plain_halved(self.plain_halved)
             .with_anisotropy(self.anisotropy)
     }
 }

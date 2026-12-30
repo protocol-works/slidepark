@@ -5,8 +5,32 @@ use super::shell::DOOR;
 use super::stage::TUBE_RADIUS;
 use super::{DOOR_Z, HW, Set, plain};
 use crate::assets::TexKind;
+use crate::interact::things;
 use crate::zone::{BuildCtx, BuildResult, Collider};
 use relic::prelude::*;
+
+/// The leaf of the door that is off its hinges: how wide, high and thick it is.
+const FALLEN: Vec3 = Vec3::new(0.92, 2.08, 0.05);
+
+/// Where it leans today and how it is turned: on the floor of the stalls, with its back against the
+/// edge of the stage.
+fn fallen() -> (Vec3, Quat) {
+    (
+        Vec3::new(-5.95, 1.025, super::Z_APRON + 0.11),
+        Quat::from_rotation_y(0.1) * Quat::from_rotation_x(-0.26),
+    )
+}
+
+/// As solid as it looks, and a little thicker behind, where it leans. It is not among the zone's
+/// colliders: in the years the goggles show there is nothing there.
+pub fn fallen_leaf() -> Collider {
+    let (at, turn) = fallen();
+    Collider::Box {
+        center: at + turn * Vec3::NEG_Z * 0.035,
+        half_extents: Vec3::new(FALLEN.x, FALLEN.y, 0.12) * 0.5,
+        rotation: turn,
+    }
+}
 
 /// The side exit: a doorway through the left wall with the coral slide pushed into it.
 pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
@@ -141,7 +165,7 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     );
     tile.add(&mut set.scene, set.mats.tile, "exit-lobby");
 
-    // Architrave, one leaf swung back against the wall, the other leaning where it fell.
+    // Architrave, and one leaf swung back against the wall.
     let mut wood = Kit::new();
     wood.span(c(-HW, 0.0, z0 - 0.14), c(-HW + 0.06, DOOR.1 + 0.14, z0));
     wood.span(c(-HW, 0.0, z1), c(-HW + 0.06, DOOR.1 + 0.14, z1 + 0.14));
@@ -160,22 +184,30 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             open_rot,
         );
     }
-    // Fallen leaf leaning against the wall on the `z0` side.
-    let fallen_rot = Quat::from_rotation_z(-0.26) * Quat::from_rotation_y(-0.08);
-    let fallen_center = c(-HW + 0.32, 0.98, z0 - 0.72);
-    wood.cuboid_rot(fallen_center, leaf, fallen_rot);
-    for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
-        wood.cuboid_rot(
-            fallen_center + fallen_rot * Vec3::new(0.03, py - 0.98, 0.0),
-            Vec3::new(0.024, ph, 0.62),
-            fallen_rot,
-        );
-    }
     wood.add(
         &mut set.scene,
         set.mats.wood.with_color_hex(0xd0c0b0),
         "exit-door",
     );
+    // The other leaf is off its hinges, but only today: it is a mesh of its own.
+    let (at, turn) = fallen();
+    let mut leaf = Kit::new();
+    leaf.cuboid_rot(at, FALLEN, turn);
+    for (py, ph) in [(0.5, 0.62), (1.5, 0.9)] {
+        leaf.cuboid_rot(
+            at + turn * Vec3::new(0.0, py - 1.04, 0.03),
+            Vec3::new(0.62, ph, 0.024),
+            turn,
+        );
+    }
+    // Without a shadow, or a dark patch would stay on the front of the stage in the years without it.
+    for node in leaf.add(
+        &mut set.scene,
+        set.mats.wood.with_color_hex(0xd0c0b0),
+        "fallen-leaf",
+    ) {
+        things::unshadowed(&mut set.scene, node);
+    }
     // Brass hardware on the swung-open exit door: three butt hinges along the jamb edge,
     // an Art Deco push plate with lever handle, and a bottom kickplate.
     let mut hardware = Kit::new();
@@ -212,10 +244,6 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         }
     }
     set.probe_lit.extend(nodes);
-    set.colliders.push(Collider::aabb(
-        c(-HW, 0.0, z0 - 1.25),
-        c(-HW + 0.6, 1.9, z0 - 0.2),
-    ));
 
     // The coral slide: its lip just inside the doorway, then away through the lobby wall and
     // down the hill. Nothing lights it but the room, so it goes dark a few metres in.
@@ -336,6 +364,35 @@ pub(super) fn build(set: &mut Set, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
     );
     let nodes = housing.add(&mut set.scene, plain(0x14120f, 0.6), "exit-sign-box");
     set.probe_lit.extend(nodes);
+    // Its stepped brass frame, and the brackets it hangs on.
+    let mut brass = Kit::new();
+    let bx = -HW + 0.132;
+    brass.span(
+        c(bx - 0.016, 2.345, DOOR_Z - 0.355),
+        c(bx + 0.012, 2.385, DOOR_Z + 0.355),
+    );
+    brass.span(
+        c(bx - 0.016, 2.715, DOOR_Z - 0.355),
+        c(bx + 0.012, 2.755, DOOR_Z + 0.355),
+    );
+    brass.span(
+        c(bx - 0.016, 2.385, DOOR_Z - 0.355),
+        c(bx + 0.012, 2.715, DOOR_Z - 0.315),
+    );
+    brass.span(
+        c(bx - 0.016, 2.385, DOOR_Z + 0.315),
+        c(bx + 0.012, 2.715, DOOR_Z + 0.355),
+    );
+    for sz in [-0.24_f32, 0.24] {
+        brass.span(
+            c(-HW, 2.74, DOOR_Z + sz - 0.025),
+            c(-HW + 0.12, 2.79, DOOR_Z + sz + 0.025),
+        );
+    }
+    for node in brass.add(&mut set.scene, set.mats.brass, "exit-sign-brass") {
+        things::unshadowed(&mut set.scene, node);
+        set.probe_lit.push(node);
+    }
     let mut face = Kit::new();
     let x = -HW + 0.134;
     face.quad_uv(

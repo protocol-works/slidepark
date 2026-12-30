@@ -14,10 +14,12 @@ pub mod carry;
 pub mod current;
 mod draw;
 pub mod effects;
+pub mod fall;
 pub mod film;
 mod filming;
 mod float;
 pub mod heard;
+mod hint;
 pub mod kit;
 mod markers;
 pub mod runtime;
@@ -32,6 +34,7 @@ use relic::prelude::*;
 
 use crate::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT};
 use crate::input::Input;
+use crate::interact::film::Story;
 use crate::puzzle::{Pondering, Session};
 use crate::world::World;
 use crate::zone::Zone;
@@ -60,7 +63,8 @@ pub fn install(zone: &mut Zone) {
     let Some(build) = zone.puzzle.take() else {
         return;
     };
-    let gameplay = build(&mut zone.scene);
+    let mut gameplay = build(&mut zone.scene);
+    gameplay.bounds = gameplay.bounds.or(zone.gameplay.bounds);
     zone.colliders.extend(gameplay.colliders.iter().cloned());
     for effect in &gameplay.effects {
         // As the player first finds it, without the goggles.
@@ -110,6 +114,8 @@ pub struct Play {
     signals_synced: bool,
     /// How long the player has been looking for the next step.
     pondering: Pondering,
+    /// What the hint key has said.
+    hints: hint::Hints,
     vr_mode: bool,
     vr_highlights: Vec<NodeId>,
     vr_holding: Option<(usize, f32)>,
@@ -144,6 +150,7 @@ impl Play {
             signals: Signals::default(),
             signals_synced: false,
             pondering: Pondering::default(),
+            hints: hint::Hints::new(),
             vr_mode: false,
             vr_highlights: Vec::new(),
             vr_holding: None,
@@ -161,17 +168,23 @@ impl Play {
         play
     }
 
-    /// Starts over: see [`Self::new`]. The scene catches up at the next frame.
-    pub fn reset(&mut self, world: &mut World) {
+    /// Takes everything out of `world` that this game has put into it: the gates and the walls that come and go.
+    pub fn retire(&mut self, world: &mut World) {
         for (runtime, loaded) in self.zones.iter_mut().zip(&mut world.zones) {
             if let (Some(runtime), Some(loaded)) = (runtime, loaded) {
                 runtime.retire(&mut loaded.physics);
             }
         }
+    }
+
+    /// Starts over: see [`Self::new`]. The scene catches up at the next frame.
+    pub fn reset(&mut self, world: &mut World) {
+        self.retire(world);
         self.session.reset();
         self.signals = Signals::default();
         self.signals_synced = false;
         self.pondering = Pondering::default();
+        self.hints = hint::Hints::new();
         self.hands = Hands::Empty;
         self.target = Target::None;
         self.vr_highlights.clear();
@@ -192,6 +205,7 @@ impl Play {
                     .map(|l| ZoneRuntime::new(&l.zone.gameplay, &mut l.physics))
             })
             .collect();
+        self.hud.hint = None;
         self.hud.toasts.clear();
         for (index, slot) in self.hud.puzzles.iter_mut().enumerate() {
             *slot = PuzzleProgress {
@@ -228,13 +242,21 @@ impl Play {
         runtime.restore_film(
             gameplay,
             self.session.puzzle(zone).mask(),
-            self.signals.story.reels,
+            self.signals.story,
         );
     }
 
+    /// Whether the puzzle of `zone` is solved, or cannot be told to be because the room is not there.
+    pub fn solved(&self, zone: usize, world: &World) -> bool {
+        (world.zone(zone)).is_none_or(|loaded| {
+            let puzzle = &loaded.zone.gameplay.puzzle;
+            self.session.puzzle(zone).solved(puzzle)
+        })
+    }
+
     /// Does the steps `done` of the puzzle of `zone`, a room of the film, as if the player had been
-    /// there before and is back with `reels` reels.
-    pub fn finish_steps(&mut self, zone: usize, done: u8, reels: u8, world: &mut World) {
+    /// there before and is back as far on as `story`.
+    pub fn finish_steps(&mut self, zone: usize, done: u8, story: Story, world: &mut World) {
         let (Some(loaded), Some(Some(runtime))) = (
             world.zones.get_mut(zone).and_then(Option::as_mut),
             self.zones.get_mut(zone),
@@ -246,7 +268,7 @@ impl Play {
             self.session.complete(zone, &gameplay.puzzle, step);
             runtime.fire(gameplay, Trigger::Step(step));
         }
-        runtime.restore_film(gameplay, self.session.puzzle(zone).mask(), reels);
+        runtime.restore_film(gameplay, self.session.puzzle(zone).mask(), story);
     }
 
     /// What the HUD shows.
@@ -299,6 +321,11 @@ impl Play {
         (puzzle.count(), open)
     }
 
+    /// Bit mask of the steps done of the puzzle of `zone`.
+    pub fn steps(&self, zone: usize) -> u8 {
+        self.session.puzzle(zone).mask()
+    }
+
     /// What the way out of a room says while the story keeps it shut.
     fn bar(&self, gameplay: &Gameplay) -> Option<&'static str> {
         let found = gameplay.goggles.as_ref().map(|found| found.locked);
@@ -326,7 +353,7 @@ impl Play {
             };
             let gameplay = &loaded.zone.gameplay;
             let puzzle = self.session.puzzle(zone);
-            runtime.show_film(gameplay, signals.film);
+            runtime.show_year(gameplay, signals.year());
             // Only the room that the last look is had in is shut for it.
             let signals = Signals {
                 last_look: signals.last_look && gameplay.last_look.is_some(),
@@ -392,10 +419,7 @@ impl Play {
     /// shows no prompt. `place` names where the player is.
     pub fn away(&mut self, dt: f32, phase: Phase, place: &'static str) {
         self.hud.age_toasts(dt);
-        self.hands = match self.hands {
-            Hands::Using { .. } | Hands::Spent => Hands::Empty,
-            other => other.lowered(),
-        };
+        self.hands = self.hands.off();
         self.target = Target::None;
         self.hud.phase = phase;
         if !place.is_empty() {
@@ -404,6 +428,8 @@ impl Play {
         self.hud.prompt = None;
         self.hud.reticle = false;
         self.hud.carrying = None;
+        self.hints.hush();
+        self.hud.hint = None;
         if phase == Phase::Riding {
             self.hud.objective = "";
         }

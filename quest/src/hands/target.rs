@@ -5,6 +5,7 @@ use relic::prelude::*;
 use relic_xr::{XrHand, XrPose};
 use slidepark::game::Game;
 use slidepark::interact::spec::{Gameplay, Pose3};
+use slidepark::zones::DEPOT;
 
 use super::attach::{activate_fixture_direct, activate_toy_direct};
 use super::flick::{enter_distance_lock, palm_world_pos};
@@ -393,7 +394,7 @@ pub(super) fn find_hover(
         }
     }
     for (idx, fixture) in gameplay.fixtures.iter().enumerate() {
-        if play.vr_is_step_done(zone, fixture.step) {
+        if play.vr_is_step_done(zone, fixture.step) || !play.vr_has_fixture(zone, idx) {
             continue;
         }
         let contact = play
@@ -415,6 +416,9 @@ pub(super) fn find_hover(
         }
     }
     for (idx, toy) in gameplay.toys.iter().enumerate() {
+        if !play.vr_has_toy(zone, idx) {
+            continue;
+        }
         let contact = play
             .vr_toy_mechanism(zone, &game.world, idx)
             .map_or(toy.focus, |m| m.nearest_contact_point(palm));
@@ -479,15 +483,18 @@ pub(super) fn find_hover(
         }
     }
     // The rooms of the third lap are played sitting down too: what is worked there is also to be
-    // had from where the reticle would reach it.
-    if gameplay.film.is_some() {
+    // had from where the reticle would reach it. The depot is such a room on the last lap only.
+    if gameplay.film.is_some() && (zone != DEPOT || game.route().is_late()) {
         for (idx, fixture) in gameplay.fixtures.iter().enumerate() {
-            if !play.vr_is_step_done(zone, fixture.step) {
+            if !play.vr_is_step_done(zone, fixture.step) && play.vr_has_fixture(zone, idx) {
                 let cone = fixture.radius.clamp(0.10, 0.30) + DISTANCE_CONE_PADDING;
                 consider_ray(VrTarget::Fixture(idx), fixture.focus, cone, fixture.radius);
             }
         }
         for (idx, toy) in gameplay.toys.iter().enumerate() {
+            if !play.vr_has_toy(zone, idx) {
+                continue;
+            }
             let cone = toy.radius.clamp(0.08, 0.30) + DISTANCE_CONE_PADDING;
             consider_ray(VrTarget::Toy(idx), toy.focus, cone, toy.radius);
         }

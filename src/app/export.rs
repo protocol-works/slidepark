@@ -128,7 +128,9 @@ pub fn loading_shots(site: &Path, out: &Path, start: Start, size: (u32, u32)) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::Assets;
     use crate::audio::cue::Sound;
+    use crate::zone::BuildCtx;
     use crate::zones::ZONES;
 
     /// The web build ships what `web/files.txt` lists and nothing else, so a room, a sound or a
@@ -154,11 +156,19 @@ mod tests {
             }
         }
         let listed = |group: &str, path: &str| rows.contains(&(group, path));
+        let mut assets = Assets::new().with_max_texels(Some(64));
         for zone in &ZONES {
-            for ext in ["bin", "png"] {
-                if !listed(zone.name, &format!("bake/{}.{ext}", zone.name)) {
-                    wrong.push(format!("no {ext} of the light of '{}'", zone.name));
-                }
+            let missing = |ext| !listed(zone.name, &format!("bake/{}.{ext}", zone.name));
+            if !missing("bin") && !missing("png") {
+                continue;
+            }
+            // Some rooms are lit by their lamps alone, and have no light to ship.
+            let mut ctx = BuildCtx {
+                assets: &mut assets,
+                dir: zone.name,
+            };
+            if (zone.build)(&mut ctx).expect("a room").bake.enabled {
+                wrong.push(format!("no light of '{}'", zone.name));
             }
         }
         for sound in Sound::ALL {

@@ -18,16 +18,21 @@ pub mod out;
 pub mod passing;
 pub mod reels;
 pub mod sound;
+pub mod speech;
 pub mod voices;
 pub mod winding;
 pub mod zones;
 
 #[cfg(test)]
 mod route_test;
+#[cfg(test)]
+mod tape;
 
 use crate::clock::Stopwatch;
 use crate::files::Files;
 use crate::game::Game;
+use crate::hud_state::{HudState, Phase};
+use crate::narrator;
 
 /// Where the sound files are, under the asset root.
 pub const ASSET_DIR: &str = "audio";
@@ -38,6 +43,9 @@ pub use out::{Bank, BankLoader};
 pub struct Audio {
     director: director::Director,
     output: out::Output,
+    /// Whether the player wants to hear the narrator, and the line that was heard last.
+    voice: bool,
+    line: Option<&'static str>,
 }
 
 impl Audio {
@@ -48,6 +56,8 @@ impl Audio {
         Ok(Self {
             director: director::Director::default(),
             output,
+            voice: true,
+            line: None,
         })
     }
 
@@ -56,13 +66,19 @@ impl Audio {
     /// file is missing.
     pub fn load_and_open(files: &Files, muted: bool) -> Result<Self, String> {
         let start = Stopwatch::start();
-        let audio = Self::open(Bank::load(files)?, muted)?;
+        let bank = Bank::load(files)?;
+        let (lines, bytes) = bank.voice();
+        let audio = Self::open(bank, muted)?;
         println!(
             "sound: {} sounds decoded and the device open in {:.2} s{}",
             cue::Sound::ALL.len(),
             start.seconds(),
             if muted { " (muted; M toggles)" } else { "" }
         );
+        if lines > 0 {
+            let megabytes = bytes as f64 / 1e6;
+            println!("voice: {lines} lines recorded, {megabytes:.1} MB in memory");
+        }
         Ok(audio)
     }
 
@@ -71,6 +87,34 @@ impl Audio {
         let snapshot = observe::snapshot(game);
         let mix = self.director.step(&snapshot);
         self.output.apply(mix);
+        self.speak(game.hud());
+        self.output.listen();
+    }
+
+    /// Says what the narrator says, where there is a recording of it.
+    fn speak(&mut self, hud: &HudState) {
+        let line = hud.subtitle.map(|line| line.id);
+        let silent = hud.quiet || hud.bare || matches!(hud.phase, Phase::Title | Phase::Starting);
+        if line != self.line {
+            self.line = line;
+            // One that takes longer to say than to read is said to its end.
+            if let Some(id) = line.filter(|_| self.voice)
+                && let Some(index) = narrator::lines().position(|line| line.id == id)
+            {
+                self.output.say(index);
+            }
+        }
+        if silent {
+            self.output.hush();
+        }
+    }
+
+    /// Whether the narrator is heard. What is being said breaks off when not.
+    pub fn set_voice(&mut self, on: bool) {
+        if !on {
+            self.output.hush();
+        }
+        self.voice = on;
     }
 
     /// Mutes or unmutes.

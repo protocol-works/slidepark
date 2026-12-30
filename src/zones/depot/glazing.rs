@@ -26,8 +26,9 @@ const PANES: [&[u32]; 9] = [
 /// How common each kind is.
 const PANE_WEIGHTS: [f32; 9] = [0.4, 0.14, 0.08, 0.12, 0.07, 0.06, 0.04, 0.05, 0.04];
 
-/// Builds the iron frames and the panes of every side window and of the round window.
-pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
+/// Builds the iron frames and the panes of every side window and of the round window. Returns the panes, with
+/// what is nailed over some of them, and the frames.
+pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) -> [Vec<NodeId>; 2] {
     let mut frame = Part::new();
     let mut glass = Part::new();
     let mut grime = Part::new();
@@ -255,17 +256,20 @@ pub(super) fn windows(stage: &mut Stage, mats: &Mats, openings: &Openings) {
         }
     }
 
-    stage.emit(frame, mats.iron, Emit::PROP);
-    stage.emit(glass, mats.pane, Emit::GHOST);
-    stage.emit(grime, mats.pane_dim, Emit::GHOST);
-    stage.emit(shade, mats.black, Emit::PROP);
-    stage.emit(boards, mats.wood_dark, Emit::GHOST);
-    stage.emit(tin, mats.tin, Emit::GHOST);
+    let frames = stage.emit(frame, mats.iron, Emit::PROP);
+    let mut panes = stage.emit(glass, mats.pane, Emit::GHOST);
+    panes.extend(stage.emit(grime, mats.pane_dim, Emit::GHOST));
+    panes.extend(stage.emit(shade, mats.black, Emit::PROP));
+    panes.extend(stage.emit(boards, mats.wood_dark, Emit::GHOST));
+    panes.extend(stage.emit(tin, mats.tin, Emit::GHOST));
+    [panes, frames]
 }
 
 /// Builds the four door leaves, each a row of planks with an arched top, ledged and braced on
-/// the inside. `swing` is the angle each leaf stands open, inward from closed.
-pub(super) fn doors(stage: &mut Stage, mats: &Mats) {
+/// the inside. `swing` is the angle each leaf stands open, inward from closed. Returns their meshes, and what
+/// stops whoever walks into them.
+pub(super) fn doors(stage: &mut Stage, mats: &Mats) -> (Vec<NodeId>, Vec<Collider>) {
+    let mut solids = Vec::new();
     let mut timber = Part::new();
     let mut iron = Part::new();
     // (track, hinge side, swing in radians)
@@ -284,14 +288,82 @@ pub(super) fn doors(stage: &mut Stage, mats: &Mats) {
         let m = Mat4::from_rotation_translation(rot, hinge);
         const PLANKS: u32 = 10;
         let w = DOOR_HALF / PLANKS as f32;
+        let arch_y = |u: f32| {
+            let d = (DOOR_HALF - u).max(0.0);
+            DOOR_SPRING + (DOOR_HALF * DOOR_HALF - d * d).max(0.0).sqrt() - 0.04
+        };
+        let half_t = 0.03;
         for k in 0..PLANKS {
-            let u = (k as f32 + 0.5) * w;
-            // Height of the arch at this distance from the hinge.
-            let d = DOOR_HALF - u;
-            let top = DOOR_SPRING + (DOOR_HALF * DOOR_HALF - d * d).max(0.0).sqrt() - 0.06;
-            timber.bxm(
-                m * Mat4::from_translation(Vec3::new(u, top * 0.5 + 0.03, 0.0)),
-                Vec3::new(w - 0.012, top - 0.06, 0.06),
+            let u0 = k as f32 * w + 0.006;
+            let u1 = (k as f32 + 1.0) * w - 0.006;
+            let y_bot = 0.03;
+            let y0 = arch_y(u0);
+            let y1 = arch_y(u1);
+            let p = |u: f32, y: f32, z: f32| m.transform_point3(Vec3::new(u, y, z));
+            let uv = |u: f32, y: f32| Vec2::new(u + k as f32 * 0.37, y);
+            // Front and back faces with smooth curved-arch tops.
+            timber.quad_facing(
+                [
+                    p(u0, y_bot, half_t),
+                    p(u1, y_bot, half_t),
+                    p(u1, y1, half_t),
+                    p(u0, y0, half_t),
+                ],
+                [uv(u0, y_bot), uv(u1, y_bot), uv(u1, y1), uv(u0, y0)],
+                m.transform_vector3(Vec3::Z),
+            );
+            timber.quad_facing(
+                [
+                    p(u1, y_bot, -half_t),
+                    p(u0, y_bot, -half_t),
+                    p(u0, y0, -half_t),
+                    p(u1, y1, -half_t),
+                ],
+                [uv(u1, y_bot), uv(u0, y_bot), uv(u0, y0), uv(u1, y1)],
+                m.transform_vector3(Vec3::NEG_Z),
+            );
+            // Plank edges (left, right, top, bottom) so gaps between planks read solidly.
+            timber.quad_facing(
+                [
+                    p(u0, y_bot, -half_t),
+                    p(u0, y_bot, half_t),
+                    p(u0, y0, half_t),
+                    p(u0, y0, -half_t),
+                ],
+                [uv(0.0, y_bot), uv(0.06, y_bot), uv(0.06, y0), uv(0.0, y0)],
+                m.transform_vector3(Vec3::NEG_X),
+            );
+            timber.quad_facing(
+                [
+                    p(u1, y_bot, half_t),
+                    p(u1, y_bot, -half_t),
+                    p(u1, y1, -half_t),
+                    p(u1, y1, half_t),
+                ],
+                [uv(0.0, y_bot), uv(0.06, y_bot), uv(0.06, y1), uv(0.0, y1)],
+                m.transform_vector3(Vec3::X),
+            );
+            timber.quad_facing(
+                [
+                    p(u0, y0, half_t),
+                    p(u1, y1, half_t),
+                    p(u1, y1, -half_t),
+                    p(u0, y0, -half_t),
+                ],
+                [uv(u0, 0.0), uv(u1, 0.0), uv(u1, 0.06), uv(u0, 0.06)],
+                m.transform_vector3(Vec3::Y),
+            );
+        }
+        // Curved timber arch rail capping the top of the leaf smoothly.
+        const ARCH_SEGS: u32 = 12;
+        for s in 0..ARCH_SEGS {
+            let u0 = DOOR_HALF * s as f32 / ARCH_SEGS as f32;
+            let u1 = DOOR_HALF * (s + 1) as f32 / ARCH_SEGS as f32;
+            timber.beam(
+                m.transform_point3(Vec3::new(u0, arch_y(u0) - 0.03, 0.0)),
+                m.transform_point3(Vec3::new(u1, arch_y(u1) - 0.03, 0.0)),
+                0.085,
+                0.09,
             );
         }
         // Ledges and braces on the inside face.
@@ -332,12 +404,13 @@ pub(super) fn doors(stage: &mut Stage, mats: &Mats) {
             6,
         );
         let centre = m.transform_point3(Vec3::new(DOOR_HALF * 0.5, 2.9, 0.0));
-        stage.colliders.push(Collider::Box {
+        solids.push(Collider::Box {
             center: centre,
             half_extents: Vec3::new(DOOR_HALF * 0.5, 2.9, 0.07),
             rotation: rot,
         });
     }
-    stage.emit(timber, mats.door, Emit::PROP);
-    stage.emit(iron, mats.iron, Emit::GHOST);
+    let mut leaves = stage.emit(timber, mats.door, Emit::PROP);
+    leaves.extend(stage.emit(iron, mats.iron, Emit::GHOST));
+    (leaves, solids)
 }

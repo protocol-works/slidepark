@@ -172,3 +172,42 @@ they have no seam.
 | `loop_waltz.flac` | The waltz on a synthetic piano, from a worn gramophone record | loop, 29.76 | -24.0 LUFS | -11.6 dBFS |
 | `piano_waltz.flac` | Its first two bars by the piano itself, and a last chord | 5.62 | -21.0 LUFS | -8.4 dBFS |
 | `piano_note.flac` | One low key of the same piano | 3.4 | -21.0 LUFS | -10.0 dBFS |
+
+The song the queue for the late tram waits with is computed by `tools/summer.py` (NumPy, fixed seeds,
+22.05 kHz, packed with `flac`), which needs none of the other files:
+
+```bash
+python3 assets/audio/tools/summer.py assets/audio
+```
+
+It was written for this game, four chords and a tune that stand as tables in that script; it is no known
+song, and there is no sample in it.
+
+| File | What it is | Final (s) | RMS | Peak |
+| --- | --- | --- | --- | --- |
+| `summer_song.flac` | Sixteen beats of it out of a boombox; what rings on at the end does so over the beginning | loop, 8.42 | -17.1 dBFS | -4.2 dBFS |
+| `summer_thin.flac` | The same as others hear it out of headphones | loop, 8.42 | -28.1 dBFS | -10.5 dBFS |
+
+What the last lap is played on is made by `tools/late.py` (NumPy, fixed seeds, 22.05 kHz, packed with `flac`), which
+reads some of the sounds above:
+
+```bash
+python3 assets/audio/tools/late.py assets/audio
+```
+
+These three are computed, and nobody's recording is in them:
+
+| File | What it is | Final (s) | Loudness | Peak |
+| --- | --- | --- | --- | --- |
+| `loop_glass.flac` | The four chords of that song, four times as slow and a tone higher, on glasses that are stroked | loop, 33.68 | -26.0 LUFS | -13.8 dBFS |
+| `tone_glass.flac` | One A, almost pure, that is played at any height | loop, 1 | -26.0 LUFS | -22.4 dBFS |
+| `amb_high.flac` | The air over the clouds: pink noise in a narrow band, with two slow swells | loop, 28 | -32.0 LUFS | -18.4 dBFS |
+
+These three are mixed from sounds of the first table, which Stable Audio 3 Small-SFX has generated, so the Stability AI
+Community License covers them as it does those:
+
+| File | What it is | Made from | Final (s) | Loudness | Peak |
+| --- | --- | --- | --- | --- | --- |
+| `amb_bath.flac` | Drops and their echo in a tiled hall, and water behind the tiles | `amb_cistern.flac`, `loop_water.flac` | loop, 28 | -30.0 LUFS | -16.9 dBFS |
+| `amb_shallows.flac` | Laps of a hand's breadth of water on a sand bank | `slosh.flac`, `drip_1..2.flac`, `loop_water.flac` | loop, 24 | -32.0 LUFS | -20.8 dBFS |
+| `loop_robes.flac` | Ten pairs of slippers on tiles, and computed cloth round them | `step_bare_1..4.flac` | loop, 6 | -26.0 LUFS | -14.0 dBFS |

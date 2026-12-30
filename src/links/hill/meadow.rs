@@ -263,6 +263,60 @@ pub(super) fn add_meadow(
     Ok(())
 }
 
+/// What a [`Sprig`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum Sprout {
+    Grass,
+    Seeding,
+    Flowers,
+    Umbels,
+}
+
+/// A tuft of the meadow for another ride's hill: where, turned how, and how many metres high.
+#[derive(Clone, Copy, Debug)]
+pub(in super::super) struct Sprig {
+    pub at: Vec3,
+    pub yaw: f32,
+    pub size: f32,
+    pub what: Sprout,
+}
+
+/// Plants `sprigs`, whole ones of the same tufts as here.
+pub(in super::super) fn sow(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    hour: &Hour,
+    sprigs: &[Sprig],
+) -> BuildResult<()> {
+    let atlas = veg::atlas(scene, ctx, "veg_meadow_atlas", (4, 2), 0.14, 0.4)?;
+    let flat = Vec3::new(hour.sun_dir.x, 0.0, hour.sun_dir.z).normalize_or(Vec3::Z);
+    let lie = (Vec3::Y + flat * 0.35).normalize();
+    for (what, tuft) in [
+        (Sprout::Grass, Tuft::Short),
+        (Sprout::Seeding, Tuft::Seeding),
+        (Sprout::Flowers, Tuft::Flowers),
+        (Sprout::Umbels, Tuft::Umbels),
+    ] {
+        let plants: Vec<Plant> = (sprigs.iter().enumerate())
+            .filter(|(_, sprig)| sprig.what == what)
+            .map(|(k, sprig)| {
+                let light = 0.72 + 0.26 * hash1(k as u32, 957);
+                Plant {
+                    at: sprig.at,
+                    up: Vec3::Y,
+                    yaw: sprig.yaw,
+                    width: sprig.size,
+                    height: sprig.size,
+                    tint: [light, light * 1.02, light * 0.98],
+                }
+            })
+            .collect();
+        let mesh = tuft_mesh(tuft, &atlas, lie, 5);
+        instanced_tufts(scene, mesh, atlas.material, &plants, "meadow", false);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

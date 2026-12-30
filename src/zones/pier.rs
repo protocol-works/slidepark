@@ -440,6 +440,7 @@ fn furnish(
         painted: vec![0],
         lens: None,
         machine: Some(run_by(pier)),
+        ..FilmSet::default()
     };
     Gameplay {
         display_name: "The Pier",

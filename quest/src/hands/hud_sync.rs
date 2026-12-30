@@ -7,6 +7,7 @@ use std::f32::consts::FRAC_PI_2;
 use relic::prelude::*;
 use relic_xr::XrHand;
 use slidepark::game::Game;
+use slidepark::goggles::Viewer;
 use slidepark::hud_state::{Prompt, Turning};
 
 use super::{Cue, HandState, LeverOwner, VrHands, VrTarget, WheelOwner};
@@ -14,7 +15,7 @@ use super::{Cue, HandState, LeverOwner, VrHands, VrTarget, WheelOwner};
 impl VrHands {
     /// Puts what the hands do into the HUD. Returns what the cap of the prompt says.
     pub(super) fn sync_vr_hud(&self, zone: usize, head_eye: Vec3, game: &mut Game) -> Cue {
-        let then = game.goggles_on();
+        let then = game.hud().viewer == Viewer::Then;
         let can_ride = game.play().vr_can_ride(zone, &game.world);
         let carried = [XrHand::Right, XrHand::Left]
             .into_iter()

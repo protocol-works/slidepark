@@ -8,6 +8,7 @@ use super::fall::{End, Path};
 use super::plan::{BACK, Cell, FRONT, WIDE};
 
 use crate::assets::Assets;
+use crate::interact::film::Story;
 use crate::interact::install;
 use crate::zone::{BuildCtx, Zone};
 
@@ -249,7 +250,7 @@ fn nothing_of_the_room_stands_in_the_tubes_of_the_rides() {
     let machine = machine.expect("somebody runs the house");
     for done in [0_u8, 0b11, 0b11_1111] {
         machine.borrow_mut().reset();
-        machine.borrow_mut().restore(done, 0);
+        machine.borrow_mut().restore(done, Story::default());
         if let Some(animate) = &mut zone.animate {
             animate(&mut zone.scene, 1.0 / 60.0);
         }

@@ -7,6 +7,10 @@ use crate::interact::runtime::{Place, Walker, ZoneRuntime};
 use crate::interact::spec::{Gameplay, Item, Nature, Water};
 use crate::player::collision_world;
 
+mod falls;
+mod floors;
+mod years;
+
 const DT: f32 = 1.0 / 60.0;
 const BALL: usize = 0;
 const BAG: usize = 1;
@@ -24,8 +28,9 @@ impl Machine for Told {
         self.seen.clear();
     }
 
-    fn restore(&mut self, done: u8, reels: u8) {
-        self.seen.push((true, done | reels << 4));
+    fn restore(&mut self, done: u8, story: Story) {
+        self.seen
+            .push((true, done | story.reels << 4 | story.lit << 6));
     }
 
     fn step(&mut self, _dt: f32, facts: &Facts<'_>, acts: &mut Acts) {
@@ -272,23 +277,6 @@ fn a_cradle_keeps_a_thing_until_it_is_taken() {
 }
 
 #[test]
-fn a_floor_that_moves_takes_along_who_stands_on_it() {
-    let (gameplay, mut walkers, told) = stage();
-    let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-    let mut acts = Acts::default();
-    acts.decks[0] = Vec3::new(0.0, 0.3, 0.1);
-    told.borrow_mut().acts = Some(acts);
-    rt.roll(DT, &gameplay, None, 0, Story::default());
-    let on = Vec3::new(10.0, 0.5, 0.0);
-    assert_eq!(
-        rt.carry_walker(&gameplay, &mut walkers, on),
-        Vec3::new(0.0, 0.3, 0.1)
-    );
-    let beside = rt.carry_walker(&gameplay, &mut walkers, Vec3::new(3.0, 0.0, 0.0));
-    assert_eq!(beside, Vec3::ZERO);
-}
-
-#[test]
 fn a_wall_goes_and_comes_and_everything_is_cleared_away() {
     let (gameplay, mut walkers, told) = stage();
     let before = walkers.bodies().count();
@@ -336,9 +324,14 @@ fn painted_water_is_wet_only_where_there_is_colour() {
 fn a_room_that_was_unloaded_is_as_it_was_left() {
     let (gameplay, mut walkers, told) = stage();
     let mut rt = ZoneRuntime::new(&gameplay, &mut walkers);
-    rt.restore_film(&gameplay, 0b1, 2);
+    let story = Story {
+        reels: 2,
+        lit: 1,
+        ..Story::default()
+    };
+    rt.restore_film(&gameplay, 0b1, story);
     assert!(rt.film.as_ref().is_some_and(|film| film.given(0)));
-    assert_eq!(told.borrow().seen, [(true, 0b10_0001)]);
+    assert_eq!(told.borrow().seen, [(true, 0b110_0001)]);
 }
 
 #[test]
@@ -489,6 +482,7 @@ fn what_is_held_up_covers_its_double_and_then_they_change_places() {
             dir,
             yaw: (-dir.x).atan2(-dir.z),
             velocity: Vec3::ZERO,
+            stance: Quat::IDENTITY,
         }
     };
     let view = looking(swap);
@@ -584,10 +578,10 @@ fn a_cradle_says_what_is_missing() {
     let (gameplay, ..) = stage();
     let set = gameplay.film.as_ref().expect("a film set");
     let mut dish = set.cradles[0].clone();
-    assert_eq!(dish.refusal(true, true), None);
-    assert_eq!(dish.refusal(false, true), None, "it takes no notice");
+    assert_eq!(dish.refusal(true, Year::Film), None);
+    assert_eq!(dish.refusal(false, Year::Film), None, "it takes no notice");
     dish.wrong = "It wants a ball";
     assert!(dish.takes(BALL) && !dish.takes(BAG));
-    assert_eq!(dish.refusal(false, true), Some("It wants a ball"));
-    assert_eq!(dish.refusal(true, false), Some("Only in 1936"));
+    assert_eq!(dish.refusal(false, Year::Film), Some("It wants a ball"));
+    assert_eq!(dish.refusal(true, Year::Today), Some("Only in 1936"));
 }

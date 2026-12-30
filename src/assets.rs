@@ -68,6 +68,8 @@ pub struct Assets {
     max_texels: Option<u32>,
     /// Optional tighter texel budget for data maps (normal, roughness, AO, height).
     data_max_texels: Option<u32>,
+    /// Whether colour with nothing fine in it is halved once more (on a phone or tablet).
+    plain_halved: bool,
     /// Anisotropic filtering ratio applied to loaded textures (`1..=16`).
     anisotropy: u8,
 }
@@ -93,6 +95,7 @@ impl Assets {
             grains: HashMap::new(),
             max_texels: None,
             data_max_texels: None,
+            plain_halved: false,
             anisotropy: ANISOTROPY,
         }
     }
@@ -108,6 +111,13 @@ impl Assets {
     /// `_height`); falls back to `max_texels` when `None`.
     pub fn with_data_max_texels(mut self, data_max_texels: Option<u32>) -> Self {
         self.data_max_texels = data_max_texels;
+        self
+    }
+
+    /// Whether colour that looks the same at half the size is halved once more
+    /// ([`shrink::halved_if_plain`]).
+    pub fn with_plain_halved(mut self, plain_halved: bool) -> Self {
+        self.plain_halved = plain_halved;
         self
     }
 
@@ -193,16 +203,24 @@ impl Assets {
             return Ok((texture, 0));
         }
         texture = texture.with_srgb(kind == TexKind::Color);
-        let budget = match kind {
+        let (texture, halvings) = match self.max_texels(kind) {
+            Some(budget) => shrink::to_budget(texture, budget),
+            None => (texture, 0),
+        };
+        Ok(match kind {
+            TexKind::Color if self.plain_halved => (shrink::halved_if_plain(texture), halvings),
+            _ => (texture, halvings),
+        })
+    }
+
+    /// Most texels a texture of `kind` keeps; `None` keeps all of them.
+    pub fn max_texels(&self, kind: TexKind) -> Option<u32> {
+        match kind {
             TexKind::Color => self.max_texels,
             TexKind::Data => self
                 .data_max_texels
                 .or_else(|| self.max_texels.map(|b| shrink::share(b, TexKind::Data))),
-        };
-        Ok(match budget {
-            Some(budget) => shrink::to_budget(texture, budget),
-            None => (texture, 0),
-        })
+        }
     }
 
     /// The path under `assets/` of `<dir>/<name><suffix>.<ext>` for the first extension that

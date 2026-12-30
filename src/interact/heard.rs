@@ -4,11 +4,13 @@
 use relic::prelude::Vec3;
 
 use super::bearer::Bearing;
-use super::film::Cue;
+use super::film::{Climb, Cue};
 use super::spec::{Gameplay, Mark, Toy};
 
 /// How many of the last sounds of a film set are kept: more than it makes between two pictures.
 const KEPT: usize = 16;
+/// How many sounds a film set can keep going at once.
+pub const LEVELS: usize = 12;
 
 /// What the machine of a film set lets be heard, counted, so that nothing is heard twice or missed
 /// however many ticks lie between two pictures.
@@ -71,9 +73,19 @@ pub struct Heard {
     pub bearings: u32,
     /// What the film set lets be heard.
     pub score: Score,
+    /// What it keeps going, as of its last tick.
+    pub kept: [Option<Cue>; LEVELS],
+    /// The tone that rises for ever, as of then.
+    pub climb: Climb,
 }
 
 impl Heard {
+    /// Writes down what a film set keeps going in this tick, in place of what it kept going in the last.
+    pub(super) fn keep(&mut self, keeps: &[Cue], climb: Climb) {
+        self.kept = std::array::from_fn(|k| keeps.get(k).copied());
+        self.climb = climb;
+    }
+
     /// `mark` was hit.
     pub(super) fn strike(&mut self, mark: &Mark) {
         self.strikes += 1;
@@ -143,11 +155,7 @@ mod tests {
 
     #[test]
     fn every_cue_is_read_once_however_long_nobody_listens() {
-        let cue = |name| Cue {
-            name,
-            at: Vec3::ZERO,
-            gain: 1.0,
-        };
+        let cue = |name| Cue::new(name, Vec3::ZERO, 1.0);
         let names = |score: &Score, since| score.since(since).map(|c| c.name).collect::<Vec<_>>();
         let mut score = Score::default();
         assert!(names(&score, 0).is_empty());
@@ -161,6 +169,17 @@ mod tests {
         }
         assert_eq!(names(&score, 2).len(), KEPT);
         assert!(names(&Score::default(), 7).is_empty(), "a new game");
+    }
+
+    #[test]
+    fn what_is_kept_going_is_what_the_last_tick_said() {
+        let mut heard = Heard::default();
+        let keep = |n: usize| vec![Cue::new("one", Vec3::ZERO, 0.5); n];
+        heard.keep(&keep(LEVELS + 3), Climb::default());
+        assert_eq!(heard.kept.iter().flatten().count(), LEVELS);
+        heard.keep(&keep(1), Climb::default());
+        assert_eq!(heard.kept.iter().flatten().count(), 1);
+        assert_eq!(heard.score.count, 0, "nothing of that is a moment");
     }
 
     #[test]

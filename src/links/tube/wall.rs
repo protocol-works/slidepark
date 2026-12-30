@@ -116,6 +116,9 @@ pub(super) struct Walls {
     details: Batch,
     rims: Batch,
     shafts: Batch,
+    /// Outdoor open-flume outer walls and glow linings batched by material to save draw calls.
+    open_outer: Vec<((Gelcoat, Wear), Batch)>,
+    open_lining: Vec<((Gelcoat, Wear, u32), Batch)>,
     /// What is bolted to the closed sections underground.
     fixings: Fixings,
 }
@@ -159,6 +162,8 @@ impl Walls {
             details: Batch::new(),
             rims: Batch::new(),
             shafts: Batch::new(),
+            open_outer: Vec::new(),
+            open_lining: Vec::new(),
             fixings: Fixings::default(),
         })
     }
@@ -274,6 +279,16 @@ impl Walls {
                 .with_uv_scale(lay[0], lay[1])
                 .with_uv_offset(lay[2], lay[3])
         };
+        let outer = if style.seen && !open && !holes {
+            StandardMaterial::new(tint(panel.color, 0.9), 0.0, 0.5)
+                .with_roughness_map(map.1)
+                .with_normal_map(self.bump)
+                .with_normal_scale(0.14)
+                .with_uv_scale(lay[0], lay[1])
+                .with_uv_offset(lay[2], lay[3])
+        } else {
+            outer
+        };
         // Only an open flume shows the rider this side of its wall, so the rest can be coarser.
         let outside = Ring {
             segments: if open {
@@ -290,7 +305,21 @@ impl Walls {
             ..ring
         };
         // Where there are windows, whoever builds what is behind them builds the outside too.
-        if !glazed {
+        let batch_open = open && !style.lamps && !holes;
+        if batch_open {
+            let mut mesh = shell(rail, panel.from, panel.to, &outside, false);
+            for v in &mut mesh.vertices {
+                v.uv = [v.uv[0] * lay[0] + lay[2], v.uv[1] * lay[1] + lay[3]];
+            }
+            let slot = match self.open_outer.iter().position(|(k, _)| *k == (coat, wear)) {
+                Some(slot) => slot,
+                None => {
+                    self.open_outer.push(((coat, wear), Batch::new()));
+                    self.open_outer.len() - 1
+                }
+            };
+            self.open_outer[slot].1.append(&mesh, Mat4::IDENTITY);
+        } else if !glazed {
             scene.add(
                 Mesh::new(
                     Geometry::custom(shell(rail, panel.from, panel.to, &outside, false)),
@@ -309,61 +338,81 @@ impl Walls {
             }
         }
 
-        let shader = if style.lamps {
-            format!("{COMMON_WGSL}{UNDERGROUND_WGSL}{LINING_WGSL}")
+        if batch_open {
+            let inner = Ring {
+                radius: radius - 0.006,
+                ..ring
+            };
+            let mut mesh = shell(rail, panel.from, panel.to, &inner, true);
+            for v in &mut mesh.vertices {
+                v.uv = [v.uv[0] * lay[0] + lay[2], v.uv[1] * lay[1] + lay[3]];
+            }
+            let key = (coat, wear, panel.color);
+            let slot = match self.open_lining.iter().position(|(k, _)| *k == key) {
+                Some(slot) => slot,
+                None => {
+                    self.open_lining.push((key, Batch::new()));
+                    self.open_lining.len() - 1
+                }
+            };
+            self.open_lining[slot].1.append(&mesh, Mat4::IDENTITY);
         } else {
-            format!("{IN_THE_OPEN_WGSL}{LINING_WGSL}")
-        };
-        let lining = ShaderMaterial::from_fragment(shader)
-            .with_uniform(0, [sun.x, sun.y, sun.z, style.glow])
-            .with_uniform(
-                1,
-                [
-                    self.sunlight[0],
-                    self.sunlight[1],
-                    self.sunlight[2],
-                    style.glow_warmth,
-                ],
-            )
-            .with_uniform(2, lay)
-            .with_uniform(3, [f32::from(open), f32::from(holes), turn, fade])
-            .with_uniform(4, [center.x, center.y, center.z, radius])
-            .with_uniform(5, [tangent.x, tangent.y, tangent.z, self.step])
-            .with_uniform(6, [right.x, right.y, right.z, mid])
-            .with_uniform(7, [up.x, up.y, up.z, f32::from(style.lamps)])
-            .with_uniform(
-                8,
-                if style.lamps {
-                    [0.1, 0.11, 0.08, f32::from(glazed)]
-                } else {
-                    [0.5, 0.56, 0.74, 0.0]
-                },
-            )
-            .with_uniform(9, [pigment[0], pigment[1], pigment[2], 0.0])
-            .with_uniform(10, style.window(self.step).uniform(radius))
-            .with_texture(0, lining_map.0)
-            .with_texture(1, self.cracked)
-            .with_texture(2, self.detail)
-            .with_texture(3, self.bump);
-        // An open flume keeps its lit wall and only gains the glow of its sunward side.
-        let (lining, inset) = if open {
-            (lining.additive().with_depth_write(false), 0.006)
-        } else {
-            (lining, 0.002)
-        };
-        let inner = Ring {
-            radius: radius - inset,
-            ..ring
-        };
-        scene.add(
-            Mesh::new(
-                Geometry::custom(shell(rail, panel.from, panel.to, &inner, true)),
-                StandardMaterial::default(),
-            )
-            .with_shader(lining)
-            .with_name("tube-lining")
-            .with_cast_shadow(false),
-        );
+            let shader = if style.lamps {
+                format!("{COMMON_WGSL}{UNDERGROUND_WGSL}{LINING_WGSL}")
+            } else {
+                format!("{IN_THE_OPEN_WGSL}{LINING_WGSL}")
+            };
+            let lining = ShaderMaterial::from_fragment(shader)
+                .with_uniform(0, [sun.x, sun.y, sun.z, style.glow])
+                .with_uniform(
+                    1,
+                    [
+                        self.sunlight[0],
+                        self.sunlight[1],
+                        self.sunlight[2],
+                        style.glow_warmth,
+                    ],
+                )
+                .with_uniform(2, lay)
+                .with_uniform(3, [f32::from(open), f32::from(holes), turn, fade])
+                .with_uniform(4, [center.x, center.y, center.z, radius])
+                .with_uniform(5, [tangent.x, tangent.y, tangent.z, self.step])
+                .with_uniform(6, [right.x, right.y, right.z, mid])
+                .with_uniform(7, [up.x, up.y, up.z, f32::from(style.lamps)])
+                .with_uniform(
+                    8,
+                    if style.lamps {
+                        [0.1, 0.11, 0.08, f32::from(glazed)]
+                    } else {
+                        [0.5, 0.56, 0.74, 0.0]
+                    },
+                )
+                .with_uniform(9, [pigment[0], pigment[1], pigment[2], 0.0])
+                .with_uniform(10, style.window(self.step).uniform(radius))
+                .with_texture(0, lining_map.0)
+                .with_texture(1, self.cracked)
+                .with_texture(2, self.detail)
+                .with_texture(3, self.bump);
+            // An open flume keeps its lit wall and only gains the glow of its sunward side.
+            let (lining, inset) = if open {
+                (lining.additive().with_depth_write(false), 0.006)
+            } else {
+                (lining, 0.002)
+            };
+            let inner = Ring {
+                radius: radius - inset,
+                ..ring
+            };
+            scene.add(
+                Mesh::new(
+                    Geometry::custom(shell(rail, panel.from, panel.to, &inner, true)),
+                    StandardMaterial::default(),
+                )
+                .with_shader(lining)
+                .with_name("tube-lining")
+                .with_cast_shadow(false),
+            );
+        }
 
         if open {
             // Close to, the wall's own texture is soft: a cut-out of scratches, pits and chips
@@ -423,9 +472,62 @@ impl Walls {
         Ok(())
     }
 
-    /// Adds what was gathered across sections: the beams of sunlight through broken panels.
+    /// Adds what was gathered across sections: batched open flumes, detail wear, and shafts.
     pub(super) fn finish(self, scene: &mut Scene) {
         let light = self.sunlight;
+        let style = self.style;
+        let sun = self.sun;
+        for ((coat, wear), batch) in self.open_outer {
+            let Some(&(_, (albedo, rough))) = self.maps.iter().find(|(k, _)| *k == (coat, wear))
+            else {
+                continue;
+            };
+            let shade = match coat {
+                Gelcoat::Teal => [0.82, 0.91, 0.89],
+                _ => [0.91; 3],
+            };
+            let outer = StandardMaterial::new(shade, 0.0, 0.9)
+                .with_albedo_map(albedo)
+                .with_roughness_map(rough)
+                .with_normal_map(self.bump)
+                .with_normal_scale(0.5)
+                .with_ao_map(self.roofless)
+                .with_double_sided(true);
+            add_batch(scene, batch, outer, "tube-section", true);
+        }
+        let open_shader = format!("{IN_THE_OPEN_WGSL}{LINING_WGSL}");
+        for ((coat, wear, color), batch) in self.open_lining {
+            let Some(&(_, (albedo, _))) = self.maps.iter().find(|(k, _)| *k == (coat, wear)) else {
+                continue;
+            };
+            let pigment = tint(color, 1.0);
+            let lining = ShaderMaterial::from_fragment(open_shader.clone())
+                .with_uniform(0, [sun.x, sun.y, sun.z, style.glow])
+                .with_uniform(1, [light[0], light[1], light[2], style.glow_warmth])
+                .with_uniform(2, [1.0, 1.0, 0.0, 0.0])
+                .with_uniform(3, [1.0, 0.0, 0.0, 0.91])
+                .with_uniform(4, [0.0, 0.0, 0.0, style.radius])
+                .with_uniform(5, [0.0, 0.0, 1.0, self.step])
+                .with_uniform(6, [1.0, 0.0, 0.0, 0.0])
+                .with_uniform(7, [0.0, 1.0, 0.0, 0.0])
+                .with_uniform(8, [0.5, 0.56, 0.74, 0.0])
+                .with_uniform(9, [pigment[0], pigment[1], pigment[2], 0.0])
+                .with_uniform(10, style.window(self.step).uniform(style.radius))
+                .with_texture(0, albedo)
+                .with_texture(1, self.cracked)
+                .with_texture(2, self.detail)
+                .with_texture(3, self.bump)
+                .additive()
+                .with_depth_write(false);
+            for mesh in batch.finish() {
+                scene.add(
+                    Mesh::new(Geometry::custom(mesh), StandardMaterial::default())
+                        .with_shader(lining.clone())
+                        .with_name("tube-lining")
+                        .with_cast_shadow(false),
+                );
+            }
+        }
         self.fixings
             .finish(scene, self.style.radius, self.sun, light);
         let cutout = |map: TextureId| {

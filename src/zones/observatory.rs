@@ -31,8 +31,9 @@ use crate::script::Step;
 use crate::zone::{
     Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Collider, Pose, Shot, Zone, blank_scene,
 };
+use crate::zones::last_door::Shut;
 
-pub use puzzle::SKY_BALL;
+pub use puzzle::{SKY_BALL, WAY_BACK};
 
 use kit::Batch;
 
@@ -61,6 +62,8 @@ const SUN_ELEVATION: f32 = 0.5;
 
 /// Where the player's eye is when the game starts.
 const SPAWN_EYE: Vec3 = Vec3::new(2.6, 1.62, -3.6);
+/// And what it looks at, on the floor.
+const SPAWN_LOOK: Vec3 = Vec3::new(1.04, 0.0, 0.08);
 /// The dusk sky colour behind everything.
 const NIGHT: u32 = 0x04060b;
 
@@ -74,10 +77,10 @@ pub(crate) const ASHLAR: Surface =
     Surface::grain(Grain::Stone, 0.73, 0.35, 0.55).with_relief(0.012);
 /// The floor's: stone grain, and joints recessed by most of a centimetre.
 pub(crate) const FLAGS: Surface = Surface::grain(Grain::Stone, 0.61, 0.4, 0.6).with_relief(0.008);
-/// The wet patches': the floor's grain and joints, with softened bumps so the transition from
-/// dry flagstones to glossy wet stone reads naturally without speckling the puddle edge.
+/// The wet patches': the floor's grain and joints, with slightly softened bumps so the transition
+/// from dry flagstones to damp puddles reads seamlessly without a rectangular border.
 pub(crate) const WET_FLAGS: Surface =
-    Surface::grain(Grain::Stone, 0.61, 0.4, 0.25).with_relief(0.008);
+    Surface::grain(Grain::Stone, 0.61, 0.4, 0.45).with_relief(0.008);
 
 /// The point at `angle` around the room, `radius` from the axis and `y` above the floor.
 fn wall_point(angle: f32, radius: f32, y: f32) -> Vec3 {
@@ -167,22 +170,34 @@ fn materials(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
             .material_with(scene, "flags", 10.4, FLAGS)?
             .with_color_hex(0xfff0de)
             .with_wetness(0.18),
-        dome: ctx.material(scene, "dome", 1.8)?.with_normal_scale(0.8),
+        dome: ctx
+            .material(scene, "dome", 1.8)?
+            .with_metallic(0.28)
+            .with_roughness(0.78)
+            .with_normal_scale(0.65),
         brass: ctx
             .material(scene, "brass", 0.5)?
-            .with_metallic(0.85)
-            .with_normal_scale(0.35),
+            .with_metallic(0.88)
+            .with_roughness(0.42)
+            .with_normal_scale(0.32),
         iron: ctx
             .material(scene, "iron", 1.0)?
-            .with_metallic(0.1)
-            .with_normal_scale(0.45),
-        wood: ctx.material(scene, "wood", 1.5)?,
-        rust: ctx.material(scene, "rust", 1.0)?,
+            .with_color_hex(0xb8bec4)
+            .with_metallic(0.58)
+            .with_roughness(0.52)
+            .with_normal_scale(0.38)
+            .with_clearcoat(0.22, 0.36),
+        wood: ctx
+            .material(scene, "wood", 1.5)?
+            .with_normal_scale(0.32)
+            .with_roughness(0.72)
+            .with_clearcoat(0.25, 0.38),
+        rust: ctx.material(scene, "rust", 1.0)?.with_normal_scale(0.75),
         steel: ctx
             .material(scene, "rust", 0.7)?
-            .with_color_hex(0x6b6f76)
-            .with_metallic(0.7)
-            .with_roughness(0.75),
+            .with_color_hex(0x787e86)
+            .with_metallic(0.78)
+            .with_roughness(0.58),
     })
 }
 
@@ -216,6 +231,11 @@ fn reflections() -> EnvironmentMap {
     EnvironmentMap::from_rgb_f32(W, H, pixels)
 }
 
+/// Where the player stands when the game starts, and which way they look: the first picture there is.
+pub(super) fn first_look() -> Pose {
+    Pose::facing(SPAWN_EYE.with_y(0.0), SPAWN_LOOK)
+}
+
 /// Builds the observatory.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(NIGHT);
@@ -239,6 +259,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mats = materials(ctx, &mut scene)?;
     let stuff = Stuff::new(ctx, &mut scene);
     let grime = ctx.material(&mut scene, "plastic", 1.6)?;
+    let way_back = Shut::new(ctx, &mut scene)?;
     let mut set = Set {
         ctx,
         scene,
@@ -317,8 +338,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     // The first frame of the game: the desk and its lamps on the left, the telescope in the
     // sunbeam, the slit and the low sun on the right.
     let spawn_at = SPAWN_EYE.with_y(0.0);
-    let spawn_look = Vec3::new(1.04, 0.0, 0.08);
-    let spawn = Pose::facing(spawn_at, spawn_look);
+    let spawn_look = SPAWN_LOOK;
+    let spawn = first_look();
     let mut zone = Zone::new(scene, spawn, exit);
     zone.colliders = colliders;
     zone.baked = baked;
@@ -332,6 +353,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             desk: desk.clear,
             signs,
             grime,
+            way_back,
         },
     ));
     zone.revisit = Some(puzzle::second_lap);

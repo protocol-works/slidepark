@@ -10,9 +10,11 @@
 //! - `fittings.rs`: benches, brass, lamps, straps and the driver's controls.
 //! - `glass.rs`: the grimy panes.
 //! - `outside.rs`: roof, underframe and running gear.
+//! - `loan.rs`: what the car in the depot has of this one.
 
 mod fittings;
 mod glass;
+pub(in crate::links) mod loan;
 mod outside;
 mod parts;
 
@@ -28,24 +30,24 @@ use parts::{arch_skin, board, lunette, rib};
 /// Height of the passenger's eye above the rail: seated on the right-hand bench.
 pub(super) const EYE_HEIGHT: f32 = 1.76;
 /// How far right of the car's centre line the passenger sits.
-pub(super) const SEAT: f32 = 0.74;
+pub(in crate::links) const SEAT: f32 = 0.74;
 
 /// Top of the floor boards above the rail.
-const FLOOR: f32 = 0.55;
+pub(in crate::links) const FLOOR: f32 = 0.55;
 /// Half the inside width of the saloon.
-const HALF_WIDTH: f32 = 1.12;
+pub(in crate::links) const HALF_WIDTH: f32 = 1.12;
 /// Distance from the passenger to each bulkhead between saloon and platform.
-const BULKHEAD: f32 = 3.9;
+pub(in crate::links) const BULKHEAD: f32 = 3.9;
 /// Distance from the passenger to each end of the car.
 const END: f32 = 5.3;
 /// Window sill and window head.
-const SILL: f32 = 1.42;
-const HEAD: f32 = 2.54;
+pub(in crate::links) const SILL: f32 = 1.42;
+pub(in crate::links) const HEAD: f32 = 2.54;
 /// Where the ceiling arch springs from the walls, and how far it rises to the crown.
-const SPRING: f32 = 2.62;
-const RISE: f32 = 0.48;
+pub(in crate::links) const SPRING: f32 = 2.62;
+pub(in crate::links) const RISE: f32 = 0.48;
 /// Spacing of the window posts and roof ribs.
-const BAY: f32 = 1.3;
+pub(in crate::links) const BAY: f32 = 1.3;
 
 /// A light that travels with the car, in the car's own coordinates.
 #[derive(Clone, Copy, Debug)]
@@ -85,6 +87,35 @@ struct Batches {
     livery: Batch,
     cream: Batch,
     roof: Batch,
+}
+
+/// What everything over the heads of the passengers is made of.
+struct Looks {
+    varnish: StandardMaterial,
+    ceiling: StandardMaterial,
+    adverts: StandardMaterial,
+    poles: StandardMaterial,
+    rails: StandardMaterial,
+}
+
+impl Looks {
+    fn new(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Self> {
+        let brass = ctx.material(scene, "tram_brass", 1.0)?.with_metallic(1.0);
+        Ok(Self {
+            varnish: ctx
+                .material(scene, "tram_varnish", 0.9)?
+                .with_normal_scale(0.3),
+            ceiling: ctx
+                .material(scene, "tram_ceiling", 1.0)?
+                .with_normal_scale(0.25)
+                .with_roughness(0.82),
+            adverts: ctx
+                .material(scene, "tram_adverts", 1.0)?
+                .with_roughness(0.62),
+            poles: brass.with_uv_scale(9.0, 0.5),
+            rails: brass.with_uv_scale(9.0, 1.0 / 0.65),
+        })
+    }
 }
 
 /// The walls, bulkheads, ends, floor and ceiling.
@@ -231,10 +262,18 @@ fn shell(b: &mut Batches) {
         Vec3::Y,
     );
 
-    // The ceiling: painted boards on the arch, a lamp at the middle of every second bay.
+    overhead(b, END + 0.02);
+    for end in [-1.0_f32, 1.0] {
+        rib(&mut b.varnish, end * (END - 0.05), 0.05, 0.05);
+    }
+}
+
+/// The ceiling, `far` to either side of the middle: painted boards on the arch, a lamp at the middle of every
+/// second bay.
+fn overhead(b: &mut Batches, far: f32) {
     arch_skin(
         &mut b.ceiling,
-        (-END - 0.02, END + 0.02),
+        (-far, far),
         (0.0, PI),
         28,
         0.0,
@@ -243,9 +282,6 @@ fn shell(b: &mut Batches) {
     );
     for k in 0..=6 {
         rib(&mut b.varnish, -BULKHEAD + BAY * k as f32, 0.05, 0.05);
-    }
-    for end in [-1.0_f32, 1.0] {
-        rib(&mut b.varnish, end * (END - 0.05), 0.05, 0.05);
     }
     // Advert cards in the cove above the windows, one panel of the sheet per bay.
     const COVE: f32 = 0.64;
@@ -270,8 +306,37 @@ fn shell(b: &mut Batches) {
     }
 }
 
-/// Builds the car in `scene`, lit for `hour`.
-pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) -> BuildResult<Car> {
+/// Which car it is: what it has over its roof and its doorways depends on that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::links) enum Duty {
+    /// Back up the hill, on the first laps: its trolley pole is tied down, and over each doorway is a
+    /// roller blind in its box.
+    UpTheHill,
+    /// The late tram: its pole is tied down too, and in place of a blind it has a board.
+    Late,
+    /// At its stand in Terminus: no blind, and no pole. Whoever wants that on the wire adds one.
+    AtTheStand,
+}
+
+impl Duty {
+    /// Whether the trolley pole is tied down on the roof.
+    const fn has_pole_tied(self) -> bool {
+        matches!(self, Self::UpTheHill | Self::Late)
+    }
+
+    /// Whether the boxes of the roller blinds are there.
+    const fn has_blinds(self) -> bool {
+        matches!(self, Self::UpTheHill)
+    }
+}
+
+/// Builds the car in `scene`, lit for `hour`, with what it needs for its `duty`.
+pub(super) fn add_car(
+    scene: &mut Scene,
+    ctx: &mut BuildCtx<'_>,
+    hour: &Hour,
+    duty: Duty,
+) -> BuildResult<Car> {
     let carriage = scene.add_group("tram-car", Transform::default());
     let node = scene.add_group_to(carriage, "tram-body", Transform::from_xyz(-SEAT, 0.0, 0.0));
     let mut b = Batches::default();
@@ -279,19 +344,21 @@ pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
     fittings::benches(&mut b);
     fittings::brass(&mut b);
     fittings::controls(&mut b);
-    outside::add(&mut b);
+    if duty.has_blinds() {
+        fittings::blinds(&mut b);
+    }
+    outside::add(&mut b, duty.has_pole_tied());
 
     let tinted = |mut m: StandardMaterial, hex: u32, gain: f32| {
         m.color = tint(hex, gain);
         m
     };
-    let brass = ctx.material(scene, "tram_brass", 1.0)?.with_metallic(1.0);
+    let looks = Looks::new(scene, ctx)?;
     let iron = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.3);
     let parts: [(Batch, StandardMaterial, &str, bool); 11] = [
         (
             b.varnish,
-            ctx.material(scene, "tram_varnish", 0.9)?
-                .with_normal_scale(0.3),
+            looks.varnish,
             "tram-varnish",
             true,
         ),
@@ -303,16 +370,13 @@ pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
         ),
         (
             b.ceiling,
-            ctx.material(scene, "tram_ceiling", 1.0)?
-                .with_normal_scale(0.25)
-                .with_roughness(0.82),
+            looks.ceiling,
             "tram-ceiling",
             false,
         ),
         (
             b.adverts,
-            ctx.material(scene, "tram_adverts", 1.0)?
-                .with_roughness(0.62),
+            looks.adverts,
             "tram-adverts",
             false,
         ),
@@ -324,17 +388,18 @@ pub(super) fn add_car(scene: &mut Scene, ctx: &mut BuildCtx<'_>, hour: &Hour) ->
             "tram-benches",
             true,
         ),
-        (b.poles, brass.with_uv_scale(9.0, 0.5), "tram-brass", true),
+        (b.poles, looks.poles, "tram-brass", true),
         (
             b.rails,
-            brass.with_uv_scale(9.0, 1.0 / 0.65),
+            looks.rails,
             "tram-brass",
             false,
         ),
         (b.iron, tinted(iron, 0x4a4642, 1.0), "tram-iron", true),
         (
             b.livery,
-            ctx.material(scene, "tram_livery", BAY)?,
+            tinted(ctx.material(scene, "tram_livery", BAY)?, 0xc88a82, 1.0)
+                .with_roughness(0.58),
             "tram-livery",
             true,
         ),

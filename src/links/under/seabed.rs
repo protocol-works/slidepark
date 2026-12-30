@@ -276,6 +276,8 @@ pub(super) fn add_beach(
     };
     let (mut frames, mut cloths, mut shade) = (Batch::new(), Batch::new(), Batch::new());
     let (lounger_frame, lounger_cloth) = lounger();
+    // Their frames are many small tubes: all of them are one mesh.
+    let mut loungers: Vec<Transform> = Vec::new();
     let (up, down) = (parasol(1.0), parasol(0.08));
     let toward = Quat::from_rotation_y(
         (-ground.along.cross(Vec3::Y))
@@ -350,7 +352,7 @@ pub(super) fn add_beach(
                     if lift > 0.0 {
                         hanging.push((place, jitter + 0.5));
                     } else {
-                        frames.append(&lounger_frame, place);
+                        loungers.push(Transform::from_translation(p).with_rotation(yaw));
                         cloths.append(&lounger_cloth, place);
                     }
                     patch(
@@ -398,7 +400,7 @@ pub(super) fn add_beach(
             * Quat::from_rotation_x(0.34 - 0.2 * k as f32)
             * Quat::from_rotation_z(0.5);
         let place = Mat4::from_rotation_translation(turn, at);
-        frames.append(&lounger_frame, place);
+        loungers.push(Transform::from_translation(at).with_rotation(turn));
         cloths.append(&lounger_cloth, place);
         patch(at, turn, Vec2::new(0.55, 1.1));
     }
@@ -503,6 +505,15 @@ pub(super) fn add_beach(
         for mesh in batch.finish() {
             put(mesh, shader.clone(), name);
         }
+    }
+
+    let frame = Geometry::custom(lounger_frame.clone());
+    for place in loungers {
+        let mut mesh = Mesh::from_shader(frame.clone(), frame_look.clone())
+            .with_name("beach-frames")
+            .with_cast_shadow(false);
+        mesh.transform = place;
+        scene.add(mesh);
     }
 
     // What has come off the sand, and what somebody let go of.

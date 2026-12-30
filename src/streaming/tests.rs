@@ -1,8 +1,9 @@
 use super::*;
 use crate::bake::BakeQuality;
+use crate::links::{EVENING, LINKS};
 use crate::route::{Later, REELS, Route};
 use crate::vr::VrPreset;
-use crate::zones::{CINEMA, GREENHOUSE, HALL, HOUSE, OBSERVATORY};
+use crate::zones::{CINEMA, GREENHOUSE, HALL, HOUSE, LAST_DOOR, OBSERVATORY};
 
 #[test]
 fn desired_window_stays_bounded_across_park_and_nine_mouth_hall() {
@@ -98,15 +99,23 @@ fn what_is_on_the_gpu_lets_go_of_its_pixels() {
     game.step(0.01, &crate::input::Input::default());
 }
 
-/// On the headset the last reel is shown with nothing but the picture house in memory.
+/// After the last reel the way on leads to the depot, and behind the last door is the observatory. Whoever ends
+/// up without it has it streamed in, and the game begins again there.
 #[test]
-fn after_the_last_reel_the_game_begins_again_in_the_observatory() {
+fn the_game_begins_again_in_the_observatory() {
     let (world, mut streamer) = crisp_boot(HOUSE);
     let mut game = Game::start_in_zone(world, HOUSE)
         .expect("start in the picture house")
         .at_later(Later::Summer(REELS as u8));
     let (_, preheat) = windows_for_mode(game.mode(), game.route());
-    assert!(preheat.contains(&Part::Zone(OBSERVATORY)), "{preheat:?}");
+    let depot = [Part::Zone(LINKS[EVENING].to), Part::Link(EVENING)];
+    assert!(
+        depot.iter().all(|part| preheat.contains(part)),
+        "{preheat:?}"
+    );
+    let door = Mode::Walk { zone: LAST_DOOR };
+    let (desired, _) = windows_for_mode(door, Route::starting(LAST_DOOR));
+    assert!(desired.contains(&Part::Zone(OBSERVATORY)), "{desired:?}");
     game.encore();
     game.rewind();
     streamer

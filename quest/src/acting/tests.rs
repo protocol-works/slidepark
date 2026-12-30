@@ -29,11 +29,11 @@ fn with_keys(zone: usize, later: Option<Later>) -> Outcome {
     let mut run = Playthrough::new(load_zone_world(zone), Route::Zone(zone))
         .expect("starts")
         .at_later(later);
-    let reels = run.game.route().reels();
+    let late = run.game.route().is_late();
     let mut last = Outcome::default();
     loop {
-        // After the last reel the game is over and stands at its beginning.
-        let over = run.game.route().reels() < reels;
+        // After the last reel the lights go up, and the last lap begins.
+        let over = run.game.route().is_late() != late;
         if matches!(run.game.mode(), Mode::Walk { .. }) && !over {
             last = Outcome::of(&run.game, zone);
         }

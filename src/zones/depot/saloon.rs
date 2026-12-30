@@ -6,7 +6,7 @@ use std::f32::consts::PI;
 
 use relic::prelude::*;
 
-use super::kit::{Local, Rng, Stage};
+use super::kit::{Local, Rng};
 use super::tram::{
     BULKHEAD, BULKHEAD_DOOR, CANT, CROWN, Car, CarParts, DOORWAY, EAVE, FLOOR, HALF_LEN, HALF_WID,
     STEP, WAIST, roof_section,
@@ -209,7 +209,7 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
             let grip = v(side * 0.5 + swing, 2.31, z + rng.jitter(0.015));
             on!(leather).torus(top, Vec3::Z, 0.022, 0.006, (8, 4));
             on!(leather).beam(top - Vec3::Y * 0.02, grip + Vec3::Y * 0.05, 0.026, 0.005);
-            on!(leather).torus(grip, Vec3::X, 0.05, 0.009, (12, 5));
+            on!(leather).torus(grip, Vec3::X, 0.05, 0.009, (26, 6));
         }
     }
 
@@ -382,20 +382,14 @@ pub(super) fn fit(p: &mut CarParts, car: &Car, rng: &mut Rng) {
     );
 }
 
-/// Colliders of a car the player can board: floor, steps, walls with doorways, benches.
-pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) {
-    let mut solid = |a: Vec3, b: Vec3| {
-        stage
-            .colliders
-            .push(crate::zone::Collider::aabb(at + a, at + b))
-    };
+/// The solid parts of a car the player can board: its floor first, then its other steps, walls with doorways,
+/// benches and roof; and the step to the platform one gets in by.
+pub(super) fn boardable(at: Vec3) -> [Vec<crate::zone::Collider>; 2] {
+    let (mut car, mut step) = (Vec::new(), Vec::new());
+    let mut solid = |a: Vec3, b: Vec3| car.push(crate::zone::Collider::aabb(at + a, at + b));
     let v = Vec3::new;
     // Everything under the floor, and the roof.
     solid(v(-HALF_WID, 0.0, -HALF_LEN), v(HALF_WID, FLOOR, HALF_LEN));
-    solid(
-        v(-HALF_WID, EAVE, -HALF_LEN),
-        v(HALF_WID, CROWN + 0.3, HALF_LEN),
-    );
     for side in [-1.0_f32, 1.0] {
         let (x0, x1) = (side * (HALF_WID - 0.06), side * HALF_WID);
         solid(
@@ -409,7 +403,9 @@ pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) {
             v(b0.max(b1), FLOOR + 0.5, BULKHEAD - 0.12),
         );
         for end in [-1.0_f32, 1.0] {
-            // Corner of the platform beyond the doorway, and the step board.
+            // Corner of the platform beyond the doorway, and the step board. Whoever stands on the platform is kept
+            // a hand's breadth further from the posts of the doorway, or one of them is half of all they see.
+            let (x0, x1) = (side * (HALF_WID - 0.18), x1);
             let (z0, z1) = (end * DOORWAY.1, end * HALF_LEN);
             solid(
                 v(x0.min(x1), FLOOR, z0.min(z1)),
@@ -422,10 +418,15 @@ pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) {
             );
             let (s0, s1) = (side * HALF_WID, side * (HALF_WID + 0.36));
             let (z0, z1) = (end * (DOORWAY.0 - 0.03), end * (DOORWAY.1 + 0.03));
-            solid(
+            let board = (
                 v(s0.min(s1), 0.0, z0.min(z1)),
                 v(s0.max(s1), STEP, z0.max(z1)),
             );
+            if side < 0.0 && end > 0.0 {
+                step.push(crate::zone::Collider::aabb(at + board.0, at + board.1));
+            } else {
+                solid(board.0, board.1);
+            }
             // Bulkhead either side of its door.
             let (p0, p1) = (side * BULKHEAD_DOOR, side * HALF_WID);
             let (z0, z1) = (end * (BULKHEAD - 0.04), end * (BULKHEAD + 0.04));
@@ -448,4 +449,9 @@ pub(super) fn boardable_colliders(stage: &mut Stage, at: Vec3) {
             v(HALF_WID, EAVE, z0.max(z1)),
         );
     }
+    solid(
+        v(-HALF_WID, EAVE, -HALF_LEN),
+        v(HALF_WID, CROWN + 0.3, HALF_LEN),
+    );
+    [car, step]
 }

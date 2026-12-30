@@ -18,6 +18,9 @@ mod glazing;
 mod ground;
 mod kit;
 mod landing;
+mod late;
+pub(crate) use late::{CAP_SITS, conductors_cap};
+pub(crate) use late::sheet::SKY as SKY_SIGN;
 mod nature;
 mod props;
 mod puzzle;
@@ -67,6 +70,8 @@ const FLOOR: Surface = Surface::grain(Grain::Stone, 0.71, 0.4, 0.6);
 const SETTS: Surface = Surface::NONE.with_relief(0.025);
 /// Boards: fibre along the planks.
 const BOARDS: Surface = Surface::grain(Grain::Wood, 0.83, 0.3, 0.5);
+/// The painted sides of the car that stays: what rust does to paint, which its sheet is too coarse for.
+const SKIN: Surface = Surface::grain(Grain::Stone, 0.37, 0.42, 0.75);
 
 /// Direction towards the sun: low, down the length of the shed, a little from the east.
 fn sun_dir() -> Vec3 {
@@ -155,8 +160,8 @@ impl Mats {
         // crushing the dark concrete floor.
         let floor = ctx
             .material_with(scene, "floor", 8.0, FLOOR)?
-            .with_wetness(0.18)
-            .with_glints(0.18, 96.0)
+            .with_wetness(0.24)
+            .with_glints(0.22, 112.0)
             .with_hex_tiling(true)
             .with_rim(0.0);
         let valley = ctx.texture(scene, "valley_albedo.png", TexKind::Color)?;
@@ -222,7 +227,12 @@ impl Mats {
             brass_dull: plain(0x5e5136, 0.7).with_metallic(0.6),
             bulb: StandardMaterial::emissive_hex(0xffc37a, 9.0),
             blind: ctx.material(scene, "blind", 1.0)?.with_emissive(3.2),
-            livery_wreck: ctx.material(scene, "liverywreck", 1.0)?.with_rim(0.0),
+            // The sheet is a third of a centimetre to the pixel, and one stands before it at arm's length.
+            livery_wreck: SKIN.fit_to(
+                ctx.material_with(scene, "liverywreck", 1.0, SKIN)?.with_rim(0.0),
+                tram::SHEET,
+                [0.0, 0.0],
+            ),
             livery_run: ctx
                 .material(scene, "liveryrun", 1.0)?
                 .with_rim(0.0)
@@ -346,15 +356,16 @@ impl Mats {
 /// Builds the depot.
 pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let mut scene = blank_scene(0x1a1512);
+    let groups = late::Groups::new(&mut scene);
     let sun = sun_dir();
-    // The evening sky seen through every opening; paired with restrained studio fill (0.38)
-    // so shadows stay warm without crushing the probe-lit wrecked tram or enamel signs.
+    // The evening sky seen through every opening; balanced studio fill keeps shadows rich
+    // without crushing the probe-lit wrecked tram, workbench tools, or enamel signs.
     scene.set_environment(Some(
         EnvironmentConfig::new(EnvironmentMap::sunset_sky(512, 256, sun))
-            .with_intensity(0.16)
-            .with_background_intensity(0.42),
+            .with_intensity(0.24)
+            .with_background_intensity(0.46),
     ));
-    scene.set_studio_fill_intensity(0.38);
+    scene.set_studio_fill_intensity(0.46);
     // Sky light through the skylights, windows and doors: baked, then switched off.
     scene.hemisphere_light = Some(HemisphereLight::new(0x9fb4d8, 0x6a5a48, 1.5));
     // The sun stays live for its shadows, highlights and shafts.
@@ -366,23 +377,20 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     scene.fog = Some(Fog::new(0xb89670, 10.0, 150.0));
 
     let mats = Mats::load(ctx, &mut scene)?;
-    let mut stage = Stage {
-        scene,
-        colliders: Vec::new(),
-        probe_lit: Vec::new(),
-        overgrowth: Vec::new(),
-    };
-    floor::build(&mut stage, &mats);
+    let mut stage = Stage::new(scene);
+    let [floor, rails] = floor::build(&mut stage, &mats);
     let openings = shell::walls(&mut stage, &mats);
-    glazing::windows(&mut stage, &mats, &openings);
-    glazing::doors(&mut stage, &mats);
-    roof::deck(&mut stage, &mats);
-    roof::trusses(&mut stage, &mats);
-    roof::overhead(&mut stage, &mats);
+    let [panes, bars] = glazing::windows(&mut stage, &mats, &openings);
+    let (leaves, solids) = glazing::doors(&mut stage, &mats);
+    let mut roof = roof::deck(&mut stage, &mats);
+    [roof.steel, roof.hung] = roof::trusses(&mut stage, &mats);
+    let mut pale = roof.panes.clone();
+    let (bulbs, hung) = roof::overhead(&mut stage, &mats);
+    roof.hung.extend(hung);
     props::arrival(&mut stage, &mats);
     landing::build(&mut stage, &mats);
     props::office(&mut stage, &mats);
-    clutter::build(&mut stage, &mats);
+    let drums = clutter::build(&mut stage, &mats);
 
     // The two cars. The wreck has settled on one side.
     let wreck_at = Mat4::from_rotation_translation(
@@ -390,7 +398,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         Vec3::new(TRACKS[0], 0.0, WRECK_Z),
     );
     let tram_origin = Vec3::new(TRACKS[1], 0.012, TRAM_Z);
-    let lamps = tram::build(
+    let running = tram::build(
         &mut stage,
         &mats,
         &[
@@ -406,15 +414,16 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             },
         ],
     );
-    saloon::boardable_colliders(&mut stage, tram_origin);
+    let car_solids = saloon::boardable(tram_origin);
     // The wreck is not for boarding: one solid body down to the rails.
-    stage.solid(
-        Vec3::new(TRACKS[0] - 1.25, 0.0, WRECK_Z - tram::HALF_LEN - 0.45),
-        Vec3::new(TRACKS[0] + 1.25, 3.4, WRECK_Z + tram::HALF_LEN + 0.45),
-    );
+    for (from, to) in late::wreck_solids() {
+        stage.solid(from, to);
+    }
     nature::growth(&mut stage, &mats, &openings);
     ground::marks(&mut stage, &mats);
-    yard::build(&mut stage, &mats);
+    let [valley, scrub, yard] = yard::build(&mut stage, &mats);
+    let land = [&valley, &scrub, &yard].map(|part| part.clone()).concat();
+    pale.extend(scrub);
 
     let Stage {
         scene,
@@ -439,11 +448,11 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.colliders = colliders;
     let stuff = Stuff::new(ctx, &mut zone.scene);
     let print = ctx.material(&mut zone.scene, "switchboard", 1.0)?;
-    zone.puzzle = Some(puzzle::plan(puzzle::Power {
+    let plan = puzzle::plan(puzzle::Power {
         iron: mats.iron,
         porcelain: mats.porcelain,
         print: print.with_rim(0.0).with_roughness(0.5),
-        lamps,
+        lamps: running.lamps.clone(),
         stuff,
         overgrowth,
         as_new: puzzle::AsNew {
@@ -465,7 +474,32 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             // The puddles stay: that roof always leaked.
             gone: vec![mats.marks, mats.leaves, mats.stain, mats.weeds],
         },
-    }));
+    });
+    let then = late::Today {
+        car: running.parts,
+        lid: running.lid,
+        car_solids,
+        drums,
+        wreck: wreck_at,
+        panes,
+        windows: openings.windows.clone(),
+        built: late::Built {
+            groups,
+            brick: openings.brick,
+            roof,
+            floor,
+            rails,
+            bars,
+            windows: openings.windows,
+        },
+        leaves,
+        valley,
+        land,
+        pale,
+        yard,
+        solids,
+    };
+    late::join(ctx, &mut zone, &mats, plan, then, &bulbs)?;
     zone.then_gain = 2.2;
 
     // Baked-only light: the tram's saloon lamps, its headlamps, and the foreman's desk lamp.
@@ -525,21 +559,21 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     zone.baked.points.push(PointLight::new(
         props::DESK_LAMP - Vec3::Y * 0.16,
         0xffa24a,
-        6.0,
-        8.0,
+        9.0,
+        9.0,
     ));
 
     zone.post = look::with_wet_reflections(
         look::base()
-            .with_exposure(1.32)
+            .with_exposure(1.34)
             .with_light_shafts(
                 LightShaftConfig::new()
-                    .with_intensity(0.44)
-                    .with_density(0.02)
+                    .with_intensity(0.34)
+                    .with_density(0.017)
                     .with_max_distance(26.0)
                     .with_steps(24)
                     .with_temporal(true)
-                    .with_anisotropy(0.3)
+                    .with_anisotropy(0.52)
                     .with_sky_mask(true)
                     .with_bounds([-HALF_W, -0.5, -HALF_L], [HALF_W, RIDGE, HALF_L]),
             )
@@ -566,6 +600,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             "office-door",
             Vec3::new(5.9, 1.6, 15.6),
             Vec3::new(4.7, 1.2, 10.0),
+        )
+        .with_fov(68.0),
+        // Its desk, with the fuse on it, and all of it from outside.
+        Shot::new(
+            "office-desk",
+            Vec3::new(5.45, 1.62, 15.7),
+            Vec3::new(6.2, 0.83, 16.0),
+        ),
+        Shot::new(
+            "office",
+            Vec3::new(1.6, 1.62, 10.4),
+            Vec3::new(5.4, 1.3, 14.6),
         )
         .with_fov(68.0),
         Shot::new(

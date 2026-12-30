@@ -409,12 +409,12 @@ pub(super) fn add(
     ctx: &mut BuildCtx<'_>,
     shared: &mut Shared,
 ) -> BuildResult<()> {
-    // Faded: the pink has gone chalky, and the teal faience of the fins has dulled.
+    // Faded: the warm apricot-rose plaster has weathered, and the teal faience of the fins has dulled.
     let mut stucco = ctx.material(scene, "stucco", 4.0)?;
-    stucco.color = [0.96, 0.9, 0.84];
+    stucco.color = [0.94, 0.89, 0.83];
     let teal = ctx
         .material(scene, "tram_paint", 1.6)?
-        .with_color_hex(0x7fb3a6);
+        .with_color_hex(0x63988b);
 
     let mut walls = Batch::new();
     let mut accent = Batch::new();
@@ -445,6 +445,7 @@ pub(super) fn add(
             Vec3::Y.cross(normal) * 2.3,
             Vec3::Y * 2.3,
         );
+        collar::stone_arch(&mut shared.stone, &c, normal);
         collar::flashing(&mut shared.steel, &c, normal, 0.28);
         collar::flange(&mut shared.steel, &c, 0.2, 0.2);
     }

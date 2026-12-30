@@ -8,7 +8,7 @@ use crate::hud_state::STOP_COUNT;
 use crate::interact::kit;
 use crate::player::Player;
 use crate::route::Route;
-use crate::zones::{GREENHOUSE, OBSERVATORY};
+use crate::zones::{GREENHOUSE, OBSERVATORY, SKY_BALL};
 
 impl Game {
     /// Overrides the zone flashlight's position, direction, and state (used by VR toolbelt torch).
@@ -54,12 +54,13 @@ impl Game {
             self.goggles = Goggles::worn();
         }
         self.route = self.route.moved_to(zone);
+        self.catch_up();
         self.cut();
         self.settle();
         true
     }
 
-    /// After the last reel, with only the rooms around the player in memory: the game goes back to
+    /// When it is all over, with only the rooms around the player in memory: the game goes back to
     /// the first lap at once, so that the observatory is what is streamed in next.
     pub fn rewind(&mut self) {
         self.route = Route::starting(OBSERVATORY);
@@ -100,6 +101,7 @@ impl Game {
             self.logo = None;
         }
         self.play.rebind_streamed_zone(zone, &mut self.world);
+        self.catch_up();
         self.tubes[zone] = self
             .world
             .zones
@@ -116,7 +118,7 @@ impl Game {
             self.cue = Self::cue_in(&self.world);
         }
         if zone == OBSERVATORY && self.encore {
-            self.hang_the_ball();
+            self.uncover(SKY_BALL);
         }
         self.refresh_streamed_peeks();
     }

@@ -11,6 +11,7 @@ use super::{props, walks};
 use crate::bake::BakeQuality;
 use crate::game::Game;
 use crate::input::Input;
+use crate::interact::kit;
 use crate::route::Later;
 use crate::script::{ScriptRunner, Step};
 use crate::vr::VrPreset;
@@ -401,6 +402,31 @@ fn the_carpets_are_clear_in_1936() {
 
 /// "They pass things on": from the edge of the stage the reel is thrown at anybody, high or low, and
 /// gets to the booth.
+#[test]
+fn what_the_cinema_is_told_to_move_or_hide_is_there() {
+    let evening = Evening::new(1);
+    let scene = &(evening.0.world().zone(HOUSE))
+        .expect("the house")
+        .zone
+        .scene;
+    for name in crate::zones::cinema::RUIN {
+        assert!(!kit::find(scene, name).is_empty(), "no '{name}'");
+    }
+    // The exit sign goes up over the shutter with its box and its frame.
+    let up = |name: &str| {
+        let nodes = kit::find(scene, name);
+        assert!(!nodes.is_empty(), "no '{name}'");
+        let [low, high] = [Vec3::new(-7.0, 2.36, 0.0), Vec3::new(-7.0, 2.74, 0.0)];
+        nodes.into_iter().all(|node| {
+            let at = scene.world_matrix(node);
+            (at.transform_point3(low).y - 2.955).abs() < 1e-3 && at.transform_point3(high).y < 3.3
+        })
+    };
+    for name in ["exit-sign", "exit-sign-box", "exit-sign-brass"] {
+        assert!(up(name), "'{name}' stays behind");
+    }
+}
+
 #[test]
 fn a_reel_thrown_at_anybody_gets_to_the_booth() {
     for (from, to) in [

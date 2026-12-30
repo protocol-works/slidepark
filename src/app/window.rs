@@ -274,10 +274,28 @@ pub fn prewarm_scene(s: &mut Shell, frame: &mut RelicFrame<'_>) {
     if s.step_upfront_warm(frame) {
         return;
     }
+    if s.meter.frames.is_multiple_of(KEEPS)
+        && let Some(scene) = two_years(s.game())
+    {
+        let _ = frame.warm_scene(VIEWPORT_SLOT, scene, WarmBudget::default());
+    }
     let Some(scene) = upcoming_scene(s.game()) else {
         return;
     };
     let _ = frame.warm_scene(VIEWPORT_SLOT, scene, WarmBudget::default());
+}
+
+/// Frames from one time to the next that the hidden years of a room are asked after. The renderer lets go of what it
+/// has not drawn for 240 of them, and the goggles would stutter while all of it is brought back.
+pub(super) const KEEPS: u32 = 90;
+
+/// The room the player is in, if the goggles have more to show in it than is to be seen now.
+pub(super) fn two_years(game: &Game) -> Option<&Scene> {
+    let Stage::Zone(zone) = game.stage() else {
+        return None;
+    };
+    let zone = &game.world.zone(zone)?.zone;
+    zone.gameplay.film.is_some().then_some(&zone.scene)
 }
 
 /// The next scene the player will cross into, so its GPU resources can warm ahead of the seam.
@@ -289,10 +307,7 @@ fn upcoming_scene(game: &Game) -> Option<&Scene> {
             Some(Stage::Zone(LINKS[link].to))
         }
     })?;
-    match stage {
-        Stage::Zone(zone) => game.world.zone(zone).map(|z| &z.zone.scene),
-        Stage::Link(link) => game.world.link(link).map(|l| &l.link.scene),
-    }
+    game.scene(stage)
 }
 
 /// The view: the viewport, and the HUD over it.

@@ -5,8 +5,11 @@ use super::super::cue::{Cue, FILM_BED, Sound};
 use super::super::observe::{Snapshot, Where};
 use super::super::voices::{self, BOOTH, COUNT, GRAMOPHONE};
 use super::super::zones::{self, Anchor, Surface, t};
-use super::{Director, rides, zone_of};
+use super::kept::Slots;
+use super::late::Hands;
+use super::{Director, Pitch, WALKS, rides, zone_of};
 use crate::goggles::Viewer;
+use crate::interact::film::Climb;
 
 /// How long the film takes to come over a room and to go, in seconds. It is a cut, not a fade.
 const CUTS: (f32, f32) = (0.18, 0.45);
@@ -15,8 +18,6 @@ const OVER: (f32, f32) = (0.85, 0.5);
 const UNDER: f32 = 0.4;
 /// In how many seconds the wall of a tube closes round the player, and what of a room comes through.
 const WALL: (f32, f32) = (0.8, 0.4);
-/// Seconds a loop that is kept going by a cue holds, and fades after the last.
-const HOLDS: (f32, f32) = (0.35, 0.9);
 
 /// How far the applause of opening night has come.
 ///
@@ -112,9 +113,10 @@ pub(super) struct Film {
     wall: f32,
     /// By voice: when it last started.
     last: [f32; COUNT],
-    /// The cue that keeps the rolling going, and seconds since.
-    rolls: Option<(Cue, f32)>,
+    /// What is kept going, and for how long already.
+    pub(super) slots: Slots,
     pub(super) ovation: Ovation,
+    pub(super) hands: Hands,
 }
 
 impl Default for Film {
@@ -123,8 +125,9 @@ impl Default for Film {
             over: 0.0,
             wall: 0.0,
             last: [f32::NEG_INFINITY; COUNT],
-            rolls: None,
+            slots: Slots::default(),
             ovation: Ovation::None,
+            hands: Hands::default(),
         }
     }
 }
@@ -166,12 +169,29 @@ impl Director {
     /// The goggles: the switch, and the tube for as long as it is on. With the lens in them it is a
     /// projector.
     pub(super) fn goggles(&mut self, prev: &Snapshot, snap: &Snapshot) {
-        match (prev.viewer, snap.viewer) {
+        // A ride that takes over a car on its way has no moment of its own.
+        let set_out = matches!((prev.place, snap.place), (was, Where::Ride(ride))
+            if ride.tram && ride.speed > WALKS && !matches!(was, Where::Ride(_)));
+        let was = if set_out { snap.viewer } else { prev.viewer };
+        match (was, snap.viewer) {
+            // From the one year of the past into the other.
+            (Viewer::Film, Viewer::Then) => {
+                self.mix.push(Cue::head(Sound::GogglesOn).with_gain(0.7));
+            }
             (was, Viewer::Film) if was != Viewer::Film => {
                 self.mix.push(Cue::head(Sound::FilmOn).with_gain(0.8));
             }
             (Viewer::Film, now) if now != Viewer::Film => {
                 self.mix.push(Cue::head(Sound::FilmOff).with_gain(0.7));
+            }
+            // The diamond is a cut stone, and only clicks into place.
+            (was, Viewer::Beside) if was != Viewer::Beside => {
+                self.mix
+                    .push(Cue::head(Sound::GogglesOn).with_gain(0.35).with_rate(1.5));
+            }
+            (Viewer::Beside, now) if now != Viewer::Beside => {
+                self.mix
+                    .push(Cue::head(Sound::GogglesOff).with_gain(0.3).with_rate(1.5));
             }
             (Viewer::None | Viewer::Now, Viewer::Then) => {
                 self.mix.push(Cue::head(Sound::GogglesOn).with_gain(0.7));
@@ -182,7 +202,9 @@ impl Director {
             _ => {}
         }
         let on = snap.viewer == Viewer::Then;
-        self.set_loop(Sound::LoopStatic, if on { 0.22 } else { 0.0 }, 1.0);
+        // The ride that takes over from a room is not seen through them.
+        let hiss = if on { 0.22 * (1.0 - snap.leaves) } else { 0.0 };
+        self.set_loop(Sound::LoopStatic, hiss, 1.0);
     }
 
     /// Sets the level of a loop that is all round.
@@ -205,7 +227,7 @@ impl Director {
         self.film.over = (self.film.over + step).clamp(0.0, 1.0);
         let inside = match snap.place {
             Where::Enter { .. } => zones::filmed(snap.zone_name),
-            Where::Ride(ride) => rides::film(&ride).is_some(),
+            Where::Ride(ride) => rides::film(&ride),
             _ => false,
         };
         let step = if inside { dt } else { -dt } / WALL.0;
@@ -227,7 +249,7 @@ impl Director {
         let here = zone_of(snap.place);
         if here.is_none() || here != zone_of(prev.place) {
             // Another room: nothing goes on that was called out in the last.
-            self.film.rolls = None;
+            self.let_go();
             self.film.ovation = Ovation::None;
         } else {
             for cue in snap.heard.score.since(prev.heard.score.count) {
@@ -235,22 +257,29 @@ impl Director {
                 let Some((index, voice)) = voices::find(cue.name) else {
                     continue;
                 };
-                if voice.keeps.is_some() {
-                    let kept = Cue::at(Sound::LoopRoll, cue.at).with_gain(cue.gain);
-                    self.film.rolls = Some((kept.with_size(voice.size), 0.0));
-                }
+                (self.film.slots).hear(&snap.listener, (index, voice), cue, true, dt);
                 if let Some(last) = self.film.last.get_mut(index) {
                     if (0.0..voice.gap).contains(&(snap.time - *last)) {
                         continue;
                     }
                     *last = snap.time;
                 }
-                self.sounds(snap, cue.at, voice.list, (cue.gain, voice.size));
+                let pitch = match cue.rate {
+                    Some(rate) => Pitch::Note(rate),
+                    None if index >= voices::FILM => Pitch::Written,
+                    None => Pitch::Varied,
+                };
+                self.sounds(snap, cue.at, voice.list, (cue.gain, voice.size), pitch);
+            }
+            for cue in snap.heard.kept.iter().flatten() {
+                if let Some(found) = voices::find(cue.name) {
+                    (self.film.slots).hear(&snap.listener, found, *cue, false, dt);
+                }
             }
         }
         self.hands(prev, snap);
-        self.rolls(dt);
         self.claps(snap, dt);
+        self.quiet();
         let room = |name: &str| here.is_some() && shows(snap) && snap.zone_name == name;
         let waltz = if room("hotel") { 1.6 } else { 0.0 };
         self.set_loop(Sound::LoopWaltz, waltz, 1.0);
@@ -264,6 +293,12 @@ impl Director {
             (level.gain, level.rate) = (0.5, 1.0);
             (level.at, level.size) = (Some(BOOTH), 3.0);
         }
+        self.climb(if here.is_some() {
+            snap.heard.climb
+        } else {
+            Climb::default()
+        });
+        self.keep(dt);
     }
 
     /// Colour that passes into the hand or out of it, and a thing that has become another there: a
@@ -287,28 +322,6 @@ impl Director {
             &[]
         };
         self.timed(snap, snap.feet, list);
-    }
-
-    /// What rolls outside, for as long as the cue comes.
-    fn rolls(&mut self, dt: f32) {
-        let mut heard = (0.0, None, 1.0);
-        if let Some((cue, since)) = &mut self.film.rolls {
-            *since += dt;
-            let left = 1.0 - along(*since, (HOLDS.0, HOLDS.0 + HOLDS.1));
-            heard = (cue.gain * left, cue.at, cue.size);
-            if left <= 0.0 {
-                self.film.rolls = None;
-            }
-        }
-        let (gain, at, size) = heard;
-        if let Some(level) = self.mix.loop_mut(Sound::LoopRoll) {
-            *level = super::super::cue::LoopLevel {
-                gain,
-                rate: 0.8 + 0.3 * gain,
-                at,
-                size,
-            };
-        }
     }
 
     /// The applause. It waits while the goggles are off: so do they.

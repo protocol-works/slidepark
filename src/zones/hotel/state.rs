@@ -18,7 +18,7 @@ use super::fall::{End, Hit, Path, smooth};
 use super::plan::{self, ADRIFT, GALLERY, LEVERS, SAFE, TROLLEY, from_trunk};
 use super::scenes::Scenes;
 use crate::interact::bearer::{Bearer, Bearing};
-use crate::interact::film::{Acts, Facts, Leak, Machine, Year, go_on};
+use crate::interact::film::{Acts, Facts, Leak, Machine, Story, Year, go_on};
 use crate::interact::spec::Pose3;
 
 /// The items.
@@ -418,7 +418,7 @@ impl Machine for Hotel {
         *self = Self::default();
     }
 
-    fn restore(&mut self, done: u8, _reels: u8) {
+    fn restore(&mut self, done: u8, _story: Story) {
         let is_done = |step: usize| done & (1 << step) != 0;
         self.planted = is_done(STEP_PLANT);
         if self.planted {

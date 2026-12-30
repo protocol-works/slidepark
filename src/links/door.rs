@@ -23,6 +23,9 @@ pub const SLIDE_SECONDS: f32 = 0.35;
 /// in for one another.
 const SIZE: Vec2 = Vec2::new(1.02, 2.11);
 
+/// The name of every part of a leaf, wherever it hangs.
+pub const LEAF: &str = "door-leaf";
+
 /// The leaf's shader: varnished wood that glows by itself, the same in every scene.
 const LEAF_WGSL: &str = r#"
 @fragment
@@ -46,12 +49,18 @@ pub struct Leaf {
 }
 
 impl Leaf {
-    /// Moves the leaf: `open` is `0.0` shut, `1.0` fully open.
+    /// How much higher its room has hung it than it was: a car may come off the ground.
+    pub fn raised(&self, scene: &Scene) -> f32 {
+        (scene.graph().node(self.node)).map_or(0.0, |node| node.transform.position.y - self.sill.y)
+    }
+
+    /// Moves the leaf: `open` is `0.0` shut, `1.0` fully open. How high it hangs is its room's business.
     pub fn set(&self, scene: &mut Scene, open: f32) {
         let k = open.clamp(0.0, 1.0);
         let eased = k * k * (3.0 - 2.0 * k);
         if let Some(transform) = scene.transform_mut(self.node) {
-            transform.position = self.sill + self.slide * eased;
+            let high = transform.position.y;
+            transform.position = (self.sill + self.slide * eased).with_y(high);
         }
     }
 
@@ -85,7 +94,7 @@ pub fn add_leaf(
                 .iter()
                 .find(|(_, n)| {
                     n.parent.is_none()
-                        && n.name == "door-leaf"
+                        && n.name == LEAF
                         && n.transform.position.distance_squared(door.sill) < 1e-4
                 })
                 .map(|(id, _)| id)
@@ -114,8 +123,8 @@ pub fn add_leaf(
     };
     let transform = Transform::from_translation(door.sill).with_rotation(rotation);
     let group = match parent {
-        Some(parent) => scene.add_group_to(parent, "door-leaf", transform),
-        None => scene.add_group("door-leaf", transform),
+        Some(parent) => scene.add_group_to(parent, LEAF, transform),
+        None => scene.add_group(LEAF, transform),
     };
     let mid = Vec3::Y * (SIZE.y * 0.5);
     let mut part = |size: Vec3, at: Vec3, gain: f32| {
@@ -126,7 +135,7 @@ pub fn add_leaf(
                 StandardMaterial::default(),
             )
             .with_shader(panel(gain))
-            .with_name("door-leaf")
+            .with_name(LEAF)
             .with_position(mid + at)
             .with_cast_shadow(false)
             .with_receive_shadow(false)

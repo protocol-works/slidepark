@@ -13,7 +13,8 @@ use super::spec::{Found, Pose3};
 pub const REST: f32 = 0.056;
 
 /// What a set shows that has lost its station: snow, a bar rolling up through it, and the glass
-/// it is behind.
+/// it is behind. `custom[0].x` switches it off, from `0.0` to `1.0`: the picture falls together to a line, and
+/// the line to a point.
 const SNOW_WGSL: &str = r#"
 fn speck(p: vec2<f32>, t: f32) -> f32 {
     var q = fract(vec3<f32>(p.x, p.y, t) * vec3<f32>(0.1031, 0.1030, 0.0973));
@@ -32,7 +33,12 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let scan = 0.72 + 0.28 * sin(in.uv.y * 60.0 * 6.2831853);
     let edge = in.uv * (1.0 - in.uv);
     let round = smoothstep(0.0, 0.07, edge.x) * smoothstep(0.0, 0.09, edge.y);
-    let glow = (0.16 + 0.85 * snow * snow + 0.3 * bar) * scan * round;
+    let off = model.custom[0].x;
+    let high = mix(0.6, 0.006, smoothstep(0.0, 0.45, off));
+    let wide = mix(0.6, 0.004, smoothstep(0.4, 0.9, off));
+    let left = smoothstep(high * 1.25, high, abs(in.uv.y - 0.5)) * smoothstep(wide * 1.25, wide, abs(in.uv.x - 0.5));
+    let on = left * (1.0 + 2.0 * smoothstep(0.1, 0.45, off)) * (1.0 - smoothstep(0.85, 1.0, off));
+    let glow = (0.16 + 0.85 * snow * snow + 0.3 * bar) * scan * round * on;
     let view = normalize(scene.camera_pos.xyz - in.world_pos);
     let n = normalize(in.world_normal);
     let shine = pow(max(dot(reflect(-view, n), normalize(vec3<f32>(0.3, 0.9, 0.2))), 0.0), 40.0);

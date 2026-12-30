@@ -4,6 +4,7 @@
 
 use relic::prelude::*;
 
+use super::exitway::fallen_leaf;
 use super::loose::{Fresh, loose_things};
 use super::reel;
 use super::shell::DOOR;
@@ -401,7 +402,7 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
         Vec3::Y * -(DOOR.1 - 0.085),
         Quat::IDENTITY,
     );
-    let shutter = slats.spawn(
+    slats.spawn(
         scene,
         rust,
         "exit-shutter",
@@ -410,18 +411,28 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     let mut roll = Parts::new();
     roll.rod(head.with_z(z0), head.with_z(z1), 0.07, 14);
     roll.spawn(scene, rust, "exit-shutter-roll", origin);
-    effects.push(
-        Effect::new(
-            Trigger::Solved,
-            2.6,
-            EffectKind::Scale {
-                node: shutter,
-                from: Vec3::ONE,
-                to: Vec3::new(1.0, 0.05, 1.0),
-            },
-        )
-        .after(lit + 0.6),
-    );
+    // In 1988 it had its paint, and it goes up in either year.
+    for name in ["exit-shutter", "exit-shutter-roll"] {
+        let change = (Trigger::Now, Trigger::Then);
+        effects.extend(kit::swap(scene, name, change, |own| StandardMaterial {
+            normal_scale: 0.2,
+            ..kit::repainted(own, 0x8b9c90, 0.45)
+        }));
+    }
+    for node in kit::find(scene, "exit-shutter") {
+        effects.push(
+            Effect::new(
+                Trigger::Solved,
+                2.6,
+                EffectKind::Scale {
+                    node,
+                    from: Vec3::ONE,
+                    to: Vec3::new(1.0, 0.05, 1.0),
+                },
+            )
+            .after(lit + 0.6),
+        );
+    }
 
     // --- Things to carry about. -----------------------------------------------------------
     let mut items = vec![Item {
@@ -542,6 +553,8 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
             Vec3::new(-HW - 0.2, 0.0, z0),
             Vec3::new(-HW - 0.04, DOOR.1, z1),
         )],
+        // The leaf of the door that leans on the stage: in 1988 nothing is in the way there.
+        passages: vec![fallen_leaf()],
         // The shutter is up far enough to walk under.
         opens: lit + 2.8,
         solve,

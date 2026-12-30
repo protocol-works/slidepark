@@ -136,6 +136,7 @@ mod tests {
             feet: Some(feet),
             eye: feet + Vec3::Y * 1.6,
             look: look.normalize(),
+            velocity: Vec3::ZERO,
             items: &[],
             tints: &[],
             warmth: &[],
@@ -144,10 +145,14 @@ mod tests {
             cradled: &[],
             toys: &[],
             done: 0,
+            lit: 0,
             chapter: Chapter::default(),
             reels: 3,
             struck: None,
             used: None,
+            working: None,
+            waves: false,
+            held: false,
             stuck: 0.0,
         }
     }

@@ -8,7 +8,7 @@
 use slidepark::goggles::Viewer;
 use slidepark::hud::strip::{self, Signs};
 use slidepark::hud_state::{Chapter, HudState, Phase, PuzzleProgress, STOP_COUNT, map_stop};
-use slidepark::zones::ZONES;
+use slidepark::zones::{HOUSE, ZONES};
 
 use crate::hands::Told;
 
@@ -181,7 +181,10 @@ impl VrHudTracker {
                 && *slot != Some(chapter)
             {
                 *slot = Some(chapter);
-                self.card_window = Some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
+                // The picture house does not need another once the film is over.
+                let silent = chapter == Chapter::Late && index == HOUSE;
+                self.card_window =
+                    (!silent).then_some((now + CARD_DELAY, now + CARD_DELAY + CARD_SECONDS));
             }
         }
 

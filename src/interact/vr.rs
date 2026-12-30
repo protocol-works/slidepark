@@ -79,6 +79,16 @@ impl Play {
         self.session.puzzle(zone).is_done(step)
     }
 
+    /// Whether `fixture` of `zone` is there to be used now: a room need not have all of them on every lap.
+    pub fn vr_has_fixture(&self, zone: usize, fixture: usize) -> bool {
+        (self.zones.get(zone).and_then(Option::as_ref)).is_some_and(|rt| rt.has_fixture(fixture))
+    }
+
+    /// Whether `toy` of `zone` is there to be used now: see [`Self::vr_has_fixture`].
+    pub fn vr_has_toy(&self, zone: usize, toy: usize) -> bool {
+        (self.zones.get(zone).and_then(Option::as_ref)).is_some_and(|rt| rt.has_toy(toy))
+    }
+
     /// Why `step` in `zone` is currently blocked, or `None` if available (or already done).
     pub fn vr_step_blocked(&self, zone: usize, world: &World, step: usize) -> Option<&'static str> {
         let gameplay = &world.zone(zone)?.zone.gameplay;
@@ -237,7 +247,7 @@ impl Play {
                 return false;
             };
             let gameplay = &loaded.zone.gameplay;
-            if toy >= gameplay.toys.len() {
+            if toy >= gameplay.toys.len() || !runtime.has_toy(toy) {
                 return false;
             }
             runtime.play(gameplay, toy);
@@ -356,7 +366,7 @@ impl Play {
             let (_, kept) = self.kept.swap_remove(at);
             rt.resume(gameplay, kept, &mut loaded.physics, (done, story));
         } else {
-            rt.restore_film(gameplay, done, story.reels);
+            rt.restore_film(gameplay, done, story);
         }
         if let Some(slot) = self.hud.puzzles.get_mut(zone) {
             let total = gameplay.puzzle.len();

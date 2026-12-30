@@ -11,7 +11,7 @@ use rune::{El, Shadow, TouchEvent, TouchPhase, Transition, Tx, col, el, text};
 
 use crate::app::shell::Host;
 use crate::app::touch::{STICK_RADIUS, TouchButton};
-use crate::goggles::Viewer;
+use crate::goggles::{View, Viewer};
 use crate::hud::Layout;
 use crate::hud::model::{HudLive, HudModel};
 use crate::hud::theme::{
@@ -232,8 +232,17 @@ pub fn controls<H: Host>(model: &HudModel, live: &HudLive, layout: &Layout) -> E
             TouchButton::Throw => ("THROW".to_owned(), false),
             TouchButton::Jump => ("JUMP".to_owned(), false),
             TouchButton::Torch => ("TORCH".to_owned(), false),
-            TouchButton::Goggles if model.viewer == Viewer::Then => ("NOW".to_owned(), false),
-            TouchButton::Goggles => ("THEN".to_owned(), false),
+            TouchButton::Goggles => {
+                let words = match (model.viewer, model.turns_to) {
+                    _ if model.leads_to.is_some() => "NEXT",
+                    (Viewer::Beside, _) => "BACK",
+                    (Viewer::Then | Viewer::Film, None) => "TODAY",
+                    (_, Some(View::Film)) => "1936",
+                    (_, Some(View::Beside)) => "BESIDE",
+                    _ => super::viewer::year(model.story.0),
+                };
+                (words.to_owned(), false)
+            }
             TouchButton::Pause => continue,
         };
         let letters = if button == TouchButton::Use {

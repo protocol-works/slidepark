@@ -66,6 +66,7 @@ Press Enter or click to start, and click the window to capture the mouse.
 | V | the goggles, on and off, once you have found them |
 | H | puzzle hints: labels on the things the puzzle still needs |
 | M | sound on or off |
+| N | narrator: voice and subtitles, subtitles only, off |
 | F1 | render statistics |
 | F5 | start again, from the title |
 | Esc | pause and release the mouse |
@@ -102,7 +103,7 @@ upscaling).
 **[Play it at protocol-works.github.io/slidepark](https://protocol-works.github.io/slidepark/)**
 
 The park also runs in a browser with WebGPU (a current Chrome, Edge or Safari; on a phone, Chrome
-on Android or Safari on iOS 26 or later). The page downloads about 270 MB the first time, with a
+on Android or Safari on iOS 26 or later). The page downloads about 320 MB the first time, with a
 loading bar, then plays as the window does. Click to start and capture the mouse; Esc releases it
 and pauses. On a touchscreen, tap to start (the page also asks for the whole screen, where the
 browser allows it). `?quality=low` in the address sets the quality, `?taa=off` the anti-aliasing,
@@ -149,7 +150,8 @@ another.
 
 `--lap-two` starts on the second lap, `--pick 1` to `--pick 5` at one of its picks, the last of which
 is its end in the greenhouse. `--reels 0..3` starts on the third lap, in the picture house, with so
-many reels brought back. The whole park is loaded and goes on from there.
+many reels brought back. `--late 0..3` starts on the last lap, with so many constellations lit: in the
+picture house once the film is over, or at Terminus. The whole park is loaded and goes on from there.
 
 ## How it is built
 

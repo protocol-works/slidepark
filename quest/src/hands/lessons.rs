@@ -131,13 +131,17 @@ impl Lessons {
                 return Some("Hold it up at arm's length, so that it covers the other");
             }
         }
-        // The lens put them on by itself: the picture house is the first place to take them off.
-        (zone >= HOUSE && !self.knows(Lesson::Goggles)).then_some(match film.year() {
-            Year::Film => "Raise a hand to your brow and press its trigger: the goggles come off",
+        // The lens put them on by itself: the picture house is the first place to take them off. By the last lap
+        // whoever has come that far knows, and there is not everywhere something to see through them.
+        let summer = game.route().summer();
+        (summer && zone >= HOUSE && !self.knows(Lesson::Goggles)).then_some(match film.year() {
             Year::Today if holding.is_some() => {
                 "Raise it to your brow and press the other button: it comes along to 1936"
             }
             Year::Today => "Raise a hand to your brow and press its trigger: the goggles go on",
+            Year::Film | Year::Then | Year::Beside => {
+                "Raise a hand to your brow and press its trigger: the goggles come off"
+            }
         })
     }
 }

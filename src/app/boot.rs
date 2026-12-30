@@ -54,6 +54,7 @@ const MAX_WAITING: usize = 3;
 /// relief, or because the first scene only made something else of them. The decoded textures that
 /// a scene shows outlive it, its files do not, apart from these.
 const KEPT: &[&str] = &[
+    "cinema/curtain_height.jpg",
     "cinema/film_atlas.jpg",
     "cistern/brick_height.jpg",
     "cistern/floor_height.jpg",
@@ -65,6 +66,8 @@ const KEPT: &[&str] = &[
     "greenhouse/sky.jpg",
     "hall/ceiling_albedo.jpg",
     "hall/ceiling_height.jpg",
+    "hotel/marble_height.jpg",
+    "house/sack_height.jpg",
     "observatory/ashlar_normal.jpg",
     "whale/ply_height.jpg",
     "whale/sawn_height.jpg",
@@ -147,6 +150,7 @@ impl Loading {
             files: files.clone(),
             max_texels: start.textures.max_texels(TexKind::Color),
             data_max_texels: start.textures.max_texels(TexKind::Data),
+            plain_halved: start.textures == TextureSize::Phone,
             ..LoadOptions::default()
         };
         let builder = Builder::new(options, None);
@@ -287,7 +291,9 @@ impl Loading {
                 None => {
                     // Every scene is built: drop all remaining non-audio bytes before decoding
                     // sound so peak browser memory stays low.
-                    self.files.evict(|path| !path.starts_with("audio/"));
+                    let heard = ["audio/", "voice/"];
+                    self.files
+                        .evict(|path| !heard.iter().any(|dir| path.starts_with(dir)));
                     self.status = "Tuning the sound".to_owned();
                     Stage::Sound {
                         world: Box::new(builder.finish()),

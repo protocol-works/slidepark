@@ -33,9 +33,6 @@ def build_cargo_cmd() -> list[str]:
                     f"patch.'https://github.com/protocol-works/relic'.{crate}.path='{relic_dir}/crates/{crate}'",
                 ]
             )
-    ffr_hal = ROOT / "out" / "quest" / "wgpu-hal-ffr"
-    if (ffr_hal / "Cargo.toml").is_file():
-        cmd.extend(["--config", f"patch.crates-io.wgpu-hal.path='{ffr_hal}'"])
     cmd.extend(["--", "--bake-vr", str(CACHE_DIR)])
     return cmd
 

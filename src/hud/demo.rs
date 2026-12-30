@@ -4,10 +4,11 @@
 //! one of its named shots), so every element can be seen over bright and dark scenes without
 //! playing to the moment that produces it.
 
-use crate::goggles::Viewer;
+use crate::goggles::{View, Viewer};
 use crate::hud::model::{Device, Overlays, TargetLabel};
-use crate::hud_state::{Chapter, HudState, Phase, Prompt, PuzzleProgress, STOP_COUNT, Turning};
-use crate::zones::{GREENHOUSE, HALL};
+use crate::hud_state::{Chapter, HintLine, HudState, Phase, Prompt, PuzzleProgress, STOP_COUNT, Turning};
+use crate::narrator;
+use crate::zones::{CISTERN, GREENHOUSE, HALL};
 
 /// Display names of the stops, in route order.
 const STOP_NAMES: [&str; STOP_COUNT] = ["Observatory", "Greenhouse", "Cinema", "Depot"];
@@ -212,6 +213,7 @@ pub fn stages() -> Vec<Stage> {
         let mut hud = playing(zone, objective);
         hud.puzzles = puzzles([3; STOP_COUNT], 3, [true; STOP_COUNT]);
         (hud.chapter, hud.viewer) = (chapter, viewer);
+        hud.turns_to = (viewer != Viewer::Then).then_some(View::Then);
         hud
     };
     let back = "Somebody left something on the desk.";
@@ -232,6 +234,23 @@ pub fn stages() -> Vec<Stage> {
     out.push(stage("15-last-look", hud, GREENHOUSE, 0, 7.5));
     let hud = lap_two(GREENHOUSE, "", Chapter::Farewell, Viewer::Then);
     out.push(stage("16-farewell", hud, GREENHOUSE, 0, 2.8));
+
+    // What the hint key says on the last lap: that there is one, and line by line.
+    let hints = [
+        ("hint-0-offer", ""),
+        ("hint-1-nudge", "Hands are shy of the air above their collars. The shelf at the back has a tag for that."),
+        ("hint-2-thing", "The headphones on the lost-property shelf belong to the one with the Walkman."),
+        (
+            "hint-3-plain",
+            "Press V until the shed is empty, take the headphones from the shelf with E, press V until the queue is there, and use them on the one with the Walkman.",
+        ),
+    ];
+    for (k, (name, says)) in hints.into_iter().enumerate() {
+        let mut hud = playing(3, "Catch the late tram.");
+        (hud.chapter, hud.viewer) = (Chapter::Late, Viewer::Now);
+        hud.hint = Some(HintLine { says, more: k < 3 });
+        out.push(stage(name, hud, 3, 0, if k == 0 { 9.0 } else { 1.6 }));
+    }
 
     // The same moments after the game controller was used: its buttons replace the keys.
     let pad = |mut s: Stage| {
@@ -310,7 +329,27 @@ pub fn stages() -> Vec<Stage> {
     let mut s = touch(stage("touch-9-home-hint", out[0].hud.clone(), 0, 0, 1.4));
     s.overlays.home_hint = true;
     out.push(s);
+
+    // What the narrator says: over a bright picture and a dark one, a long line, a toast that has
+    // to make way, and between two thumbs.
+    let bright = saying("palms-taller", GREENHOUSE);
+    out.push(stage("narrator-1-bright", bright, GREENHOUSE, 0, 9.0));
+    let mut dark = saying("cistern-wait", GREENHOUSE);
+    dark.zone_index = CISTERN;
+    out.push(stage("narrator-2-dark", dark, CISTERN, 0, 9.0));
+    let mut with_toast = saying("late-lost", 0);
+    with_toast.push_toast("Narrator: voice and subtitles");
+    out.push(stage("narrator-3-with-toast", with_toast, 0, 1, 1.6));
+    let long = saying("dome-wheel", 0);
+    out.push(touch(stage("narrator-4-touch", long, 0, 1, 1.6)));
     out
+}
+
+/// On foot in `zone` while the narrator says the line called `id`.
+fn saying(id: &str, zone: usize) -> HudState {
+    let mut hud = playing(zone, "");
+    hud.subtitle = narrator::lines().find(|line| line.id == id);
+    hud
 }
 
 /// The handwheel under the reticle, from `arrival`.
@@ -362,6 +401,13 @@ mod tests {
         assert!(any(&|s| s.hud.carrying.is_some()));
         assert!(any(&|s| !s.hud.toasts.is_empty()));
         assert!(any(&|s| s.target.is_some()));
+        assert!(any(&|s| s.hud.subtitle.is_some() && s.hud.toasts.is_empty()));
+        assert!(any(
+            &|s| s.hud.subtitle.is_some() && !s.hud.toasts.is_empty()
+        ));
+        for says in [false, true] {
+            assert!(any(&|s| s.hud.hint.is_some_and(|line| line.more && line.says.is_empty() != says)));
+        }
         assert!(any(&|s| s.overlays.stats));
         assert!(any(&|s| s.overlays.paused));
         for device in [Device::Pad, Device::Touch] {

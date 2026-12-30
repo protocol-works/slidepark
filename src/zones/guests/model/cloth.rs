@@ -4,6 +4,9 @@
 //! broad enough to be seen from ten rows off. Both are worked out here when the first guest is
 //! made; nothing is loaded for them.
 
+pub(super) mod summer;
+pub(super) mod weave;
+
 use std::f32::consts::{PI, TAU};
 use std::sync::LazyLock;
 
@@ -14,7 +17,7 @@ use relic::prelude::*;
 use crate::interact::kit::{Parts, plain};
 
 /// The side of the sheet in metres, and in texels.
-const SHEET: f32 = 4.0;
+pub(super) const SHEET: f32 = 4.0;
 const SIDE: u32 = 768;
 /// The same of the weave.
 const TILE: f32 = 0.16;
@@ -24,7 +27,7 @@ const COTTON: u32 = 0xe2ddd0;
 
 /// A piece of the sheet: where it lies, and how large it is, in metres.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Piece {
+pub(in crate::zones::guests) struct Piece {
     cut: Cut,
     at: (f32, f32),
     size: (f32, f32),
@@ -38,6 +41,7 @@ enum Cut {
     Coat,
     Gown,
     Lining,
+    Hollow,
     Lapel,
     Skirt,
     Thigh,
@@ -51,6 +55,8 @@ enum Cut {
     Stocking,
     Knob,
     Felt,
+    /// Of the last evening of 1988: it is cut from a sheet of its own.
+    Summer(summer::Cut),
 }
 
 const fn piece(cut: Cut, at: (f32, f32), size: (f32, f32)) -> Piece {
@@ -65,6 +71,9 @@ const fn piece(cut: Cut, at: (f32, f32), size: (f32, f32)) -> Piece {
 /// Round the body, up from the floor.
 pub(super) const COAT: Piece = piece(Cut::Coat, (0.0, 0.0), (1.28, 1.56));
 pub(super) const LINING: Piece = piece(Cut::Lining, (1.32, 0.0), (1.28, 1.56));
+/// The inside of something nobody is in, up from [`HOLLOW_FROM`] over the floor: the deeper, the darker.
+pub(super) const HOLLOW: Piece = piece(Cut::Hollow, (1.70, 2.68), (1.28, 1.24));
+pub(super) const HOLLOW_FROM: f32 = 0.30;
 pub(super) const GOWN: Piece = piece(Cut::Gown, (2.64, 0.0), (1.28, 1.56));
 /// Over the lap and down from the knees.
 pub(super) const SKIRT: Piece = piece(Cut::Skirt, (0.0, 1.6), (1.28, 0.95));
@@ -90,9 +99,9 @@ pub(super) const GLOVE: Piece = Piece {
     ..piece(Cut::Glove, (3.34, 2.14), (0.32, 0.32))
 };
 
-const ALL: [Piece; 16] = [
-    COAT, LINING, GOWN, SKIRT, THIGH, LAP, SHIN, SLEEVE, FORE, LAPEL, SHIRT, STOCKING, COLLAR,
-    FELT, KNOB, GLOVE,
+const ALL: [Piece; 17] = [
+    COAT, LINING, HOLLOW, GOWN, SKIRT, THIGH, LAP, SHIN, SLEEVE, FORE, LAPEL, SHIRT, STOCKING,
+    COLLAR, FELT, KNOB, GLOVE,
 ];
 
 impl Piece {
@@ -190,6 +199,7 @@ impl Cut {
                     * (0.68 + 0.32 * smooth(0.3, 0.8, y))
             }
             Self::Lining => 0.20 + 0.34 * smooth(1.36, 1.49, y),
+            Self::Hollow => 0.24 - 0.13 * smooth(0.55, 1.08, y),
             Self::Lapel => dark(0.35 * smooth(0.03, 0.0, x)) * dark(0.3 * smooth(0.30, 0.42, y)),
             Self::Skirt => {
                 let folds = 0.5 - 0.5 * self.height(x, y) / 0.012;
@@ -233,6 +243,7 @@ impl Cut {
                 // Under the brim, and where the band is.
                 (0.30 + 0.70 * smooth(0.035, 0.075, y)) * dark(0.35 * line(y, 0.125, 0.02))
             }
+            Self::Summer(cut) => cut.tone(x, y),
         }
     }
 
@@ -274,6 +285,8 @@ impl Cut {
             }
             Self::Glove => 0.0010 * noise(x * 42.0, y * 42.0, 22),
             Self::Felt => 0.0006 * noise(x * 24.0, y * 24.0, 19),
+            Self::Summer(cut) => cut.height(x, y),
+            Self::Hollow => 0.0,
             Self::Lapel | Self::Lining | Self::Collar | Self::Stocking | Self::Knob => 0.0,
         }
     }
@@ -378,6 +391,16 @@ static BOLT: LazyLock<[Texture2D; 3]> = LazyLock::new(|| {
     [tones, leans, weave()]
 });
 
+/// `texture` in `scene`, which has it only once.
+pub(super) fn hung(scene: &mut Scene, texture: &Texture2D) -> TextureId {
+    let there =
+        (scene.textures().iter()).position(|other| other.content_id() == texture.content_id());
+    match there {
+        Some(index) => TextureId::from_raw(index as u32),
+        None => scene.add_texture(texture.clone()),
+    }
+}
+
 /// What everything on a guest is of, white.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::zones::guests) struct Wardrobe {
@@ -399,14 +422,7 @@ impl Wardrobe {
 
     /// Gets it out for `scene`, which has the sheet and the weave only once.
     pub fn open(scene: &mut Scene) -> Self {
-        let [tones, leans, weave] = BOLT.each_ref().map(|texture| {
-            let there = (scene.textures().iter())
-                .position(|other| other.content_id() == texture.content_id());
-            match there {
-                Some(index) => TextureId::from_raw(index as u32),
-                None => scene.add_texture(texture.clone()),
-            }
-        });
+        let [tones, leans, weave] = BOLT.each_ref().map(|texture| hung(scene, texture));
         let of = |hex: u32, roughness: f32, albedo: f32, normal: f32| {
             let detail = DetailMap::new(weave)
                 .with_uv_scale(SHEET / TILE, SHEET / TILE)

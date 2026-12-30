@@ -108,17 +108,65 @@ fn a_valve_goes_through_its_states_with_the_hand_and_settles_in_the_nearest() {
     let valve = Handle::Toy(0);
     // Half a turn clockwise is two states up, half a turn back two down.
     wind(&mut rt, &gameplay, valve, -0.45, 1.0);
-    rt.settle(0);
+    rt.settle(&gameplay, 0, 0.0);
     assert_eq!(rt.toys[0].state, 3);
     assert_eq!(rt.heard.uses, 2, "each state on the way is heard");
     assert_eq!(rt.cracked(&gameplay, |_| false), Some(0));
     wind(&mut rt, &gameplay, valve, 0.45, 1.0);
-    rt.settle(0);
+    rt.settle(&gameplay, 0, 0.0);
     assert_eq!(rt.toys[0].state, 1);
     // Below the lowest comes the highest: the dial goes round.
     let mut rt = ZoneRuntime::new(&gameplay, &mut collision_world(&[]));
     rt.turn(&gameplay, 0, -2.0);
     assert_eq!(rt.toys[0].state, 4);
+}
+
+#[test]
+fn a_wheel_that_runs_free_goes_on_for_a_moment_and_stays_where_it_is() {
+    let gameplay = Gameplay {
+        toys: vec![Toy {
+            wheel: Some(Wheel::pawled(-std::f32::consts::TAU, 8)),
+            ..knob(1, 0, 1.0)
+        }],
+        ..Gameplay::default()
+    };
+    let mut rt = ZoneRuntime::new(&gameplay, &mut collision_world(&[]));
+    let wheel = Handle::Toy(0);
+    let mut rim = Rim::on_flywheel();
+    let mut wind = |rt: &mut ZoneRuntime, drag: f32, ticks: usize| {
+        for _ in 0..ticks {
+            rt.work(DT, &gameplay, wheel, &mut rim, Vec2::new(drag, 0.0));
+        }
+        rim.speed()
+    };
+    assert_eq!(wind(&mut rt, 0.0, 120), 0.0);
+    let speed = wind(&mut rt, 0.004, 12);
+    let held = rt.toys[0].turns();
+    assert!(
+        held > 0.0 && speed < 0.0,
+        "to the right is clockwise: {held}"
+    );
+    rt.settle(&gameplay, 0, speed);
+    for _ in 0..120 {
+        rt.step(DT, &gameplay, None);
+    }
+    let rests = rt.toys[0].turns();
+    let on = -speed / std::f32::consts::TAU * 0.3;
+    assert!(
+        (rests - held - on).abs() < 0.02 * on.max(1.0),
+        "{held} {rests}"
+    );
+    rt.step(DT, &gameplay, None);
+    assert_eq!(rt.toys[0].turns(), rests);
+    // Nothing happens to it by a press, and a hand stops it at once.
+    rt.play(&gameplay, 0);
+    assert_eq!(rt.toys[0].turns(), rests);
+    rt.settle(&gameplay, 0, speed);
+    rt.step(DT, &gameplay, None);
+    rt.turn(&gameplay, 0, 0.0);
+    let caught = rt.toys[0].turns();
+    rt.step(DT, &gameplay, None);
+    assert_eq!(rt.toys[0].turns(), caught);
 }
 
 /// A wall across the room at `z = -2`, with a doorway in it that has been walled up since 1988.

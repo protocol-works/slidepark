@@ -56,6 +56,16 @@ impl From<Handle> for Target {
     }
 }
 
+/// How far the player reaches for things in this room now, and how far beside them they may look, both in metres.
+pub(super) fn arm(gameplay: &Gameplay, runtime: &ZoneRuntime) -> (f32, f32) {
+    let set = gameplay.film.as_ref();
+    let now = (runtime.film.as_ref()).and_then(|film| film.acts.reach);
+    now.unwrap_or_else(|| {
+        let arm = set.and_then(|set| set.reach).unwrap_or(REACH);
+        (arm, set.map_or(0.0, |set| set.grasp))
+    })
+}
+
 /// Whether colour goes across between the held item `held` and item `index`, or would if this were 1936.
 fn would_pass(set: &FilmSet, film: &FilmState, held: usize, index: usize) -> bool {
     let tomorrow = film.year() == Year::Today && !set.spots.is_empty() && film.present(index);
@@ -84,12 +94,14 @@ pub fn aim(
     hands: &Hands,
     walkers: &PhysicsWorld,
     exits: &[Exit],
+    leads: impl Fn(usize) -> bool,
     goggles: bool,
     open: bool,
     done: impl Fn(usize) -> bool,
     ready: impl Fn(usize) -> bool,
 ) -> Target {
     let carried = hands.item();
+    let (arm, grasp) = arm(gameplay, runtime);
     let mut best = (f32::INFINITY, Target::None);
     let mut consider = |target: Target, centre: Vec3, radius: f32, reach: f32| {
         let to = centre - view.eye;
@@ -119,8 +131,8 @@ pub fn aim(
     if carried.is_none() {
         for (index, (state, item)) in runtime.items.iter().zip(&gameplay.items).enumerate() {
             if state.lies() && !runtime.flies(index) {
-                let radius = (item.half.length() * 0.9).max(0.2);
-                consider(Target::Item(index), state.pose.position, radius, REACH);
+                let radius = (item.half.length() * 0.9).max(0.2) + grasp;
+                consider(Target::Item(index), state.pose.position, radius, arm);
             }
         }
     }
@@ -131,12 +143,14 @@ pub fn aim(
         }
     }
     for (index, fixture) in gameplay.fixtures.iter().enumerate() {
-        if !done(fixture.step) {
+        if runtime.has_fixture(index) && !done(fixture.step) {
             consider(Target::Fixture(index), fixture.focus, fixture.radius, REACH);
         }
     }
     for (index, toy) in gameplay.toys.iter().enumerate() {
-        consider(Target::Toy(index), toy.focus, toy.radius, REACH);
+        if runtime.has_toy(index) {
+            consider(Target::Toy(index), toy.focus, toy.radius, REACH);
+        }
     }
     if let Some(found) = gameplay.goggles.as_ref().filter(|_| goggles) {
         consider(Target::Goggles, found.focus, found.radius, REACH);
@@ -146,7 +160,8 @@ pub fn aim(
             let takes = carried.is_some_and(|held| cradle.takes(held));
             let ready = takes && cradle.year == film.year();
             if (ready || !cradle.wrong.is_empty()) && film.cradled(index).is_none() {
-                consider(Target::Cradle(index), cradle.focus, cradle.radius, REACH);
+                let focus = film.acts.hand(index).map_or(cradle.focus, |hand| hand.at);
+                consider(Target::Cradle(index), focus, cradle.radius, arm);
             }
         }
         if let Some(held) = carried {
@@ -229,7 +244,7 @@ pub fn aim(
         for (index, exit) in exits.iter().enumerate() {
             let to = exit.mouth - view.eye;
             let straight = to.normalize_or_zero().dot(view.dir);
-            if to.length() <= exit.interact_radius && straight > straightest {
+            if to.length() <= exit.interact_radius && straight > straightest && leads(index) {
                 (straightest, best.1) = (straight, Target::Exit(index));
             }
         }
@@ -249,8 +264,8 @@ const fn colouring(gives: bool) -> &'static str {
 /// Why colour does not go across today.
 pub const ONLY_THEN: &str = "Colour only comes off in 1936";
 
-/// The prompt for `target`. `gives` says whether the thing in hand has a colour, `filmed` whether
-/// this is 1936, `worked` says how far a fixture has been worked.
+/// The prompt for `target`. `gives` says whether the thing in hand has a colour, `now` which
+/// year is on show, `worked` says how far a fixture has been worked.
 #[allow(
     clippy::too_many_arguments,
     reason = "one caller; a struct would only rename them"
@@ -260,7 +275,7 @@ pub fn prompt(
     gameplay: &Gameplay,
     hands: &Hands,
     gives: bool,
-    filmed: bool,
+    now: Year,
     open: bool,
     locked: &'static str,
     blocked: impl Fn(usize) -> Option<&'static str>,
@@ -295,7 +310,7 @@ pub fn prompt(
         Target::Item(index) => {
             let item = gameplay.items.get(index)?;
             if hands.item().is_some() {
-                let reason = (!filmed).then_some(ONLY_THEN);
+                let reason = (now != Year::Film).then_some(ONLY_THEN);
                 return Some(offer(colouring(gives), item.name, reason, 0.0));
             }
             Some(offer("Pick up", item.name, withheld(index), 0.0))
@@ -346,7 +361,7 @@ pub fn prompt(
         Target::Cradle(index) => {
             let cradle = gameplay.film.as_ref()?.cradles.get(index)?;
             let takes = hands.item().is_some_and(|held| cradle.takes(held));
-            let reason = cradle.refusal(takes, filmed);
+            let reason = cradle.refusal(takes, now);
             Some(offer(cradle.verb, cradle.name, reason, 0.0))
         }
         Target::Swap(index) => {

@@ -6,11 +6,13 @@
 //! ```
 //!
 //! For each ride the game is started at the slide mouth (or the tram) and played to the next
-//! room with no input. Around each change of scene, three seconds of frames are written at
+//! room with no input. The late tram leaves by itself with whoever is in it, so there its shed is played first, by
+//! somebody who gets in when they are asked to. Around each change of scene, three seconds of frames are written at
 //! thirty a second, and the change itself is measured in two ways: the picture of the old
 //! scene against the picture of the new one from the same eye at the same instant (inside the
 //! shared tube, or with the shared door leaf filling the view), and the last frame before the change against the first one
-//! after, next to the same difference one tick earlier for comparison.
+//! after, next to the same difference one tick earlier for comparison. The late tram alone goes over from one car into
+//! another that is only like it, while the lamps are out: its number says how much of that there is to see.
 //!
 //! The frames are drawn in sequence as the window draws them, temporal anti-aliasing carrying
 //! on from frame to frame, so that what TAA does across a change shows. The two scenes at
@@ -18,13 +20,15 @@
 
 use std::path::Path;
 
-use crate::game::{Event, Game};
+use crate::game::{Event, Game, Mode};
 use crate::input::Input;
-use crate::links::LINKS;
+use crate::links::{LATE_TRAM, LINKS};
 use crate::quality::Rendering;
 use crate::render::{Draw, Headless, write_png};
+use crate::route::Later;
+use crate::script::ScriptRunner;
 use crate::world::World;
-use crate::zone::BuildResult;
+use crate::zone::{BuildResult, Visit};
 
 /// The fixed tick of the capture, seconds.
 const TICK: f32 = 1.0 / 60.0;
@@ -32,8 +36,8 @@ const TICK: f32 = 1.0 / 60.0;
 const AROUND: usize = 90;
 /// Ticks written at the start of a ride and at its end.
 const EDGE: usize = 240;
-/// Longest ride, in ticks.
-const LIMIT: usize = 60 * 240;
+/// Longest ride, in ticks, and the evening before the late tram.
+const LIMIT: usize = 60 * 900;
 
 /// How much two pictures differ, in 8-bit levels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -84,15 +88,43 @@ pub struct Seam {
     pub before: Difference,
 }
 
+/// A game about to leave on ride `ride`, and whoever plays it until then.
+fn about_to_leave(world: World, ride: usize) -> Option<(Game, Option<ScriptRunner>)> {
+    if ride != LATE_TRAM {
+        let open = world.link(ride)?.ends.out.is_gap();
+        let game = Game::start_at_exit(world, ride)?;
+        // What stands round an opening is only there when the ride can be taken.
+        let game = if open { game.all_done_in(Later::Late(1), LINKS[ride].from) } else { game };
+        return Some((game, None));
+    }
+    let later = Later::Late(1);
+    let zone = LINKS[ride].from;
+    let game = Game::start_in_zone(world, zone)?.at_later_in(later, zone);
+    let visit = Visit { clue: None, reels: 0, lit: Some(1), take: 0 };
+    let steps = (game.world.zone(zone)?.zone.revisit?)(&visit);
+    Some((game, Some(ScriptRunner::new(steps))))
+}
+
+/// What is pressed for the next tick: nothing, or what the walk to the late tram takes.
+fn plays(game: &Game, walk: &mut Option<ScriptRunner>) -> Input {
+    let Some(walk) = walk.as_mut().filter(|walk| matches!(game.mode(), Mode::Walk { .. }) && !walk.finished()) else {
+        return Input::default();
+    };
+    let mut view = game.player().view();
+    view.item = walk.seeks().and_then(|item| game.item_at(item));
+    walk.tick(TICK, &view).input
+}
+
 /// Plays `ride` from its first room to its second and returns the tick at which each change
 /// of scene happened and the number of ticks played.
-fn rehearse(game: &mut Game, ride: usize) -> BuildResult<(Vec<usize>, usize)> {
+fn rehearse(game: &mut Game, walk: &mut Option<ScriptRunner>, ride: usize) -> BuildResult<(Vec<usize>, usize)> {
     let mut changes = Vec::new();
     let mut stage = game.stage();
     let arrival = LINKS[ride].to;
     let mut done = None;
     for tick in 0..LIMIT {
-        let event = game.step(TICK, &Input::default());
+        let input = plays(game, walk);
+        let event = game.step(TICK, &input);
         if game.stage() != stage {
             stage = game.stage();
             changes.push(tick);
@@ -105,7 +137,8 @@ fn rehearse(game: &mut Game, ride: usize) -> BuildResult<(Vec<usize>, usize)> {
             return Ok((changes, tick + 1));
         }
     }
-    Err(format!("the ride on {} did not arrive", LINKS[ride].name).into())
+    let stuck = walk.as_ref().map_or(&[][..], ScriptRunner::stuck);
+    Err(format!("the ride on {} did not arrive: {:?} at {}, {stuck:?}", LINKS[ride].name, game.mode(), game.player().feet).into())
 }
 
 /// Plays ride `ride` and measures its two seams, writing frames under `out` when given.
@@ -116,9 +149,9 @@ fn capture_ride(
     out: Option<&Path>,
 ) -> BuildResult<(World, Vec<Seam>)> {
     let name = LINKS[ride].name;
-    let mut game = Game::start_at_exit(world, ride).ok_or("the ride's first zone is not loaded")?;
-    let (changes, ticks) = rehearse(&mut game, ride)?;
-    let mut game = Game::start_at_exit(game.into_world(), ride).ok_or("the zone is gone")?;
+    let (mut game, mut walk) = about_to_leave(world, ride).ok_or("the ride's first zone is not loaded")?;
+    let (changes, ticks) = rehearse(&mut game, &mut walk, ride)?;
+    let (mut game, mut walk) = about_to_leave(game.into_world(), ride).ok_or("the zone is gone")?;
     let aspect = headless.aspect();
 
     let mut seams = Vec::new();
@@ -128,9 +161,10 @@ fn capture_ride(
     // The tick last drawn: a longer gap than two ticks breaks the sequence.
     let mut drawn: Option<usize> = None;
     for tick in 0..ticks {
-        game.step(TICK, &Input::default());
+        let input = plays(&game, &mut walk);
+        game.step(TICK, &input);
         // Also written: getting in at the start and getting out at the end.
-        let (boarding, alighting) = (tick < EDGE, tick + EDGE >= ticks);
+        let (boarding, alighting) = (walk.is_none() && tick < EDGE, tick + EDGE >= ticks);
         let near = changes
             .iter()
             .enumerate()
@@ -163,6 +197,9 @@ fn capture_ride(
             continue;
         };
         let label = format!("{name}-{}", if index == 0 { "out" } else { "in" });
+        if tick == *change && game.stage() == stage {
+            return Err(format!("{label}: nothing changes at that moment the second time it is played").into());
+        }
         game.prepare_frame();
         let view = game.view(aspect).ok_or("nothing to draw")?;
         // The scene that was on screen a tick ago, drawn from where the eye is now, against
@@ -337,6 +374,14 @@ mod tests {
     /// Largest share of pixels allowed to differ by more than eight levels there.
     const SAME_CHANGED: f32 = 0.003;
 
+    /// Largest mean difference allowed where one car goes over into another in the dark. Without baked light, as
+    /// here, it is 40; at final light 27.5: the lit panes outside, which are not in the same places.
+    const DARK_MEAN: f32 = 44.0;
+
+    /// Largest mean difference allowed where a ride begins in an opening. The film in it is drawn once more on
+    /// its way to the screen, which takes a little of the finest grain off grass and scales.
+    const FILMED_MEAN: f32 = 3.5;
+
     /// Every change of scene, the tram's included, shows the same picture on both sides, and
     /// the picture moves no more across it than between two ordinary frames: drawn as shipped
     /// (TAA) and with TAA off. Needs a GPU; skipped without one.
@@ -357,7 +402,13 @@ mod tests {
                 ..LoadOptions::default()
             })
             .expect("every zone and link builds");
-            let rides: Vec<usize> = (0..LINKS.len()).collect();
+            // The late tram first, whose way out is the longest, and the others in their order.
+            let rides: Vec<usize> = [LATE_TRAM].into_iter().chain((0..LINKS.len()).filter(|ride| *ride != LATE_TRAM)).collect();
+            let filmed: Vec<String> = rides
+                .iter()
+                .filter(|ride| world.link(**ride).is_some_and(|link| link.ends.out.is_gap()))
+                .map(|ride| format!("{}-out", LINKS[*ride].name))
+                .collect();
             let seams =
                 measure(world, &rides, None, (480, 270), rendering).expect("every ride arrives");
             assert_eq!(seams.len(), LINKS.len() * 2, "{seams:?}");
@@ -365,7 +416,19 @@ mod tests {
                 let same = seam
                     .same_instant
                     .unwrap_or_else(|| panic!("{}: the two scenes were not compared", seam.name));
-                if same.mean >= SAME_MEAN || same.changed >= SAME_CHANGED {
+                // The late tram goes over into another car while its lamps are out: both are dark, and no more than that.
+                if seam.name == format!("{}-out", LINKS[LATE_TRAM].name) {
+                    if same.mean >= DARK_MEAN || seam.across.mean >= DARK_MEAN {
+                        seen.push(format!("{} ({temporal:?}): too much to see: {seam:?}", seam.name));
+                    }
+                    continue;
+                }
+                let differs = if filmed.contains(&seam.name) {
+                    same.mean >= FILMED_MEAN
+                } else {
+                    same.mean >= SAME_MEAN || same.changed >= SAME_CHANGED
+                };
+                if differs {
                     seen.push(format!(
                         "{} ({temporal:?}): the two scenes differ at the change: {same:?}",
                         seam.name

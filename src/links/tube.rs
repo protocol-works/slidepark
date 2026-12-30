@@ -116,6 +116,12 @@ pub struct TubeStyle {
     /// by the sun. Its wall then takes its colour from the section alone, and nothing in its
     /// pattern depends on where it stands, so one ride can be joined to any number of mouths.
     pub lamps: bool,
+    /// Whether somebody on an open stretch sees the outside of its closed ones: they are gelcoat in
+    /// the colour of their section then, the steel at the ends too.
+    pub seen: bool,
+    /// Whether it begins in the middle of a room or a hollow: there is no sleeve at its start then, and
+    /// nothing beyond it.
+    pub begins_open: bool,
 }
 
 impl Default for TubeStyle {
@@ -134,6 +140,8 @@ impl Default for TubeStyle {
             open_half_arc: OPEN_HALF_ARC,
             sun_color: [1.0, 0.58, 0.28],
             lamps: false,
+            seen: false,
+            begins_open: false,
         }
     }
 }
@@ -153,6 +161,9 @@ pub(super) fn sections(rail: &Rail, style: &TubeStyle) -> (usize, f32) {
     let count = (rail.length() / style.section_len.max(0.5)).ceil().max(1.0) as usize;
     (count, rail.length() / count as f32)
 }
+
+/// How many sections away from a window or an open stretch the outside of a tube can be seen.
+const IN_VIEW: usize = 8;
 
 /// Sides of a flange or rib: enough that the rider, a hand's breadth away, sees a circle.
 const HOOP_SIDES: u32 = 40;
@@ -201,14 +212,23 @@ pub fn add_tube(
     let at = |i: usize| {
         let mid = (i as f32 + 0.5) * step;
         let mut section = plan(i, mid);
-        if mid < style.sleeve || mid > length - style.sleeve {
+        if mid < style.sleeve && !style.begins_open || mid > length - style.sleeve {
             section.form = Form::Sleeve;
         }
         section
     };
+    // Nobody sees the outside of a tube under the hill, but through its windows and from where it is
+    // open. One without sleeves ends in the middle of a room.
+    let hidden: Vec<bool> = (0..count)
+        .map(|i| {
+            let near = i.saturating_sub(IN_VIEW)..(i + IN_VIEW + 1).min(count);
+            let looks_out = |form| matches!(form, Form::Open | Form::Glazed | Form::Cracked);
+            style.lamps && style.sleeve > 0.0 && !near.into_iter().any(|j| looks_out(at(j).form))
+        })
+        .collect();
     // Whole sections are laid two to a mesh: the wall textures span a pair.
     let mut paired = false;
-    for i in 0..count {
+    for (i, unseen) in hidden.into_iter().enumerate() {
         let (from, to) = (i as f32 * step, (i + 1) as f32 * step);
         let mid = (from + to) * 0.5;
         let section = at(i);
@@ -242,6 +262,21 @@ pub fn add_tube(
                 .with_name("tube-sleeve")
                 .with_cast_shadow(false),
             );
+            if style.seen {
+                let outside = Ring {
+                    radius: radius + 0.016,
+                    ..ring
+                };
+                let coat = StandardMaterial::new(tint(section.color, 0.9), 0.0, 0.42);
+                scene.add(
+                    Mesh::new(
+                        Geometry::custom(shell(rail, from, to, &outside, false)),
+                        coat.with_roughness_map(paint_rough),
+                    )
+                    .with_name("tube-section")
+                    .with_cast_shadow(true),
+                );
+            }
         } else {
             let renewed = *original.get_or_insert(section.color) != section.color;
             let pair =
@@ -323,17 +358,19 @@ pub fn add_tube(
             previous = Some(section.color);
         }
         let (reach, half) = if heavy { (0.16, 0.06) } else { (0.1, 0.045) };
-        hoop(
-            batch,
-            center,
-            tangent,
-            right,
-            up,
-            (radius + 0.004, radius + reach),
-            half,
-            half_arc,
-            HOOP_SIDES,
-        );
+        if !unseen {
+            hoop(
+                batch,
+                center,
+                tangent,
+                right,
+                up,
+                (radius + 0.004, radius + reach),
+                half,
+                half_arc,
+                HOOP_SIDES,
+            );
+        }
         // Under the coupling of a tube lit by lamps there is no rib: it would be hidden whole.
         if !(replaced && style.lamps) {
             recessed_hoop(
@@ -345,7 +382,11 @@ pub fn add_tube(
                 HOOP_SIDES, from,
             );
         }
-        let count_bolts = if section.form == Form::Open { 10 } else { 16 };
+        let count_bolts = match section.form {
+            _ if unseen => 0,
+            Form::Open => 10,
+            _ => 16,
+        };
         for b in 0..count_bolts {
             let phi =
                 -half_arc * 0.94 + 2.0 * half_arc * 0.94 * (b as f32 + 0.5) / count_bolts as f32;
@@ -365,16 +406,18 @@ pub fn add_tube(
                     0.04,
                     true,
                 );
-                strip(
-                    batch,
-                    rail,
-                    from,
-                    to,
-                    radius + 0.03,
-                    side * TAU * 0.25,
-                    0.045,
-                    false,
-                );
+                if !unseen {
+                    strip(
+                        batch,
+                        rail,
+                        from,
+                        to,
+                        radius + 0.03,
+                        side * TAU * 0.25,
+                        0.045,
+                        false,
+                    );
+                }
                 let mut s = from + 0.2;
                 while s < to - 0.1 {
                     let (c, (_, r, _)) = (rail.position(s), rail.frame(s));
@@ -481,7 +524,9 @@ pub fn add_tube(
     };
     let mut black = steel.with_double_sided(true);
     black.color = [0.03, 0.03, 0.03];
-    for (a, b) in [(-8.0, 0.0), (length, length + 8.0)] {
+    let beyond = [(-8.0, 0.0), (length, length + 8.0)];
+    let beyond = &beyond[usize::from(style.begins_open)..];
+    for &(a, b) in beyond {
         scene.add(
             Mesh::new(Geometry::custom(shell(rail, a, b, &dark, false)), black)
                 .with_name("tube-sleeve")
@@ -491,7 +536,8 @@ pub fn add_tube(
     let plug = StandardMaterial::from_hex(0x000000)
         .with_roughness(1.0)
         .with_double_sided(true);
-    for s in [-8.0, length + 8.0] {
+    for &(a, b) in beyond {
+        let s = if a < 0.0 { a } else { b };
         let (center, tangent) = parts::sample(rail, s);
         scene.add(
             Mesh::new(

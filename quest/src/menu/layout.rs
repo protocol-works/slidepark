@@ -21,6 +21,11 @@ const ZONE_BUTTONS: [(usize, &str); ZONES.len()] = [
     (9, "THE PIER"),
     (10, "THE HOTEL"),
     (11, "MINIATURE"),
+    (12, "TERMINUS"),
+    (13, "DEEP SKY"),
+    (14, "CUTTING ROOM"),
+    (15, "OTHER YOUS"),
+    (16, "LAST DOOR"),
 ];
 
 /// Interactive control identifier on [`super::VrMenu`].
@@ -259,15 +264,17 @@ pub(super) fn build_layout() -> Vec<ButtonRect> {
     }
 
     let zw = (606.0 - 3.0 * gap) / 4.0;
+    // Five rows of them have to do between two lines.
+    let (zone_h, zone_step) = (21.0_f32, 26.0_f32);
     for (idx, (zone, label)) in ZONE_BUTTONS.into_iter().enumerate() {
         let col = idx % 4;
         let row = idx / 4;
         out.push(ButtonRect {
             id: ControlId::Zone(zone),
             x: x0 + col as f32 * (zw + gap),
-            y: 410.0 + row as f32 * (row_h + 9.0),
+            y: 406.0 + row as f32 * zone_step,
             w: zw,
-            h: row_h,
+            h: zone_h,
             label,
         });
     }

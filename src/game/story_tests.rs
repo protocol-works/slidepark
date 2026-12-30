@@ -2,7 +2,7 @@
 
 use super::{CUE, EBB, Event, Game};
 use crate::bake::BakeQuality;
-use crate::goggles::Goggles;
+use crate::goggles::{Goggles, View};
 use crate::hud_state::Chapter;
 use crate::input::Input;
 use crate::player::Player;
@@ -45,7 +45,7 @@ fn the_goggles_open_the_observatorys_slide_again() {
     let prompt = game.hud().prompt.expect("the slide is in reach");
     assert_eq!((prompt.object, prompt.available), ("slide", false));
     assert!(game.hud().objective.contains("desk"));
-    game.goggles = Goggles::On { since: 0.0 };
+    game.goggles = Goggles::put_on(View::Then);
     assert!(rides(&mut game, 8.0), "the slide stays shut with them");
 }
 

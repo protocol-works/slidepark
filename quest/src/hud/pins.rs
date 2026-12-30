@@ -12,6 +12,7 @@ use relic::physics::PhysicsWorld;
 use relic::prelude::*;
 use relic_xr::{XrPose, XrStereoViews};
 use slidepark::game::Game;
+use slidepark::goggles::Viewer;
 use slidepark::hud::model::MARKERS;
 use slidepark::hud_state::{Chapter, Phase, STOP_COUNT};
 use slidepark::links::LINKS;
@@ -373,7 +374,7 @@ impl VrPins {
             });
         }
 
-        let then = game.goggles_on();
+        let then = game.hud().viewer == Viewer::Then;
         let gameplay = game.world.zone(hud.zone_index).map(|z| &z.zone.gameplay);
         for (slot, target_opt) in self.hints.iter_mut().zip(collected) {
             let Some((at, raw_name, note)) = target_opt else {

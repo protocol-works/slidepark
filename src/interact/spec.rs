@@ -196,13 +196,23 @@ pub struct Toy {
     pub radius: f32,
     /// Meshes outlined while the reticle is on it.
     pub parts: Vec<NodeId>,
-    /// How many states a use steps through, in a ring. `1` is a push button.
+    /// How many states a use steps through, in a ring. `1` is a push button, or with a
+    /// [`Self::wheel`] a large wheel that runs freely: see [`Self::runs_free`].
     pub states: u8,
     /// The state it starts in.
     pub start: u8,
     /// How it is turned by hand, if it is a wheel or a knob. A short press still moves it on by one
     /// state, and wherever it is let go it settles in the nearest.
     pub wheel: Option<Wheel>,
+}
+
+impl Toy {
+    /// Whether it is a wheel without states: it goes round as far as the hand turns it, runs on for a
+    /// moment when it is let go, and stays there. What that means is up to the room's machine, by
+    /// [`super::runtime::ToyState::turns`].
+    pub const fn runs_free(&self) -> bool {
+        self.states == 1 && self.wheel.is_some()
+    }
 }
 
 /// A combination: the step is completed once every listed toy is in the given state.
@@ -377,6 +387,10 @@ pub struct Gameplay {
     /// Places nothing can be fetched back from, as two opposite corners each: what comes to rest
     /// in one is back where it started.
     pub pits: Vec<(Vec3, Vec3)>,
+    /// Two opposite corners of the room, low and high, where it is not simply everything that is solid:
+    /// whoever gets out of there has fallen out of the world and is back at the spawn, and so are the
+    /// things that do not fall to the floor.
+    pub bounds: Option<(Vec3, Vec3)>,
     /// Items that start on something that moves.
     pub bearers: Vec<Carrier>,
     /// Where the player treads water until the gate opens.

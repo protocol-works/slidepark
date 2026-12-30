@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use relic::prelude::SHADER_PRELUDE_WGSL;
-use relic::wgpu::naga;
 
 use super::baths;
 
@@ -31,14 +30,8 @@ fn every_shader_is_sound() {
         };
         let node = zone.scene.graph().node(mesh.node);
         let called = node.map_or("", |n| n.name.as_str());
-        let module = naga::front::wgsl::parse_str(&whole)
-            .unwrap_or_else(|e| panic!("{called}: {}", e.emit_to_string(&whole)));
-        naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::empty(),
-        )
-        .validate(&module)
-        .unwrap_or_else(|e| panic!("{called}: {}", e.emit_to_string(&whole)));
+        rune_wgsl::parse_and_validate_with_caps(&whole, rune_wgsl::WgslCapabilities::empty())
+            .unwrap_or_else(|e| panic!("{called}: {e}"));
     }
     assert!(read.len() > 8, "only {} shaders", read.len());
 }

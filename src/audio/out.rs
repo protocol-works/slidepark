@@ -7,13 +7,15 @@ use std::time::Duration;
 
 use kira::effect::compressor::CompressorBuilder;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
-use kira::track::MainTrackBuilder;
+use kira::track::{MainTrackBuilder, TrackBuilder, TrackHandle};
 use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Easing, Panning, Tween};
 
 use super::ASSET_DIR;
 use super::cue::{BEDS, Cue, LOOPS, LoopLevel, Mix, Sound};
 use super::mix::placed;
+use super::speech::{Recording, Saying};
 use crate::files::Files;
+use crate::narrator;
 
 /// Level of the whole mix, dB. The assets are normalised per category with headroom; this
 /// leaves room for several to play at once, and the compressor catches the rest.
@@ -24,6 +26,11 @@ const FOLLOW: Duration = Duration::from_millis(120);
 
 /// A level change smaller than this, dB, is not sent to the mixer.
 const SEND_DB: f32 = 0.2;
+
+/// How far everything else goes down while the narrator speaks, dB, and in what time it goes down
+/// and comes back.
+const MAKES_WAY: (f32, Duration, Duration) =
+    (-5.0, Duration::from_millis(350), Duration::from_millis(900));
 
 /// Linear gain to decibels, floored at silence.
 fn db(gain: f32) -> f32 {
@@ -48,12 +55,17 @@ struct Running {
     db: f32,
     pan: f32,
     rate: f32,
+    /// Whether it begins at its beginning when it is heard again: a tune does.
+    begins: bool,
 }
 
 impl Running {
     fn set(&mut self, db_now: f32, pan: f32, rate: f32) {
         // Silence is always sent exactly, so a loop does not hang on at a whisper.
         let silent = db_now <= Decibels::SILENCE.0;
+        if self.begins && !silent && self.db <= Decibels::SILENCE.0 {
+            self.handle.seek_to(0.0);
+        }
         if (db_now - self.db).abs() > SEND_DB || (silent && self.db > Decibels::SILENCE.0) {
             self.handle.set_volume(db_now, tween(FOLLOW));
             self.db = db_now;
@@ -62,7 +74,8 @@ impl Running {
             self.handle.set_panning(pan, tween(FOLLOW));
             self.pan = pan;
         }
-        if (rate - self.rate).abs() > 0.005 {
+        // A thirtieth of a semitone: what rises slowly must not go up in steps.
+        if (rate - self.rate).abs() > 0.002 * self.rate {
             self.handle
                 .set_playback_rate(f64::from(rate), tween(FOLLOW));
             self.rate = rate;
@@ -70,14 +83,19 @@ impl Running {
     }
 }
 
-/// The open audio device and the decoded sounds.
-/// Every sound, decoded: by [`Sound::index`], one entry per variant.
-pub struct Bank(Vec<Vec<StaticSoundData>>);
+/// Every sound, decoded.
+pub struct Bank {
+    /// By [`Sound::index`], one entry per variant.
+    sounds: Vec<Vec<StaticSoundData>>,
+    /// What the narrator says, in the order of [`narrator::lines`], as far as it is recorded.
+    voice: Vec<Option<Recording>>,
+}
 
-/// Decodes [`Sound::ALL`] a few files at a time so the browser's loading screen stays
+/// Decodes [`Sound::ALL`] and the narrator's recordings a few files at a time so the browser's loading screen stays
 /// responsive while tuning the sound.
 pub struct BankLoader {
     decoded: Vec<Vec<StaticSoundData>>,
+    voice: Vec<Option<Recording>>,
 }
 
 impl BankLoader {
@@ -85,28 +103,47 @@ impl BankLoader {
     pub fn new() -> Self {
         Self {
             decoded: Vec::with_capacity(Sound::ALL.len()),
+            voice: Vec::with_capacity(narrator::COUNT),
         }
     }
 
     /// `(decoded, total)` sound count so far.
     pub fn progress(&self) -> (usize, usize) {
-        (self.decoded.len(), Sound::ALL.len())
+        (
+            self.decoded.len() + self.voice.len(),
+            Sound::ALL.len() + narrator::COUNT,
+        )
     }
 
     /// Decodes up to `count` more sounds from `files`. Returns `Ok(true)` once every sound
-    /// in [`Sound::ALL`] has been decoded.
+    /// has been decoded. A line without a recording is passed over.
     pub fn step(&mut self, files: &Files, count: usize) -> Result<bool, String> {
         let limit = (self.decoded.len() + count.max(1)).min(Sound::ALL.len());
         while self.decoded.len() < limit {
             let sound = Sound::ALL[self.decoded.len()];
             self.decoded.push(load(files, sound)?);
         }
-        Ok(self.decoded.len() >= Sound::ALL.len())
+        if self.decoded.len() < Sound::ALL.len() {
+            return Ok(false);
+        }
+        let mut left = count.max(1);
+        for line in narrator::lines().skip(self.voice.len()) {
+            let recording = Recording::load(files, line.id)?;
+            left -= usize::from(recording.is_some());
+            self.voice.push(recording);
+            if left == 0 {
+                break;
+            }
+        }
+        Ok(self.voice.len() >= narrator::COUNT)
     }
 
     /// Turns the completed loader into a [`Bank`].
     pub fn finish(self) -> Bank {
-        Bank(self.decoded)
+        Bank {
+            sounds: self.decoded,
+            voice: self.voice,
+        }
     }
 }
 
@@ -117,29 +154,39 @@ impl Default for BankLoader {
 }
 
 impl Bank {
-    /// Decodes every sound from `audio/` in `files`. Fails when a file is missing or
-    /// unreadable.
+    /// Decodes every sound from `audio/` in `files`, and what there is in `voice/`. Fails when a sound
+    /// is missing or a file unreadable.
     pub fn load(files: &Files) -> Result<Self, String> {
         let mut loader = BankLoader::new();
-        loader.step(files, Sound::ALL.len())?;
+        while !loader.step(files, Sound::ALL.len())? {}
         Ok(loader.finish())
+    }
+
+    /// How many lines are recorded, and how many bytes they take in memory.
+    pub fn voice(&self) -> (usize, usize) {
+        let recorded = || self.voice.iter().flatten();
+        (recorded().count(), recorded().map(Recording::bytes).sum())
     }
 }
 
+/// The open audio device and the decoded sounds.
 pub struct Output {
     manager: AudioManager<DefaultBackend>,
-    bank: Vec<Vec<StaticSoundData>>,
+    /// Everything but the voice, so that it can make way for that.
+    world: TrackHandle,
+    bank: Bank,
     beds: Vec<Running>,
     loops: Vec<Running>,
     muted: bool,
     volume: f32,
+    /// The line that is being said.
+    saying: Option<Saying>,
 }
 
 impl Output {
     /// Opens the default output device and starts the beds and loops of `bank`, silent.
     /// Fails when there is no device.
     pub fn open(bank: Bank, muted: bool) -> Result<Self, String> {
-        let Bank(bank) = bank;
         let main = MainTrackBuilder::new()
             .volume(if muted {
                 Decibels::SILENCE.0
@@ -158,14 +205,17 @@ impl Output {
             ..AudioManagerSettings::default()
         })
         .map_err(|e| format!("cannot open the audio device: {e}"))?;
+        let mut world = manager
+            .add_sub_track(TrackBuilder::new())
+            .map_err(|e| format!("cannot set up the mixer: {e}"))?;
         let mut start = |sound: Sound| -> Result<Running, String> {
-            let data = bank
+            let data = (bank.sounds)
                 .get(sound.index())
                 .and_then(|v| v.first())
                 .ok_or_else(|| format!("{sound:?} is not loaded"))?
                 .loop_region(..)
                 .volume(Decibels::SILENCE);
-            let handle = manager
+            let handle = world
                 .play(data)
                 .map_err(|e| format!("cannot play {sound:?}: {e}"))?;
             Ok(Running {
@@ -173,6 +223,7 @@ impl Output {
                 db: Decibels::SILENCE.0,
                 pan: 0.0,
                 rate: 1.0,
+                begins: matches!(sound, Sound::SummerSong | Sound::SummerThin),
             })
         };
         let beds = BEDS
@@ -185,11 +236,13 @@ impl Output {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             manager,
+            world,
             bank,
             beds,
             loops,
             muted,
             volume: 1.0,
+            saying: None,
         })
     }
 
@@ -254,7 +307,7 @@ impl Output {
         if gain <= 0.001 {
             return;
         }
-        let Some(variants) = self.bank.get(cue.sound.index()) else {
+        let Some(variants) = self.bank.sounds.get(cue.sound.index()) else {
             return;
         };
         let count = variants.len().max(1) as u32;
@@ -266,7 +319,34 @@ impl Output {
             .panning(Panning(pan))
             .playback_rate(f64::from(cue.rate.clamp(0.25, 4.0)));
         // A full mixer drops the sound; there is nothing better to do mid-frame.
-        let _ = self.manager.play(data);
+        let _ = self.world.play(data);
+    }
+
+    /// Says line `index` of [`narrator::lines`], if it is recorded. The rest makes way for it.
+    pub fn say(&mut self, index: usize) {
+        self.hush();
+        let Some(Some(recording)) = self.bank.voice.get(index) else {
+            return;
+        };
+        if let Ok(saying) = self.manager.play(recording.clone()) {
+            self.world.set_volume(MAKES_WAY.0, tween(MAKES_WAY.1));
+            self.saying = Some(saying);
+        }
+    }
+
+    /// Breaks off what is being said.
+    pub fn hush(&mut self) {
+        if let Some(saying) = &self.saying {
+            saying.stop();
+        }
+    }
+
+    /// Brings the rest back once the line is over. Call once per frame.
+    pub fn listen(&mut self) {
+        if self.saying.as_ref().is_some_and(Saying::over) {
+            self.saying = None;
+            self.world.set_volume(0.0, tween(MAKES_WAY.2));
+        }
     }
 }
 

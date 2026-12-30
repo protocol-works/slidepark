@@ -145,6 +145,18 @@ impl Builder {
     /// A box with half extents `half` along the axes of `rotation`, centred on `center`.
     /// UVs are in metres, shifted by `uv_shift` so neighbouring parts do not repeat.
     pub(super) fn obox(&mut self, center: Vec3, half: Vec3, rotation: Quat, uv_shift: Vec2) {
+        self.box_faces(center, half, rotation, uv_shift, true);
+    }
+
+    /// [`Self::obox`], or without `ends` only the four faces along its own `Z`.
+    fn box_faces(
+        &mut self,
+        center: Vec3,
+        half: Vec3,
+        rotation: Quat,
+        uv_shift: Vec2,
+        ends: bool,
+    ) {
         let faces: [(Vec3, Vec3, Vec3); 6] = [
             (Vec3::Z, Vec3::X, Vec3::NEG_Y),
             (Vec3::NEG_Z, Vec3::NEG_X, Vec3::NEG_Y),
@@ -153,7 +165,7 @@ impl Builder {
             (Vec3::Y, Vec3::X, Vec3::Z),
             (Vec3::NEG_Y, Vec3::X, Vec3::NEG_Z),
         ];
-        for (n, u_dir, v_dir) in faces {
+        for (n, u_dir, v_dir) in faces.into_iter().skip(if ends { 0 } else { 2 }) {
             let (hu, hv) = ((u_dir * half).length(), (v_dir * half).length());
             let face_center = n * half;
             let corner = |su: f32, sv: f32| {
@@ -182,6 +194,16 @@ impl Builder {
     /// A rectangular bar from `a` to `b`: `width` across (horizontal where possible) and
     /// `depth` in the remaining direction. `up` picks the direction `depth` is measured along.
     pub(super) fn beam(&mut self, a: Vec3, b: Vec3, width: f32, depth: f32, up: Vec3) {
+        self.bar(a, b, (width, depth), up, true);
+    }
+
+    /// A [`Self::beam`] whose ends nobody sees, because they are inside something else or meet
+    /// the next one: they are left out, a third of its triangles.
+    pub(super) fn link(&mut self, a: Vec3, b: Vec3, width: f32, depth: f32, up: Vec3) {
+        self.bar(a, b, (width, depth), up, false);
+    }
+
+    fn bar(&mut self, a: Vec3, b: Vec3, (width, depth): (f32, f32), up: Vec3, ends: bool) {
         let along = b - a;
         let length = along.length();
         if length < 1e-4 {
@@ -198,11 +220,12 @@ impl Builder {
             x.x, x.y, x.z, 0.0, y.x, y.y, y.z, 0.0, z.x, z.y, z.z, 0.0, 0.0, 0.0, 0.0, 1.0,
         ]));
         let shift = Vec2::new(a.x * 0.7 + a.z * 0.3, a.y * 0.9 + a.z * 0.2);
-        self.obox(
+        self.box_faces(
             (a + b) * 0.5,
             Vec3::new(width * 0.5, depth * 0.5, length * 0.5),
             rotation,
             shift,
+            ends,
         );
     }
 
@@ -306,6 +329,22 @@ impl Builder {
 
     /// A torus of `radius` around `axis` at `center`, its tube `tube` thick.
     pub(super) fn ring(&mut self, center: Vec3, axis: Vec3, radius: f32, tube: f32, segments: u32) {
+        self.torus(center, axis, (radius, tube), segments, 6);
+    }
+
+    /// A [`Self::ring`] of thin wire far over the heads, where four sides look as round as six.
+    pub(super) fn wire(&mut self, center: Vec3, axis: Vec3, radius: f32, tube: f32, segments: u32) {
+        self.torus(center, axis, (radius, tube), segments, 4);
+    }
+
+    fn torus(
+        &mut self,
+        center: Vec3,
+        axis: Vec3,
+        (radius, tube): (f32, f32),
+        segments: u32,
+        sides: u32,
+    ) {
         let axis = axis.normalize_or(Vec3::Y);
         let pick = if axis.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
         let u = axis.cross(pick).normalize();
@@ -316,7 +355,7 @@ impl Builder {
                 center + (u * a.cos() + v * a.sin()) * radius
             })
             .collect();
-        self.pipe(&path, tube, 6, false);
+        self.pipe(&path, tube, sides, false);
     }
 
     /// A surface of revolution about the vertical through `base`: `profile` lists

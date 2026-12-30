@@ -37,6 +37,14 @@ fn every_item_rests_where_it_is_authored() {
                 !thing.waits && thing.year == Year::Today
             })
         };
+        // How large it is drawn is for whoever carries it to say.
+        for part in gameplay.items.iter().flat_map(|item| &item.parts) {
+            let scale = world
+                .zone(zone)
+                .and_then(|loaded| loaded.zone.scene.graph().node(*part))
+                .map(|node| node.transform.scale);
+            assert_eq!(scale, Some(Vec3::ONE), "zone {zone}");
+        }
         let lies =
             |i: &usize| stays(&gameplay.items[*i]) && gameplay.carrier(*i).is_none() && here(*i);
         for index in (0..gameplay.items.len()).filter(lies) {

@@ -5,7 +5,7 @@
 
 use relic::prelude::Vec3;
 
-use super::cue::{HALL_BED, HILLSIDE_BED, Sound};
+use super::cue::{BATH_BED, DEEP_BED, HALL_BED, HIGH_BED, HILLSIDE_BED, SHALLOWS_BED, Sound};
 use super::observe::PartKind;
 
 /// Where a sound comes from.
@@ -82,6 +82,8 @@ pub enum Surface {
     Boards,
     /// Shallow standing water.
     Water,
+    /// Tiles, for somebody in bathing slippers.
+    Tiles,
 }
 
 impl Surface {
@@ -91,6 +93,7 @@ impl Surface {
             Surface::Stone => Sound::StepStone,
             Surface::Wood | Surface::Boards => Sound::StepWood,
             Surface::Water => Sound::StepWater,
+            Surface::Tiles => Sound::StepBare,
         }
     }
 
@@ -113,7 +116,7 @@ pub fn bed(zone: &str) -> usize {
         "hall" => HALL_BED,
         "whale" => 6,
         "cistern" => 7,
-        "deep-end" => 8,
+        "deep-end" => DEEP_BED,
         "sea" => 9,
         // The rooms of the third lap, as they are today: the cinema itself, a studio hall like the
         // depot, a ruin with birds and drips in it, and a loft with the wind at the window.
@@ -121,13 +124,38 @@ pub fn bed(zone: &str) -> usize {
         "pier" => 3,
         "hotel" => 1,
         "miniature" => 0,
+        // The last lap: over the clouds, a bath, and a sea a hand's breadth deep.
+        "terminus" | "deep-sky" => HIGH_BED,
+        "yous" => BATH_BED,
+        "last-door" => SHALLOWS_BED,
+        // The inside of a reel, as large as an auditorium.
+        "cutting" => 2,
         _ => HILLSIDE_BED,
     }
 }
 
 /// Whether `zone` is one of the rooms under the hill.
 pub fn under(zone: &str) -> bool {
-    bed(zone) >= HALL_BED
+    matches!(zone, "hall" | "whale" | "cistern" | "deep-end" | "sea")
+}
+
+/// Whether `zone` is one of the rooms of the last lap, whose machines say themselves whatever there is to be
+/// heard of them.
+pub fn speaks(zone: &str) -> bool {
+    matches!(
+        zone,
+        "terminus" | "deep-sky" | "cutting" | "yous" | "last-door"
+    )
+}
+
+/// How loud a footstep in `zone` is, as a part of what it is elsewhere.
+pub fn tread(zone: &str) -> f32 {
+    match zone {
+        "last-door" => 0.7,
+        // Up there nothing else is as near.
+        "terminus" => 0.63,
+        _ => 1.0,
+    }
 }
 
 /// Whether `zone` is one of the rooms of the third lap, which have a second year.
@@ -142,6 +170,9 @@ const GREENHOUSE_WATER: f32 = 0.14;
 /// `deck`).
 const BOARDS: (Vec3, Vec3) = (Vec3::new(-13.5, 2.9, -2.1), Vec3::new(-12.5, 3.3, 0.6));
 
+/// How far below the edge of the bath of the Other Yous somebody stands who stands in what is left in it.
+const YOUS_WATER: f32 = -0.3;
+
 /// The floor of `zone` under `feet`, at the hall's choice number `pick`.
 pub fn surface(zone: &str, pick: Option<usize>, feet: Vec3) -> Surface {
     match zone {
@@ -150,6 +181,11 @@ pub fn surface(zone: &str, pick: Option<usize>, feet: Vec3) -> Surface {
         "greenhouse" if feet.y < GREENHOUSE_WATER - 0.02 => Surface::Water,
         "whale" if feet.cmpge(BOARDS.0).all() && feet.cmple(BOARDS.1).all() => Surface::Boards,
         "cinema" => Surface::Wood,
+        // Parquet up to the edge of the picture, and boards up in it.
+        "cutting" if feet.z > 0.0 || feet.y > 2.0 => Surface::Wood,
+        "yous" if feet.y < YOUS_WATER => Surface::Water,
+        "yous" => Surface::Tiles,
+        "last-door" => Surface::Water,
         _ => Surface::Stone,
     }
 }
@@ -178,6 +214,7 @@ pub fn step(zone: &str, verb: &str, kind: PartKind) -> &'static [Timed] {
     const FUSE: &[Timed] = &[t(0.0, Sound::FuseSeat, Used, 1.0)];
     const KNIFE: &[Timed] = &[t(0.05, Sound::KnifeSwitch, Used, 1.0)];
     match (zone, verb) {
+        _ if speaks(zone) => &[],
         ("observatory", "Fit handwheel on") => CLUNK,
         // The squeal of the turning wheel was the sound; the solve follows at once.
         ("observatory", "Turn") => &[],
@@ -262,7 +299,7 @@ pub fn solved(zone: &str) -> &'static [Timed] {
         "cistern" => CISTERN,
         "deep-end" => DEEP_END,
         // Their machines say themselves what there is to be heard.
-        _ if filmed(zone) => &[],
+        _ if filmed(zone) || speaks(zone) => &[],
         _ => OTHER,
     }
 }
@@ -326,13 +363,14 @@ mod tests {
     use super::super::cue::FILM_BED;
     use super::*;
     use crate::zone::ZoneDef;
-    use crate::zones::ZONES;
+    use crate::zones::{MINIATURE, ZONES};
 
     #[test]
     fn every_zone_has_its_own_bed_and_a_solve() {
         // The rooms of the third lap borrow theirs, but no two of them the same.
         let (film, rest): (Vec<&ZoneDef>, Vec<&ZoneDef>) =
-            ZONES.iter().partition(|z| filmed(z.name));
+            // (Those of the last lap have a test of their own.)
+            ZONES[..=MINIATURE].iter().partition(|z| filmed(z.name));
         for rooms in [&film, &rest] {
             let mut beds: Vec<usize> = rooms.iter().map(|z| bed(z.name)).collect();
             beds.sort_unstable();
@@ -349,6 +387,27 @@ mod tests {
             assert!(!solved(zone.name).is_empty(), "{}", zone.name);
             assert!(running(zone.name).is_some(), "{}", zone.name);
         }
+    }
+
+    /// The rooms of the last lap have air of their own, and say themselves what is heard of them.
+    #[test]
+    fn the_rooms_of_the_last_lap_speak_for_themselves() {
+        for zone in &ZONES[MINIATURE + 1..] {
+            let name = zone.name;
+            assert!(speaks(name) && !under(name) && !filmed(name), "{name}");
+            assert_ne!(bed(name), HILLSIDE_BED, "{name}");
+            assert!(solved(name).is_empty() && step(name, "Open", PartKind::Fixture).is_empty());
+        }
+        assert!(
+            ZONES[..=MINIATURE]
+                .iter()
+                .all(|z| !speaks(z.name) && tread(z.name) == 1.0)
+        );
+        let floor = |zone, y| surface(zone, None, Vec3::Y * y).step();
+        assert_eq!(floor("last-door", 0.0), Sound::StepWater);
+        assert_eq!(floor("yous", 0.0), Sound::StepBare);
+        assert_eq!(floor("yous", -1.0), Sound::StepWater);
+        assert_eq!(floor("terminus", 0.0), Sound::StepStone);
     }
 
     #[test]

@@ -20,6 +20,7 @@ use relic_xr::{XrActions, XrHand, XrPose};
 use slidepark::assets::Assets;
 use slidepark::files::Files;
 use slidepark::game::{Game, Stage};
+use slidepark::goggles::Viewer;
 use slidepark::world::World;
 
 use crate::hands::{HandState, HoverHint, SocketHint, ValveProgress, VrHands};
@@ -139,9 +140,9 @@ impl VrVisuals {
         walking: bool,
     ) {
         let stage = game.stage();
-        // The goggles frame the summer of 1988. The film of 1936 has a look of its own, all grey.
-        let film = matches!(stage, Stage::Zone(zone) if game.play().film(zone).is_some());
-        let goggles_bezel = walking && game.goggles_on() && !film;
+        // The goggles frame the summer of 1988. The film of 1936 has a look of its own, all grey, and the
+        // place next door has none.
+        let goggles_bezel = walking && game.hud().viewer == Viewer::Then;
         match stage {
             Stage::Zone(zone) => {
                 let covered = torch_is_covered(hands, toolbelt, zone, game);

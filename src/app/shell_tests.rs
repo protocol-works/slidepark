@@ -6,7 +6,9 @@ use crate::app::shell::Shell;
 use crate::app::window;
 use crate::bake::BakeQuality;
 use crate::game::Game;
-use crate::hud_state::Phase;
+use crate::hud_state::{Narration, Phase};
+use crate::input::Input;
+use crate::route::Later;
 use crate::world::{LoadOptions, World};
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -17,6 +19,11 @@ fn runtime() -> Runtime<Shell> {
 
 /// A title in the headless runtime, its shell set up by `setup`.
 fn runtime_with(setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
+    runtime_of(observatory().with_title(), setup)
+}
+
+/// The game in the observatory, which is the only zone there is.
+fn observatory() -> Game {
     let world = World::load(&LoadOptions {
         quality: BakeQuality::Off,
         cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
@@ -25,9 +32,10 @@ fn runtime_with(setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
         ..LoadOptions::default()
     })
     .expect("the observatory builds");
-    let game = Game::start_in_zone(world, 0)
-        .expect("the observatory is loaded")
-        .with_title();
+    Game::start_in_zone(world, 0).expect("the observatory is loaded")
+}
+
+fn runtime_of(game: Game, setup: impl FnOnce(Shell) -> Shell) -> Runtime<Shell> {
     let mut rt = window::app(setup(Shell::play(game, (1280, 720), None)))
         .expect("the app")
         .headless_runtime((1280.0, 720.0), Env::default());
@@ -124,6 +132,50 @@ fn escape_pauses_with_a_real_panel_and_resume_returns() {
     run(&mut rt, 0.5);
     assert!(!rt.state.overlays.paused, "Escape closes the panel too");
     assert!(rt.find("pause-panel").is_none());
+}
+
+#[test]
+fn whoever_plays_by_word_walks_as_far_as_the_seconds_they_are_told() {
+    let far = |dt: f32| {
+        let mut shell = Shell::told(observatory(), (1280, 720));
+        let from = shell.game().player().view().feet;
+        let on = Input {
+            forward: 1.0,
+            ..Input::default()
+        };
+        for _ in 0..(0.5 / dt).round() as usize {
+            shell.tell(dt, &on);
+        }
+        shell.game().player().view().feet.distance(from)
+    };
+    let (coarse, fine) = (far(1.0 / 60.0), far(1.0 / 120.0));
+    assert!(
+        fine > 0.5 && (coarse - fine).abs() < 0.2 * fine,
+        "{coarse} m, {fine} m"
+    );
+}
+
+#[test]
+fn on_the_last_lap_no_way_out_is_marked_with_where_it_used_to_lead() {
+    let rt = started();
+    assert!(rt.state.exit_pin().is_some());
+    let late = observatory().at_later_in(Later::Late(0), 0);
+    let mut rt = runtime_of(late, |shell| shell);
+    run(&mut rt, 0.2);
+    assert_eq!(rt.state.hud().phase, Phase::Playing);
+    assert!(rt.state.exit_pin().is_none());
+}
+
+/// Where a room has no hints in words, the key shows the labels on its things, and hides them again.
+#[test]
+fn h_shows_the_labels_of_a_room_without_words() {
+    let mut rt = started();
+    for shown in [true, false] {
+        rt.key(typed("h"));
+        run(&mut rt, 0.2);
+        assert_eq!(rt.state.overlays.hints, shown);
+        assert!(rt.state.hud().hint.is_none());
+    }
 }
 
 #[test]
@@ -285,4 +337,33 @@ fn the_home_screen_card_leaves_with_the_title_and_does_not_return() {
     assert_eq!(rt.state.hud().phase, Phase::Playing);
     assert!(rt.find("home-hint").is_none());
     assert!(!rt.state.overlays.home_hint, "offered once per visit");
+}
+
+#[test]
+fn n_steps_through_what_the_narrator_may_do() {
+    let mut rt = runtime();
+    // Not on the title.
+    rt.key(typed("n"));
+    assert_eq!(rt.state.settings.narration, Narration::Voice);
+    rt.key(KeyEvent::from(Key::Enter));
+    // Long enough for the first line of the game.
+    run(&mut rt, f64::from(crate::title::GLIDE_SECONDS) + 7.6);
+    let said = rt.state.hud().subtitle.expect("it has begun to speak");
+    assert_eq!(said.text, "You're early. Or it's very late.");
+    assert!(rt.find(said.id).is_some(), "and it is written down");
+
+    for next in [Narration::Subtitles, Narration::Off, Narration::Voice] {
+        rt.key(typed("n"));
+        run(&mut rt, 0.8);
+        assert_eq!(rt.state.settings.narration, next);
+        assert!(rt.state.hud().toasts.iter().any(|t| t.text == next.told()));
+        assert_eq!(rt.find(said.id).is_some(), next != Narration::Off);
+    }
+
+    // And the pause panel has the same three.
+    rt.key(KeyEvent::from(Key::Escape));
+    run(&mut rt, 0.5);
+    rt.click("set-silent");
+    run(&mut rt, 0.2);
+    assert_eq!(rt.state.settings.narration, Narration::Off);
 }

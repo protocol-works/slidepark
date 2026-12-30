@@ -10,7 +10,6 @@ use relic_xr::{
 use slidepark::app::playthrough::TICK;
 use slidepark::files::Files;
 use slidepark::game::{Event, Game, Mode};
-use slidepark::goggles::Viewer;
 use slidepark::interact::{Play, Target};
 use slidepark::route::Later;
 use slidepark::script::{PlayerView, ScriptRunner, Step, wrap_angle};
@@ -76,6 +75,8 @@ pub struct HandPlayer<'a> {
     pub reaches: Vec<Reach>,
     /// What the room had come to when the player was last on foot in it.
     pub last: Outcome,
+    /// Whether it was the last lap already when they began.
+    late: bool,
     /// How it ended.
     pub over: Option<Event>,
     watch: Option<Watch<'a>>,
@@ -109,8 +110,10 @@ impl<'a> HandPlayer<'a> {
             grip: 0.0,
             trigger: 0.0,
         };
+        let late = player.game().route().is_late();
         let mut hands = Self {
             player,
+            late,
             zone,
             low,
             head: Head::default(),
@@ -234,7 +237,10 @@ impl<'a> HandPlayer<'a> {
         let stepped = self.player.step(&frame, TICK);
         let ended = self.player.take_ended();
         match self.game().mode() {
-            _ if ended || self.game().in_title() => self.over = Some(Event::Ended),
+            // The film ends with the lights going up on the last lap.
+            _ if ended || self.game().in_title() || self.game().route().is_late() != self.late => {
+                self.over = Some(Event::Ended);
+            }
             Mode::Walk { zone } if zone == self.zone => {
                 self.last = Outcome::of(self.game(), self.zone);
             }
@@ -371,7 +377,10 @@ impl<'a> HandPlayer<'a> {
                 Step::Drop => self.let_go(),
                 Step::Throw => self.throw(),
                 Step::Goggles => self.goggles(),
-                Step::Shot(name) => {
+                Step::HoldGoggles(_) => {
+                    self.trouble(format!("step {index}: the hands cannot hold the goggles' switch"));
+                }
+                Step::Shot(name) | Step::ShotFrom { name, .. } => {
                     self.shot = Some(name);
                     self.idle();
                 }
@@ -426,12 +435,13 @@ impl<'a> HandPlayer<'a> {
             return Vec::new();
         };
         let reels = route.reels();
-        let again = reels > 0 || route.home() || route.astray();
+        let lit = route.is_late().then(|| route.lit());
+        let again = reels > 0 || route.home() || route.astray() || lit.is_some();
         let mut steps = match loaded.zone.revisit {
             Some(revisit) if again => {
                 let clue = route.clue();
                 let take = clue.map_or(0, |clue| clue.mouth);
-                let mut steps = revisit(&Visit { clue, reels, take });
+                let mut steps = revisit(&Visit { clue, reels, lit, take });
                 if route.home() {
                     // And on into the third lap.
                     let exit = loaded.zone.exits.first().map(|exit| exit.trigger_center);
@@ -445,7 +455,7 @@ impl<'a> HandPlayer<'a> {
                 steps
             }
         };
-        if route.summer() && !matches!(self.game().hud().viewer, Viewer::None | Viewer::Now) {
+        if (route.summer() || route.is_late()) && self.game().goggles_on() {
             steps.splice(0..0, [Step::Goggles, Step::Wait(1.0)]);
         }
         steps

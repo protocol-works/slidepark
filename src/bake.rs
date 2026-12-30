@@ -33,6 +33,8 @@
 
 mod cache;
 mod film;
+#[cfg(test)]
+mod fits;
 mod mirror;
 mod model;
 mod record;
@@ -217,17 +219,7 @@ pub(crate) fn light_scene_with_predecoded(
     }
 
     let (mut settings, spacing) = quality.settings(spec);
-    let receivers: Vec<NodeId> = scene
-        .meshes()
-        .iter()
-        .filter(|m| {
-            !spec.probe_lit.contains(&m.node)
-                && !m.material.is_transparent()
-                && !m.material.is_transmissive()
-        })
-        .map(|m| m.node)
-        .collect();
-    settings = settings.with_receivers(receivers);
+    settings = settings.with_receivers(receivers(scene, spec));
     let (volume_min, volume_max) = spec.volume.unwrap_or_else(|| default_volume(scene));
     let counts = probe_counts(volume_min, volume_max, spacing);
 
@@ -292,6 +284,18 @@ pub(crate) fn light_scene_with_predecoded(
         seconds: started.seconds() as f32,
     };
     Ok((report, second))
+}
+
+/// The meshes that get a lightmap.
+fn receivers(scene: &Scene, spec: &BakeSpec) -> Vec<NodeId> {
+    let gets_one = |m: &&MeshEntry| {
+        !spec.probe_lit.contains(&m.node)
+            && !m.material.is_transparent()
+            && !m.material.is_transmissive()
+    };
+    (scene.meshes().iter().filter(gets_one))
+        .map(|m| m.node)
+        .collect()
 }
 
 /// The box of the scene's meshes, pulled in a little so probes stay off the walls.
@@ -685,7 +689,7 @@ mod tests {
         let before = key(&scene, &baked);
 
         // Another texture registered first shifts the albedo's id, not its texels; a detail
-        // map, parallax and a normal map change only the shading.
+        // map, parallax, weathering and a normal map change only the shading.
         let (mut detailed, baked) = room();
         let grain = detailed.add_texture(Texture2D::solid_rgba8([128, 128, 128, 255], false));
         let albedo = detailed.add_texture(Texture2D::solid_rgba8([90, 120, 160, 255], true));
@@ -694,7 +698,8 @@ mod tests {
                 .with_albedo_map(albedo)
                 .with_normal_map(grain)
                 .with_detail_map(DetailMap::new(grain))
-                .with_parallax(Parallax::new(0.02));
+                .with_parallax(Parallax::new(0.02))
+                .with_weathering(relic::core::SurfaceWeathering::dust(0.5));
         }
         assert_eq!(key(&detailed, &baked), before);
 

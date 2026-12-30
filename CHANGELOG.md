@@ -9,6 +9,339 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Performance and stutter elimination: planar water reflections in Greenhouse and Cistern now render
+  at `0.5×` resolution (and `redraw_interval(2)` in Cistern) with no visible quality loss through
+  rippled surfaces; headless `--pace` pre-warming now warms `look::warm_post_configs()` and hidden
+  goggles years ahead of seam crossings and goggles toggles.
+- The way out of the Deep Sky leads straight into the whale: from the jetty one looks past her lips down her throat to
+  the light of her heart, and there is no slide in her. Water on her tongue takes one along, down her throat, round her
+  heart and out by her blowhole.
+- The ride back to Terminus has no trough any more, neither in the whale nor outside: a stream carries the rider over the
+  cloud. It finds its own way: it swells and narrows, laps up her flanks, frays into foam, runs off in drops, and is
+  round where only her breath holds it. In the bank of cloud everything goes white and soft for a moment, and when that
+  thins one is already in the tube. Her mouth shuts behind whoever has gone in. The cloud she lies in lies on her brow, too,
+  and the night comes up over the rim of her blowhole as one does.
+- The last ride: the sea does not flicker any more. No dark bars flash up in the distance while one comes down the valley,
+  the ripples before the rider do not fade from one moment to the next, and the sand before the door, whose ripples went
+  past too fast, comes to be seen only once one has come to rest: then the water clears.
+- The last ride: the top of the small table beside the white door does not twinkle any more while one comes nearer.
+- The rides of the fourth lap: what goes with the rider glides evenly, and does not tremble before them by a few
+  centimetres.
+- The last ride has no tube at its end any more: the river spreads and turns into the still sea between the rims of its
+  channel, which sink away, and one glides slower and slower towards the white door in the distance, with nothing but a
+  soft ripple before one to tell that the water carries one, until one stands up in the shallows. The evening turns into
+  the grey morning over the whole lower half of the way, and behind one the mist takes the valley.
+- The Cutting Room after a player who gave up on the right wheel. The dial of each wheel is one track now, thin where
+  the take starts and broad with a point where it ends, with an amber mark only where something happens; whoever will
+  throw the key holds it up over the tower from the start, where it glints; and the first hint says that the throw comes
+  late. Once the padlock is open the water comes back by itself, and the line stays at "The slide is open." No keys fly
+  about but the one that is meant. Nobody gets into the awning, no dots of light lie under the cutting table, and no
+  black crescents on the lawn.
+- The Cutting Room: the collar round the mouth of the slide is coral like the slide, without a black rim.
+- The Cutting Room: once the right wheel has been turned, the line says that the throw comes late until the key hangs there.
+- The Cutting Room: an amber bead on a scale over the rim of each wheel shows how far its take is from its end.
+- The Cutting Room: the wheels are named after what they wind: the dive, the gust and the throw.
+- The Cutting Room: whoever has got into the pool gets out wherever they walk at its edge, and past the first wheel.
+- The Cutting Room: one also gets out of the arm of the pool behind the diving board, on both sides.
+- The Cutting Room: the airbed glows softly from when it has come down until somebody is on it.
+- The Cutting Room: what hangs over the sun deck is told apart by colour; one is told to look round for the next step
+  behind one, and what is too high says so.
+- The Cutting Room: whoever has turned on the ride up is told to look round for the yellow towel on arrival, and nobody
+  is told so while the next step is in the picture.
+- The Cutting Room: the yellow towel bears whoever comes up with the airbed, wherever on it they stand or walk; an airbed
+  that comes back to whoever stands on the deck takes them up.
+- The Cutting Room: the line stays the task when one crosses the frame; what the goggles do there is said once.
+- The Cutting Room: the open slide takes whoever reaches out for it at once, and no longer holds its breath.
+- The Cutting Room: the lifeguard has sleeves and gloves, and no picture of the past stands in the frame or in the hall.
+- The Deep Sky: a star let go of while the goggles still turn counts for the side one turns to, and flies home.
+- The Deep Sky: "There it goes, home to her" comes when the star has left the hand, and not before.
+- The Deep Sky: the telescope on the picnic island can be turned; it swings to a missing star and a beam shows where.
+- The Deep Sky: by night a thin gold thread stands over each fallen star, and the objective says that one of them fell
+  down through the cloud.
+- The Deep Sky: everybody has a line to be read, and the one with the net and the net itself say what it is for and
+  whether something is in it. A star in the net no longer outshines the net.
+- The Deep Sky: an empty place is only spoken of where it can be seen from.
+- The Deep Sky: what a star leaves behind by night is gold dust; bubbles belong to the sea.
+- The Deep Sky: the moon stands far behind the whale and shines through her as no more than a glow.
+- The Deep Sky: whatever speaks of the falling star names the guest with the butterfly net on the small rock by the lawn.
+- The Deep Sky: the gold thread over each missing star stands in the sea too, brighter, with beads that run down to it.
+- The Deep Sky: the star that sinks shines as far as the others, leaves gold over it, and rings from where it is.
+- The Deep Sky: whoever is put back on an island looks level at what is next, and no longer at the floor or into the sky.
+- The Deep Sky: the threads of the great webs fade in the sea, and the ribbons fade over the cloud, with no cut ends.
+- The Deep Sky: the glass of the whale in the sea is whole, with no ragged patches, loose balls or wedges at her head.
+- The last visit to Terminus: the girl stands near the middle in a light of her own, clear of the tower, and waves until
+  her hand is clapped; the first hint names her.
+- Whoever points in 1988 points with a finger. On the last visit to Terminus the bathers do it half turned, so that the
+  arm is to be seen from behind as well, and point at the girl before anything else.
+- Everybody at Terminus has a line to be read by whoever looks at them, and nobody can be walked through.
+- Nobody at Terminus holds out an open cuff: whoever does something with a sleeve has a glove in it.
+- The depot of the last lap: "Hand to" names whoever the crosshair is on, with their line below it.
+- The depot of the last lap: the conductor stands a step further off, and never between the player and whoever they look at.
+- The depot of the last lap: the one who waits for music asks for the radio, and the card of the cap says when looked at where the cap hangs.
+- The depot of the last lap: the painted sky of 1936 glows at the end of the dark shed and is seen from the nose of the tram.
+- The depot of the last lap and the late tram: whoever has something in the hand has a hand, and an arm to it.
+- The last door: one can walk on as soon as the light in the doorway has gone, and the room beyond it is sharper.
+- What one carries stays in the picture close to a wall and in the water, in every room.
+- Terminus, second visit: the outlines of the two missing steps show as soon as the stair stands.
+- Terminus, first visit: the rope answers from a good three metres off, and the pole comes down before the eyes of
+  whoever pulls at it.
+- Terminus, first visit: the ring tugs twice at the hook before it goes up, and the basket is heard where it opens.
+- Terminus, second visit: "Time stands still" goes as soon as time runs again.
+- Terminus, second visit: an empty gap in the stair says that a step is missing, and the prompt names the lit gap.
+- Terminus, third visit: the gardener's words show on the gardener only, and are true once the pot hangs in the holder;
+  "The lid is open" is said without "up there" to whoever stands beside it.
+- Terminus, last visit: the hatch in the tower, the lid one came in by and the clock answer whoever takes them for the way
+  on, and each points elsewhere.
+- Terminus: the slides that go down into the cloud are lost in it with no cut edge, the landing is no longer glassy under
+  the haze, and no milky patches lie round the feet of the lamps.
+- Terminus, last visit: whoever comes back from the first night where the clock stands is on its steps, and no longer in
+  their stone with the dial before their eyes.
+- The depot of the last lap after a third player, who got out. One gets into the late tram at either end: both doors
+  on that side open, and before each of them hang steps that go round, so that one gets up them from ahead and from
+  both sides. The conductor stands between the doors, waves, and points to the nearer one. He gets in at the front,
+  past nobody. Whatever throw is offered lands, from right under the high chair as well. The lifeguard sits towards
+  the shelf and the queue, with a beam of the sun in his face and both hands up against it. The ball of 1988 lies on a
+  drum by the photo booth, where nobody kicks it away, and everybody has a word for whoever comes with it. Nobody
+  walks through the conductor any more, whoever holds something out holds it close, the shelf stays grey in 1936, two
+  dresses have stockings to their shoes, and the wreck is No. 9 today, too. When the tram leaves, what hangs higher than it
+  goes up with the roof: no wire, cord or petal comes down through the car. The first turn of the goggles no longer
+  holds up a frame.
+- The Deep Sky after a second player who knew nothing about it. As soon as the whale has all her stars she sets out for the
+  jetty, the line says so, and gold ribbons as high as a tower rise from the end of it until her mouth opens there: they
+  are seen from every island. In the sea a star can be taken from ten metres away, for nothing there tells how far off a
+  glow is. Whoever hangs in the air when the sea is gone, or lets go of a star that bore them, comes down on the free place
+  of an island they can get to, with nobody right before their eyes; the view is not turned. The large webs hang still
+  now, on long threads between the islands. The whale's ribs have grain, pores and splits from close by.
+- The depot of the last lap after a second player who knew nothing about it. The first press of the goggles leads to
+  August 1988, where the queue stands, and 1936 comes after it; today's objective says that somebody is waiting there. The
+  shelf with the lost property stands at the end of the queue, under a sign that can be read from the door, with a card
+  that says where the cap hangs and which way that is. The one with the Walkman is the last in the queue, the conductor
+  waits beside it, and the queue slants, so that whoever comes in sees all of them. Whatever is thrown at whose it is gets
+  caught, from straight below up to nine metres away; a throw that nobody catches is answered at once, and the first hint
+  says where the thing lies. Everybody in the queue has something to be said about them, and steps out of the way of
+  whoever walks into it. Old boards lie over both inspection pits. The main switch, the camera and the lamps of the film
+  say that they are not for this, and the empty bracket says nothing until a board is wanted. A strip out of the photo
+  booth is held upright, to be looked at.
+- The goggles' badge names the year their key leads to in every year, also in the picture of 1988, and only where the key
+  does something. No two years go by the same name: 1988, 1989, 1936, today. An arrow between key and name says that it
+  is a way there, and not where one is.
+- Terminus after four more players who knew nothing about it. A thing in one's hand turns with the goggles: the lifebuoy
+  hangs in dry air, pulls upwards as soon as the diamond is on, and hangs again when it is off, and there is no dry or
+  wet ring any more. One tap at the rope brings the star down, the hook on its chain is brass, and what goes back to its
+  place says so. On the second visit water drips from the hall and hangs in the air in beads when time stands still, the
+  outlines of the two gaps show on both sides of the diamond as long as a step is in hand or lies near, a step that is
+  set belongs to the stair, and one let go of among the stones lies down before it. On the wall of the tower everybody
+  looks along the street, wherever they stepped on to it, and nobody stands inside the gardener. The flap board has a
+  prompt and an outline, the bell rope only offers itself near the rope, and the line says from the start what the clock
+  listens for. There one hand is raised, the girl's, and everybody else with a sleeve points at what is still missing.
+  Whoever has gloves has long sleeves to them, and the conductor wears a waistcoat.
+- After a step forward the hint key begins with the first line that says something new, never with one already read.
+- The last two visits to Terminus after somebody played them who knew nothing about them. On the third the diamond is
+  felt at once: down is somewhere else, and a beach ball before one's feet rolls off to the tower and lies on it. The
+  tower's front takes whoever walks at it, the first time and all along that side, the plant can be taken by its leaves
+  from three metres off, and a pot of light stands in the empty holder for whoever carries it. The gardener makes room.
+  On the last the thick rope of the pole rings the bell as well as the cord does, and the conductor stands there and
+  points at it. The child holds the beach ball until somebody takes it with E, and has it again when it is lost, and the
+  girl by the arches holds her hand up until it is clapped, which goes with a ball under one's arm, too. The line with
+  what there is to do counts and names what the clock still listens for. The landing ends at a railing behind the tram.
+- The first two visits to Terminus after somebody played them who knew nothing about them. Whoever carries one of the two
+  missing steps sees where they go: the edges of both gaps stand in the stair as thin lines of light. A step that is let
+  go of or thrown anywhere near, from beside the stair, from below or on it, goes into the gap, and there is a prompt for
+  it. One that ends up over the brink or on its edge against a pier lies down where it can be taken. The hint key speaks
+  of the gap to whoever has a step and names only the step that is still missing to whoever has none. The rope gives at
+  the first touch, with the pole and the star on it, and two tugs do as well as one long pull. In the sea the beach ball
+  comes back from wherever it is thrown, from the whale with a nudge, and lifts the basket as well as the lifebuoy does.
+  The line with what there is to do never falls back to an earlier one when the diamond comes off. Whoever swims sees
+  bubbles come up past them, sinks slowly when they do nothing and no longer rises by backing off. Things can be taken
+  from three metres away.
+- The Cutting Room after somebody played it who knew nothing about it. It teaches one thing: what came down from up there
+  goes back when time does, and takes along whoever stands on it. The airbed lies on the water, or on the splash, and can
+  be climbed onto from every side with one press; it sags a little, nobody walks off it by accident, and in its corner the
+  goggles now say "Ride it back". Pressed beside it, it goes back to the deck, and is down again afterwards. What one
+  stands on says where it came from, and up on the deck each thing in the air says which is the next step, up to the
+  slide. After the key the objective names the tower, the chain and the sun deck; the hint key goes by the key, the splash
+  and where one stands. The wheels tremble at the first touch either way and knock at both ends, each dial has a picture
+  of what it winds, and its needle stays where a hand left it while the goggles run the picture back. The goggles run it
+  back only for somebody who is in the picture.
+- The Cutting Room after its second player, who got out. The slide takes nobody along who only stands before it: until
+  it runs one gets as far as to where its chain hangs, and then it takes a step. The board, the dial of the right wheel
+  and the line with what there is to do name the lifeguard and the key, and the first turn of that wheel sends the
+  lifeguard back from a fallen ice cream and over to under the tower with both arms up. The key hangs on an arm beside
+  the lifeguard's chair, clear of its legs, and the lifeguard makes room. The attendant at the valve stands beside it
+  and not where the player does. The trail of the airbed is a thin veil without stripes, and none of it lies on the
+  water; for as long as the airbed hangs in the air the line says which wheel brings it down. Before the picture the
+  reminder of the goggles says that they only do something in it, and the table in the middle sends whoever looks at it
+  on to the wheels.
+- The depot of the last lap after somebody played it who knew nothing about it. The late tram has a bracket at either end,
+  over the headlamp: two brass hooks and the pale mark of a board, which can be seen from across the shed. Whoever has
+  the board in hand can hang it from a few steps away, wherever on the front they look, or throw it there, and it leaves
+  with the tram on the end it hangs on. The hint key speaks of the board one holds and not of the one that is missing, and
+  of the one that was let go of somewhere, which now falls to the floor instead of drifting. One look at any of the three
+  who miss something says what is wrong with them, and whoever was handed the wrong thing says so. The conductor feels for
+  his cap with both gloves and no longer seems to shade his eyes. Caps, headphones and sunglasses can be taken from farther
+  away, and out of a guest's hand they lie on the glove. The radio lights up while it plays.
+- The hint key (H, or up on the D-pad) answers in words where the labels on things are of no use: in a room of the last
+  lap it says something about just the state that room is in, and with every press something plainer, up to exactly what
+  to do. Somebody who has been there for a minute and has never used the key is told of it, quietly. In every other room
+  it shows the labels, as before. A room can keep that offer to itself and answer all the same.
+- On the last lap the marker over the way out no longer names where it led on the laps before.
+- The depot of the last lap says what is going on. Its objective follows every step, from the shut gate to the step of
+  the tram, and the hint key knows where each thing is by then, even one that was left lying about. The shelf has an
+  enamel sign and, in 1988, labels for what is not lost yet; whoever looks at it, at the lamp of No. 9, at the shut gate
+  or at the empty bracket in the wrong year is told that it is the wrong one. Whoever has a thing in hand is shown by
+  those next to them whose it is, and its owner holds out their hands for it; the lead of the Walkman can be heard. Today
+  a lamp dips over what is still to be found.
+- Terminus says what one can do next to whoever is stuck: the line at the edge of the picture goes by the state the place
+  is in and names what one is after, and the hint key has three answers to each of them, the last of which is the whole
+  way. What looks as if it could be used and cannot says why: the hook with nothing on it, with a dry ring and with the
+  wrong thing, the basket, the film over the middle slide, the holder without a plant.
+- The sound of the fourth lap. Terminus, the Deep Sky, the Other Yous and the sea of the last door have air of their own,
+  and so has the water one swims in. The late tram and the seven slides sound like what they go through: the cloud, a whale
+  asleep with her heart, a street of film, robes on their way home, a river that falls silent. The two songs of the queue
+  go on until the shed is let go of. Whatever moves by itself is heard for as long as it does and no longer: a splash
+  while somebody turns its wheel, a shutter, sixteen pairs of slippers. At the last door there is next to nothing but a
+  tone that rises and never arrives, and through the gap comes the air of the first room.
+- The goggles are heard to go on, too, when somebody looks from 1936 straight into 1988. On the third lap that was a
+  click of taking them off.
+- The two slides of the Other Yous. There, a tube of clear glass through bright mist over the sea, and a bathrobe with
+  nobody in it in a second one beside it. It waves back at whoever waves. Then there are four tubes, and then sixteen,
+  wound round one's own like the strands of a rope, and a wave runs through them all and comes back; at the end the robe
+  that was there first waves first. And back, down the drain after everybody else: a bore of white tiles, in which three
+  streams of water wind round the way, over the walls and the ceiling, with a parade of bathrobes in them, until it ends
+  like a horn in the evening sky and the robes sail down beside one towards the lamps of Terminus.
+- The last slide of the fourth lap: a river in a gilt channel, out of a dark tube and down an evening valley of
+  mushrooms as high as houses towards a sun that is a rose of glass. On the way down there is less and less of it all:
+  the lights under the caps go out one by one and the evening pales, until there is only the still sea of the last door.
+- The Other Yous says why it does not go on. Whoever stands on their plate without having done their part, before the
+  shut cage, or before one that was open, is told what is missing, and on the plate they are told who else is not on
+  theirs. The switch of the goggles names who comes next, an attempt that is dropped for an earlier one says why, a ball
+  in the hand of a robe is said to be taken, and the hint key has three lines for every state, by the first thing that
+  is still missing.
+- The last door answers the hint key, on the way and before the door, and is silent otherwise: nobody is told of the key
+  there. The door says that there is a table, and whoever switches the goggles in front of it is told of the clean patch.
+- The Other Yous, a room of the last lap: a white bathhouse with a ball of water in the middle, in which
+  the player is three people with a floor each, one of them the wall and one the ceiling. Everybody has the same 45
+  seconds; switching the goggles hangs up what one did as a bathrobe, sets everything back and lets the next one step
+  out, while whoever was there before does it all again. It takes a ball thrown into the water by one, taken out by
+  another and falling their way, a shutter one holds up for the other, and three plates stood on at once. Holding the
+  switch down begins one's own turn again, and the taps hurry the others. At the end
+  every attempt there was goes round the walls hand in hand and down the drain, and the player goes after them.
+- The Cutting Room of the fourth lap: the inside of a film reel forty metres high, and in its gate, as large as life,
+  a corner of the pool on its last afternoon in three parts, each with a wheel that turns its time forwards and
+  backwards. What stands still in the picture bears whoever climbs it: a splash torn into tongues and mist,
+  and a stair of airbeds, towels, a swimming ring and a deck chair that a gust has taken along, once out
+  over the pool. The three need each other: an airbed that the gust carries off comes to rest on the pool, or on the splash if that stands there, and goes
+  back up with whoever stands on it when they look through the diamond. The way it came stays in the air as
+  film-coloured pictures of it, as all that a take has gone through does: a train of bathing costumes, crowns inside
+  a crown, pages along their own way, which open like a fan once all three stand still. What is taken out of the
+  picture keeps its moment. Whoever stands on the pool where water has fallen in, and looks through the diamond, goes
+  up with it too; whoever looks from outside of the picture only looks. The film on the walls lights up turn by turn
+  as one winds. When the padlock opens the slide holds its breath, and the afternoon lets go: pages and keys come
+  from behind past one's shoulders into the mouth of the slide and out again overhead, all that the wind had winds up
+  into the reel, and the slide turns into a tunnel of film. Wheels that run freely and floors that come and go are
+  there for any room.
+- The Cutting Room leads up into its picture: its line says what there is to do in the state the room is in, and the
+  hint key has three plainer ones for each. A gust that is left hanging shows where its airbed will come down. Whoever
+  looks through the diamond from the ground only looks: what was made ready is there again afterwards, and a wheel
+  turned with the goggles on stays turned.
+- The two slides of the Cutting Room. There, a film vortex: three hundred slides on a light table wind round the way
+  like the cabins of a wheel, each a picture of a room one has been in, and a slap turns those around over to the same
+  place in August 1988. Three in a row, and a wave of light runs off to the far end: behind it every picture is that
+  summer, with a bright lamp behind it, and the dark is blue. Strips of film come down across the way with somebody
+  waving in the hole that one slides through; halfway the wheel comes apart and its slides hang loose in the dark, some
+  as large as a house front. The red picture at the end, in sight from the start, is the
+  Cutting Room, until it ripples and is a way in. And back, on the film itself: a ribbon without sides over sprocket wheels eight metres high,
+  past the strip that the Cutting Room is one picture of, over platters of film that turn below, always in sight of the beam of a
+  projector as large as a house; in by its gate, past its arc lamp and its shutter, where a claw takes the film along
+  picture by picture, out through its lens, and then on nothing but that beam, towards one's own shadow on a screen
+  thirty metres wide that shows Terminus. One can wave to the screen there, and the shadow waves.
+- Terminus, where the late tram ends: a tram stop on a cloud with three arches to three rooms, and another
+  Terminus upside down in the sky over it. It grows at each of four visits, before the player's eyes,
+  into a hall of iron and leaded glass that the two of them build together. The tram has caught
+  something on its trolley pole, and with that in the goggles the place lies at the bottom of a sea at night, a
+  broken stair holds, and the wall of the clock tower is a floor. The conductor is a head too short for the rope.
+  On the last night the great clock opens by thirds to whatever it hears, under a tunnel of glass rings that turn
+  against each other up to the station overhead. The diamond means something on every visit: a sea, then a
+  time that stands still with a ball, five oranges and half an ice cream in the air, then a tower that everything
+  hangs towards, and on the last night the first one again, with nobody there.
+- The last door of the fourth lap: a door on an empty sea at dawn. The first look through the diamond puts a tunnel of
+  frames within frames round the way there: bare hoops of wire first, then gold and leaded glass, then ribbons of lit glass
+  that wind round it in three layers, then nothing but lines of light and beads of glass, and at last the ribbons again in
+  the colours of a sunrise. The way is as a rubber band is: all of the tunnel goes by while the door hardly comes any
+  nearer, and then the last of it rushes past and the door is there, ajar, with a warm light in the gap. Once the goggles are laid down on the table
+  the tunnel dissolves from the outside in, down to its lines of light, and a rose daybreak comes through it; the diamond
+  rises out of them and becomes the morning star. Whoever opens the door walks through it into the observatory of the first
+  lap without a change of scene. Whoever turns round there sees it on the wall, shut, with the morning under it.
+- The kit of the last lap's visions: iron and lit glass petals that tile rose windows, domes, tunnels and
+  funnels (`src/vision.rs`), neon with a halo and lamps that turn with it (`src/neon.rs`), and doorways
+  that show another room with true depth (`src/portal.rs`).
+- The frame of a fourth lap, still bare: when the last reel has been shown the lights go up on the
+  picture house as it is today, its door leads to the depot, and the late tram goes on up to Terminus, from
+  where slides lead to three rooms and back and at last to a last door, where the game starts over with
+  the ball in the sky. `--late 0..3` starts there. The goggles say themselves what they show, and in the
+  depot that is 1936, then 1988, then today.
+- The last evening of August 1988 in the depot: fourteen guests with nobody in their clothes wait for the
+  late tram, and three of them miss something that belongs on a head. It is lost property today. A board
+  from the film of 1936 gives the tram somewhere to go: it lifts off its rails, a hole opens in the
+  evening with the night in it, and the two tracks outside leave the ground and wind round one another up
+  to it, through a funnel of neon and with the paving of the yard along. While they wait there are a
+  ball, a boombox and a photo booth. Their clothes are of knitted cotton, twill and nylon, with folds
+  where somebody would bend, and no two guests are built alike: some hold an ice cream, a towel, a radio, a ball
+  or a hand. Today three lamps under the roof burn again that had been dead for years.
+- August 1988 in the depot is a shed at work: clean brick and swept concrete, both cars in fresh gloss with gold
+  lining, whole windows with the evening in them, and a clock that goes. When the late tram leaves, one track tears
+  out of the floor with the concrete still on it, and night fills the windows.
+- Whoever is in the late tram when it leaves the ground goes up with it, and has the best seat: the roof of the car
+  opens like a lid, the guests kneel on one bench and look out, and pair by pair the windows of the shed lift out of
+  their walls, turn to leaded glass and join into a tunnel that turns round the car. The walls follow them in blocks. On
+  the bell the roof shuts, the conductor gets in, and the late tram leaves by itself with whoever is aboard, wherever
+  they stand and wherever they look: the shed falls away under it, the windows close round the car, and that is the
+  tunnel the ride goes on through. Whoever stays on the floor keeps it, and the car waits for them. Up in the car the
+  goggles cannot be taken off, and nobody holds the tram up by standing on its step.
+- The photo booth of 1988 shows what the goggles had in hand. The strip can be looked at close to, and the
+  conductor punches it as a ticket.
+- The shed comes apart as the late tram leaves. The rails tear out and leave a bed of earth half a metre deep; the wall
+  with the doorways opens brick by brick and leaves its piers and its round window standing before a funnel of lit
+  glass; bay by bay the roof drifts off, boards and purlins and skylights, until the trusses stand alone under the
+  Milky Way, with great wheels of iron and leaded glass turning between them; and the hill sinks away, so that the
+  shed hangs among the stars. Whoever is aboard sees that before the car goes.
+- The cars, the ironwork and the wreck of the depot show wear at arm's length: brush strokes, chips and road dirt in
+  1988, and rust with a grain today.
+- The late tram of the fourth lap does not stop. It leaves the night of the depot through a turning tunnel of the arched
+  windows of the shed, leaded, with leaves of glass and neon round them and stars between the panes; the glass gets warm
+  towards its end, and there is the last sun, with the valley far below. From there the
+  evening goes on into the blue hour: the lamps in the park come on, then the glasshouse, the cinema and the
+  observatory, whose dome turns after it. Another tram goes by within the cloud. Over the cloud an old whale draws alongside,
+  so close that she takes the light, and holds her eye to one window. Then the floor is under water and kelp
+  hangs from the straps, a funnel, a cobweb and a tunnel of petals in neon turn round the car and light it, and when they are
+  gone its front opens onto the same car, again and again, each a second or two behind the one before it. The line ends at one
+  lantern, and Terminus comes out of the dark behind that. The bell cord sends a hoop of light down the train, and
+  the guests lift a hand to it.
+- The Deep Sky, the first room of the fourth lap: islands of the park in a moonlit night over cloud, under a
+  whale of sixty-two metres drawn in stars. With the diamond on the same place is the sea and she is alive,
+  glass with a galaxy in it. In the air one weighs a third, and clouds throw one up; in the water one swims. A
+  thing keeps the weight of the world it was last picked up in, and that is the way to put her three missing
+  stars back. She still has them when one arrives, and loses them before one's eyes, one after the other: through
+  the cloud, onto the lamp post and up to where one goes on falling; each star is gold among
+  the blue ones and leaves a ring of gold in her, which answers the star in one's hand. In the sea her places are shut, with a bit of night between the leaves. A star that is let go in the
+  wrong place waits over the nearest island, and the line at the top and the hint key say what the state of things
+  asks for. The room wakes with every star: it is dark but for the moon and a few lamps at first, her light
+  grows on the cloud, the islands and the lawn from star to star, and with the first of them the lamps of the
+  park overhead come on row by row. At the end she becomes a galaxy and swims once round the hill. She waits a
+  while for whoever filled her to stand on her back, and every cloud throws them up there; they ride along,
+  through a wheel of light and over the lawn, to the jetty where she opens her mouth. A leap through a lit hoop
+  makes the next cloud throw one higher, and the clouds lead over her tail and along her back to the beach above
+  her. Its slides are the star tube, a slow lattice of glass and lamps that dips into the sea under the cloud,
+  comes up again, where the fish beside it leap out and fly on as shooting stars, and goes under for good with
+  the shoal wound round it; and the way back through the whale: round a heart as large as a room, up her spout
+  and over the moonlit cloud. A press on either ride rings the glass rod, or the rib, that goes by, and three in
+  a row are answered.
+- Neon in the scenery for the rooms and rides of the last lap (`src/neon.rs`): glowing lattices, cages, cobwebs,
+  tunnels and spirals that turn slowly.
+- A narrator on every lap: an inner voice that says little, once each, and never explains anything. Its
+  words stand at the foot of the picture. N steps through voice and subtitles, subtitles only and off, and so
+  does the pause panel. The voice is synthetic, made
+  from that of a real person who agreed to it.
 - Native Meta Quest 3 / 3S OpenXR app in `quest/` with a dedicated VR configuration system
   (`src/vr.rs`, `VrPreset::Quest3Crisp|Quest3Performance|Quest3Balanced|Quest3Fidelity`, leaving
   desktop and browser `QualityPreset` untouched): single-pass `VK_KHR_multiview` stereo with
@@ -39,6 +372,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button), 3D antique-brass VR loading dial, parallel cached ASTC KTX2 texture transcoding
   (`quest/transcode_astc.py`, `.ktx2` preference in `src/assets.rs`), and `InitWindow`
   synchronization for clean Horizon OS launches. See `quest/README.md`.
+- The headset version draws with the same graphics layer as the desktop and the browser (`rune-gpu`), and no longer needs
+  a patched copy of `wgpu-hal` for foveated drawing.
+- The last lap can be reached on the headset: `late=0..3` starts in it, the menu has a button for each of its five
+  rooms, the left `Y` button may be held down where that means something, and whoever is put somewhere else by a room
+  faces what they are to see there. How its rooms run there has not been measured yet.
+- On the headset everything one can carry on the fourth lap sits in the hand in a way of its own: the lost property of
+  the depot, the strip of photos, the tram board, the steps and the plant of the terminus, the stars, the key and the balls. The
+  parasol stays in the hand that holds it, and does not float beside it.
 - The third lap on the headset: `zone=house|pier|hotel|miniature` and `reels=0..3` start in its rooms,
   and its four rooms and seven slides are made lighter while they load, without a change to the flat
   game: triangles go where nobody can see that they are missing, audiences and seats get coarser with
@@ -355,6 +696,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The game draws with the newest Relic, which has a graphics layer of its own. The pictures are the same, a room takes
+  about 40 % less memory while it is played, and the letters of the display run a little wider than before.
+- The crates, benches and boards of August 1988 have bevelled edges in place of round ones, and the chains of the tram's
+  step simpler links: the dearest view of the depot is down from 1.85 to under 1.5 million triangles.
+- In the depot, the fuse cupboard beside the main switch hangs flat on the wall, below the window, and has a door; nobody
+  gets caught on the ends of the buffer stops; and the camera and the lamps of 1936 look like a camera and lamps.
+- In the depot of the last lap the board in the gate says that nobody rides incomplete, and the poster in what year the
+  film was made. The conductor pats the place for his cap more than he looks at his watch, and stands beside the bracket
+  he points at. Playing with the ball, the radio or the booth no longer puts off the help for somebody who is stuck.
+- Nobody has to guess on the first night in Terminus what is open. The middle slide has the lid of a film can on it, with
+  film drawn across, until its night comes, and so has the slide one comes out of its own lid. The basket over the whale's slide is of
+  zinc and stands before a light, it stirs in the swell, and the guest under it has gloves on and points at it and at the ring in turn.
+  The ring is back on its post whenever the sea comes, its line shows which way it pulls, and it hangs itself up where it is let go of
+  near the hook. The broken stair lies still that night.
+- The stair of the second night leaps for whoever arrives, waits longer for whoever has missed it twice, and takes a step that is
+  let go of in one of its gaps, however that was fetched. The flap board also hears a hand.
+- Things that fade and still write depth are drawn in order and shaded only where they are seen (Relic branch
+  `feat/draw-order`): the dearest moment of the last door's fade went from 25 ms to 18 ms on a busy machine.
+- The last door's fade is no longer drawn a second time for the mirror once there is little left of it, its tubes and
+  leads are one skin without caps inside, and the room behind it is drawn once out of sight when one comes in: the
+  dearest frames went from 69 ms to 30 ms on a busy machine.
+- The slides' tubes are lighter: straight stretches have fewer rings, vertices that are the same are
+  shared, the ribs have 64 sides, and closed tubes that are never seen from outside have no flanges,
+  bolts and strips there. Laps one to three take 37 MiB less for their meshes (596 to 559 MiB).
 - Quest streaming no longer stalls a frame at a change of scene: upcoming zones and links are
   built whole on the streaming worker thread (meshes, light, puzzle props, mesh optimisation,
   collision and the VR adaptation) and moved into the world when ready; evicted scenes and
@@ -538,6 +903,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Observatory: whoever comes out of the last door and turns round sees that door alone. The one of the tram stood in the
+  same place and showed through its panels, and on the next time round the last door would have been in the way of the tram.
+- Cinema: the roller shutter of the side exit has its paint in 1988, and rusts only today.
+- Cinema: the leaf of the door that leans beside the exit is only there today, not in 1988, and nor is what one bumps
+  into there.
+- Picture House: the brass frame of the EXIT sign hangs round the sign, and no longer in the air before the shutter.
+- Depot: the lamp on the foreman's desk shines on the desk, the fuse and the panels round it today, which were nearly
+  black, and its shade is of plain enamel.
+- Greenhouse: no patches of light flash up on the floor of the pool and vanish again while one stands still.
+- Cinema and Picture House: the projector's light is back in its window over the balcony. A brass rod closed its lens.
+- Cinema: whoever walks at the door leaf that leans beside the exit stops at the leaf, and no longer in the air in front
+  of it. In the Picture House of 1936, where there is no such leaf, nothing is in the way.
+- Cinema and Picture House: the rusty hoods of the footlights are only there today, not in 1988 or 1936.
+- Greenhouse: the shards beside the stacks of pots are only there today, not in the tidy years the goggles show.
+- Greenhouse: the ironwork of the roof draws about 190,000 triangles less in a picture and looks the same.
+- Depot: the light in the foreman's office comes from the lamp on the desk again, bright under it and darker towards the
+  ceiling, instead of from nowhere.
+- The late tram: no empty destination blind hangs between the car and the driver, and none hangs across the way through
+  the long car over the cloud. On the first laps it is wound up in its box.
+- The late tram: whoever starts after the first lap, with `--reels` or by a jump in the VR menu, no longer finds the
+  first lap's gate shut across its door.
+- Terminus: nobody can climb from the bench onto the guest who sits there.
+- Something put down close to a wall no longer sounds as if it had been thrown.
+- The lifeguard of 1988 has long red sleeves, so that his gloves hang on arms and no longer in the air.
+- Nobody ends up against the lit SKY board in the late tram: the driver's stands at both ends of the car keep one off.
+- The hint and the shelf say that the cap is not there but on tram No. 9, and the card there can be read from the queue.
+- The boombox of 1988 stands by the wall, away from the one with the Walkman, whose plug hangs before her collar.
+- Whoever throws the ball to the queue is told that this is only for fun.
+- The last door leads whoever walks at it from in front into its middle, instead of stopping them at a post or the leaf.
+
+- Whoever leaves the depot on the last lap stays in the car they got into. When the ride takes over the eye no longer
+  jumps to the right by the width of a seat, and the car of 1988 has the ceiling of boards, the cards, the leather loops,
+  the lamps, the bell cord and the wooden ends that the ride has, under a roof that is as high. Where the ride
+  takes over all light in and round the car goes down for a breath and comes up again, and the change falls in the dark.
+- The evening in the depot holds together: the sky gets dark no sooner than the hill under it, the steps of the tram and
+  the light in their edges are not there before they come down, the pieces of the floor go dark with it, the far end of the
+  tunnel of petals is where the light is, and the back of the board over the tracks says something too. The stars are points, in
+  the shed and on the ride, puddles have a wet rim, and the old paint of the wreck has a grain from near by.
+
+- In the Deep Sky the bottom of the sea has no edge any more, the kelp grows out of the sand, the poles of the hoops stand
+  in it and are lost softly in the clouds, and nobody swims in through the whale's skin.
+- The Deep Sky says what it is about. A star that was in the sea goes home to the whale by itself when it is let go of
+  at night, from wherever that is, along a glowing trail; whoever holds one does not fall but is borne by it. Let go of
+  in the sea, or without ever having been there, it sails back to where it lay, and a line says why. The falling star
+  lands in the net of the one on the small rock and stays there a while, and in the sea it is slow. A place that has its
+  star lights up its part of the drawing and has no ring any more. The star on the lamp post has rays and sheds gold,
+  the lamps are dimmer, somebody points up at it, and their pebble does not glow. The hints name the star that matters
+  now, stars can be taken from further off, and one swims more slowly past them and round the lamp post.
+- The Deep Sky looks more like a place. Its islands are of rock and no longer of bark, the turf hangs over their edges
+  without streaks, and the far ones have grass on them. The bulbs of the hoops are small and burn, their poles fade into
+  the cloud, the cloud has no rim on the horizon, and the whale no longer has panes standing inside her. From the slides
+  that lead there and away one sees the islands of the park.
+- On the two slides of the Deep Sky the water fades into the fog with the trough, the fish go round the trough and no
+  longer through it, the shooting stars are fine, the whale's ribs are round and the bank of cloud is soft.
+- Terminus looks like one place from near by as well. Behind its arches the wall no longer stands across the slides, and
+  the film leaves room for the second one instead of running through it. The panes of the waiting room are glass and let
+  the night in, the star in the setts is stone and brass on the first night too, and once one's eyes are used to that
+  night it is a little less dark. The hatch in the tower has a ring of cut stones, the arches wedges of one stone each,
+  lids have boards that are sawn to the round, benches flat iron, and the dials are old enamel. The heaps of cloud
+  fray at their edges, no mist lies in the slide one comes out of, and from the slides one sees the hall that
+  stands over the place.
+- The kerb of the landing the late tram stops at is one dressed stone after another, on the ride as in Terminus.
+- What looked wrong on the way to the Other Yous and in it. The sea and the sun stay to be seen behind the last of the glass
+  tube, which was a grey sheet; no strip of gold stones hangs in the trough before the mouth any more. The brass of the room
+  looks like brass and not like crumpled foil, the boards of the bridge are worn where one walks, the signs have a back, and
+  the pipe under the bowl has an end. The robes have no grey lid in their collars, and their slippers have soles. Noon and
+  the way out are less bleached, and the ring of a clap is round. The pictures in small stones on the walls of the
+  rooms further back do not flicker any more.
+- The white door in the observatory is drawn in far fewer broken lines: its panels have a slope one can see from across the
+  room, and the light under it is softer. At the last door the leaving star glares less beside the sun, and the evening light
+  on the doorpost has no hard edge.
+- In Terminus one could no longer finish the third visit after letting go of the plant without the diamond, nor the second or
+  the last one if a step or the ball came to lie on a roof. All of that goes back to where it was.
+- The last way out of Terminus took whoever walked at the clock while that was shut, and the stair of the second night could be
+  ridden up. The clock no longer answers sounds before it stands, nor two of them at once.
+- Whoever played the visits to Terminus one after the other found the two hands that are held up there clapped already: the
+  third visit began with a clap nobody had made, and a third of the clock was open for nothing on the last.
+- Whoever swam into the whale's slide low under the lifted basket got stuck in its mouth instead of sliding.
+- In the Cutting Room the splash no longer looks like a way up to the sun deck, nor does the ladder of the lifeguard's
+  chair, half of whose rungs are gone. Nobody gets off the deck on the side of the tower, where one ended up on the
+  grass behind the hedge. The airbed does not hang over calm water any more, the lifeguard has both legs, the hedge
+  goes on under the slide, and the edge of the picture is no black slab seen from inside. The pages that come past
+  one's shoulders at the end do so one by one, and no longer flicker.
+- In the Cutting Room the trees behind the pool no longer end in a straight edge or a flat black trunk, the water that
+  is held still looks like water rather than green glass, the hedge has leaves on its top, and the slide out of it
+  bends away without a joint one sees.
+- The slides of the last lap end in round holes: the tubes had corners against the light. The last tube of the Deep
+  Sky's slide fades into the sea instead of ending in it, the tube on the way back opens in its bank of cloud
+  instead of behind a grey plate, the shadow on the screen of the film slide sits in its trough, and the film one
+  slides on is calmer close by.
+- The slides of the last lap go past more quietly: the net of light in the last tube of the Deep Sky's slide, the rings
+  of the two open troughs, and on the last river the glitter of the water and the gilt and stones of the bank are calmer
+  right beside the rider, where they blinked more than three times a second. In the distance they are as they were.
+- The goggles hold the picture up far less when they go over to another year: what a room has in its other years is
+  kept ready while one stands in it. One frame can still come late, most of all at the first change after a new
+  version was started for the first time. `--pace` now times the frames after every such change one by one, and
+  says how much of the slowest was the game's own work.
 - On the headset two hands on one wheel or lever work together instead of undoing each other's turn, a
   thing that fits counts in either hand, and what a hand holds falls once its controller has been gone
   for a second and a half.
@@ -564,6 +1026,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Picture House's fire shutter, one eave of the tram's roof, one side of the Pier's boat, the cages of
   the Cistern's lamps, its net floats, and the lamp outside its slide. A test looks for such corners
   in every room and on every ride.
+- The browser version knows the rooms, the light and the sounds of the fourth lap. On a phone the pictures the game draws
+  itself are as small as the others, and what has nothing fine in it is smaller still; a picture that several rooms have
+  is held once. The page downloads about 320 MB, up from about 270 MB.
+- The shapes of all four laps take a fifth less memory: what stands in many places is held once. It looks the same.
 - The browser version loads again instead of running out of memory: the pictures move to the
   graphics card one room at a time, and the rides no longer hold the same hillside, spare room and
   search trees over and over. It looks the same. On a small graphics card, `?quality=low` on the
