@@ -458,7 +458,7 @@ pub fn depot(pile: &mut Pile) {
             (Kind::Slate, 0.92, 1.0, 0.004),
         ] {
             pile.of(kind).sheet(1, 1, |u, v| {
-                let u = if side > 0.0 { u } else { 1.0 - u };
+                let u = if side > 0.0 { 1.0 - u } else { u };
                 let p = slope(from + (to - from) * u);
                 let z = (v - 0.5) * 2.0 * (hz + 0.010);
                 let z = -z;
@@ -516,7 +516,18 @@ pub fn depot(pile: &mut Pile) {
             .rod(clock, clock + out * 0.003, 0.016, 20);
         pile.of(Kind::Iron)
             .ring(clock + out * 0.002, Vec3::Z, 0.016, 0.0016);
+        let face = clock + out * 0.0034;
+        pile.of(Kind::Dark)
+            .rod(face, face + Vec3::new(0.004, 0.010, 0.0), 0.0010, 4)
+            .rod(face, face + Vec3::new(-0.007, 0.003, 0.0), 0.0010, 4);
     }
+    // Ridge cap along the top of the depot roof.
+    pile.of(Kind::Slate).rod(
+        at(0.0, ridge + 0.005, -hz - 0.012),
+        at(0.0, ridge + 0.005, hz + 0.012),
+        0.004,
+        6,
+    );
     // Dark inside, and a floor.
     pile.of(Kind::Dark).cuboid(
         Vec3::new(hx * 1.9, 0.002, hz * 1.95),

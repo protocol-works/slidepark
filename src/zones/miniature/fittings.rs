@@ -25,8 +25,8 @@ pub const HOOK_AT: Vec3 = Vec3::new(0.12, 1.62, 0.02);
 
 /// The stand of the handwheel, with its rods down to the table. Returns the wheel.
 pub fn helm(scene: &mut Scene, paints: &Paints) -> NodeId {
-    let iron = paints.stuff.metal(0x4d4b46, 0.45);
-    let brass = paints.stuff.metal(0xc99a45, 0.22);
+    let iron = paints.stuff.metal(0x5d5a54, 0.38);
+    let brass = paints.stuff.metal(0xcfa04a, 0.20);
     let turn = Quat::from_rotation_x(LEAN);
     let axle = turn * Vec3::Z;
     let foot = WHEEL_AT.with_y(0.0) - Vec3::Z * 0.06;
@@ -34,63 +34,107 @@ pub fn helm(scene: &mut Scene, paints: &Paints) -> NodeId {
     stand.turned(
         &[
             (0.001, 0.0),
-            (0.13, 0.0),
-            (0.13, 0.02),
-            (0.05, 0.05),
-            (0.036, 0.12),
-            (0.032, 0.80),
-            (0.046, 0.86),
-            (0.05, 0.95),
+            (0.145, 0.0),
+            (0.145, 0.018),
+            (0.125, 0.024),
+            (0.062, 0.055),
+            (0.042, 0.12),
+            (0.048, 0.135),
+            (0.036, 0.15),
+            (0.032, 0.78),
+            (0.046, 0.80),
+            (0.038, 0.82),
+            (0.048, 0.87),
+            (0.054, 0.95),
         ],
         28,
         foot,
         LEVEL,
     );
+    // Floor-bolt heads around the cast-iron base flange.
+    for k in 0..6 {
+        let a = k as f32 / 6.0 * TAU;
+        let bolt = foot + Vec3::new(a.cos() * 0.112, 0.022, a.sin() * 0.112);
+        stand.rod(bolt - Vec3::Y * 0.006, bolt + Vec3::Y * 0.008, 0.009, 6);
+    }
     let gear = WHEEL_AT - axle * 0.10;
-    stand.block(Vec3::new(0.12, 0.14, 0.12), 0.02, gear, turn);
-    stand.rod(gear, WHEEL_AT, 0.014, 14);
+    stand.block(Vec3::new(0.128, 0.148, 0.126), 0.018, gear, turn);
+    // Side inspection plate and corner bolts on the gearbox.
+    for side in [-1.0, 1.0] {
+        stand.block(
+            Vec3::new(0.010, 0.10, 0.09),
+            0.003,
+            gear + Vec3::X * (side * 0.065),
+            turn,
+        );
+    }
+    stand.rod(gear, WHEEL_AT, 0.015, 14);
+    stand.ring(WHEEL_AT - axle * 0.035, axle, 0.026, 0.006);
     // The rod that hauls the table up and down.
     let crank = Vec3::new(1.12, 0.62, 0.80);
     stand.rod(gear - Vec3::Y * 0.05, crank, 0.011, 10);
-    stand.block(Vec3::new(0.05, 0.07, 0.10), 0.008, crank, LEVEL);
+    stand.block(Vec3::new(0.054, 0.074, 0.104), 0.008, crank, LEVEL);
     stand.spawn(scene, iron, "helm", HERE);
     let mut wheel = Parts::new();
-    wheel.ring(Vec3::ZERO, Vec3::Z, WHEEL_R, 0.0115);
+    wheel.ring(Vec3::ZERO, Vec3::Z, WHEEL_R, 0.0125);
     for k in 0..5 {
         let out = Quat::from_rotation_z(k as f32 / 5.0 * TAU) * Vec3::Y;
-        wheel.cone(Vec3::ZERO, out * WHEEL_R, 0.011, 0.007, 10);
+        wheel.cone(Vec3::ZERO, out * WHEEL_R, 0.012, 0.0075, 10);
+        wheel.ring(out * 0.042, out, 0.013, 0.0035);
     }
-    wheel.egg(Vec3::new(0.026, 0.026, 0.02), Vec3::ZERO, LEVEL);
+    wheel.egg(Vec3::new(0.028, 0.028, 0.022), Vec3::ZERO, LEVEL);
+    // Central brass hub cap nut.
+    wheel.rod(Vec3::Z * 0.014, Vec3::Z * 0.030, 0.014, 6);
     let grip = Vec3::new(0.0, WHEEL_R, 0.0);
-    wheel.rod(grip, grip + Vec3::Z * 0.055, 0.006, 8);
+    wheel.rod(grip, grip + Vec3::Z * 0.060, 0.0065, 8);
     wheel.egg(
-        Vec3::new(0.013, 0.013, 0.026),
-        grip + Vec3::Z * 0.045,
+        Vec3::new(0.0135, 0.0135, 0.028),
+        grip + Vec3::Z * 0.046,
         LEVEL,
     );
+    wheel.ring(grip + Vec3::Z * 0.018, Vec3::Z, 0.011, 0.003);
     wheel.spawn(scene, brass, "handwheel", Pose3::new(WHEEL_AT, turn))
 }
 
 /// The lamp, modelled about where its flex hangs from: flex, shade and bulb.
 pub fn lamp(long: f32) -> [Parts; 3] {
     let mut iron = Parts::new();
-    iron.rod(Vec3::ZERO, Vec3::NEG_Y * (long - 0.2), 0.0055, 6);
+    // Ceiling rose at the top of the flex.
     iron.turned(
-        &[(0.016, 0.06), (0.028, 0.05), (0.032, 0.0), (0.02, -0.02)],
+        &[(0.042, 0.0), (0.042, -0.014), (0.026, -0.024), (0.012, -0.030)],
         18,
+        Vec3::ZERO,
+        LEVEL,
+    );
+    iron.rod(Vec3::ZERO, Vec3::NEG_Y * (long - 0.2), 0.0055, 6);
+    // Stepped ventilated gallery neck and porcelain socket collar.
+    iron.turned(
+        &[
+            (0.014, 0.085),
+            (0.022, 0.075),
+            (0.022, 0.058),
+            (0.032, 0.048),
+            (0.036, 0.010),
+            (0.034, -0.005),
+            (0.024, -0.022),
+        ],
+        20,
         Vec3::NEG_Y * (long - 0.2),
         LEVEL,
     );
     let mut shade = Parts::new();
     let rim = -long;
+    // Vitreous-enamel workshop shade with rolled bead lip.
     shade.turned(
         &[
-            (0.21, rim),
-            (0.214, rim + 0.004),
-            (0.16, rim + 0.07),
-            (0.07, rim + 0.13),
-            (0.045, rim + 0.19),
-            (0.03, rim + 0.20),
+            (0.204, rim - 0.004),
+            (0.214, rim - 0.002),
+            (0.218, rim + 0.004),
+            (0.210, rim + 0.010),
+            (0.162, rim + 0.074),
+            (0.074, rim + 0.136),
+            (0.046, rim + 0.192),
+            (0.030, rim + 0.204),
         ],
         40,
         Vec3::ZERO,
