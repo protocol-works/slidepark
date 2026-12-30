@@ -22,6 +22,7 @@ mod lost;
 mod motion;
 mod paint;
 mod panes;
+mod perch;
 mod play;
 mod pools;
 mod shade;
@@ -95,12 +96,24 @@ fn arrival(scene: &mut Scene, paint: &Paint) -> Vec<NodeId> {
     bore.spawn(scene, paint.bore(), "hall-bore");
     let mut skin = Parts::new();
     let at = Vec3::new(0.0, 1.61, NEAR);
-    let profile = [
+    // Wall-flush vertical mounting flange so it never pokes out of the near wall.
+    let flange = [
         (1.15, 0.0),
-        (1.15, 0.02),
-        (1.0, 0.032),
-        (0.98, 0.05),
-        (0.972, 0.1),
+        (1.15, 0.022),
+        (1.138, 0.032),
+        (0.99, 0.036),
+        (0.96, 0.01),
+    ];
+    skin.turned(
+        &flange,
+        56,
+        at,
+        Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+    );
+    // Sloped barrel and rolled lip following the arriving bore.
+    let barrel = [
+        (0.985, 0.0),
+        (0.976, 0.08),
         (0.966, 1.0),
         (0.975, 1.04),
         (0.99, 1.07),
@@ -110,7 +123,7 @@ fn arrival(scene: &mut Scene, paint: &Paint) -> Vec<NodeId> {
         (0.885, 1.135),
         (trough::BORE + 0.004, 1.09),
     ];
-    skin.turned(&profile, 56, at, Quat::from_rotation_arc(Vec3::Y, way));
+    skin.turned(&barrel, 56, at, Quat::from_rotation_arc(Vec3::Y, way));
     let mut nodes = vec![skin.spawn(
         scene,
         paint.gel.with_color_hex(0xcfa83a),
@@ -119,16 +132,21 @@ fn arrival(scene: &mut Scene, paint: &Paint) -> Vec<NodeId> {
     )];
     let mut steel = Parts::new();
     let foot = Vec3::new(0.0, 0.0, 7.12);
-    let r = 0.985;
+    let r = 0.978;
+    // Cradle hugs the underside of the sloped barrel (0.14..0.86 PI) so tips never poke out.
     let cradle: Vec<Vec3> = (0..=16)
         .map(|k| {
-            let a = std::f32::consts::PI * k as f32 / 16.0;
-            foot + Vec3::new(a.cos() * r, 1.51 - a.sin() * r, 0.0)
+            let a = std::f32::consts::PI * (0.14 + 0.72 * k as f32 / 16.0);
+            foot + Vec3::new(a.cos() * r, 1.50 - a.sin() * r, 0.0)
         })
         .collect();
-    steel.strap(&cradle, Vec3::Z, 0.07, 0.008);
+    steel.strap(&cradle, Vec3::Z, 0.072, 0.009);
+    // Saddle end-clamps at each tip of the cradle strap.
+    for end in [cradle[0], cradle[cradle.len() - 1]] {
+        steel.block(Vec3::new(0.036, 0.045, 0.088), 0.006, end, Quat::IDENTITY);
+    }
     for s in [-1.0, 1.0] {
-        let top = foot + Vec3::new(s * 0.82, 0.96, 0.0);
+        let top = foot + Vec3::new(s * 0.80, 0.96, 0.0);
         let base = foot + Vec3::new(s * 1.0, 0.0, 0.0);
         steel
             .rod(base, top, 0.026, 12)
@@ -139,16 +157,24 @@ fn arrival(scene: &mut Scene, paint: &Paint) -> Vec<NodeId> {
                 8,
             )
             .block(
-                Vec3::new(0.15, 0.012, 0.13),
+                Vec3::new(0.16, 0.014, 0.14),
                 0.004,
-                base + Vec3::Y * 0.006,
+                base + Vec3::Y * 0.007,
                 Quat::IDENTITY,
             );
     }
+    // Lower horizontal tie-bar between trestle legs for structural rigidity.
+    steel.rod(
+        foot + Vec3::new(-0.96, 0.24, 0.0),
+        foot + Vec3::new(0.96, 0.24, 0.0),
+        0.014,
+        8,
+    );
+    // Flange bolts seated squarely on the vertical wall flange.
     for k in 0..16 {
         let a = (k as f32 + 0.5) / 16.0 * TAU;
-        let at = Vec3::new(1.07 * a.cos(), 1.61 + 1.07 * a.sin(), NEAR - 0.022);
-        steel.rod(at, at - Vec3::Z * 0.014, 0.013, 8);
+        let at = Vec3::new(1.07 * a.cos(), 1.61 + 1.07 * a.sin(), NEAR - 0.024);
+        steel.rod(at, at - Vec3::Z * 0.016, 0.014, 8);
     }
     nodes.push(steel.spawn(
         scene,

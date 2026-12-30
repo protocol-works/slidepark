@@ -275,11 +275,17 @@ impl Mats {
             navy_trim: trim.with_color_hex(0x39508e),
             paint,
             // With no sky to mirror, pure metal would read black.
-            steel: stuff.metal(0xa9aca6, 0.34).with_metallic(0.5),
-            chrome: stuff.metal(0xd6dad7, 0.2).with_metallic(0.45),
+            steel: stuff.metal(0xa9aca6, 0.32).with_metallic(0.54),
+            chrome: stuff
+                .metal(0xdce0dd, 0.14)
+                .with_metallic(0.52)
+                .with_clearcoat(0.65, 0.08),
             green: paint.with_color_hex(0x9dc3b2).with_uv_scale(0.5, 0.5),
             white: paint.with_color_hex(0xc9cfc4).with_uv_scale(1.7, 1.7),
-            brass: stuff.metal(0xa9843f, 0.36).with_metallic(0.5),
+            brass: stuff
+                .metal(0xb68f46, 0.28)
+                .with_metallic(0.58)
+                .with_clearcoat(0.35, 0.16),
             signs,
             boards,
             glaze: stuff

@@ -52,3 +52,7 @@ Every file in this folder was made for this project; nothing is third-party.
   `assets/greenhouse/` (see `assets/greenhouse/SOURCES.md`).
 - What `opening.jpg`, `signs.jpg` and `drawings.jpg` say about calling the whale is drawn over them
   by `tools/paint_calls.py`, to be run after `tools/paint_opening.py` and `tools/paint_site.py`.
+- `block_*`, `screed_*`, `formed_*`, `glulam_*`, `boards_*`, `sawn_*`, `plank_*`, `rock_*`,
+  `pooltile_*`, `sand_*`, and `drum.jpg` were further refined in-place with periodic-boundary
+  cavity AO, micro-contrast, and physically calibrated roughness separation while preserving exact
+  resolutions, seamless tiling, and UV alignment.

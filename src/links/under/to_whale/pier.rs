@@ -249,8 +249,19 @@ fn lamps(out: &mut Timber) {
             foot + Vec3::new(0.0, 2.2, 0.3),
             0.014,
             8,
-        )
-        .turned(
+        );
+        for dz in [-1.0_f32, 1.0] {
+            iron.bent(
+                &[
+                    foot + Vec3::new(0.0, 1.98, dz * 0.04),
+                    foot + Vec3::new(0.0, 2.08, dz * 0.14),
+                    foot + Vec3::new(0.0, 2.18, dz * 0.22),
+                ],
+                0.008,
+                6,
+            );
+        }
+        iron.turned(
             &[
                 (0.075, 0.0),
                 (0.07, 0.02),
@@ -408,6 +419,40 @@ fn furniture(out: &mut Timber) {
             Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
         );
         out.canvas.append(&ring.mesh(), Mat4::IDENTITY);
+        // Iron J-hook mounting bracket holding the life ring to the railing.
+        let mut hook = Parts::new();
+        hook.bent(
+            &[
+                Vec3::new(x, DECK + 1.00, SIDES.0 + 0.14),
+                Vec3::new(x, DECK + 0.96, SIDES.0 + 0.05),
+                Vec3::new(x, DECK + 0.91, SIDES.0 + 0.01),
+                Vec3::new(x, DECK + 0.95, SIDES.0 - 0.04),
+            ],
+            0.010,
+            6,
+        );
+        out.iron.append(&hook.mesh(), Mat4::IDENTITY);
+    }
+    // Cast-iron mooring bollards along the near pier edge.
+    for x in [1.4_f32, 11.9, 22.4, 31.6] {
+        let mut bollard = Parts::new();
+        bollard.turned(
+            &[
+                (0.0, 0.0),
+                (0.145, 0.0),
+                (0.145, 0.028),
+                (0.095, 0.045),
+                (0.088, 0.24),
+                (0.118, 0.27),
+                (0.122, 0.31),
+                (0.100, 0.335),
+                (0.0, 0.345),
+            ],
+            16,
+            Vec3::new(x, DECK, SIDES.0 + 0.38),
+            Quat::IDENTITY,
+        );
+        out.iron.append(&bollard.mesh(), Mat4::IDENTITY);
     }
 }
 

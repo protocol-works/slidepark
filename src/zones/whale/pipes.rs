@@ -123,12 +123,26 @@ pub fn build(set: &mut Set<'_, '_>) -> NodeId {
     let up = Quat::from_rotation_z(FRAC_PI_2);
     flange(pipe, Some(&mut bolts), foot.with_y(0.43), up);
     flange(pipe, Some(&mut bolts), foot.with_y(0.80), up);
-    flange(pipe, None, on(RISER - 0.34), Quat::IDENTITY);
+    for dx in [-0.012_f32, 0.012] {
+        flange(
+            pipe,
+            (dx > 0.0).then_some(&mut bolts),
+            on(RISER - 0.34 + dx),
+            Quat::IDENTITY,
+        );
+    }
     pipe.at(
         &kit::lathe(&[(0.30, 0.0), (0.30, 0.02), (0.16, 0.05), (PIPE, 0.06)], 40),
         foot,
         Quat::IDENTITY,
     );
+    // Six floor anchor bolts around the riser base flange.
+    for k in 0..6 {
+        let a = (k as f32 + 0.5) / 6.0 * TAU;
+        let p = foot + Vec3::new(a.cos() * 0.24, 0.02, a.sin() * 0.24);
+        bolts.rod(p, p + Vec3::Y * 0.005, 0.022, 8);
+        bolts.rod(p + Vec3::Y * 0.005, p + Vec3::Y * 0.024, 0.014, 6);
+    }
     valve(pipe, &mut bolts, &mut steel, foot.with_y(0.615));
 
     // Up beside the slide, over and into the ring of jets.
@@ -333,17 +347,27 @@ fn valve(pipe: &mut Batch, bolts: &mut Batch, steel: &mut Batch, at: Vec3) {
         let p = at + turn * Vec3::new(a.cos() * 0.122, 0.2, a.sin() * 0.122);
         bolts.rod(p - out * 0.012, p + out * 0.055, 0.008, 6);
     }
-    let mut spindle = Parts::new();
-    spindle.bent(
-        &[
-            at + out * (long - 0.19),
-            at + out * (long - 0.10),
-            WHEEL - Vec3::Z * 0.08,
-            WHEEL,
-        ],
-        0.011,
-        12,
+    // Cast bevel-gearbox housing at the top of the bonnet where the angled stem turns into the
+    // horizontal wheel spindle.
+    let box_at = WHEEL - Vec3::Z * 0.082;
+    pipe.cuboid(Vec3::new(0.082, 0.082, 0.076), box_at, Quat::IDENTITY);
+    pipe.at(
+        &kit::lathe(&[(0.038, 0.0), (0.038, 0.016), (0.024, 0.022)], 12),
+        box_at + Vec3::Z * 0.036,
+        Quat::from_rotation_x(FRAC_PI_2),
     );
+    for (dx, dy) in [
+        (-0.028_f32, -0.028_f32),
+        (0.028, -0.028),
+        (-0.028, 0.028),
+        (0.028, 0.028),
+    ] {
+        let p = box_at + Vec3::new(dx, dy, 0.036);
+        bolts.rod(p, p + Vec3::Z * 0.010, 0.006, 6);
+    }
+    let mut spindle = Parts::new();
+    spindle.rod(at + out * (long - 0.20), box_at, 0.012, 12);
+    spindle.rod(box_at + Vec3::Z * 0.036, WHEEL, 0.012, 12);
     steel.parts(spindle);
 }
 

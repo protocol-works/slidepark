@@ -515,6 +515,24 @@ fn drain(baths: &mut Baths<'_, '_>) {
         Vec3::new(GRATE - 0.06, 0.02, 0.02),
         DRAIN + Vec3::new(0.0, -0.034, 0.0),
     );
+    // Recessed scum-gutter drain grates spaced along the long pool's overflow trough.
+    for side in [-1.0_f32, 1.0] {
+        let gx = side * (POOL_X + 0.088);
+        for gz in [-8.0_f32, -5.0, -2.0, 1.0] {
+            bar(
+                &mut iron,
+                Vec3::new(0.064, 0.008, 0.16),
+                Vec3::new(gx, -0.275, gz),
+            );
+            for slot in -2..=2 {
+                bar(
+                    &mut iron,
+                    Vec3::new(0.052, 0.005, 0.010),
+                    Vec3::new(gx, -0.270, gz + slot as f32 * 0.028),
+                );
+            }
+        }
+    }
     let metal = crate::interact::kit::plain(0x6a7468, 0.5, 0.75);
     baths.fitting("grate", iron.mesh(), metal);
     let mut sump = Sheet::new();

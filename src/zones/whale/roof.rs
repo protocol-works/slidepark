@@ -175,15 +175,14 @@ fn shoes(set: &mut Set<'_, '_>, turn: Quat) {
         for side in [-1.0_f32, 1.0] {
             let x = side * (WALL_X - 0.42);
             let base = Vec3::new(x, soffit(x), z);
-            steel.block(
+            steel.cuboid(
                 Vec3::new(0.62, 0.014, BEAM.0 + 0.06),
-                0.003,
                 base - Vec3::Y * 0.007,
                 turn,
             );
             for face in [-1.0_f32, 1.0] {
                 let at = base + Vec3::new(0.0, 0.19, face * (BEAM.0 * 0.5 + 0.005));
-                steel.block(Vec3::new(0.55, 0.38, 0.010), 0.003, at, turn);
+                steel.cuboid(Vec3::new(0.55, 0.38, 0.010), at, turn);
                 for (bx, by) in [
                     (-0.18, 0.09),
                     (0.0, 0.09),
@@ -198,6 +197,18 @@ fn shoes(set: &mut Set<'_, '_>, turn: Quat) {
             }
         }
     }
+    // Galvanized steel purlin cleat brackets where purlins seat onto the central glulam beams.
+    let bays = (2.0 * WALL_X / BAY).round() as usize;
+    for k in 1..bays {
+        let x = -WALL_X + k as f32 * BAY;
+        let top = soffit(x) + BEAM.1;
+        for &z in &BEAMS[1..4] {
+            for face in [-1.0_f32, 1.0] {
+                let plate = Vec3::new(x, top - 0.03, z + face * (BEAM.0 * 0.5 + 0.005));
+                steel.cuboid(Vec3::new(0.14, 0.16, 0.010), plate, turn);
+            }
+        }
+    }
     set.trim(steel, set.mats.galv, "roof-shoes");
 }
 
@@ -205,6 +216,7 @@ fn shoes(set: &mut Set<'_, '_>, turn: Quat) {
 fn skylight(set: &mut Set<'_, '_>, turn: Quat) {
     let mut curb = Batch::new();
     let mut bars = Batch::new();
+    let mut gussets = Batch::new();
     let mut panes = Batch::new();
     let mut rng = Rng::new(77);
     let high = 0.34;
@@ -237,6 +249,20 @@ fn skylight(set: &mut Set<'_, '_>, turn: Quat) {
             place(rng.jitter(0.02), high - 0.035, 0.0),
             turn,
         );
+        // Galvanized corner gusset angles inside each skylight upstand.
+        for sx in [-1.0_f32, 1.0] {
+            for sz in [-1.0_f32, 1.0] {
+                gussets.cuboid(
+                    Vec3::new(0.14, 0.018, 0.14),
+                    place(
+                        sx * (size.x * 0.5 - 0.07),
+                        high - 0.055,
+                        sz * (size.y * 0.5 - 0.07),
+                    ),
+                    turn,
+                );
+            }
+        }
         panes.at(
             &uv::plane_m(size.x + 0.06, size.y + 0.06),
             place(0.0, high, 0.0),
@@ -261,6 +287,7 @@ fn skylight(set: &mut Set<'_, '_>, turn: Quat) {
     }
     set.solid(curb, set.mats.timber, "skylight-curbs");
     set.detail(bars, set.mats.galv, "skylight-bars");
+    set.trim(gussets, set.mats.galv, "roof-shoes");
 }
 
 /// How bright each skylight is in the bake.

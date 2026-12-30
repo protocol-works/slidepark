@@ -210,6 +210,19 @@ fn trough(baths: &mut Baths<'_, '_>) {
         wall.at(u + 0.3, y, n - 0.02),
         wall.rotation(),
     );
+    // Floor escutcheon collar where the supply pipe rises out of the deck tiles.
+    clips.turned(
+        &[
+            (0.036, 0.0),
+            (0.036, 0.005),
+            (0.022, 0.012),
+            (0.017, 0.022),
+            (0.0, 0.022),
+        ],
+        20,
+        wall.at(x, 0.0, n),
+        Quat::IDENTITY,
+    );
     let (white, steel) = (baths.mats.white, baths.mats.steel);
     baths.fitting("tap-pipe", pipe.mesh(), white);
     baths.fitting("tap-clips", clips.mesh(), steel);
@@ -387,6 +400,26 @@ fn valves(baths: &mut Baths<'_, '_>) {
             wall.at(u, low - 0.06, 0.065),
             turn,
         );
+    }
+    // Wall and floor escutcheon collars where the header and valve risers enter the tiles.
+    let wall_collar = [
+        (0.092, 0.0),
+        (0.092, 0.008),
+        (0.072, 0.016),
+        (0.060, 0.024),
+        (0.0, 0.024),
+    ];
+    bolts.turned(&wall_collar, 16, wall.at(from, low, 0.0), outward);
+    bolts.turned(&wall_collar, 16, wall.at(to, 0.0, n), upright);
+    let riser_collar = [
+        (0.054, 0.0),
+        (0.054, 0.006),
+        (0.040, 0.013),
+        (0.032, 0.020),
+        (0.0, 0.020),
+    ];
+    for u in VALVES {
+        bolts.turned(&riser_collar, 14, wall.at(u, 1.915, 0.0), outward);
     }
     let (green, steel, enamel, brass) = (
         baths.mats.green,

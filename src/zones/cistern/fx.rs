@@ -56,13 +56,13 @@ fn vs_main(v: VertIn) -> VertOut {
     let t = fract(scene.time.x / period + phase) * period;
     let level = model.custom[0].x;
     var c = vec3<f32>(v.pos.x, 0.5 * 9.81 * t * t, v.pos.z);
-    var r = 0.0095;
+    var r = 0.0075;
     var way = vec3<f32>(0.0, 9.81 * t / 75.0, 0.0);
     // It gathers on the stone before it lets go.
     let gather = smoothstep(period - 0.45, period, t);
     if (t > period - 0.45) {
         c.y = 0.004 * gather;
-        r = 0.0115 * gather;
+        r = 0.0085 * gather;
         way = vec3<f32>(0.0);
     } else if (c.y > level) {
         r = 0.0;
@@ -231,7 +231,7 @@ pub(super) fn drips(set: &mut Set<'_, '_>, light: [f32; 3]) -> (NodeId, Vec<Drip
             set,
             mesh,
             shader(DRIP_WGSL),
-            light.map(|c| c * 1.8),
+            light.map(|c| c * 1.1),
             "drips",
         ),
         places,

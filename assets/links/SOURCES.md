@@ -70,9 +70,17 @@ Every file here was generated for this project; nothing was downloaded.
   away from the hall: gelcoat with barnacles and weed, pitted iron with old green paint on it, and
   scaffold boards. Each is one picture generated with an image model, evened out and made seamless
   by script (`tools/ride_calm.py` then keeps the growth and the rust to patches); the height and
-  roughness maps are derived from it.
+  roughness maps are derived from it. Enhanced via wrap-safe multi-scale PIL/numpy PBR compositing
+  for crisp paint-flake/rust bevels, barnacle calcareous micro-relief, anisotropic wood grain, and
+  matched wet-vs-matte roughness contrast while preserving exact UV and height alignment.
 - `ride_glazed_*`: white glazed tiles with crazing, chips and dirt in the joints, drawn by
-  `tools/ride_glazed.py`.
+  `tools/ride_glazed.py`, enhanced via wrap-safe PIL/numpy glaze crazing, grout mineral weathering,
+  and ceramic-vs-mortar roughness separation.
+- `tube_wall_yellow_*`, `first_whale_albedo.jpg`, `first_skin_height.jpg`, `beach_canvas_albedo.jpg`,
+  `baths_clock_albedo.jpg`, `office_{vinyl,laminate,wool,steel}_albedo.webp`: Lap 2 ride and whale
+  textures enhanced via PIL/numpy micro-detail compositing (fiberglass roving weave, epidermal skin
+  micro-contrast, 1024 px woven canvas twill, 1024 px enamel clock dial sharpening, and 1024 px
+  office linoleum/laminate/wool/enamel finishes) with exact mean-albedo and UV preservation.
 - `ride_numbers.png`: the digits 1 to 9 as stencils, as the distance to their edge, drawn by
   `tools/ride_numbers.py` with the project's own font.
 - `ride_maker.webp`: the cast plate of the iron lengths as a height map, drawn by

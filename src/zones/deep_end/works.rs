@@ -380,8 +380,29 @@ fn pump(set: &mut Set<'_, '_, '_>, masonry: &Masonry) {
         );
     body.add(&motor.mesh(), Mat4::IDENTITY);
     let stuff = set.baths.stuff;
+    // Nameplate and bearing oil cups on the pump motor housing (merged into plant-iron).
+    iron.cuboid(
+        Vec3::new(0.006, 0.055, 0.095),
+        shaft + Vec3::new(-0.078, 0.225, 0.36),
+        Quat::IDENTITY,
+    );
+    for z in [-0.14_f32, 0.14] {
+        iron.turned(
+            &[
+                (0.010, 0.0),
+                (0.010, 0.018),
+                (0.016, 0.022),
+                (0.016, 0.036),
+                (0.012, 0.040),
+                (0.0, 0.040),
+            ],
+            10,
+            shaft + Vec3::new(0.0, 0.172, 0.36 + z),
+            Quat::IDENTITY,
+        );
+    }
     set.small("plant-plinth", plinth.mesh(), masonry.floor);
-    set.small("plant-pump", body.mesh(), stuff.paint(0x4a6f64));
+    set.small("plant-pump", body.mesh(), stuff.paint(0x5b8376));
     set.iron(iron);
     set.baths.solid(
         PUMP + Vec3::new(-0.34, 0.0, -0.80),
@@ -520,6 +541,40 @@ fn pipes(set: &mut Set<'_, '_, '_>) {
             0.002,
             Vec3::new(4.66, ROOF - 0.075, z),
             Quat::IDENTITY,
+        );
+    }
+    // Cast-iron wall escutcheon collars where the main, sluice and copper pipes pierce the brick.
+    let far_collar = [
+        (0.115, 0.0),
+        (0.115, 0.010),
+        (0.088, 0.018),
+        (0.072, 0.026),
+        (0.0, 0.026),
+    ];
+    iron.turned(&far_collar, 16, Vec3::new(x, y, ROOM.1.0), sideways);
+    iron.turned(&far_collar, 16, Vec3::new(rx, ry, ROOM.1.0), sideways);
+    iron.turned(
+        &far_collar,
+        16,
+        Vec3::new(ROOM.0.0, ry, -2.55),
+        Quat::from_rotation_z(-FRAC_PI_2),
+    );
+    let small_collar = [
+        (0.034, 0.0),
+        (0.034, 0.006),
+        (0.024, 0.012),
+        (0.019, 0.018),
+        (0.0, 0.018),
+    ];
+    for k in 0..3 {
+        let px = 4.55 + 0.11 * k as f32;
+        let py = ROOF - 0.055;
+        iron.turned(&small_collar, 12, Vec3::new(px, py, ROOM.1.0), sideways);
+        iron.turned(
+            &small_collar,
+            12,
+            Vec3::new(ROOM.0.0, py - 0.36, 0.55 + 0.11 * k as f32),
+            Quat::from_rotation_z(-FRAC_PI_2),
         );
     }
     let white = set.baths.mats.white;

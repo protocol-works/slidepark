@@ -36,6 +36,12 @@ Every file in this folder was made for this project; nothing is third-party.
 The dirt, the missing tiles, the moving light, the cracked pane and the wet basin are worked out in
 shaders (`src/zones/deep_end/*.wgsl`) and need no pictures of their own.
 
+In-place procedural PBR refinement (ceramic glaze crazing, Majolica dado edge glaze pooling, unglazed
+deck terrazzo mineral grain, bevel normal sharpening, vitreous enamel roughness contrast, and fiberglass
+gelcoat micro-detail on `wall_*`, `dado_*`, `deck_*`, `pool_*`, `trim_*`, `swan_*`, and `signs_*`) was
+generated deterministically in Python/NumPy/Pillow while preserving exact tile grids, signage layout,
+and toroidal seamlessness.
+
 The zone also uses `tube_paint_*` and `tube_wall_worn_roughness.jpg` from `assets/links/`, and
 `hull_albedo.jpg`, `hull_height.jpg` and `hull_roughness.jpg` from `assets/cistern/` for the planks of the
 boat. The plant room is built of `white_*` from `assets/cistern/` and `screed_*`, `formed_*` and `block_*`

@@ -28,5 +28,11 @@ Every file in this folder was made for this project; nothing is third-party.
   its chips, the decoy's paint, and the lifebelt with the boat's name. Drawn by
   `tools/paint_loose.py` with procedural noise and Inter (`assets/shared/fonts/`, SIL Open Font
   License 1.1).
+- `tools/enhance_pbr.py`: deterministic Python/PIL/numpy PBR enhancement pass upgrading
+  `floor_*` to 2048x2048 (damp silty mortar, mineral grain, wet-puddle roughness breakup),
+  `stone_*`, `timber_*`, and `hull_*` to 1024x1024 with fine micro-relief, `iron_*` to rich dark
+  Victorian cast-iron patina with peened height and oiled/rust roughness contrast,
+  `brick_roughness.jpg` mortar/brick specular separation, and `age_albedo.webp` mineral crust
+  crispness.
 
 The slide tubes and the bare metal use `plastic_grime` and `rust_steel` from `assets/links/`.

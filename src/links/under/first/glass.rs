@@ -299,15 +299,17 @@ pub(in crate::links::under) fn fit(
     }
 }
 
-/// A domed bolt standing on the frame at `at`.
+/// A domed bolt with a seating washer standing on the frame at `at`.
 fn bolt(batch: &mut Batch, at: Vec3, out: Vec3, along: f32) {
     const SIDES: u16 = 8;
     let turn = Quat::from_rotation_arc(Vec3::Y, out);
     let rings = [
-        (1.0, 0.0, 1.0),
-        (0.95, 0.55, 0.8),
-        (0.6, 0.95, 0.4),
-        (0.0, 1.0, 0.0),
+        (1.38, 0.0, 1.0),
+        (1.38, 0.22, 0.7),
+        (1.0, 0.24, 1.0),
+        (0.95, 0.65, 0.8),
+        (0.6, 0.98, 0.4),
+        (0.0, 1.05, 0.0),
     ];
     let mut mesh = MeshData::new(Vec::new(), Vec::new());
     for (r, h, lean) in rings {

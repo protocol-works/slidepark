@@ -312,6 +312,20 @@ pub(super) fn build(baths: &mut Baths<'_, '_>) {
             );
         }
     }
+    // Inner brass clamping bezel ring framing the thick porthole glass.
+    bolts.turned(
+        &[
+            (r + 0.002, 0.042),
+            (r + 0.026, 0.042),
+            (r + 0.026, 0.051),
+            (r + 0.018, 0.055),
+            (r + 0.004, 0.055),
+            (r + 0.002, 0.048),
+        ],
+        64,
+        at(inner),
+        along,
+    );
     // And a flat one in the tiles of the pool.
     let back = Quat::from_rotation_z(FRAC_PI_2);
     steel.turned(

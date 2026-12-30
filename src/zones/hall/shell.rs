@@ -343,6 +343,27 @@ fn walls(scene: &mut Scene, paint: &Paint, colliders: &mut Vec<Collider>) {
     run(corner(HALF_X, BACK), corner(HALF_X, NEAR));
     run(corner(-HALF_X, NEAR), corner(-1.08, NEAR));
     run(corner(1.08, NEAR), corner(HALF_X, NEAR));
+    // Column dado trim rings, coved floor plinths, and ceiling-grid collar trim.
+    for at in COLUMNS {
+        line.cuboid(
+            Vec3::new(COLUMN + 0.024, 0.055, COLUMN + 0.024),
+            Vec3::new(at.x, DADO, at.y),
+            Quat::IDENTITY,
+        );
+        let top = super::ceiling::height(at);
+        line.cuboid(
+            Vec3::new(COLUMN + 0.048, 0.036, COLUMN + 0.048),
+            Vec3::new(at.x, top - 0.012, at.y),
+            Quat::IDENTITY,
+        );
+        if !inside_basin(at) {
+            skirt.cuboid(
+                Vec3::new(COLUMN + 0.05, 0.12, COLUMN + 0.05),
+                Vec3::new(at.x, 0.06, at.y),
+                Quat::IDENTITY,
+            );
+        }
+    }
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     line.spawn(
         scene,

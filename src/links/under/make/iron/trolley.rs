@@ -97,6 +97,8 @@ fn fittings(to: &mut Standing<'_>) {
             let at = at + side * x - out * 0.010;
             super::head(&mut to.iron, 0.009, at, -out);
         }
+        // Brass insulator collar around the hanger stem.
+        to.brass.ring(at - out * 0.014, -out, 0.016, 0.005);
         s += 0.5;
     }
 }
@@ -185,6 +187,8 @@ fn trolley() -> MeshData {
             &[
                 (0.034, -0.128),
                 (0.040, -0.126),
+                (0.068, -0.120),
+                (0.066, -0.114),
                 (0.042, -0.112),
                 (0.034, -0.102),
                 (0.020, -0.090),

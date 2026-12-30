@@ -285,7 +285,7 @@ fn fit_out() -> Parts {
             .collect();
         wood.strap(&riser, Vec3::Y, 0.05, 0.012);
     }
-    // Bottom boards with a finger's gap, over battens.
+    // Bottom boards with a finger's gap, over transverse battens.
     for k in -3_i32..=3 {
         let x = k as f32 * 0.105;
         let end = (0..60)
@@ -298,6 +298,16 @@ fn fit_out() -> Parts {
             0.003,
             Vec3::new(x, BOARDS - 0.006, (z0 + z1) * 0.5),
             Quat::from_rotation_y(PI * 0.5),
+        );
+    }
+    for t in [0.16, 0.38, 0.62, 0.80] {
+        let z = side(t, 0.5).z;
+        let half = (breadth(t, BOARDS - 0.012) - 0.02).max(0.08);
+        wood.plain(
+            Vec3::new(half * 2.0, 0.014, 0.042),
+            0.003,
+            Vec3::new(0.0, BOARDS - 0.015, z),
+            Quat::IDENTITY,
         );
     }
     wood
@@ -320,6 +330,13 @@ fn brass() -> Parts {
     let mut metal = Parts::new();
     for s in [1.0, -1.0] {
         let at = mirror(side(0.4, 1.0), s) + Vec3::Y * 0.015;
+        // Oval brass socket plate screwed into the gunwale capping.
+        metal.plain(
+            Vec3::new(0.036, 0.007, 0.092),
+            0.003,
+            at - Vec3::Y * 0.002,
+            Quat::IDENTITY,
+        );
         metal.turned(
             &[
                 (0.0, 0.0),
@@ -414,9 +431,9 @@ pub(super) fn build(set: &mut Set<'_, '_>) -> BuildResult<Vec<Boat>> {
     let brass_now = set
         .mats
         .brass
-        .with_color_hex(0xa8905c)
-        .with_metallic(0.4)
-        .with_roughness(0.65);
+        .with_color_hex(0xc4a45e)
+        .with_metallic(0.72)
+        .with_roughness(0.42);
     let mut boats = Vec::new();
     for (n, livery) in BOATS.iter().enumerate() {
         let mut parts = Vec::new();

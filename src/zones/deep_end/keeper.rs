@@ -300,23 +300,27 @@ impl Keeper {
     pub(super) fn pose(
         &mut self,
         scene: &mut Scene,
-        eye: Vec3,
+        eye: Option<Vec3>,
         passed: f32,
         today: bool,
         level: f32,
     ) {
-        self.light(scene, Lamp::wanted(eye, today), today);
+        let pos = eye.unwrap_or(plant::STAND);
+        self.light(scene, Lamp::wanted(pos, today), today);
         // What comes back from the walls is all there is at the far end, and lost beside the window.
         if let Some((Lamp::Window, true)) = self.lamp
             && let Some(glow) = scene.point_lights_mut().get_mut(self.bulbs[1])
         {
-            let far = ((eye.z + 1.0) / 4.0).clamp(0.0, 1.0);
+            let far = ((pos.z + 1.0) / 4.0).clamp(0.0, 1.0);
             glow.intensity = GLOW.2 * (0.42 + 0.58 * far * far * (3.0 - 2.0 * far));
         }
-        let below = plant::holds(eye) && eye.y < 0.9;
+        let below = plant::holds(pos) && pos.y < 0.9;
         // From the second flight on nothing of the baths is seen but through the window.
+        // Only hide upstairs when a real player eye is downstairs, never in static named shots.
+        let hide_upstairs =
+            eye.is_some_and(|e| plant::holds(e) && e.y < 0.9 && e.z < plant::LOBBY.1.0 - 0.3);
         if let Some(node) = self.upstairs {
-            scene.set_visible(node, !(below && eye.z < plant::LOBBY.1.0 - 0.3));
+            scene.set_visible(node, !hide_upstairs);
         }
         if below && today {
             self.inside += passed;
