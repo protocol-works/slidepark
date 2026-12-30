@@ -424,14 +424,12 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
     let [valley, scrub, yard] = yard::build(&mut stage, &mats);
     let land = [&valley, &scrub, &yard].map(|part| part.clone()).concat();
     pale.extend(scrub);
-    stage.finish();
 
     let Stage {
         scene,
         colliders,
         probe_lit,
         overgrowth,
-        ..
     } = stage;
 
     // Arrival: beside the trough, looking down the shed at the doors.
@@ -563,13 +561,6 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
         0xffa24a,
         9.0,
         9.0,
-    ));
-    // Gentle warm bounce inside the foreman's office so timber panelling stays legible.
-    zone.baked.points.push(PointLight::new(
-        Vec3::new(5.2, 2.25, 15.6),
-        0xffb46a,
-        2.6,
-        5.5,
     ));
 
     zone.post = look::with_wet_reflections(
