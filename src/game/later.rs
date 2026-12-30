@@ -6,10 +6,20 @@ use super::{ENCORE_SECONDS, Game, Mode};
 use crate::goggles::Goggles;
 use crate::hud_state::{Phase, STOP_COUNT};
 use crate::interact::film::Story;
+use crate::links::door::LEAF;
 use crate::player::Player;
 use crate::route::{Later, REELS, Route};
 use crate::zone::{Pose, yaw_towards};
 use crate::zones::{HOUSE, OBSERVATORY, SKY_BALL, WAY_BACK};
+
+/// Which door is in the wall behind where one begins: whoever turns round sees the one they have come through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Behind {
+    /// The one of the tram up the hill, which is there from the start.
+    Tram,
+    /// The last one.
+    Last,
+}
 
 impl Game {
     /// Puts the player into `zone`, on foot where one arrives, if it is loaded and they are on foot.
@@ -127,8 +137,19 @@ impl Game {
         self.uncover(SKY_BALL);
     }
 
-    /// Shows whatever is called `name` in the first room: it is only there for who has been to the end.
+    /// Uncovers whatever is called `name` in the first room: it is only there for who has been to the end.
     pub(super) fn uncover(&mut self, name: &str) {
+        self.set_there(name, true);
+    }
+
+    /// Hangs one of the two doors in the first room, and takes down the other: there is one place for both.
+    pub(super) fn hang_behind(&mut self, door: Behind) {
+        self.set_there(LEAF, door == Behind::Tram);
+        self.set_there(WAY_BACK, door == Behind::Last);
+    }
+
+    /// Shows whatever is called `name` in the first room, or hides it.
+    fn set_there(&mut self, name: &str, there: bool) {
         let Some(loaded) = (self.world.zones.get_mut(OBSERVATORY)).and_then(Option::as_mut) else {
             return;
         };
@@ -138,7 +159,7 @@ impl Game {
             .map(|(id, _)| id)
             .collect();
         for node in nodes {
-            scene.set_visible(node, true);
+            scene.set_visible(node, there);
         }
     }
 
@@ -158,7 +179,7 @@ impl Game {
         let narrator = self.narrator.anew();
         self.encore();
         // Whoever turns round sees that it has shut behind them.
-        self.uncover(WAY_BACK);
+        self.hang_behind(Behind::Last);
         self.narrator = narrator;
         // They are on their feet already, and it is not dark: there is no title to wait for.
         self.title = None;

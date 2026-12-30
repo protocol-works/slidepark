@@ -33,6 +33,7 @@ mod vr;
 
 pub use ending::{CUE, EBB, Ending};
 pub use eye::Eye;
+use later::Behind;
 use mode::OnSwitch;
 pub use mode::{Event, Mode, Stage};
 pub use view::{shot_camera, slot};
@@ -383,6 +384,7 @@ impl Game {
         self.ending = Ending::default();
         self.narrator = Narrator::default();
         self.play.reset(&mut self.world);
+        self.hang_behind(Behind::Tram);
         if let Some((zone, loaded)) = self
             .world
             .zones
@@ -418,6 +420,7 @@ impl Game {
     pub fn into_world(mut self) -> World {
         self.recall();
         self.play.retire(&mut self.world);
+        self.hang_behind(Behind::Tram);
         self.world
     }
 

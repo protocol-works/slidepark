@@ -2,16 +2,19 @@
 
 use relic::glam::Vec3;
 
+use super::later::Behind;
 use super::{Game, Mode};
 use crate::bake::BakeQuality;
 use crate::goggles::View;
 use crate::input::Input;
+use crate::links::door::LEAF;
+use crate::links::{LINKS, Rider};
 use crate::player::Player;
 use crate::route::Later;
 use crate::script::ScriptRunner;
 use crate::world::{LoadOptions, World};
 use crate::zone::Pose;
-use crate::zones::{DEPOT, HOUSE, TERMINUS};
+use crate::zones::{DEPOT, HOUSE, OBSERVATORY, TERMINUS, WAY_BACK};
 
 const TICK: f32 = 1.0 / 60.0;
 
@@ -46,6 +49,45 @@ fn the_gate_of_the_first_lap_is_open_on_the_last() {
     assert!(!game.play.solved(DEPOT, &game.world));
     game.lights_up(HOUSE);
     assert!(game.play.solved(DEPOT, &game.world));
+}
+
+/// The tram and the last door end in the same place of the first room's wall. Only the one that somebody has come
+/// through is there, or one of them shows through the other, or stands in the way of who gets out of the tram.
+#[test]
+fn one_door_at_a_time_is_behind_whoever_arrives() {
+    let ride = (LINKS.iter())
+        .position(|link| link.to == OBSERVATORY)
+        .expect("a ride to the first room");
+    let options = LoadOptions {
+        quality: BakeQuality::Off,
+        cache_dir: std::env::temp_dir().join("slidepark-test-cache"),
+        ..LoadOptions::default()
+    };
+    let world = World::load_ride(&options, ride).expect("the tram and its two rooms build");
+    let mut game = Game::start_at_exit(world, ride).expect("its rooms are there");
+    let there = |game: &Game, name: &str| {
+        let scene = &game.world.zone(OBSERVATORY).expect("loaded").zone.scene;
+        let shown: Vec<bool> = (scene.graph().iter())
+            .filter(|(_, node)| node.name == name)
+            .map(|(id, _)| scene.graph().world_visible(id))
+            .collect();
+        assert!(!shown.is_empty(), "no {name}");
+        assert!(shown.iter().all(|one| *one == shown[0]), "half a {name}");
+        shown[0]
+    };
+    let doors = |game: &Game| (there(game, LEAF), there(game, WAY_BACK));
+    assert_eq!(doors(&game), (true, false), "at first");
+    game.hang_behind(Behind::Last);
+    assert_eq!(doors(&game), (false, true), "through the last door");
+    // Round once more, and up the hill with the tram.
+    let rider = Rider::new(&game.world.link(ride).expect("loaded").link.ride);
+    game.mode = Mode::Rise { link: ride, rider, t: 1e3 };
+    game.step(TICK, &Input::default());
+    assert!(matches!(game.mode(), Mode::Alight { .. }), "{:?}", game.mode());
+    assert_eq!(doors(&game), (true, false), "out of the tram");
+    game.hang_behind(Behind::Last);
+    game.restart();
+    assert_eq!(doors(&game), (true, false), "from the start");
 }
 
 /// Half a second in which nobody does anything.

@@ -903,6 +903,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Observatory: whoever comes out of the last door and turns round sees that door alone. The one of the tram stood in the
+  same place and showed through its panels, and on the next time round the last door would have been in the way of the tram.
+- Cinema: the roller shutter of the side exit has its paint in 1988, and rusts only today.
 - Cinema: the leaf of the door that leans beside the exit is only there today, not in 1988, and nor is what one bumps
   into there.
 - Picture House: the brass frame of the EXIT sign hangs round the sign, and no longer in the air before the shutter.

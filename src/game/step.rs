@@ -14,10 +14,11 @@ use crate::links::seam::{End, RUN_ON};
 use crate::links::{LATE_TRAM, LINKS, Own, Rider};
 use crate::player::{self, Footing, Player};
 use crate::title;
-use crate::zones::GREENHOUSE;
+use crate::zones::{GREENHOUSE, OBSERVATORY};
 
 use super::ending::{self, Looker, Whereabouts};
 use super::eye::Eye;
+use super::later::Behind;
 use super::{
     AISLE_SECONDS, DOOR_PACE, ENCORE_SECONDS, Event, FADE_IN_SECONDS, Game, Mode, OnSwitch, Stage,
 };
@@ -518,6 +519,9 @@ impl Game {
                     from: Eye::looking(at, forward, Vec3::Y, player::FOV_Y),
                     velocity: forward * DOOR_PACE,
                 };
+                if LINKS[link].to == OBSERVATORY {
+                    self.hang_behind(Behind::Tram);
+                }
                 None
             }
             Mode::Alight {
