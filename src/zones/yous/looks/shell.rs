@@ -14,7 +14,7 @@ use crate::zones::yous::plan::{
     self, ARCH, BOWL, BRIDGE, Block, CAGE, DEEP, DOOR, GAP, HALF, IRIS, ISLAND, JET, LIGHTS,
     LINTEL, LIP, MOAT, NICHES, SHAFT, SILL, Side, WHEEL,
 };
-use furniture::{basins, bench, cabin, cage, frieze, jets, pipes, rails};
+use furniture::{basins, bench, cabin, cage, frieze, jets, pipes, rails, winch_stand};
 
 mod furniture;
 pub mod way_out;
@@ -181,6 +181,7 @@ pub fn build() -> Shapes {
     }
     jets(&mut s);
     cage(&mut s);
+    winch_stand(&mut s);
     pipes(&mut s);
     rails(&mut s);
     basins(&mut s);

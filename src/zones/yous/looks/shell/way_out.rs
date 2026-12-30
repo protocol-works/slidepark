@@ -113,13 +113,20 @@ pub fn way_out(s: &mut Shapes) {
     );
     s.bore(Of::Gold, MOUTH, Vec3::NEG_Z, HOLE, (0.0, 0.4), SMALL);
     s.ring(Of::Brass, MOUTH, Vec3::Z, HOLE, 0.055);
-    // The hooks for the robes of everybody who has gone before, on a white board.
+    // The hooks for the robes of everybody who has gone before, on a white board with brass edge trim.
     let wall = x - WIDE;
     s.of(Of::White).cuboid(
         Vec3::new(0.03, 0.13, 3.3),
         Vec3::new(wall + 0.015, BOARD, HOOKS[1]),
         Quat::IDENTITY,
     );
+    for dy in [-0.068, 0.068] {
+        s.of(Of::Thin).cuboid(
+            Vec3::new(0.036, 0.012, 3.32),
+            Vec3::new(wall + 0.018, BOARD + dy, HOOKS[1]),
+            Quat::IDENTITY,
+        );
+    }
     for z in HOOKS {
         let at = |out: f32, up: f32| Vec3::new(wall + out, BOARD + up, z);
         s.of(Of::Thin)
