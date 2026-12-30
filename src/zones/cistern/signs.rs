@@ -158,7 +158,7 @@ pub(super) fn hang(scene: &mut Scene, enamel: StandardMaterial, at: Vec3, wide: 
 pub(super) fn fallen(scene: &mut Scene, paint: StandardMaterial, face: Vec3, out: Vec3) {
     /// Where the head of the pier begins, and how the tag has come to lie under it.
     const HEAD: f32 = super::SPRING - 0.252;
-    const ASKEW: f32 = 0.62;
+    const ASKEW: f32 = 0.36;
     const WIDE: f32 = 0.3;
     let (mut tag, mut back) = plate(LEVEL, WIDE);
     let [x, y, w, h] = LEVEL.0.map(|v| v / 1024.0);
@@ -175,7 +175,7 @@ pub(super) fn fallen(scene: &mut Scene, paint: StandardMaterial, face: Vec3, out
     tag.indices.extend(back.indices.iter().map(|k| k + first));
     let half = Vec2::new(WIDE, WIDE * 0.25) * 0.5;
     let tall = half.x * ASKEW.sin() + half.y * ASKEW.cos();
-    let at = face.with_y(HEAD - tall) + Vec3::Y.cross(out) * 0.285 + out * 0.026;
+    let at = face.with_y(HEAD - tall) + Vec3::Y.cross(out) * 0.235 + out * 0.026;
     let turn = Quat::from_rotation_arc(Vec3::Z, out)
         * Quat::from_rotation_x(0.07)
         * Quat::from_rotation_z(ASKEW);

@@ -150,7 +150,7 @@ fn mats(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
         .with_wetness(0.22);
     let flags = ctx
         .material_with(scene, "floor", 2.4, stone(0.5, 0.3, 0.3).with_relief(0.008))?
-        .with_wetness(0.55);
+        .with_wetness(0.62);
     let cut = ctx
         .material_with(scene, "stone", 0.9, stone(0.3, 0.3, 0.3))?
         .with_normal_scale(0.55)
@@ -158,7 +158,9 @@ fn mats(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
         .with_wetness(0.3);
     let iron = ctx
         .material(scene, "iron", 0.8)?
-        .with_normal_scale(0.5)
+        .with_normal_scale(0.55)
+        .with_metallic(0.28)
+        .with_wetness(0.28)
         .with_rim(0.08);
     let rust = ctx
         .assets
@@ -193,9 +195,9 @@ fn mats(ctx: &mut BuildCtx<'_>, scene: &mut Scene) -> BuildResult<Mats> {
         ),
         soot: StandardMaterial::from_hex(0x14110f).with_roughness(1.0),
         brass: rust
-            .with_color_hex(0xb08c4a)
-            .with_metallic(0.8)
-            .with_roughness(0.5),
+            .with_color_hex(0xc49c52)
+            .with_metallic(0.85)
+            .with_roughness(0.42),
         red: ctx
             .material(scene, "paint", 0.6)?
             .with_color_hex(0x8f4034)

@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use relic::prelude::*;
 
-use super::{BELL, EAST, HIGH, NORTH, PIT, SPRING, Set, WEST, geo::Plain};
+use super::{BELL, EAST, HIGH, NORTH, PIER, PIT, PITCH, SOUTH, SPRING, Set, WEST, geo::Plain};
 use crate::interact::kit::Parts;
 use crate::zone::Collider;
 
@@ -91,7 +91,71 @@ pub(super) struct Bulb {
 /// Builds the fittings.
 pub(super) fn build(set: &mut Set<'_, '_>) -> Vec<Bulb> {
     main(set);
+    tie_rods(set);
     lamps(set)
+}
+
+/// Wrought-iron vault tie-rods with central forged turnbuckles and pier patress plates along the
+/// arcade lines, clearing every bay interior, boat, stream and splash.
+fn tie_rods(set: &mut Set<'_, '_>) {
+    let mut iron = Parts::new();
+    let y = SPRING - 0.33;
+    let half = PIER * 0.5;
+    let span = |iron: &mut Parts, a: Vec3, b: Vec3| {
+        let dir = (b - a).normalize_or(Vec3::Z);
+        let turn = Quat::from_rotation_arc(Vec3::Y, dir);
+        let mid = (a + b) * 0.5;
+        // Two rods meeting at a forged central turnbuckle.
+        iron.rod(a, mid - dir * 0.13, 0.015, 10)
+            .rod(mid + dir * 0.13, b, 0.015, 10)
+            .turned(
+                &[
+                    (0.0, -0.145),
+                    (0.026, -0.145),
+                    (0.028, -0.115),
+                    (0.022, -0.095),
+                    (0.022, 0.095),
+                    (0.028, 0.115),
+                    (0.026, 0.145),
+                    (0.0, 0.145),
+                ],
+                12,
+                mid,
+                turn,
+            );
+        // Cast-iron patress anchor collars seated against each pier face.
+        for (end, face) in [(a, dir), (b, -dir)] {
+            iron.turned(
+                &[
+                    (0.0, 0.0),
+                    (0.072, 0.0),
+                    (0.072, 0.014),
+                    (0.048, 0.024),
+                    (0.032, 0.042),
+                    (0.024, 0.056),
+                    (0.0, 0.056),
+                ],
+                14,
+                end,
+                Quat::from_rotation_arc(Vec3::Y, face),
+            );
+        }
+    };
+    // Along the two nave pier lines and the east railing arcade.
+    for x in [-0.5 * PITCH, 0.5 * PITCH, EAST] {
+        for j in 0..5 {
+            let z0 = SOUTH - PITCH * j as f32 - half;
+            let z1 = SOUTH - PITCH * (j + 1) as f32 + half;
+            span(&mut iron, Vec3::new(x, y, z0), Vec3::new(x, y, z1));
+        }
+    }
+    // Across the north railing arcade.
+    for i in 0..3 {
+        let x0 = WEST + PITCH * i as f32 + half;
+        let x1 = WEST + PITCH * (i + 1) as f32 - half;
+        span(&mut iron, Vec3::new(x0, y, NORTH), Vec3::new(x1, y, NORTH));
+    }
+    set.detail(iron.mesh(), set.mats.iron, "tie-rods");
 }
 
 /// A cast bulkhead fitting: an oval dish, a prismatic glass and a cage over it.

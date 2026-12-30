@@ -106,7 +106,7 @@ pub(super) fn lantern(scene: &mut Scene, stuff: &Stuff, home: Pose3) -> (Item, N
     let fire = StandardMaterial::from_hex(0xffc065)
         .with_rim(0.0)
         .with_emissive(9.0);
-    let body = tin.spawn(scene, stuff.metal(0x7d6a3c, 0.5), "lantern", home);
+    let body = tin.spawn(scene, stuff.metal(0x8c7644, 0.42), "lantern", home);
     let parts = vec![
         body,
         flame.spawn(scene, fire, "lantern-flame", home),

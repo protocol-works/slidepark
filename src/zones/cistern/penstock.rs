@@ -128,8 +128,18 @@ pub(super) fn build(set: &mut Set<'_, '_>) -> Gear {
             0.008,
             Vec3::new(face + 0.17, beam, EXIT_Z),
             up,
-        )
-        .turned(
+        );
+    // Cast-iron diagonal knee gussets bracing the headstock into both guide channels.
+    for side in [-1.0_f32, 1.0] {
+        let z = EXIT_Z + side * 0.96;
+        frame.block(
+            Vec3::new(0.026, 0.04, 0.36),
+            0.005,
+            Vec3::new(face + 0.17, beam - 0.18, z),
+            Quat::from_rotation_x(side * 0.785),
+        );
+    }
+    frame.turned(
             &[
                 (0.0, -0.16),
                 (0.07, -0.16),
