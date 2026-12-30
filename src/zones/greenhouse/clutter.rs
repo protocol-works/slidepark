@@ -88,6 +88,26 @@ fn watering_can(b: &mut Builder, base: Vec3, yaw: f32) {
     b.pipe(&top_bow, 0.009, 6, true);
 }
 
+/// Where the stacks of pots stand on the copings, and how they are turned.
+const STACKS: [(Vec3, f32); 3] = [
+    (Vec3::new(-1.14, 0.56, 5.55), 0.4),
+    (Vec3::new(2.48, 0.60, -7.25), -0.8),
+    (Vec3::new(5.72, 0.70, 6.25), PI * 0.6),
+];
+/// The shards beside a stack: where they lie, how they are turned, how long and how wide they are.
+const SHARDS: [(Vec3, f32, f32, f32); 2] = [
+    (Vec3::new(0.18, 0.009, 0.06), 0.35, 0.11, 0.075),
+    (Vec3::new(0.22, 0.008, -0.07), -0.55, 0.085, 0.06),
+];
+
+/// Whether `at` is on one of the shards, which nobody had left there while the house was looked after.
+pub(super) fn on_a_shard(at: Vec3) -> bool {
+    STACKS.iter().any(|(base, yaw)| {
+        let own = Quat::from_rotation_y(-yaw) * (at - *base);
+        SHARDS.iter().any(|(off, ..)| own.distance(*off) < 0.07)
+    })
+}
+
 /// A gardener's stack of 3 nested terracotta pots with broken rim shards beside it.
 fn pot_stack(pots: &mut Builder, base: Vec3, yaw: f32) {
     let q = Quat::from_rotation_y(yaw);
@@ -105,10 +125,7 @@ fn pot_stack(pots: &mut Builder, base: Vec3, yaw: f32) {
         0.128,
     );
     // Two fallen cracked clay shards resting flat on the coping next to the stack.
-    for (off, angle, sx, sz) in [
-        (Vec3::new(0.18, 0.009, 0.06), 0.35_f32, 0.11_f32, 0.075_f32),
-        (Vec3::new(0.22, 0.008, -0.07), -0.55, 0.085, 0.06),
-    ] {
+    for (off, angle, sx, sz) in SHARDS {
         pots.obox(
             base + q * off,
             Vec3::new(sx * 0.5, 0.009, sz * 0.5),
@@ -167,9 +184,9 @@ pub(super) fn build(gh: &mut Gh<'_, '_>, pots: &mut Builder) -> BuildResult<()> 
     watering_can(&mut copper, Vec3::new(2.48, 0.60, -8.35), -2.15);
 
     // Gardener's nested & cracked terracotta pot stacks on bed copings (0 extra draw calls).
-    pot_stack(pots, Vec3::new(-1.14, 0.56, 5.55), 0.4);
-    pot_stack(pots, Vec3::new(2.48, 0.60, -7.25), -0.8);
-    pot_stack(pots, Vec3::new(5.72, 0.70, 6.25), PI * 0.6);
+    for (base, yaw) in STACKS {
+        pot_stack(pots, base, yaw);
+    }
 
     // Coiled weathered garden hoses resting on aisle bed copings near column watering drops:
     // 1. Left-aisle bed near column (-5.0, 0, -6.0) (visible in ironwork & back).
@@ -191,4 +208,28 @@ pub(super) fn build(gh: &mut Gh<'_, '_>, pots: &mut Builder) -> BuildResult<()> 
     gh.add_probe_lit_unreflected("copper-props", copper.finish(), copper_mat, true);
     gh.add_probe_lit_unreflected("garden-hoses", hoses.finish(), hose_mat, true);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_shards_go_in_the_tidy_years() {
+        let mut pots = Builder::new();
+        for (base, yaw) in STACKS {
+            pot_stack(&mut pots, base, yaw);
+        }
+        let meshes = pots.finish();
+        let gone: usize = (meshes.iter())
+            .map(|mesh| {
+                let on = |i: &u16| on_a_shard(Vec3::from(mesh.vertices[usize::from(*i)].pos));
+                (mesh.indices.as_chunks::<3>().0.iter())
+                    .filter(|tri| tri.iter().any(on))
+                    .count()
+            })
+            .sum();
+        // Boxes, twelve triangles each.
+        assert_eq!(gone, STACKS.len() * SHARDS.len() * 12);
+    }
 }

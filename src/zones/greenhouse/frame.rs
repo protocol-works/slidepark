@@ -71,7 +71,8 @@ fn column(b: &mut Builder, base: Vec3) {
         ],
         12,
     );
-    b.rod(base + Vec3::Y * 0.9, base + Vec3::Y * 4.5, 0.082, 12);
+    // Both its ends are inside the mouldings.
+    b.pipe(&[base + Vec3::Y * 0.9, base + Vec3::Y * 4.5], 0.082, 12, false);
     for y in [1.7, 3.1] {
         b.lathe(
             base,
@@ -153,14 +154,14 @@ fn arcade_bay(b: &mut Builder, x: f32, z0: f32) {
         for pair in path.windows(2) {
             let mid = (pair[0] + pair[1]) * 0.5;
             let radial = (mid - Vec3::new(x, spring, center.z)).normalize_or(Vec3::Y);
-            b.beam(pair[0], pair[1], 0.05, 0.07, radial);
+            b.link(pair[0], pair[1], 0.05, 0.07, radial);
         }
         let main_hub = Vec3::new(x, crown - 0.36, col + s * 0.38);
-        b.ring(main_hub, Vec3::X, 0.27, 0.02, 16);
+        b.wire(main_hub, Vec3::X, 0.27, 0.02, 16);
         // Victorian cast-iron rosette boss & quatrefoil spokes inside the arcade spandrel ring.
-        b.ring(main_hub, Vec3::X, 0.068, 0.014, 10);
+        b.wire(main_hub, Vec3::X, 0.068, 0.014, 10);
         for dir in [Vec3::Y, Vec3::Z] {
-            b.beam(
+            b.link(
                 main_hub - dir * 0.255,
                 main_hub + dir * 0.255,
                 0.016,
@@ -203,13 +204,13 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
         );
         for pair in path.windows(2) {
             let radial = ((pair[0] + pair[1]) * 0.5 - Vec3::new(0.0, SPRING_Y, z)).normalize();
-            b.beam(pair[0], pair[1], width, depth, radial);
+            b.link(pair[0], pair[1], width, depth, radial);
         }
     }
     let struts = 20;
     for i in 0..=struts {
         let theta = i as f32 / struts as f32 * PI;
-        b.beam(
+        b.link(
             vault_point(theta, inner_r, z),
             vault_point(theta, VAULT_R - 0.06, z),
             0.04,
@@ -219,17 +220,17 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
         if ornate && i < struts {
             let mid = theta + PI / struts as f32 * 0.5;
             let ring_c = vault_point(mid, VAULT_R - 0.27, z);
-            b.ring(ring_c, Vec3::Z, 0.175, 0.016, 12);
+            b.wire(ring_c, Vec3::Z, 0.175, 0.016, 12);
             // Ornate rosette boss & crossed scrollwork spokes in alternating arch truss bays.
             if i % 2 == 0 {
-                b.ring(ring_c, Vec3::Z, 0.044, 0.012, 8);
+                b.wire(ring_c, Vec3::Z, 0.044, 0.012, 8);
                 let radial = Vec3::new(mid.cos(), mid.sin(), 0.0);
                 let tangent = Vec3::new(-mid.sin(), mid.cos(), 0.0);
                 for d in [
                     (radial + tangent).normalize(),
                     (radial - tangent).normalize(),
                 ] {
-                    b.beam(ring_c - d * 0.165, ring_c + d * 0.165, 0.014, 0.014, Vec3::Z);
+                    b.link(ring_c - d * 0.165, ring_c + d * 0.165, 0.014, 0.014, Vec3::Z);
                 }
             }
         }
@@ -245,9 +246,9 @@ fn arch_frame(b: &mut Builder, z: f32, ornate: bool) {
         );
         if ornate {
             let upper = Vec3::new(s * (COL_X - 0.24), SPRING_Y - 0.34, z);
-            b.ring(upper, Vec3::Z, 0.15, 0.016, 12);
-            b.ring(upper, Vec3::Z, 0.042, 0.012, 8);
-            b.ring(
+            b.wire(upper, Vec3::Z, 0.15, 0.016, 12);
+            b.wire(upper, Vec3::Z, 0.042, 0.012, 8);
+            b.wire(
                 Vec3::new(s * (COL_X - 0.18), SPRING_Y - 0.64, z),
                 Vec3::Z,
                 0.072,
@@ -308,7 +309,8 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 continue;
             }
             let (w, d) = if i == 6 { (0.1, 0.14) } else { (0.06, 0.1) };
-            heavy.beam(
+            // One ends where the next begins, inside the arch.
+            heavy.link(
                 vault_point(theta, VAULT_R + 0.03, z0),
                 vault_point(theta, VAULT_R + 0.03, z1),
                 w,
@@ -340,7 +342,12 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 continue;
             }
             let radial = (mid - Vec3::new(0.0, SPRING_Y, z)).normalize();
-            bars.beam(pair[0], pair[1], 0.036, 0.05, radial);
+            // Where the slide broke through, the last ones end in the air.
+            if (mid - hole).length() < hole_r + 1.2 {
+                bars.beam(pair[0], pair[1], 0.036, 0.05, radial);
+            } else {
+                bars.link(pair[0], pair[1], 0.036, 0.05, radial);
+            }
         }
     }
 
@@ -364,9 +371,9 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
                 let c = Vec3::new(eave.x - side * 0.5, EAVE_Y - 0.5, z.z);
                 let quadrant = arc(c, Vec3::X * side, Vec3::Y, 0.5, 0.0, FRAC_PI_2, 5);
                 for pair in quadrant.windows(2) {
-                    heavy.beam(pair[0], pair[1], 0.04, 0.04, Vec3::Z);
+                    heavy.link(pair[0], pair[1], 0.04, 0.04, Vec3::Z);
                 }
-                heavy.ring(
+                heavy.wire(
                     Vec3::new(eave.x - side * 0.2, EAVE_Y - 0.22, z.z),
                     Vec3::Z,
                     0.12,
@@ -494,7 +501,7 @@ pub(super) fn build(gh: &mut Gh<'_, '_>) -> BuildResult<()> {
         for (radius, target) in [(1.3, &mut heavy), (3.2, &mut bars)] {
             let path = arc(center, Vec3::X, Vec3::Y, radius, 0.0, PI, 30);
             for pair in path.windows(2) {
-                target.beam(pair[0], pair[1], 0.05, 0.06, Vec3::Z);
+                target.link(pair[0], pair[1], 0.05, 0.06, Vec3::Z);
             }
         }
     }
