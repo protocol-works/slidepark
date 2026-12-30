@@ -354,7 +354,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
 
     let first = scene.point_lights().len();
     // It has no blind: the board one hangs up says where it goes, and [`sign`] shows that.
-    let (carriage, mut sway) = tram::add_moving_car(&mut scene, ctx, &GOLDEN, (true, false))?;
+    let (carriage, mut sway) = tram::add_moving_car(&mut scene, ctx, &GOLDEN, tram::Duty::Late)?;
     let lights = first..scene.point_lights().len();
     let body = (scene.meshes().iter())
         .rev()

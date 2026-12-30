@@ -306,13 +306,36 @@ fn overhead(b: &mut Batches, far: f32) {
     }
 }
 
-/// Builds the car in `scene`, lit for `hour`. Without its trolley pole `tied` down it has none: whoever
-/// wants it up adds one. With a `blind` there is the box of one over the doorways.
+/// Which car it is: what it has over its roof and its doorways depends on that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::links) enum Duty {
+    /// Back up the hill, on the first laps: its trolley pole is tied down, and over each doorway is a
+    /// roller blind in its box.
+    UpTheHill,
+    /// The late tram: its pole is tied down too, and in place of a blind it has a board.
+    Late,
+    /// At its stand in Terminus: no blind, and no pole. Whoever wants that on the wire adds one.
+    AtTheStand,
+}
+
+impl Duty {
+    /// Whether the trolley pole is tied down on the roof.
+    const fn has_pole_tied(self) -> bool {
+        matches!(self, Self::UpTheHill | Self::Late)
+    }
+
+    /// Whether the boxes of the roller blinds are there.
+    const fn has_blinds(self) -> bool {
+        matches!(self, Self::UpTheHill)
+    }
+}
+
+/// Builds the car in `scene`, lit for `hour`, with what it needs for its `duty`.
 pub(super) fn add_car(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
     hour: &Hour,
-    (tied, blind): (bool, bool),
+    duty: Duty,
 ) -> BuildResult<Car> {
     let carriage = scene.add_group("tram-car", Transform::default());
     let node = scene.add_group_to(carriage, "tram-body", Transform::from_xyz(-SEAT, 0.0, 0.0));
@@ -321,10 +344,10 @@ pub(super) fn add_car(
     fittings::benches(&mut b);
     fittings::brass(&mut b);
     fittings::controls(&mut b);
-    if blind {
+    if duty.has_blinds() {
         fittings::blinds(&mut b);
     }
-    outside::add(&mut b, tied);
+    outside::add(&mut b, duty.has_pole_tied());
 
     let tinted = |mut m: StandardMaterial, hex: u32, gain: f32| {
         m.color = tint(hex, gain);

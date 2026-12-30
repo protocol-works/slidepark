@@ -149,7 +149,7 @@ impl Quay {
 /// Returns what lets its lamps burn and its straps hang.
 pub(crate) fn tram(scene: &mut Scene, ctx: &mut BuildCtx<'_>) -> BuildResult<Animator> {
     let first = scene.meshes().len();
-    let (car, sway) = tram::add_moving_car(scene, ctx, &GOLDEN, (false, false))?;
+    let (car, sway) = tram::add_moving_car(scene, ctx, &GOLDEN, tram::Duty::AtTheStand)?;
     if let Some(place) = scene.transform_mut(car) {
         place.position = Vec3::new(tram::SEAT, RAILS, 0.0);
     }

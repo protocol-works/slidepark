@@ -16,6 +16,7 @@ use super::meshkit::{Batch, add_batch, hash1};
 use super::rail::{Gaze, Rail, RideSpec};
 use super::{Link, RideMark, slides};
 use crate::zone::{Animator, BakeSpec, BakedLights, BuildCtx, BuildResult, Shot};
+pub(super) use car::Duty;
 
 /// The door of the car that passengers board and leave by, in the car's own coordinates: in
 /// the rear bulkhead, hung on the platform side, walked through towards the front (`-Z`).
@@ -141,15 +142,14 @@ const fn gaze(at: f32, yaw: f32, pitch: f32) -> Gaze {
 }
 
 /// Puts the car into `scene`, lit for `hour`, with its lamps. Returns the node that is moved along the
-/// passenger's rail, and what moves in the car. See [`car::add_car`] for `tied`
-/// and `blind`.
+/// passenger's rail, and what moves in the car. What else the car has depends on its `duty`.
 pub(super) fn add_moving_car(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
     hour: &Hour,
-    (tied, blind): (bool, bool),
+    duty: Duty,
 ) -> BuildResult<(NodeId, Animator)> {
-    let car = car::add_car(scene, ctx, hour, (tied, blind))?;
+    let car = car::add_car(scene, ctx, hour, duty)?;
     let lights: Vec<(usize, Vec3)> = car
         .lights
         .iter()
@@ -292,7 +292,7 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let rail = rail().clone();
     let shots = shots();
     let mut scene = landscape(ctx)?;
-    let (carriage, animate) = add_moving_car(&mut scene, ctx, &GOLDEN, (true, true))?;
+    let (carriage, animate) = add_moving_car(&mut scene, ctx, &GOLDEN, Duty::UpTheHill)?;
 
     // The same air as on the slides, exposed a little up for the shade inside the car.
     let mut post = hill::outdoor_look(1.06, 1.0);
