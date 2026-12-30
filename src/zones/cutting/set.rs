@@ -249,9 +249,9 @@ pub fn build(works: &mut Works<'_>) -> Set {
             LEVEL,
         );
     }
-    let steel = plain(0xe6e8e6, 0.24, 0.3);
-    works.trinket(rails, steel, "cutting-rails");
-    // The board, on its frame.
+    let chrome = plain(0xdce2e4, 0.20, 0.82);
+    works.trinket(rails, chrome, "cutting-rails");
+    // The board, on its frame, with subtle non-slip grip ribs along the springing end.
     let mut plank = Parts::new();
     plank.block(
         Vec3::new(2.5, 0.055, 0.46),
@@ -259,15 +259,26 @@ pub fn build(works: &mut Works<'_>) -> Set {
         BOARD + Vec3::new(-0.98, -0.028, 0.0),
         LEVEL,
     );
-    works.trinket(plank, m.white.with_color_hex(0x9fd0cc), "cutting-board");
+    for z in [-0.14, 0.0, 0.14] {
+        plank.cuboid(
+            Vec3::new(1.05, 0.004, 0.045),
+            BOARD + Vec3::new(-0.32, 0.001, z),
+            LEVEL,
+        );
+    }
+    works.trinket(
+        plank,
+        m.white.with_color_hex(0x9fd0cc).with_roughness(0.42),
+        "cutting-board",
+    );
     works.solid(
         BOARD + Vec3::new(-2.23, -0.06, -0.23),
         BOARD + Vec3::new(0.27, 0.0, 0.23),
     );
     let mut frame = Parts::new();
+    let top = BOARD.y - 0.07;
     for z in [-0.27, 0.27] {
         let at = |x: f32, y: f32| Vec3::new(BOARD.x + x, y, BOARD.z + z);
-        let top = BOARD.y - 0.07;
         frame
             .rod(at(-0.72, 0.0), at(-0.72, top), 0.03, 12)
             .rod(at(-2.0, 0.0), at(-2.0, top + 0.85), 0.03, 12)
@@ -275,16 +286,42 @@ pub fn build(works: &mut Works<'_>) -> Set {
             .rod(at(-0.95, top + 0.85), at(-0.95, top), 0.022, 10)
             .rod(at(-2.0, 0.25), at(-0.72, top), 0.018, 10)
             .rod(at(-2.1, top), at(-0.6, top), 0.028, 12);
+        // Anchored deck flanges at the base of each vertical post.
+        for x in [-2.0, -0.72] {
+            frame.turned(
+                &[(0.0, 0.0), (0.065, 0.0), (0.065, 0.014), (0.038, 0.026), (0.0, 0.026)],
+                12,
+                at(x, 0.0),
+                LEVEL,
+            );
+        }
     }
     for x in [-2.0, -0.72] {
-        let y = BOARD.y - 0.07;
         frame.rod(
-            Vec3::new(BOARD.x + x, y, BOARD.z - 0.27),
-            Vec3::new(BOARD.x + x, y, BOARD.z + 0.27),
+            Vec3::new(BOARD.x + x, top, BOARD.z - 0.27),
+            Vec3::new(BOARD.x + x, top, BOARD.z + 0.27),
             0.028,
             12,
         );
     }
+    // Fulcrum roller & adjustment wheel under the springboard.
+    frame.rod(
+        Vec3::new(BOARD.x - 0.72, top + 0.015, BOARD.z - 0.24),
+        Vec3::new(BOARD.x - 0.72, top + 0.015, BOARD.z + 0.24),
+        0.040,
+        14,
+    );
+    frame.ring(
+        Vec3::new(BOARD.x - 0.72, top + 0.015, BOARD.z + 0.30),
+        Vec3::Z,
+        0.085,
+        0.011,
+    );
+    let steel = m
+        .white
+        .with_color_hex(0xdce2e0)
+        .with_roughness(0.30)
+        .with_metallic(0.48);
     works.trinket(frame, steel, "cutting-board-frame");
     works.solid(
         BOARD.with_y(0.0) + Vec3::new(-2.05, 0.0, -0.3),

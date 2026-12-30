@@ -119,6 +119,15 @@ pub fn build(
         Vec3::new((kiosk.0 + kiosk.1 - 0.9) * 0.5, 1.0, front - 0.08),
         LEVEL,
     );
+    // Under-counter wooden corbel brackets supporting the overhanging lip.
+    for k in 0..3 {
+        let bx = kiosk.0 + 0.22 + (kiosk.1 - 0.9 - kiosk.0 - 0.44) * k as f32 / 2.0;
+        counter.cuboid(
+            Vec3::new(0.045, 0.14, 0.16),
+            Vec3::new(bx, 0.905, front + 0.06),
+            LEVEL,
+        );
+    }
     works.fix(counter, m.boards, "cutting-counter");
     // Tubs of ice cream and a tower of cones on it.
     let mut tubs = Parts::new();
@@ -181,7 +190,7 @@ pub fn build(
         hung,
     );
     // A rail along the front and beside the pool, with a gap where one comes up.
-    let steel = plain(0xf2ece0, 0.35, 0.2);
+    let steel = m.white.with_color_hex(0xece4d6).with_roughness(0.34).with_metallic(0.22);
     let mut rail = Parts::new();
     let side = high.x - 0.06;
     let posts: [&[Vec3]; 3] = [
@@ -205,9 +214,14 @@ pub fn build(
             Vec3::new(side, LEDGE, low.y + 0.1),
         ],
     ];
+    const FLANGE: [(f32, f32); 5] = [
+        (0.0, 0.0), (0.044, 0.0), (0.044, 0.011), (0.026, 0.020), (0.0, 0.020),
+    ];
     for run in posts {
         for post in run {
             rail.rod(*post, *post + Vec3::Y * 0.95, 0.022, 10);
+            rail.bead(0.025, *post + Vec3::Y * 0.95, LEVEL);
+            rail.turned(&FLANGE, 10, *post, LEVEL);
         }
         for pair in run.windows(2) {
             for y in [0.93, 0.62, 0.32] {
@@ -477,6 +491,9 @@ fn parasol(works: &mut Works<'_>) -> Vec<NodeId> {
     let mut frame = Parts::new();
     frame.rod(Vec3::Y * -1.72, Vec3::Y * 0.05, 0.019, 12);
     frame.bead(0.034, Vec3::Y * 0.06, LEVEL);
+    // Runner collar where the eight stretcher struts meet the pole.
+    const RUNNER: [(f32, f32); 4] = [(0.020, -0.66), (0.034, -0.65), (0.034, -0.59), (0.020, -0.58)];
+    frame.turned(&RUNNER, 14, Vec3::ZERO, LEVEL);
     for k in 0..8 {
         let (s, c) = (TAU * k as f32 / 8.0).sin_cos();
         let out = Vec3::new(s, 0.0, c);
@@ -486,20 +503,11 @@ fn parasol(works: &mut Works<'_>) -> Vec<NodeId> {
     }
     let [yellow, white] = panels;
     let cloth = |hex: u32| {
-        works
-            .m
-            .white
-            .with_color_hex(hex)
-            .with_roughness(0.9)
-            .with_translucency(0.6, hex)
+        works.m.white.with_color_hex(hex).with_roughness(0.9).with_translucency(0.6, hex)
     };
     let (yellow_look, white_look) = (cloth(0xf2b430), cloth(0xfff3dc));
-    let frame = works.mover(
-        frame,
-        plain(0xd8cdb8, 0.4, 0.3),
-        "cutting-parasol-frame",
-        FOOT,
-    );
+    let pole = works.m.white.with_color_hex(0xd6cab2).with_roughness(0.38).with_metallic(0.25);
+    let frame = works.mover(frame, pole, "cutting-parasol-frame", FOOT);
     // It is in the shadow of its own cloth.
     works.unshaded(frame);
     vec![

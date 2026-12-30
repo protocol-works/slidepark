@@ -10,7 +10,7 @@ use super::splash::bead;
 use super::state::Cutting;
 use super::tower::{self, VALVE};
 use super::{fittings, lawn};
-use crate::interact::kit::{Parts, plain};
+use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::zone::Chute;
 use crate::zones::cinema::{hash, shash};
@@ -116,6 +116,19 @@ pub fn build(works: &mut Works<'_>) -> Slide {
     let run = |rail: &mut Parts, works: &mut Works<'_>, points: &[Vec3]| {
         for at in points {
             rail.rod(*at, *at + Vec3::Y * 1.0, 0.024, 10);
+            rail.bead(0.027, *at + Vec3::Y * 1.0, LEVEL);
+            rail.turned(
+                &[
+                    (0.0, 0.0),
+                    (0.048, 0.0),
+                    (0.048, 0.012),
+                    (0.028, 0.022),
+                    (0.0, 0.022),
+                ],
+                10,
+                *at,
+                LEVEL,
+            );
         }
         for pair in points.windows(2) {
             for y in [0.98, 0.66, 0.34] {
@@ -157,7 +170,13 @@ pub fn build(works: &mut Works<'_>) -> Slide {
             Vec3::new(low.x + 0.06, y, low.y + 0.05),
         ],
     );
-    works.trinket(rail, plain(0xd8432c, 0.35, 0.1), "cutting-tower-rail");
+    let red_paint = m
+        .white
+        .with_color_hex(0xcf3d28)
+        .with_roughness(0.36)
+        .with_metallic(0.18)
+        .with_clearcoat(0.35, 0.22);
+    works.trinket(rail, red_paint, "cutting-tower-rail");
     // The steps up to it, as far as they are in the picture.
     let mut steps = Parts::new();
     for k in 0..3 {

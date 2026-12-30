@@ -47,8 +47,12 @@ pub fn build(works: &mut Works<'_>) -> Desk {
     let mut hands = Vec::new();
     let mut beads = Vec::new();
     let mut spools = Vec::new();
+    let (mut stand_iron, mut stand_brass, mut stand_film) =
+        (Parts::new(), Parts::new(), Parts::new());
+    let mut dial_faces = dial::Faces::default();
+    let mut scale_bows = Parts::new();
     for (bay, hub) in Bay::ALL.into_iter().zip(HUBS) {
-        stand(works, hub);
+        stand(works, hub, &mut stand_iron, &mut stand_brass, &mut stand_film);
         let mut rim = Parts::new();
         let ring = relic::core::torus_mesh(RIM, 0.024, 14, 72);
         rim.add(&ring, Mat4::IDENTITY);
@@ -96,8 +100,8 @@ pub fn build(works: &mut Works<'_>) -> Desk {
         works.loose.push(grip);
         wheels.push(wheel);
 
-        hands.push(dial::build(works, bay, hub));
-        beads.push(scale::build(works, hub));
+        hands.push(dial::build(works, bay, hub, &mut dial_faces));
+        beads.push(scale::build(works, hub, &mut scale_bows));
         spools.push([-1.0_f32, 1.0].map(|side| {
             let at = hub + Vec3::new(0.40 * side, -0.52, -0.10);
             works.mover(
@@ -108,6 +112,15 @@ pub fn build(works: &mut Works<'_>) -> Desk {
             )
         }));
     }
+    works.trinket(stand_iron, m.iron, "cutting-stand");
+    works.trinket(stand_brass, m.brass, "cutting-stand-brass");
+    works.trinket(
+        stand_film,
+        m.leather.with_roughness(0.25),
+        "cutting-thread",
+    );
+    dial_faces.finish(works);
+    works.trinket(scale_bows, m.brass, "cutting-scale");
     let three = |nodes: Vec<NodeId>| [nodes[0], nodes[1], nodes[2]];
     let (plates, shards) = table(works);
     Desk {
@@ -158,11 +171,15 @@ fn spool(radius: f32) -> Parts {
     spool
 }
 
-/// The stand of a wheel: a turned column with arms for two spools.
-fn stand(works: &mut Works<'_>, hub: Vec3) {
-    let m = works.m;
+/// The stand of a wheel: a turned column with arms for two spools, accumulated across all three stands.
+fn stand(
+    works: &mut Works<'_>,
+    hub: Vec3,
+    iron: &mut Parts,
+    brass: &mut Parts,
+    film: &mut Parts,
+) {
     let foot = hub.with_y(0.0) - Vec3::Z * 0.12;
-    let mut iron = Parts::new();
     iron.turned(
         &[
             (0.0, 0.0),
@@ -184,6 +201,11 @@ fn stand(works: &mut Works<'_>, hub: Vec3) {
         foot,
         LEVEL,
     );
+    // Four anchor bolt heads around the cast-iron foot flange.
+    for k in 0..4 {
+        let (s, c) = (TAU * (k as f32 + 0.5) / 4.0).sin_cos();
+        iron.bead(0.014, foot + Vec3::new(s * 0.235, 0.032, c * 0.235), LEVEL);
+    }
     for side in [-1.0_f32, 1.0] {
         let end = hub + Vec3::new(0.40 * side, -0.52, -0.16);
         iron.bent(
@@ -198,15 +220,11 @@ fn stand(works: &mut Works<'_>, hub: Vec3) {
         );
         iron.rod(end, end + Vec3::Z * 0.10, 0.012, 10);
     }
-    works.trinket(iron, m.iron, "cutting-stand");
-    let mut brass = Parts::new();
     for (y, r) in [(0.075, 0.215), (0.60, 0.085), (0.80, 0.095)] {
         brass.ring(foot + Vec3::Y * y, Vec3::Y, r, 0.009);
     }
     brass.rod(foot + Vec3::Y * 0.86, hub - Vec3::Z * 0.04, 0.03, 16);
-    works.trinket(brass, m.brass, "cutting-stand-brass");
     // The film from one spool to the other, over the top of the column's foot.
-    let mut film = Parts::new();
     let line: Vec<Vec3> = (0..=16)
         .map(|k| {
             let u = k as f32 / 16.0;
@@ -215,7 +233,6 @@ fn stand(works: &mut Works<'_>, hub: Vec3) {
         })
         .collect();
     film.strap(&line, Vec3::Z, 0.035, 0.0015);
-    works.trinket(film, m.leather.with_roughness(0.25), "cutting-thread");
     // Round, so that whoever walks at it goes on past it: from the water one comes straight at the first of them.
     works.solids.push(Collider::cylinder(foot, STAND, 1.5));
 }
@@ -412,6 +429,28 @@ fn table(works: &mut Works<'_>) -> ([NodeId; 2], [NodeId; SHARDS]) {
             0.006,
             8,
         );
+    // Brass drawer pulls & corner plates on the cutting table apron.
+    for side in [-1.0_f32, 1.0] {
+        let z = TABLE.z + side * (HALF.y + 0.036);
+        for x in [-0.72, 0.72] {
+            splicer.cuboid(
+                Vec3::new(0.14, 0.018, 0.016),
+                Vec3::new(TABLE.x + x, HIGH - 0.098, z),
+                LEVEL,
+            );
+        }
+        for x in [-1.0_f32, 1.0] {
+            splicer.cuboid(
+                Vec3::new(0.06, 0.088, 0.06),
+                Vec3::new(
+                    TABLE.x + x * (HALF.x + 0.012),
+                    HIGH - 0.098,
+                    TABLE.z + side * (HALF.y + 0.012),
+                ),
+                LEVEL,
+            );
+        }
+    }
     works.trinket(splicer, m.brass, "cutting-splicer");
     (plates, cup(works))
 }
