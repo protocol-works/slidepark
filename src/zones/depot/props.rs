@@ -504,7 +504,8 @@ pub(super) fn office(stage: &mut Stage, mats: &Mats) {
         0.012,
         6,
     );
-    iron.tube(
+    let mut shade = Part::new();
+    shade.tube(
         DESK_LAMP - Vec3::Y * 0.08,
         DESK_LAMP + Vec3::Y * 0.02,
         0.17,
@@ -654,6 +655,7 @@ pub(super) fn office(stage: &mut Stage, mats: &Mats) {
     stage.emit(boards, mats.boards, Emit::PROP);
     stage.emit(iron, mats.iron, Emit::PROP);
     stage.emit(paper, mats.paper, Emit::GHOST);
+    stage.emit(shade, mats.enamel, Emit::PROP);
     stage.emit(lamp, mats.bulb, Emit::GHOST);
     stage.emit(brass, mats.brass, Emit::GHOST);
     stage.emit(plaster, mats.plaster, Emit::BAKED);

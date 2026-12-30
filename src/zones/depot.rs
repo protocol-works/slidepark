@@ -602,6 +602,18 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Zone> {
             Vec3::new(4.7, 1.2, 10.0),
         )
         .with_fov(68.0),
+        // Its desk, with the fuse on it, and all of it from outside.
+        Shot::new(
+            "office-desk",
+            Vec3::new(5.45, 1.62, 15.7),
+            Vec3::new(6.2, 0.83, 16.0),
+        ),
+        Shot::new(
+            "office",
+            Vec3::new(1.6, 1.62, 10.4),
+            Vec3::new(5.4, 1.3, 14.6),
+        )
+        .with_fov(68.0),
         Shot::new(
             "shed",
             Vec3::new(0.1, 1.7, 11.0),

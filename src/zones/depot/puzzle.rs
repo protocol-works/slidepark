@@ -6,6 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use relic::prelude::*;
 
+use super::props::DESK_LAMP;
 use super::{HALF_W, TRACKS, TRAM_Z, board, tram};
 use crate::interact::PuzzleBuilder;
 use crate::interact::kit::{self, Parts};
@@ -130,6 +131,25 @@ fn loose_things(scene: &mut Scene, stuff: &Stuff, gameplay: &mut Gameplay) {
     );
 }
 
+/// Lets the lamp on the foreman's desk shine on what is under it today. The walls and the floor have
+/// its light baked, but the desk, the fuse on it and the panels round it are lit by probes more than
+/// a metre apart, and those miss it. With the goggles on all of that is seen twice as bright, and
+/// needs no more. It ends at the partitions: hardly any of it gets into the shed.
+fn under_the_lamp(scene: &mut Scene) -> Effect {
+    let index = scene.add_point_light(PointLight::new(
+        DESK_LAMP - Vec3::Y * 0.2,
+        0xffa24a,
+        0.0,
+        2.3,
+    ));
+    let on = EffectKind::PointLight {
+        index,
+        from: 0.0,
+        to: 0.65,
+    };
+    Effect::new(Trigger::Present, 0.0, on)
+}
+
 fn build(scene: &mut Scene, power: Power) -> Gameplay {
     // --- The switchboard, on the east wall behind the tram, and the fuse it is missing, on the
     // foreman's desk.
@@ -171,6 +191,7 @@ fn build(scene: &mut Scene, power: Power) -> Gameplay {
 
     // --- What the power does. ---------------------------------------------------------------
     let mut effects = board.effects;
+    effects.push(under_the_lamp(scene));
     for node in power.lamps {
         let full = scene.material_mut(node).map_or(9.0, |m| m.emissive);
         effects.push(
