@@ -42,14 +42,15 @@ fn air_of(dir: vec3<f32>, moon: vec3<f32>, woken: f32) -> vec4<f32> {
     let across = dot(dir, normalize(vec3<f32>(0.80, -0.36, -0.10)));
     let lane = wool(dir * 1.7 + 3.0);
     let milky = exp(-pow((across + (lane - 0.5) * 0.30) / 0.27, 2.0));
-    let dark = smoothstep(0.42, 0.62, wool(dir * 2.9 + 8.0)) * exp(-pow(across / 0.13, 2.0));
-    let glow = smoothstep(0.30, 0.78, lane) * milky * (1.0 - 0.75 * dark);
-    c += mix(vec3<f32>(0.040, 0.042, 0.090), vec3<f32>(0.115, 0.070, 0.105), smoothstep(0.45, 0.8, lane)) * glow * (1.0 + 2.2 * woken);
+    let dark = smoothstep(0.40, 0.60, wool(dir * 2.9 + 8.0)) * exp(-pow(across / 0.12, 2.0));
+    let glow = smoothstep(0.28, 0.76, lane) * milky * (1.0 - 0.80 * dark);
+    c += mix(vec3<f32>(0.042, 0.046, 0.098), vec3<f32>(0.125, 0.076, 0.115), smoothstep(0.44, 0.80, lane)) * glow * (1.0 + 2.2 * woken);
     // With her light the air over the cloud gets a colour.
     c += vec3<f32>(0.026, 0.019, 0.058) * exp(-up * 2.4) * woken;
-    // Round the moon it is full of it.
+    // Round the moon it is full of it, with a subtle silver-blue lunar corona ring.
     let toward = max(dot(dir, moon), 0.0);
-    c += vec3<f32>(0.30, 0.33, 0.50) * (pow(toward, 90.0) * 0.30 + pow(toward, 9.0) * 0.12);
+    let corona = exp(-pow((acos(min(toward, 1.0)) - 0.078) / 0.026, 2.0)) * 0.055;
+    c += vec3<f32>(0.30, 0.33, 0.50) * (pow(toward, 90.0) * 0.32 + pow(toward, 9.0) * 0.12) + vec3<f32>(0.42, 0.48, 0.70) * corona;
     return vec4<f32>(c, milky);
 }
 // How much of her light the thin vapour round her holds, looking along `dir`; `a` and `b` as in `HERS_WGSL`.
@@ -179,8 +180,8 @@ fn cloud_at(at: vec3<f32>) -> vec3<f32> {
     // Dark blue in the creases, as bright as snow by a full moon on the crests that look at it.
     var c = mix(vec3<f32>(0.0103, 0.0130, 0.0420), vec3<f32>(0.0420, 0.0530, 0.1080), deep) * (0.60 + 0.40 * n.y) * (0.62 + 0.38 * hung);
     c += vec3<f32>(0.580, 0.630, 0.810) * wrap * wrap * (0.05 + 0.95 * deep) * (0.80 + 0.36 * wool * fine) * hung;
-    let thin = pow(1.0 - max(dot(n, view), 0.0), 2.4);
-    c += vec3<f32>(0.330, 0.360, 0.470) * thin * (0.05 + 0.95 * pow(toward, 4.0)) * deep * hung;
+    let thin = pow(1.0 - max(dot(n, view), 0.0), 2.3);
+    c += vec3<f32>(0.360, 0.395, 0.520) * thin * (0.06 + 0.94 * pow(toward, 3.6)) * deep * hung;
     // Hers goes right into it: the creases are the deeper violet, and what is thin before her glows.
     let hers = her_light(at, n, 0.42, model.custom[9], model.custom[10]);
     c += HERS * hers * (mix(vec3<f32>(0.62, 0.34, 0.80), vec3<f32>(1.0), deep) * 1.45 + 0.40 * thin);

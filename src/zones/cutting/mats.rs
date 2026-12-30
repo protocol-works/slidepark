@@ -136,7 +136,7 @@ impl Mats {
         let parquet = from("hotel", "parquet", 1.5)?
             .with_color_hex(0xc9b49c)
             .with_normal_scale(0.22)
-            .with_clearcoat(0.35, 0.22);
+            .with_clearcoat(0.42, 0.18);
         let panel = from("links", "reel_wainscot", 2.35)?.with_color_hex(0xb8a08c);
         let dark = from("cinema", "wood", 2.0)?.with_color_hex(0x8a7460);
         let leather = from("cinema", "leather", 0.8)?;
@@ -166,9 +166,15 @@ impl Mats {
             .with_detail_map(blades)
             .with_rim(0.0);
         let planks = ctx.texture(scene, "planks.jpg", crate::assets::TexKind::Color)?;
+        let wood_grain = ctx.assets.grain(scene, Grain::Wood);
+        let mut plank_detail = DetailMap::new(wood_grain);
+        plank_detail.uv_scale = [4.2, 2.0];
+        plank_detail.albedo_strength = 0.24;
+        plank_detail.normal_strength = 0.52;
         let planks = StandardMaterial::from_hex(0xffffff)
-            .with_roughness(0.75)
+            .with_roughness(0.68)
             .with_albedo_map(planks)
+            .with_detail_map(plank_detail)
             .with_rim(0.0);
         let hedge = ctx.texture(scene, "hedge.jpg", crate::assets::TexKind::Color)?;
         let leaves = StandardMaterial::from_hex(0xd2d6cc)

@@ -249,6 +249,87 @@ pub(super) fn cage(s: &mut Shapes) {
         0.03,
         8,
     );
+    // Cast-iron base flanges anchoring corner and doorway posts.
+    for (x, z) in [
+        (a, front),
+        (b, front),
+        (a, back + 0.12),
+        (b, back + 0.12),
+        (left, front),
+        (right, front),
+    ] {
+        iron.cone(green(x, 0.0, z), green(x, 0.045, z), 0.068, 0.045, 8);
+    }
+    // Brass shutter guide tracks along both sides of the doorway.
+    let turn = Side::Green.turn().inverse();
+    for x in [left - 0.02, right + 0.02] {
+        s.of(Of::Thin).cuboid(
+            Vec3::new(0.032, high, 0.075),
+            green(x, high * 0.5, front - 0.06),
+            turn,
+        );
+    }
+}
+
+/// The winch pedestal under the wheel and the two overhead pulley brackets carrying the shutter chain.
+pub(super) fn winch_stand(s: &mut Shapes) {
+    let [wx, wy, wz] = WHEEL;
+    let pink = |x: f32, y: f32, z: f32| Side::Pink.lies(x, y, z);
+    // Dark timber pedestal inside the wheel-stand collider, capped and footed in brass.
+    s.of(Of::Wood)
+        .cuboid(Vec3::new(0.22, 1.26, 0.22), pink(wx, 0.65, wz - 0.35), Quat::IDENTITY);
+    let brass = s.of(Of::Thin);
+    brass.cuboid(
+        Vec3::new(0.30, 0.055, 0.30),
+        pink(wx, 0.0275, wz - 0.35),
+        Quat::IDENTITY,
+    );
+    brass.cuboid(
+        Vec3::new(0.28, 0.04, 0.28),
+        pink(wx, 1.30, wz - 0.35),
+        Quat::IDENTITY,
+    );
+    // Axle bearing housing and shaft reaching forward to the wheel hub.
+    brass.cone(
+        pink(wx, wy, wz - 0.24),
+        pink(wx, wy, wz - 0.16),
+        0.105,
+        0.062,
+        14,
+    );
+    brass.rod(
+        pink(wx, wy, wz - 0.24),
+        pink(wx, wy, wz - 0.06),
+        0.040,
+        12,
+    );
+    // Overhead jib post and angled brace supporting the first chain pulley above the counterweight.
+    let p1 = pink(wx - 0.62, 3.55, wz - 0.30);
+    let across = plan::shutter().centre().y;
+    let p2 = Vec3::new(-3.55, across, CAGE.4 - 0.03);
+    brass.rod(pink(wx, 1.30, wz - 0.35), pink(wx, 3.62, wz - 0.35), 0.034, 10);
+    brass.bead(0.054, pink(wx, 3.64, wz - 0.35), Quat::IDENTITY);
+    brass.rod(pink(wx, 3.55, wz - 0.35), pink(wx - 0.68, 3.55, wz - 0.30), 0.026, 8);
+    brass.rod(pink(wx, 2.85, wz - 0.35), pink(wx - 0.56, 3.55, wz - 0.30), 0.018, 8);
+    let d1_a = (pink(wx - 0.62, 1.5, wz - 0.30) - p1).normalize_or(Vec3::NEG_Y);
+    let d1_b = (p2 - p1).normalize_or(Vec3::NEG_Z);
+    let n1 = d1_a.cross(d1_b).normalize_or(Vec3::X);
+    let c1 = p1 + (d1_a + d1_b).normalize_or(Vec3::NEG_Y) * 0.088;
+    brass.ring(c1, n1, 0.105, 0.020);
+    brass.rod(c1 - n1 * 0.045, c1 + n1 * 0.045, 0.032, 10);
+    // Cantilever bracket off the green cage roof supporting the second pulley above the shutter.
+    let root = Side::Green.lies(across, CAGE.2, CAGE.4 - 0.03);
+    brass.rod(root, p2, 0.028, 8);
+    for dx in [DOOR.0, DOOR.1] {
+        brass.rod(Side::Green.lies(dx, CAGE.2, CAGE.4), p2 - Vec3::X * 0.14, 0.018, 8);
+    }
+    let shutter_top = Vec3::new(plan::shutter().high.x, across, CAGE.4 - 0.06);
+    let d2_a = (p1 - p2).normalize_or(Vec3::Z);
+    let d2_b = (shutter_top - p2).normalize_or(Vec3::NEG_X);
+    let n2 = d2_a.cross(d2_b).normalize_or(Vec3::Z);
+    let c2 = p2 + (d2_a + d2_b).normalize_or(Vec3::NEG_X) * 0.088;
+    brass.ring(c2, n2, 0.105, 0.020);
+    brass.rod(c2 - n2 * 0.045, c2 + n2 * 0.045, 0.032, 10);
 }
 
 /// What leads from one thing to another: brass pipes along the floors, with a band of enamel in the colour of whoever
@@ -270,8 +351,11 @@ pub(super) fn pipes(s: &mut Shapes) {
         Side::Blue.lies(HALF.x - 0.7, 0.03, MOAT + 0.6),
         Side::Blue.lies(BRIDGE + 0.3, 0.03, MOAT + 0.6),
     ];
-    for (points, side) in [(&pink[..], Side::Pink), (&green[..], Side::Green)] {
-        // It comes up out of the floor, under what works it.
+    for (points, side, end_side) in [
+        (&pink[..], Side::Pink, Side::Green),
+        (&green[..], Side::Green, Side::Blue),
+    ] {
+        // It comes up out of the floor, under what works it, and anchors at its far end.
         s.of(Of::Thin).cone(
             points[0] + side.down() * 0.03,
             points[0] - side.down() * 0.005,
@@ -279,6 +363,15 @@ pub(super) fn pipes(s: &mut Shapes) {
             0.10,
             16,
         );
+        if let Some(&last) = points.last() {
+            s.of(Of::Thin).cone(
+                last + end_side.down() * 0.03,
+                last - end_side.down() * 0.005,
+                0.10,
+                0.075,
+                14,
+            );
+        }
         for pair in points.windows(2) {
             let (from, to) = (pair[0], pair[1]);
             let long = from.distance(to);
@@ -325,6 +418,7 @@ pub(super) fn rails(s: &mut Shapes) {
             let k = k as f32 / count as f32;
             let (x, z) = (ax + (bx - ax) * k, az + (bz - az) * k);
             brass.rod(at(x, 0.0, z), at(x, plan::RAIL, z), 0.026, 10);
+            brass.cone(at(x, 0.0, z), at(x, 0.035, z), 0.052, 0.030, 8);
             brass.bead(0.05, at(x, plan::RAIL + 0.03, z), Quat::IDENTITY);
         }
     }

@@ -271,15 +271,24 @@ fn skin(kind: Kind) -> Texture2D {
                 let short = smooth(0.18, 0.62, blade(u * many + 0.5));
                 let depth = long * (1.0 - (1.0 - short) * smooth(0.35, 0.5, out));
                 // They run down onto the stem, and take its colour there.
-                let runs = if kind == Kind::Gold { 0.42 } else { 0.16 };
+                let runs = if kind == Kind::Gold { 0.52 } else { 0.20 };
                 let down = smooth(runs, 0.0, out);
-                deep.lerp(edge, 0.15 + 0.85 * depth)
-                    .lerp(upper, down * (0.45 + 0.55 * depth.max(down)))
-                    * (0.88 + 0.2 * grain)
+                deep.lerp(edge, 0.16 + 0.84 * depth)
+                    .lerp(upper, down * (0.50 + 0.50 * depth.max(down)))
+                    * (0.88 + 0.22 * grain)
             } else {
                 let up = (v - 0.82) / 0.18;
                 let fibres = noise(u * 90.0, up * 4.0, salt + 6);
-                upper.lerp(lower, (up * 0.6 + 0.5 * fibres).min(1.0)) * (0.9 + 0.2 * grain)
+                let fine_rib = ((u * 40.0).fract() - 0.5).abs() * 2.0;
+                // Carry faint decurrent gill ridges down the upper stem of golden chanterelles.
+                let ridge = if kind == Kind::Gold {
+                    0.93 + 0.10 * smooth(0.2, 0.7, fine_rib) * smooth(0.45, 0.0, up)
+                } else {
+                    1.0
+                };
+                upper.lerp(lower, (up * 0.62 + 0.48 * fibres).min(1.0))
+                    * (0.88 + 0.22 * grain)
+                    * ridge
             };
             for c in color.to_array() {
                 texels.push((c.clamp(0.0, 1.0) * 255.0) as u8);

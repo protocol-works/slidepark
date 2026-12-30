@@ -277,10 +277,10 @@ pub fn beach(pile: &mut Pile) {
     for (k, a) in [0.4, 1.3, 2.35, 3.9, 5.1_f32].into_iter().enumerate() {
         let c = FUNNEL + Vec3::new(a.cos(), 0.0, a.sin()) * (1.75 + 0.2 * (k % 2) as f32);
         let size = 0.8 + 0.35 * hash(k as u32, 905);
-        castle(&mut pile.sand, c - Vec3::Y * 0.10, size, k as u32);
+        castle(&mut pile.sand, c - Vec3::Y * 0.14, size, k as u32);
         // On the largest a flag: a matchstick and a sweet's paper.
         if k == 1 || k == 3 {
-            let foot = c + Vec3::Y * 0.22 * size;
+            let foot = c + Vec3::Y * 0.18 * size;
             let head = foot + Vec3::new(0.02, 0.30, 0.01);
             (pile.wood).rod(foot, head, 0.004, 6);
             pile.canvas.sheet(6, 3, |u, v| {
@@ -304,10 +304,11 @@ fn castle(into: &mut Parts, at: Vec3, size: f32, seed: u32) {
         let worn = 1.0 - 0.7 * hash(seed * 8 + (a / TAU * 4.0 + 0.5) as u32 % 4, 906);
         stands * (0.45 + 0.55 * worn)
     };
-    // How far out and how high, from the loose sand over the wall to the middle of the top.
+    // How far out and how high, from the loose sand buried in the slope over the wall to the middle of the top.
     let line = [
-        (0.300, 0.085, 0.0),
-        (0.235, 0.112, 0.0),
+        (0.365, 0.000, 0.0),
+        (0.310, 0.075, 0.0),
+        (0.240, 0.112, 0.0),
         (0.196, 0.150, 0.0),
         (0.184, 0.240, 0.0),
         (0.170, 0.330, 0.0),
@@ -375,18 +376,52 @@ pub fn jetty(pile: &mut Pile, colliders: &mut Vec<Collider>) {
                 head,
                 UP,
             );
+            // Iron rope-eyelet collar around each post where the swag line hangs.
+            let eye_y = Vec3::Y * -0.16;
+            pile.iron.ring(head + eye_y, Vec3::Y, 0.078, 0.010);
             if k + 1 < posts {
                 let next = head - Vec3::X * ((long - 0.8) / (posts - 1) as f32);
-                let low = head.lerp(next, 0.5) - Vec3::Y * 0.26;
-                let y = Vec3::Y * -0.16;
-                pile.rope.bent(&[head + y, low + y, next + y], 0.016, 8);
+                let swag: Vec<Vec3> = (0..=6)
+                    .map(|j| {
+                        let t = j as f32 / 6.0;
+                        let dip = 4.0 * t * (1.0 - t) * 0.26;
+                        head.lerp(next, t) + eye_y - Vec3::Y * dip
+                    })
+                    .collect();
+                pile.rope.bent(&swag, 0.016, 8);
             }
             if k == posts - 1 {
                 pile.iron.rod(head, head + Vec3::Y * 0.80, 0.018, 8);
+                // Turned cast-iron base collar and gallery under the lantern globe.
+                pile.iron.turned(
+                    &[
+                        (0.0, 0.06),
+                        (0.048, 0.06),
+                        (0.036, 0.14),
+                        (0.022, 0.18),
+                        (0.0, 0.18),
+                    ],
+                    10,
+                    head,
+                    UP,
+                );
                 let bulb = head + Vec3::Y * 0.86;
+                pile.iron.turned(
+                    &[
+                        (0.0, -0.12),
+                        (0.028, -0.12),
+                        (0.062, -0.07),
+                        (0.066, -0.05),
+                        (0.0, -0.05),
+                    ],
+                    12,
+                    bulb,
+                    UP,
+                );
                 pile.bulbs.bead(0.075, bulb, UP);
                 pile.brass
                     .cone(bulb + Vec3::Y * 0.05, bulb + Vec3::Y * 0.17, 0.11, 0.02, 14);
+                pile.brass.bead(0.022, bulb + Vec3::Y * 0.18, UP);
             }
         }
     }

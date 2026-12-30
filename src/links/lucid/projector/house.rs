@@ -159,8 +159,11 @@ impl House {
         let glass = ARC + on * CONDENSER.0;
         for (at, long) in [(glass, 0.9), (ARC - on * 1.3, 0.6)] {
             let foot = Vec3::new(at.x, -2.35, at.z);
-            gilt.rod(foot, at - Vec3::Y * (CONDENSER.1 + 0.05), 0.09, 16);
-            gilt.cone(foot, foot + Vec3::Y * 0.3, long * 0.5, 0.12, 24);
+            let neck = at - Vec3::Y * (CONDENSER.1 + 0.05);
+            gilt.rod(foot, neck, 0.09, 16);
+            gilt.cone(foot, foot + Vec3::Y * 0.10, long * 0.62, long * 0.54, 24);
+            gilt.cone(foot + Vec3::Y * 0.10, foot + Vec3::Y * 0.34, long * 0.50, 0.13, 24);
+            gilt.cone(neck - Vec3::Y * 0.16, neck + Vec3::Y * 0.04, 0.12, 0.19, 16);
         }
         let rim: Vec<(f32, f32)> = vec![
             (CONDENSER.1, -0.22),
@@ -259,6 +262,9 @@ impl House {
             Mat4::from_quat(Quat::from_rotation_x(0.5 * PI)),
         );
         rings.rod(Vec3::Z * -0.5, Vec3::Z * 0.5, 0.34, 32);
+        // Stepped brass hub flange, central locknut, and spoke-root collars.
+        rings.cone(Vec3::Z * -0.56, Vec3::Z * -0.46, 0.22, 0.39, 24);
+        rings.cone(Vec3::Z * 0.46, Vec3::Z * 0.56, 0.39, 0.22, 24);
         for k in 0..6 {
             let out = Vec3::new(
                 (TAU * k as f32 / 6.0).cos(),
@@ -266,6 +272,8 @@ impl House {
                 0.0,
             );
             rings.rod(out * 0.3, out * (w - 0.1), 0.045, 10);
+            rings.rod(out * 0.34, out * 0.52, 0.072, 10);
+            rings.rod(out * (w - 0.22), out * (w - 0.06), 0.068, 10);
         }
         // The claw: a yoke over the way with a leg on either side and two teeth on each.
         let mut yoke = Batch::new();

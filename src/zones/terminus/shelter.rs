@@ -21,7 +21,7 @@ const DADO: f32 = 0.92;
 const BOWS: f32 = 2.25;
 
 /// Where the clock hangs, and how large it is.
-pub const CLOCK: Vec3 = Vec3::new(-7.75, 2.46, 7.35);
+pub const CLOCK: Vec3 = Vec3::new(-7.96, 2.46, 7.35);
 const CLOCK_RADIUS: f32 = 0.36;
 /// The middle of the flap board, which looks along `-Z`, and half its size.
 pub const BOARD: Vec3 = Vec3::new(-5.15, 2.60, 7.02);
@@ -211,6 +211,12 @@ fn roof(set: &mut Set<'_>, iron: &mut Parts, glass: &mut Parts) {
         iron.stick(a, b, 0.035, 8);
     }
     iron.stick(tops[0], tops[1], 0.05, 10);
+    // Victorian iron ridge cresting along the spine of the roof.
+    for k in 1..6 {
+        let p = tops[0].lerp(tops[1], k as f32 / 6.0);
+        iron.stick(p, p + Vec3::Y * 0.22, 0.011, 5);
+        super::set::eyelet(iron, p + Vec3::Y * 0.12, Vec3::Z, 0.055, 0.009);
+    }
     for top in tops {
         iron.turned(
             &[
@@ -286,6 +292,19 @@ fn clock(set: &mut Set<'_>, iron: &mut Parts) {
         CLOCK.with_y(EAVES + 0.05),
         0.022,
         8,
+    );
+    // Collar where the hanger meets the case, and a small finial underneath.
+    iron.turned(
+        &[(0.055, 0.0), (0.042, 0.05), (0.028, 0.08)],
+        10,
+        CLOCK + Vec3::Y * (CLOCK_RADIUS + 0.04),
+        Quat::IDENTITY,
+    );
+    iron.turned(
+        &[(0.042, 0.0), (0.026, -0.04), (0.032, -0.07), (0.0, -0.11)],
+        10,
+        CLOCK - Vec3::Y * (CLOCK_RADIUS + 0.05),
+        Quat::IDENTITY,
     );
     iron.turned(
         &[
@@ -515,6 +534,11 @@ fn machine(set: &mut Set<'_>) {
         Quat::IDENTITY,
     );
     brass.ring(front + Vec3::Y * 1.15, Vec3::Z, 0.09, 0.012);
+    // Side crank handle and recessed coin-slot plate.
+    let side = MACHINE + Vec3::new(0.215, 0.92, 0.0);
+    brass.stick(side, side + Vec3::X * 0.06, 0.012, 6);
+    brass.stick(side + Vec3::X * 0.06, side + Vec3::new(0.06, -0.13, -0.04), 0.011, 6);
+    brass.stick(side + Vec3::new(0.06, -0.13, -0.04), side + Vec3::new(0.12, -0.13, -0.04), 0.014, 6);
     let red = set
         .skins
         .black

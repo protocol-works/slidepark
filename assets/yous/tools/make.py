@@ -38,45 +38,67 @@ def smooth(a, b, x):
     return k * k * (3 - 2 * k)
 
 
-def tiles(name, n, count, joint, tints, grout, dome, chips, seed, uneven=0.028):
-    """`count` tiles to a side: colour, height and roughness."""
+def tiles(name, n, count, joint, tints, grout, dome, chips, seed, uneven=0.028, gold=False):
+    """`count` tiles to a side: colour, height and roughness with kiln-fired glaze & sanded grout."""
     r = np.random.default_rng(seed)
     y, x = np.mgrid[0:n, 0:n] / n * count
-    wob = 0.012
+    wob = 0.011
     x = x + wob * noise(n, count, seed + 1, 1) * 0.35
     y = y + wob * noise(n, count, seed + 2, 1) * 0.35
     i, j = np.floor(x).astype(int) % count, np.floor(y).astype(int) % count
     u, v = x - np.floor(x), y - np.floor(y)
     # Distance to the nearest edge of the tile, with round corners.
     a, b = np.minimum(u, 1 - u), np.minimum(v, 1 - v)
-    c = 0.07
+    c = 0.075
     d = np.where((a < c) & (b < c), c - np.hypot(c - a, c - b), np.minimum(a, b))
-    face = smooth(joint, joint + 0.02, d)
+    face = smooth(joint, joint + 0.016, d)
     pick = r.integers(0, len(tints), (count, count))
     tone = np.array(tints)[pick]
     shade = 1 + uneven * r.standard_normal((count, count))
-    lean = r.standard_normal((2, count, count)) * 0.43 * uneven
+    lean = r.standard_normal((2, count, count)) * 0.42 * uneven
     glaze = noise(n, count * 2, seed + 3, 3)
-    pool = smooth(0.0, 0.16, d)
+    micro = noise(n, min(n // 4, count * 8), seed + 9, 2)
+    pool = smooth(0.0, 0.14, d)
+    # Subtle inner-edge bevel darkening and center vitreous lift.
+    rim_dip = 1.0 - 0.075 * (1.0 - pool)
     col = tone[j, i] * shade[j, i][..., None]
-    # The glaze is thin along the edge and thick where it ran.
-    col = col * (0.90 + 0.10 * pool + 0.016 * glaze)[..., None]
-    craze = np.abs(noise(n, count * 5, seed + 4, 2))
-    fine = smooth(0.05, 0.0, craze) * (r.random((count, count)) < 0.24)[j, i]
-    col = col * (1 - 0.10 * fine)[..., None]
+    if gold:
+        # Hammered gold-leaf micro-facets inside each tessera.
+        hammer = noise(n, min(n // 4, count * 6), seed + 10, 3)
+        col = col * (rim_dip + 0.055 * hammer + 0.025 * glaze)[..., None]
+    else:
+        col = col * (0.91 + 0.09 * pool + 0.018 * glaze + 0.008 * micro)[..., None]
+    # Fine ceramic crazing hairlines on a subset of large tiles.
+    craze = np.abs(noise(n, min(n // 4, count * 5), seed + 4, 2))
+    fine = smooth(0.042, 0.0, craze) * (r.random((count, count)) < 0.28)[j, i]
+    col = col * (1 - (0.04 if gold else 0.11) * fine)[..., None]
     chip = np.zeros((n, n))
     if chips:
         bad = (r.random((count, count)) < chips)[j, i]
-        chip = smooth(0.7, 1.1, noise(n, count * 3, seed + 5, 3) + 1.3 * smooth(0.12, 0.0, d)) * bad * face
-        col = col * (1 - chip)[..., None] + np.array([0.60, 0.53, 0.44]) * chip[..., None]
+        chip = smooth(0.75, 1.05, noise(n, count * 3, seed + 5, 3) + 1.35 * smooth(0.11, 0.0, d)) * bad * face
+        col = col * (1 - chip)[..., None] + np.array([0.58, 0.51, 0.42]) * chip[..., None]
     dirt = noise(n, 6, seed + 6, 5)
-    g = np.array(grout) * (1 + 0.10 * noise(n, 200, seed + 7, 1) + 0.13 * dirt)[..., None]
+    # Sanded cement grout with fine mineral grain and damp crevice darkening.
+    grout_grain = noise(n, min(n // 2, 220), seed + 7, 2)
+    grout_ao = 0.86 + 0.14 * smooth(0.0, joint, d)
+    g = np.array(grout) * grout_ao[..., None] * (1 + 0.11 * grout_grain + 0.14 * dirt)[..., None]
     col = col * face[..., None] + g * (1 - face)[..., None]
-    col = col * (1 - 0.05 * smooth(0.6, 2.2, dirt))[..., None]
-    h = 0.35 + face * (0.45 + dome * smooth(0, 0.35, d) + (lean[0][j, i] * (u - 0.5) + lean[1][j, i] * (v - 0.5)) * 8)
-    h = h + face * 0.010 * glaze - 0.12 * chip + (1 - face) * 0.02 * noise(n, 180, seed + 8, 1)
-    rough = 0.90 * (1 - face) + face * (0.13 + 0.035 * np.abs(glaze) + 0.10 * smooth(0.4, 2.0, dirt))
-    rough = rough * (1 - chip) + 0.8 * chip
+    col = col * (1 - 0.055 * smooth(0.55, 2.1, dirt))[..., None]
+    # Crisp bevel shoulder + pillow dome + per-tile slight tilt + micro glaze ripple.
+    bevel = smooth(joint, joint + 0.055, d)
+    h = 0.30 + face * (
+        0.44
+        + 0.06 * bevel
+        + dome * smooth(joint, 0.36, d)
+        + (lean[0][j, i] * (u - 0.5) + lean[1][j, i] * (v - 0.5)) * 7.5
+    )
+    h = h + face * (0.012 * glaze + (0.016 * micro if gold else 0.004 * micro))
+    h = h - 0.14 * chip + (1 - face) * 0.028 * grout_grain
+    base_rough = 0.18 if gold else 0.11
+    rough = (0.91 + 0.03 * grout_grain) * (1 - face) + face * (
+        base_rough + 0.038 * np.abs(glaze) + 0.09 * smooth(0.35, 1.9, dirt) + 0.06 * fine
+    )
+    rough = rough * (1 - chip) + 0.82 * chip
     save(f"{name}_albedo.jpg", col)
     save(f"{name}_height.jpg", h, 95)
     save(f"{name}_roughness.jpg", rough)
@@ -87,12 +109,12 @@ def s(*c):
 
 
 tiles("tile", 2048, 12, 0.022, [s(242, 241, 234), s(238, 240, 235), s(243, 238, 226), s(230, 236, 232), s(240, 235, 221), s(244, 244, 240)],
-      s(150, 150, 143), 0.13, 0.016, 11, 0.042)
+      s(146, 146, 139), 0.14, 0.016, 11, 0.042)
 tiles("mosaic", 1024, 32, 0.055, [s(28, 118, 122), s(40, 139, 138), s(18, 96, 106), s(66, 160, 152), s(24, 108, 124), s(102, 178, 164),
-      s(14, 82, 96), s(48, 146, 150)], s(150, 162, 154), 0.16, 0.0, 23, 0.06)
+      s(14, 82, 96), s(48, 146, 150)], s(144, 156, 148), 0.17, 0.0, 23, 0.06)
 tiles("stones", 1024, 32, 0.055, [s(232, 230, 224), s(248, 246, 240), s(206, 206, 202), s(240, 236, 228), s(222, 222, 220), s(252, 250, 246),
-      s(196, 198, 196), s(236, 234, 230)], s(150, 154, 150), 0.16, 0.0, 23, 0.06)
-tiles("band", 1024, 24, 0.05, [s(196, 156, 74), s(176, 134, 56), s(214, 178, 98), s(160, 116, 44)], s(120, 112, 96), 0.16, 0.0, 31, 0.06)
+      s(196, 198, 196), s(236, 234, 230)], s(144, 148, 144), 0.17, 0.0, 23, 0.06)
+tiles("band", 1024, 24, 0.05, [s(198, 158, 76), s(176, 134, 56), s(218, 182, 102), s(162, 118, 46)], s(114, 106, 90), 0.17, 0.0, 31, 0.065, gold=True)
 
 
 def caustics(n):
@@ -137,18 +159,39 @@ def falls(n):
 falls(1024)
 
 
+def brushed(n, rows, cols, seed):
+    """Wrap-safe anisotropic brushed grain."""
+    r = np.random.default_rng(seed)
+    g = r.standard_normal((rows, cols))
+    z = nd.zoom(np.pad(g, 3, mode="wrap"), (n / rows, n / cols), order=3, mode="nearest", grid_mode=True)
+    oy, ox = round(3 * n / rows), round(3 * n / cols)
+    out = z[oy : oy + n, ox : ox + n]
+    return out / (out.std() + 1e-6)
+
+
 def metal(n):
-    """Brass that many hands have polished, with green where none gets to."""
-    fine, wide, blot = noise(n, 90, 61, 3), noise(n, 4, 62, 4), noise(n, 9, 63, 5)
-    col = np.array(s(238, 196, 112)) * (1 + 0.03 * fine + 0.05 * wide)[..., None]
-    old = 0.6 * smooth(1.9, 2.9, blot)
-    col = col * (1 - 0.55 * old)[..., None] + np.array(s(92, 128, 104)) * (0.45 * old)[..., None]
+    """Brushed satin brass that many hands have polished, with crisp bronze tarnish & subtle verdigris."""
+    grain = 0.55 * brushed(n, 240, 14, 61) + 0.30 * brushed(n, 120, 28, 64) + 0.15 * brushed(n, 24, 180, 65)
+    fine = noise(n, 110, 66, 3)
+    wide = noise(n, 5, 62, 4)
+    blot = noise(n, 12, 63, 5)
+    scratch = smooth(2.2, 3.0, np.abs(brushed(n, 320, 6, 67)))
+    # Crisp tarnish & aged patina instead of soft blobs.
+    tarnish = smooth(0.85, 1.55, blot + 0.35 * fine)
+    verdigris = smooth(1.95, 2.35, blot + 0.45 * fine)
+    base = np.array(s(236, 194, 110)) * (1 + 0.032 * grain + 0.045 * wide + 0.025 * scratch)[..., None]
+    bronze = np.array(s(146, 112, 62)) * (1 + 0.04 * fine)[..., None]
+    patina = np.array(s(86, 124, 98)) * (1 + 0.06 * fine)[..., None]
+    col = base * (1 - 0.34 * tarnish)[..., None] + bronze * (0.34 * tarnish)[..., None]
+    col = col * (1 - 0.48 * verdigris)[..., None] + patina * (0.48 * verdigris)[..., None]
+    rough = 0.17 + 0.045 * np.abs(grain) + 0.04 * wide + 0.14 * tarnish + 0.34 * verdigris - 0.05 * scratch
+    height = 0.50 + 0.038 * grain + 0.018 * wide - 0.035 * scratch - 0.04 * verdigris + 0.015 * fine * verdigris
     save("brass_albedo.jpg", col)
-    save("brass_roughness.jpg", 0.20 + 0.04 * np.abs(fine) + 0.05 * wide + 0.38 * old)
-    save("brass_height.jpg", 0.5 + 0.03 * fine - 0.05 * old + 0.02 * wide, 95)
+    save("brass_roughness.jpg", rough)
+    save("brass_height.jpg", height, 95)
 
 
-metal(512)
+metal(1024)
 
 
 def terry(n):
@@ -174,14 +217,28 @@ def terry(n):
 terry(512)
 
 
-def enamel(im, name):
-    """Makes a drawing small, lets its edge rust and saves it."""
-    im = im.resize((512, 512), Image.LANCZOS)
+def enamel(im, name, seed=91):
+    """Downsamples to 1024px porcelain enamel with crisp edge chips, steel primer rim and subtle glaze wear."""
+    n = 1024
+    im = im.resize((n, n), Image.LANCZOS)
     a = np.asarray(im) / 255.0
-    n = noise(512, 8, 91, 4)
-    edge = np.minimum.reduce([*np.mgrid[0:512, 0:512], *(511 - np.mgrid[0:512, 0:512])])
-    rust = smooth(1.7, 2.6, n + 2.2 * smooth(22, 0, edge))
-    a = a * (1 - 0.8 * rust)[..., None] + np.array(s(118, 64, 34)) * (0.8 * rust)[..., None]
+    yy, xx = np.mgrid[0:n, 0:n]
+    edge = np.minimum.reduce([yy, xx, n - 1 - yy, n - 1 - xx])
+    # Concentrate enamel chipping along outer rim & corners with crisp fractured edges.
+    coarse = noise(n, 10, seed, 4)
+    crisp = noise(n, 64, seed + 1, 3)
+    field = 0.72 * coarse + 0.42 * crisp + 2.45 * smooth(42, 0, edge)
+    chip = smooth(1.88, 2.02, field)
+    primer = smooth(1.74, 1.90, field) * (1.0 - chip)
+    # Subtle water mineral streak & curved porcelain glaze warmth.
+    streak = smooth(0.4, 2.2, brushed(n, 8, 96, seed + 2))
+    glaze = 0.985 + 0.018 * noise(n, 6, seed + 3, 2) - 0.028 * streak
+    a = a * glaze[..., None]
+    rust_tex = 0.88 + 0.24 * noise(n, 90, seed + 4, 3)
+    rust_col = np.array(s(126, 62, 32)) * rust_tex[..., None]
+    primer_col = np.array(s(42, 36, 34))
+    a = a * (1 - 0.85 * primer)[..., None] + primer_col * (0.85 * primer)[..., None]
+    a = a * (1 - 0.92 * chip)[..., None] + rust_col * (0.92 * chip)[..., None]
     save(f"{name}_albedo.jpg", a)
 
 
@@ -215,7 +272,7 @@ def bridge():
     x, y = arc[-1]
     d.polygon(R(x - 4, y + 34, x - 22, y - 2, x + 18, y + 4), fill=(216, 68, 44))
     d.rounded_rectangle(R(14, 14, 498, 498), 40 * k, outline=blue, width=14 * k)
-    enamel(im, "bridge")
+    enamel(im, "bridge", 93)
 
 
 def signs():
@@ -238,27 +295,32 @@ def signs():
     d.ellipse(R(240, 250, 272, 282), fill=(238, 236, 226), outline=(52, 48, 44), width=5 * k)
     d.chord(R(116, 190, 396, 440), 14, 166, fill=brass, outline=(92, 66, 28), width=6 * k)
     d.polygon(R(256, 480, 228, 446, 284, 446), fill=green)
-    enamel(im, "sign")
+    enamel(im, "sign", 91)
 
 
 def hurry():
     """The cap of the taps. There is hot, there is cold, and there is this."""
     k = 4
-    w, h = 384, 128
+    w, h = 768, 256
     im = Image.new("RGB", (w * k, h * k), (240, 238, 229))
     d = ImageDraw.Draw(im)
     blue = (34, 62, 112)
-    d.rounded_rectangle([5 * k, 5 * k, (w - 5) * k, (h - 5) * k], 26 * k, outline=blue, width=6 * k)
+    d.rounded_rectangle([10 * k, 10 * k, (w - 10) * k, (h - 10) * k], 52 * k, outline=blue, width=12 * k)
     here = os.path.dirname(os.path.abspath(__file__))
-    font = ImageFont.truetype(os.path.join(here, "../../shared/fonts/Inter-SemiBold.ttf"), 66 * k)
+    font = ImageFont.truetype(os.path.join(here, "../../shared/fonts/Inter-SemiBold.ttf"), 132 * k)
     word = "HURRY"
     wide = [d.textlength(c, font=font) for c in word]
-    gap = 9 * k
+    gap = 18 * k
     x = (w * k - sum(wide) - gap * (len(word) - 1)) / 2
     for c, step in zip(word, wide):
         d.text((x, h * k / 2), c, font=font, fill=blue, anchor="lm")
         x += step + gap
     a = np.asarray(im.resize((w, h), Image.LANCZOS)) / 255.0
+    # Subtle porcelain patina along the outer bevel.
+    yy, xx = np.mgrid[0:h, 0:w]
+    edge = np.minimum.reduce([yy, xx, h - 1 - yy, w - 1 - xx])
+    wear = smooth(18, 0, edge)
+    a = a * (1.0 - 0.06 * wear)[..., None]
     save("hurry_albedo.jpg", a)
 
 
@@ -394,32 +456,49 @@ def frieze():
 
 
 def planks(n):
-    """Boards of a bridge: blue paint that many wet feet have worn off along the middle."""
+    """Boards of a bridge: blue bathhouse paint worn and flaked to weathered timber along the walked centre."""
     y, x = np.mgrid[0:n, 0:n] / n
     count = 5
     board = np.floor(y * count).astype(int)
-    r = np.random.default_rng(17)
-    grain = np.zeros((n, n))
-    for cells, k in [(40, 1.0), (110, 0.7), (260, 0.4)]:
-        g = r.standard_normal((cells, 6))
-        z = nd.zoom(np.pad(g, 3, mode="wrap"), (n / cells, n / 6), order=3, mode="nearest", grid_mode=True)
-        a, b = round(3 * n / cells), round(3 * n / 6)
-        grain += k * z[a : a + n, b : b + n]
-    grain /= grain.std()
-    tone = np.array([1.0, 0.9, 1.06, 0.95, 1.02])[board]
-    wood = np.array(s(178, 142, 100)) * ((1 + 0.10 * grain) * tone)[..., None]
-    grey = smooth(-0.5, 1.5, noise(n, 5, 18, 4))
-    wood = wood * (1 - 0.35 * grey)[..., None] + np.array(s(150, 142, 128)) * (0.35 * grey)[..., None]
     v = y * count - board
     edge = np.minimum(v, 1 - v)
-    walked = np.exp(-(((x - 0.5) / 0.25) ** 2))
-    worn = smooth(0.35, 0.75, 0.20 * noise(n, 9, 19, 5) + 0.13 * grain + 0.62 * walked + 0.55 * smooth(0.06, 0.0, edge) + 0.12)
-    paint = np.array(s(62, 116, 204)) * (1 + 0.05 * noise(n, 30, 20, 3))[..., None]
+    # Multi-scale cathedral wood grain + fine longitudinal fibers.
+    warp = noise(n, 8, 17, 3)
+    rings = np.sin((v * 5.2 + board * 1.7 + 0.55 * warp) * np.pi * 2.0) * 0.5 + 0.5
+    fibers = 0.65 * brushed(n, 180, 12, 21) + 0.35 * brushed(n, 360, 24, 22)
+    pores = smooth(1.6, 2.5, np.abs(brushed(n, 420, 18, 23)))
+    tone = np.array([1.0, 0.91, 1.05, 0.95, 1.02])[board]
+    wood = np.array(s(176, 138, 96)) * ((0.90 + 0.14 * rings + 0.085 * fibers - 0.10 * pores) * tone)[..., None]
+    # Damp weathered silver-grey patches from wet feet.
+    damp = smooth(-0.3, 1.5, noise(n, 6, 18, 4))
+    wood = wood * (1 - 0.32 * damp)[..., None] + np.array(s(138, 132, 120)) * (0.32 * damp)[..., None]
+    # Crisp, chipped/flaking paint wear concentrated along the walked centre and board edges.
+    walked = np.exp(-(((x - 0.5) / 0.24) ** 2))
+    wear_field = (
+        0.22 * noise(n, 10, 19, 5)
+        + 0.16 * fibers
+        + 0.64 * walked
+        + 0.56 * smooth(0.065, 0.0, edge)
+        + 0.08
+    )
+    worn = smooth(0.47, 0.57, wear_field)
+    flake_rim = smooth(0.42, 0.49, wear_field) * (1.0 - worn)
+    # Brushed marine-blue paint with subtle brush strokes & weathered edge lift.
+    brush_p = brushed(n, 140, 10, 24)
+    paint = np.array(s(58, 114, 202)) * (1 + 0.045 * noise(n, 28, 20, 3) + 0.025 * brush_p)[..., None]
+    paint = paint * (1 + 0.08 * flake_rim)[..., None]
     col = paint * (1 - worn)[..., None] + wood * worn[..., None]
-    gap = smooth(0.012, 0.03, edge)
-    save("plank_albedo.jpg", col * (0.25 + 0.75 * gap)[..., None])
-    save("plank_height.jpg", 0.35 * gap + 0.35 + 0.10 * (1 - worn) + 0.03 * grain * worn, 95)
-    save("plank_roughness.jpg", 0.34 * (1 - worn) + 0.66 * worn)
+    # Subtle water darkening near plank joints.
+    joint_ao = 0.78 + 0.22 * smooth(0.015, 0.09, edge)
+    gap = smooth(0.010, 0.026, edge)
+    col = col * joint_ao[..., None] * (0.20 + 0.80 * gap)[..., None]
+    # Paint thickness ridge + wood grain relief + deep plank seams.
+    h = 0.32 * gap + 0.34 + 0.11 * (1 - worn) + 0.025 * flake_rim + (0.045 * fibers + 0.025 * rings - 0.03 * pores) * worn + 0.012 * brush_p * (1 - worn)
+    rough = (0.30 + 0.05 * np.abs(brush_p)) * (1 - worn) + (0.68 + 0.10 * damp - 0.06 * rings) * worn
+    rough = rough * gap + 0.94 * (1 - gap)
+    save("plank_albedo.jpg", col)
+    save("plank_height.jpg", h, 95)
+    save("plank_roughness.jpg", rough)
 
 
 if __name__ == "__main__":

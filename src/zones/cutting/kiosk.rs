@@ -37,6 +37,21 @@ pub fn build(works: &mut Works<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
             Quat::IDENTITY,
         );
     }
+    // Iron roller bar & wall brackets anchoring the kiosk awning above the counter.
+    let (aw_l, aw_r) = (LEDGE_AT.0.x + 0.48, LEDGE_AT.1.x - 0.48);
+    backs.rod(
+        Vec3::new(aw_l, 2.04, front + 0.015),
+        Vec3::new(aw_r, 2.04, front + 0.015),
+        0.022,
+        10,
+    );
+    for bx in [aw_l + 0.06, aw_r - 0.06] {
+        backs.cuboid(
+            Vec3::new(0.036, 0.14, 0.07),
+            Vec3::new(bx, 2.01, front + 0.015),
+            Quat::IDENTITY,
+        );
+    }
     works.trinket(faces, enamel, "cutting-notices");
     works.trinket(backs, works.m.iron, "cutting-notices-back");
 

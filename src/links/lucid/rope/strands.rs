@@ -6,7 +6,7 @@ use std::f32::consts::{PI, TAU};
 use relic::core::Vertex;
 use relic::prelude::*;
 
-use super::super::super::meshkit::add_copies;
+use super::super::super::meshkit::{Batch, add_copies};
 use super::super::super::rail::Rail;
 use super::super::spiral::noisy;
 use super::mist::SUN;
@@ -238,6 +238,24 @@ fn hoop(sides: (u16, u16), thick: f32) -> MeshData {
     mesh
 }
 
+/// The rider's own steel hoop: the ring itself plus four bolted clamp lugs round its rim.
+fn own_hoop(sides: (u16, u16), thick: f32) -> MeshData {
+    let mut batch = Batch::new();
+    batch.append(&hoop(sides, thick), Mat4::IDENTITY);
+    for k in 0..4 {
+        let a = k as f32 * PI * 0.5 + PI * 0.25;
+        let out = Vec3::Z * a.cos() + Vec3::Y * a.sin();
+        let center = out * (RADIUS + thick * 1.45);
+        batch.rod(
+            center - Vec3::X * (thick * 2.2),
+            center + Vec3::X * (thick * 2.2),
+            thick * 1.15,
+            8,
+        );
+    }
+    batch.finish().into_iter().next().unwrap_or_default()
+}
+
 /// All the glass, as the nodes that show it.
 pub struct Glass {
     panes: Vec<NodeId>,
@@ -319,7 +337,7 @@ impl Glass {
             }
         }
         for (shape, places) in [
-            (hoop((56, 8), 0.013), own_hoops),
+            (own_hoop((56, 8), 0.013), own_hoops),
             (hoop((32, 5), 0.011), other_hoops),
         ] {
             add_copies(scene, shape, places, steel, "rope-steel");

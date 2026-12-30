@@ -40,10 +40,17 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let broad = noise2(p * 0.12 + 20.0) * 0.6 + noise2(p * 0.55) * 0.4;
     var sand = mix(vec3<f32>(0.40, 0.33, 0.22), vec3<f32>(0.66, 0.58, 0.42), broad);
     sand *= 0.78 + 0.30 * h * 0.7 + 0.22 * (grain - 0.5) * near;
-    // Bits of shell.
-    let i = floor(p * 5.0);
-    let bit = smoothstep(0.17, 0.10, length(fract(p * 5.0) - 0.3 - 0.4 * hash22(i))) * step(0.955, hash21(i + 8.0));
-    sand = mix(sand, vec3<f32>(0.86, 0.82, 0.76), bit * near);
+    // Irregular bits of shell and fine pebbles nestled in the ripple troughs.
+    let sp = p * 7.5;
+    let i = floor(sp);
+    let ang = hash21(i + 3.1) * 6.2831853;
+    let off_s = fract(sp) - 0.28 - 0.44 * hash22(i);
+    let rot_s = vec2<f32>(off_s.x * cos(ang) - off_s.y * sin(ang), off_s.x * sin(ang) + off_s.y * cos(ang));
+    let oval = length(rot_s * vec2<f32>(1.0, 1.55 + 0.7 * hash21(i + 12.4)));
+    let sz = 0.045 + 0.055 * hash21(i + 19.2);
+    let bit = smoothstep(sz, sz * 0.42, oval) * step(0.935, hash21(i + 8.0));
+    let bit_tint = mix(vec3<f32>(0.76, 0.70, 0.60), vec3<f32>(0.54, 0.47, 0.38), hash21(i + 27.5));
+    sand = mix(sand, bit_tint, bit * near * 0.68);
     var shade = 1.0;
     for (var k = 0; k < 6; k++) {
         let one = model.custom[k];

@@ -16,7 +16,7 @@ pub(super) fn shutter(works: &mut Works<'_>, m: &Mats) -> NodeId {
         let x = door.low.x + (k as f32 + 0.5) * high;
         let slat = Vec3::new(high - 0.006, size.y - 0.03, 0.045);
         slats.add(
-            &uv::rounded_box_m(slat, 0.018, 2),
+            &uv::rounded_box_m(slat, 0.016, 1),
             Mat4::from_translation(Vec3::new(x, at.y, at.z)),
         );
     }
@@ -25,7 +25,36 @@ pub(super) fn shutter(works: &mut Works<'_>, m: &Mats) -> NodeId {
         .with_color_hex(Side::Green.colour())
         .with_roughness(0.4)
         .with_clearcoat(0.7, 0.12);
-    works.mover(slats.mesh(), green, "yous-shutter")
+    let node = works.mover(slats.mesh(), green, "yous-shutter");
+    // Top chain-shackle bracket and two brass lift handles on the lower slat.
+    let mut trim = Parts::new();
+    trim.cuboid(
+        Vec3::new(0.04, size.y - 0.02, 0.06),
+        Vec3::new(door.high.x - 0.01, at.y, at.z),
+        Quat::IDENTITY,
+    );
+    trim.ring(
+        Vec3::new(door.high.x + 0.03, at.y, CAGE.4 - 0.06),
+        Vec3::Z,
+        0.045,
+        0.012,
+    );
+    for dy in [-0.52, 0.52] {
+        let hx = door.low.x + 0.14;
+        let hz = door.high.z + 0.005;
+        trim.bent(
+            &[
+                Vec3::new(hx, at.y + dy - 0.09, hz),
+                Vec3::new(hx, at.y + dy - 0.08, hz + 0.055),
+                Vec3::new(hx, at.y + dy + 0.08, hz + 0.055),
+                Vec3::new(hx, at.y + dy + 0.09, hz),
+            ],
+            0.012,
+            8,
+        );
+    }
+    works.mover_on(node, trim.mesh(), m.brass, "yous-shutter-trim");
+    node
 }
 
 /// The wheel on its post, and the counterweight on its chain, which goes past the eyes of whoever winds to the shutter
@@ -120,9 +149,16 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
     let mut edge = Parts::new();
     for x in [-BRIDGE, BRIDGE] {
         edge.rod(Vec3::new(x, 0.09, 0.0), Vec3::new(x, 0.09, long), 0.022, 10);
+        // Brass rope tie-down padeye at the far end of the deck.
+        edge.ring(
+            Vec3::new(x - x.signum() * 0.04, 0.11, long - 0.25),
+            Vec3::X,
+            0.036,
+            0.011,
+        );
     }
     works.mover_on(bridge, edge.mesh(), m.brass, "yous-bridge-edge");
-    // The two posts it hangs from, and before it, where the pipe ends, a sign of what it does.
+    // The two posts it hangs from, with base flanges and top rope sheaves, and a sign of what it does.
     let mut posts = Parts::new();
     let at = |x: f32, y: f32, z: f32| Side::Blue.lies(x, y, z);
     for x in [-BRIDGE - 0.10, BRIDGE + 0.10] {
@@ -132,10 +168,26 @@ pub(super) fn bridge(works: &mut Works<'_>, m: &Mats) -> NodeId {
             0.045,
             12,
         );
+        posts.cone(
+            at(x, 0.0, ISLAND - 0.04),
+            at(x, 0.07, ISLAND - 0.04),
+            0.095,
+            0.055,
+            12,
+        );
+        posts.ring(at(x, POST - 0.08, ISLAND - 0.04), Side::Blue.down(), 0.055, 0.014);
+        posts.ring(at(x, POST - 0.02, ISLAND - 0.04), Vec3::X, 0.068, 0.015);
         posts.bead(0.085, at(x, POST + 0.04, ISLAND - 0.04), Quat::IDENTITY);
     }
     let foot = Vec3::new(BRIDGE + 0.55, 0.0, MOAT + 0.6);
     posts.rod(at(foot.x, 0.0, foot.z), at(foot.x, 0.95, foot.z), 0.035, 10);
+    posts.cone(
+        at(foot.x, 0.0, foot.z),
+        at(foot.x, 0.055, foot.z),
+        0.075,
+        0.042,
+        10,
+    );
     let turn = Side::Blue.turn().inverse() * Quat::from_rotation_x(-0.35);
     let middle = at(foot.x, 1.22, foot.z);
     let mut board = Parts::new();
@@ -339,7 +391,19 @@ pub(super) fn blades(works: &mut Works<'_>, m: &Mats) -> NodeId {
             )
         });
     }
+    // Raised brass leading-edge spine rib and domed pivot cap for crisp aperture highlights.
+    let spine: Vec<Vec3> = (0..=5)
+        .map(|k| {
+            let v = k as f32 / 5.0;
+            let along = v * IRIS * 1.02;
+            let half = 0.60 * (1.0 - v).powf(0.55) + 0.02;
+            let bend = 0.30 * (v * PI).sin();
+            Vec3::new(-along, 0.02 * (1.0 - v) + 0.008, half + bend)
+        })
+        .collect();
+    blade.bent(&spine, 0.013, 6);
     blade.rod(Vec3::NEG_Y * 0.02, Vec3::Y * 0.05, 0.05, 12);
+    blade.bead(0.056, Vec3::Y * 0.052, Quat::IDENTITY);
     let mesh = InstancedMesh::new(
         Geometry::custom(blade.mesh()),
         m.brass.with_double_sided(true),

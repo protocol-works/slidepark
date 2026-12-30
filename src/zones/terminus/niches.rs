@@ -485,7 +485,9 @@ fn other_yous(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         // Everybody has a rug and a lamp to read by.
         let turn = Quat::from_rotation_arc(Vec3::Y, up);
         let low = at + up * 0.03;
-        rugs.turned(
+        let mut disc = Parts::new();
+        super::set::plate(
+            &mut disc,
             &[
                 (0.0, 0.0),
                 (0.62, 0.0),
@@ -494,9 +496,9 @@ fn other_yous(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
                 (0.0, 0.04),
             ],
             28,
-            low,
-            turn,
+            Vec3::ZERO,
         );
+        rugs.add(&disc.mesh(), Mat4::from_rotation_translation(turn, low));
         let foot = low + side * 0.85 - looks * 0.1;
         lamps.turned(
             &[
@@ -504,8 +506,9 @@ fn other_yous(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
                 (0.17, 0.0),
                 (0.15, 0.035),
                 (0.02, 0.06),
-                (0.016, 1.75),
-                (0.0, 1.75),
+                (0.016, 2.02),
+                (0.028, 2.05),
+                (0.0, 2.09),
             ],
             12,
             foot,
@@ -515,7 +518,10 @@ fn other_yous(set: &mut Set<'_>, ctx: &mut BuildCtx<'_>) -> BuildResult<()> {
         shades.turned(&[(0.146, 2.0), (0.266, 1.62)], 18, foot, turn);
     }
     let wool = StandardMaterial::from_hex(0x7c3a52)
-        .with_roughness(1.0)
+        .with_normal_map(weave)
+        .with_uv_scale(4.2, 4.2)
+        .with_roughness(0.95)
+        .with_sheen(0.28, 0.65, 0xd8a8b4)
         .with_rim(0.0);
     let paper = StandardMaterial::from_hex(0xffcf94)
         .with_emissive(1.5)

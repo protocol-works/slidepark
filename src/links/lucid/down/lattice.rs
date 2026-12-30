@@ -69,8 +69,10 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let glint = pow(max(dot(r, moon), 0.0), 160.0) * 1.0 + pow(max(dot(-r, moon), 0.0), 160.0) * 0.5;
     c += mix(vec3<f32>(0.85, 0.92, 1.0), vec3<f32>(0.5, 0.95, 0.85), wet) * glint;
     let lead = smoothstep(0.024, 0.016, edge);
+    let bevel = smoothstep(0.016, 0.036, edge) * (1.0 - smoothstep(0.036, 0.072, edge));
     let bright = smoothstep(0.020, 0.008, edge) * pow(max(dot(normalize(flat + side), moon), 0.0), 6.0);
-    c = mix(c, vec3<f32>(0.035, 0.035, 0.045) + 0.35 * bright, lead);
+    c += mix(tint, vec3<f32>(1.0, 0.96, 0.90), 0.45) * bevel * (0.22 + 0.35 * slant);
+    c = mix(c, vec3<f32>(0.035, 0.035, 0.045) + 0.38 * bright, lead);
     if (wet > 0.5) { c = drowned(c, p); }
     let alpha = mix(0.20 + 0.34 * slant + 0.30 * (1.0 - thin) + 0.25 * clamp(rung, 0.0, 1.0) + 0.3 * seed, 1.0, lead) * smoothstep(0.25, 0.9, far) * (1.0 - veil(far));
     return vec4<f32>(c, clamp(alpha, 0.0, 1.0));
@@ -147,8 +149,8 @@ pub fn lattice(
             .into_iter()
             .zip([[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]])
         {
-            // Clear of the lamps and their bosses.
-            let at = middle + (at - middle) * 0.90;
+            // Clear of the lamps and their bosses, while sitting crisply near the brass fittings.
+            let at = middle + (at - middle) * 0.935;
             (mesh.vertices).push(Vertex::new(at.to_array(), n, uv));
         }
         mesh.indices.extend([first, first + 1, first + 2]);
@@ -198,17 +200,19 @@ pub fn lattice(
             }
             warm.append(&mesh, Mat4::IDENTITY);
         }
-        // The trough leans into its bends, and what it hangs from holds it by its rims.
+        // The trough leans into its bends, and what it hangs from holds it by its rims, with
+        // cast-iron clevis collars at both ends and a gilt turnbuckle sleeve in the middle.
         let trough = rail.position(s);
         let (_, across, over) = rail.frame(s);
         for side in [-1.0, 1.0] {
             let rim = trough + across * (side * 1.04) + over * 0.02;
-            iron.rod(
-                rim,
-                middle + (right * side * 0.86 - up * 0.51) * HOOP,
-                0.028,
-                8,
-            );
+            let anchor = middle + (right * side * 0.86 - up * 0.51) * HOOP;
+            let dir = (anchor - rim).normalize_or(Vec3::X);
+            let mid = rim.lerp(anchor, 0.5);
+            iron.rod(rim, anchor, 0.028, 8);
+            iron.cone(rim - dir * 0.02, rim + dir * 0.09, 0.052, 0.042, 8);
+            iron.cone(anchor - dir * 0.09, anchor + dir * 0.02, 0.042, 0.052, 8);
+            gilt.rod(mid - dir * 0.11, mid + dir * 0.11, 0.038, 8);
         }
         for k in 0..LAMPS {
             let at = lamp(rail, from, i, k);

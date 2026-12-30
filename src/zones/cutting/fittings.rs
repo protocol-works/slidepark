@@ -62,7 +62,8 @@ pub fn pipe(works: &mut Works<'_>) -> NodeId {
 /// padlock on the left one.
 pub fn chain(works: &mut Works<'_>) -> [NodeId; 2] {
     let steel = plain(0xc8c4ba, 0.28, 0.9);
-    [-1.0_f32, 1.0].map(|side| {
+    let mut eyes = Parts::new();
+    let halves = [-1.0_f32, 1.0].map(|side| {
         let mut half = Parts::new();
         const LINKS: usize = 17;
         let far = tower::EYE.x;
@@ -100,13 +101,13 @@ pub fn chain(works: &mut Works<'_>) -> [NodeId; 2] {
                 8,
             );
         }
-        // The eye it is fastened to.
-        let mut eye = Parts::new();
-        eye.ring(end, Vec3::X, 0.03, 0.008);
-        eye.rod(end, end - Vec3::Z * 0.3, 0.014, 8);
-        works.trinket(eye, steel, "cutting-eye");
+        // The eye it is fastened to (merged across both sides into one batch).
+        eyes.ring(end, Vec3::X, 0.03, 0.008);
+        eyes.rod(end, end - Vec3::Z * 0.3, 0.014, 8);
         works.mover(half, steel, "cutting-chain", end)
-    })
+    });
+    works.trinket(eyes, steel, "cutting-eye");
+    halves
 }
 
 /// Where one looks at the ladder of the lifeguard's chair.
@@ -122,8 +123,21 @@ pub fn chair(works: &mut Works<'_>) {
         at + Vec3::new(x * 0.40 * k, y, z * 0.40 * k)
     };
     for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-        chair.rod(corner(x, z, 0.0), corner(x, z, 1.72), 0.032, 10);
+        let foot = corner(x, z, 0.0);
+        chair.rod(foot, corner(x, z, 1.72), 0.032, 10);
+        chair.turned(
+            &[(0.0, 0.0), (0.048, 0.0), (0.046, 0.016), (0.034, 0.024), (0.0, 0.024)],
+            10,
+            foot,
+            LEVEL,
+        );
     }
+    // Footrest slat across the front legs beneath the seat.
+    chair.cuboid(
+        Vec3::new(0.62, 0.028, 0.095),
+        at + Vec3::new(0.0, 1.38, 0.36),
+        LEVEL,
+    );
     for k in 0..5 {
         let y = 0.28 + 0.29 * k as f32;
         let (left, right) = (corner(-1.0, 1.0, y), corner(1.0, 1.0, y));

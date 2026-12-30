@@ -223,6 +223,9 @@ fn plate(set: &mut Set<'_>) {
             at + turn * Vec3::new(0.0, 0.017, 0.66),
             turn,
         );
+        // Cast-iron perimeter rivet bosses between the hour strokes.
+        let mid = Quat::from_rotation_y((k as f32 + 0.5) / 12.0 * TAU);
+        super::set::stud(&mut parts, at + mid * Vec3::new(0.0, 0.018, 0.88), 0.018);
     }
     let cast = (set.skins.black)
         .with_color_hex(0x5c625e)
@@ -276,11 +279,11 @@ fn plate(set: &mut Set<'_>) {
             ) * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2),
         );
     }
-    // Trodden for as long as the setts have been, it is dull.
+    // Trodden for as long as the setts have been, burnished warm along its ridges.
     let worn = (set.skins.brass)
-        .with_color_hex(0xb09a72)
-        .with_metallic(0.55)
-        .with_roughness(0.62);
+        .with_color_hex(0xc8ae78)
+        .with_metallic(0.72)
+        .with_roughness(0.44);
     set.lit(star, worn, "terminus-star", 0);
 }
 
@@ -499,6 +502,15 @@ fn peg(set: &mut Set<'_>) {
         0.009,
         8,
     );
+    // Four anchor bolts securing the cast base flange to the setts.
+    for k in 0..4 {
+        let a = (k as f32 + 0.5) * std::f32::consts::FRAC_PI_2;
+        super::set::stud(
+            &mut parts,
+            BUOY + Vec3::new(a.cos() * 0.115, 0.028, a.sin() * 0.115),
+            0.014,
+        );
+    }
     let black = set.skins.black;
     set.lit(parts, black, "terminus-peg", 0);
     set.solid(BUOY + Vec3::Y * 0.95, Vec3::new(0.07, 1.9, 0.07), 0.0);

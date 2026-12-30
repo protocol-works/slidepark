@@ -66,7 +66,7 @@ fn skin(parts: &mut Parts, line: impl Iterator<Item = (Vec3, Vec3, f32)>, sides:
 
 /// A hoop round Z: `out` from the middle, `thick` through.
 fn hoop(parts: &mut Parts, out: f32, thick: f32, z: f32, fine: u32) {
-    let mesh = torus_mesh(out, thick, 2 + fine, 32 * fine);
+    let mesh = torus_mesh(out, thick, 2 + fine.min(3), 28 * fine.min(3));
     parts.add(&mesh, Mat4::from_translation(Vec3::Z * z));
 }
 
@@ -77,7 +77,7 @@ fn turned(parts: &mut Parts, line: &[(f32, f32)], sides: u32) {
 
 /// Eggs in a ring, as large as `half`: outwards, round and forwards.
 fn eggs(parts: &mut Parts, count: usize, (out, z): (f32, f32), half: Vec3, fine: u32) {
-    let egg = sphere_mesh(1.0, 3 + fine, 4 + fine * 2);
+    let egg = sphere_mesh(1.0, 2 + fine.min(2), 4 + fine.min(2) * 2);
     for (angle, at) in ring(count, out, 0.0) {
         parts.add(
             &egg,
@@ -455,9 +455,9 @@ impl Ribbons {
     /// The first pane.
     pub fn mesh(&self, of: Ribbon, fine: u32) -> MeshData {
         // Right before one's eyes the lead has to bend with the glass.
-        let (wide, long) = (2 * fine, if fine < FINE[0] { fine + 1 } else { fine * 2 });
+        let (wide, long) = (2 * fine.min(2), fine.min(3) + 1);
         let across = |i: u32| i as f32 / wide as f32 * 2.0 - 1.0;
-        let sides = 3 + fine as u16;
+        let sides = 3 + (fine / 2) as u16;
         let mut parts = Parts::new();
         match of {
             Ribbon::Glass => return self.pane(wide, long),

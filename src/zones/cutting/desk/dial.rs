@@ -23,43 +23,56 @@ pub fn angle(t: f32) -> f32 {
     (t / LONG - 0.5) * TAU * 0.86
 }
 
+/// Shared static geometry accumulated across all three dials so they draw in one batch per material.
+#[derive(Default)]
+pub struct Faces {
+    enamel: Parts,
+    print: Parts,
+    stops: Parts,
+    drops: Parts,
+}
+
+impl Faces {
+    /// Spawns the merged static dial parts.
+    pub fn finish(self, works: &mut Works<'_>) {
+        let m = works.m;
+        works.trinket(self.enamel, m.white, "cutting-dial");
+        works.trinket(self.print, plain(PRINT, 0.6, 0.0), "cutting-picture");
+        works.trinket(self.stops, m.iron.with_color_hex(0x14110e), "cutting-strokes");
+        let amber = plain(0xff8a1e, 0.2, 0.0).with_emissive(1.6);
+        works.trinket(self.drops, amber, "cutting-marks");
+    }
+}
+
 /// Builds the one of the wheel of `bay`, round `hub`. Returns its hand.
-pub fn build(works: &mut Works<'_>, bay: Bay, hub: Vec3) -> NodeId {
-    let m = works.m;
+pub fn build(works: &mut Works<'_>, bay: Bay, hub: Vec3, faces: &mut Faces) -> NodeId {
     let face = hub + Vec3::Z * 0.034;
-    let mut enamel = Parts::new();
-    enamel.turned(
+    faces.enamel.turned(
         &[(0.0, 0.0), (DIAL, 0.0), (DIAL, 0.004), (0.0, 0.006)],
         40,
         face,
         Quat::from_rotation_x(FRAC_PI_2),
     );
-    works.trinket(enamel, m.white, "cutting-dial");
     // One track for the hand, from where it begins to where it ends, broader and broader and with a point to it: that
     // way is forwards.
     let mut print = picture(bay, face + Vec3::Z * 0.0065);
     track(&mut print, face + Vec3::Z * 0.0065);
-    works.trinket(print, plain(PRINT, 0.6, 0.0), "cutting-picture");
+    faces.print.add(&print.mesh(), Mat4::IDENTITY);
     // A pin at either end, against which the hand knocks, and the end is a bar across.
-    let mut stops = Parts::new();
     for t in [0.0, LONG] {
         let turn = Quat::from_rotation_z(-angle(t) - 0.09 * (t - 1.0).signum());
         let foot = face + turn * Vec3::Y * TRACK;
-        stops.rod(foot, foot + Vec3::Z * 0.020, 0.0065, 10);
+        faces.stops.rod(foot, foot + Vec3::Z * 0.020, 0.0065, 10);
         if t > 0.0 {
             let long = Vec3::new(0.007, 0.062, 0.006);
-            stops.cuboid(long, foot + Vec3::Z * 0.006, turn);
+            faces.stops.cuboid(long, foot + Vec3::Z * 0.006, turn);
         }
     }
-    works.trinket(stops, m.iron.with_color_hex(0x14110e), "cutting-strokes");
-    let mut drops = Parts::new();
     for at in marks(bay) {
         let turn = Quat::from_rotation_z(-angle(*at));
         let spot = face + Vec3::Z * 0.0075 + turn * Vec3::Y * TRACK;
-        drops.egg(Vec3::new(0.018, 0.018, 0.004), spot, LEVEL);
+        faces.drops.egg(Vec3::new(0.018, 0.018, 0.004), spot, LEVEL);
     }
-    let amber = plain(0xff8a1e, 0.2, 0.0).with_emissive(1.6);
-    works.trinket(drops, amber, "cutting-marks");
     // The hand rides on the track, clear of the picture.
     let mut hand = Parts::new();
     let at = |r: f32| Vec3::Y * r;

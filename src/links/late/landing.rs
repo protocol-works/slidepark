@@ -112,19 +112,25 @@ impl Stage {
         // The lantern: a post with a bracket, a cage of iron and the glass in it.
         let foot = Vec3::new(-(OFF + LANTERN.1), HIGH, -LANTERN.0);
         let up = |y: f32| foot + Vec3::Y * y;
-        iron.cone(up(0.0), up(0.28), 0.11, 0.07, 14);
+        iron.cone(up(0.0), up(0.07), 0.14, 0.115, 14);
+        iron.cone(up(0.07), up(0.28), 0.11, 0.07, 14);
         iron.cone(up(0.28), up(0.36), 0.085, 0.05, 14);
         iron.cone(up(0.36), up(2.25), 0.042, 0.032, 14);
-        iron.cone(up(2.25), up(2.31), 0.06, 0.09, 14);
+        iron.cone(up(2.25), up(2.31), 0.06, 0.095, 14);
         let flame = up(2.52);
         for k in 0..6 {
-            let a = k as f32 / 6.0 * std::f32::consts::TAU;
-            let out = Vec3::new(a.cos(), 0.0, a.sin());
-            iron.rod(up(2.31) + out * 0.085, up(2.70) + out * 0.145, 0.008, 6);
+            let a0 = k as f32 / 6.0 * std::f32::consts::TAU;
+            let a1 = (k + 1) as f32 / 6.0 * std::f32::consts::TAU;
+            let o0 = Vec3::new(a0.cos(), 0.0, a0.sin());
+            let o1 = Vec3::new(a1.cos(), 0.0, a1.sin());
+            iron.rod(up(2.31) + o0 * 0.085, up(2.70) + o0 * 0.145, 0.008, 6);
+            // Upper and lower hexagonal glazing rings binding the cage.
+            iron.rod(up(2.32) + o0 * 0.088, up(2.32) + o1 * 0.088, 0.007, 6);
+            iron.rod(up(2.69) + o0 * 0.145, up(2.69) + o1 * 0.145, 0.008, 6);
         }
-        iron.cone(up(2.70), up(2.86), 0.19, 0.05, 12);
-        iron.cone(up(2.86), up(2.95), 0.03, 0.012, 10);
-        // And a bench under it.
+        iron.cone(up(2.70), up(2.86), 0.195, 0.05, 12);
+        iron.cone(up(2.86), up(2.96), 0.032, 0.012, 10);
+        // And a bench under it, with iron end armrests and a lower stretcher.
         let mut bench = Batch::new();
         for k in 0..4 {
             bench.cuboid(
@@ -149,7 +155,32 @@ impl Stage {
                     0.03,
                 );
             }
+            // Seat frame bar and end armrest.
+            iron.beam(
+                foot + Vec3::new(-0.52, 0.42, z),
+                foot + Vec3::new(-0.93, 0.42, z),
+                0.03,
+                0.025,
+            );
+            iron.beam(
+                foot + Vec3::new(-0.55, 0.45, z),
+                foot + Vec3::new(-0.55, 0.64, z),
+                0.026,
+                0.026,
+            );
+            iron.beam(
+                foot + Vec3::new(-0.54, 0.64, z),
+                foot + Vec3::new(-0.95, 0.64, z),
+                0.028,
+                0.024,
+            );
         }
+        iron.rod(
+            foot + Vec3::new(-0.72, 0.22, -2.6),
+            foot + Vec3::new(-0.72, 0.22, -1.2),
+            0.016,
+            8,
+        );
 
         let setts = register(
             scene,
