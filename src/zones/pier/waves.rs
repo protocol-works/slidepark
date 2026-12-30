@@ -66,7 +66,17 @@ fn back() -> MeshData {
             });
         }
         parts.cuboid(v(0.07, 0.07, 1.25), v(x, 0.12, 0.0), Quat::IDENTITY);
+        // Theatrical backstage timber diagonal brace from mid-rib down to rear sledge runner.
+        let (rz, ry) = curl(0.62);
+        parts.rod(v(x, ry - 0.04, rz - 0.14), v(x, 0.13, -0.52), 0.022, 6);
+        // Wooden axle pillow blocks holding the rollers under the sledge runners.
+        for z in [-0.4_f32, 0.38] {
+            parts.cuboid(v(0.09, 0.06, 0.11), v(x, 0.08, z), Quat::IDENTITY);
+        }
     }
+    // Horizontal cross-batten stiffening the two ribs behind the plywood face.
+    let (bz, by) = curl(0.54);
+    parts.cuboid(v(1.06, 0.055, 0.032), v(0.0, by - 0.02, bz - 0.18), Quat::IDENTITY);
     parts.cuboid(v(PIECE, 0.06, 0.05), v(0.0, 0.12, -0.55), Quat::IDENTITY);
     for z in [-0.4_f32, 0.38] {
         parts.rod(

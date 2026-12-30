@@ -390,18 +390,26 @@ fn light(scene: &mut Scene) -> (NodeId, NodeId) {
             .with_cast_shadow(false)
             .with_receive_shadow(false),
     );
+    // Stepped dioptric Fresnel lens profile.
     let mut lamp = Parts::new();
     lamp.turned(
         &[
-            (0.001, -0.42),
-            (0.2, -0.4),
-            (0.3, -0.2),
-            (0.33, 0.0),
-            (0.3, 0.2),
-            (0.2, 0.4),
-            (0.001, 0.42),
+            (0.001, -0.44),
+            (0.18, -0.42),
+            (0.24, -0.34),
+            (0.21, -0.31),
+            (0.29, -0.22),
+            (0.26, -0.18),
+            (0.34, -0.07),
+            (0.34, 0.07),
+            (0.26, 0.18),
+            (0.29, 0.22),
+            (0.21, 0.31),
+            (0.24, 0.34),
+            (0.18, 0.42),
+            (0.001, 0.44),
         ],
-        28,
+        32,
         Vec3::ZERO,
         Quat::IDENTITY,
     );

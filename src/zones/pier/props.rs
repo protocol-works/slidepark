@@ -215,9 +215,20 @@ fn boat(set: &mut Set<'_>, stuff: &Stuff) -> [NodeId; 3] {
             60 + u32::from(k),
         );
     }
+    // Bow and stern seat thwarts across the punt.
+    for z in [-0.92_f32, 0.92] {
+        plank(
+            &mut deck,
+            v(1.22, 0.032, 0.24),
+            v(0.0, 0.15, z),
+            Quat::IDENTITY,
+            72 + u32::from(z > 0.0),
+        );
+    }
     let mut lamp = Parts::new();
     let foot = v(0.52, 0.05, -1.12);
     lamp.rod(foot, foot + Vec3::Y * 1.5, 0.018, 8)
+        .ring(foot + Vec3::Y * 0.04, Vec3::Y, 0.034, 0.012)
         .bent(
             &[
                 foot + Vec3::Y * 1.5,
@@ -243,6 +254,14 @@ fn boat(set: &mut Set<'_>, stuff: &Stuff) -> [NodeId; 3] {
             foot + v(-0.17, 1.3, 0.0),
             Quat::IDENTITY,
         );
+    // Brass lantern guard rods & bow mooring cleat.
+    let lan = foot + v(-0.17, 1.3, 0.0);
+    for k in 0..4_u8 {
+        let a = f32::from(k) * FRAC_PI_2 + 0.4;
+        let p = lan + v(a.cos() * 0.056, 0.02, a.sin() * 0.056);
+        lamp.rod(p, p + Vec3::Y * 0.16, 0.004, 5);
+    }
+    lamp.rod(v(-0.10, 0.28, -1.24), v(0.10, 0.28, -1.24), 0.012, 6);
     let mut wreck = Parts::new();
     hull(&mut wreck);
     let below = at(Vec3::NEG_Y * 60.0);
@@ -334,6 +353,16 @@ fn post(set: &mut Set<'_>, stuff: &Stuff) {
             a + v(0.0, -0.045, 0.003),
             Quat::IDENTITY,
         );
+    }
+    // Corner carriage bolts & centre strap fastening the lifebuoy board to its post.
+    for sx in [-0.36_f32, 0.36] {
+        for sy in [-0.36_f32, 0.36] {
+            iron.egg(
+                v(0.018, 0.018, 0.012),
+                foot + v(sx, HOOK.y + sy, 0.078),
+                Quat::IDENTITY,
+            );
+        }
     }
     set.trim(iron, set.skins.iron, "buoy-hook");
     set.colliders.push(Collider::cuboid(
@@ -466,15 +495,29 @@ fn floats(set: &mut Set<'_>, stuff: &Stuff) -> Vec<(NodeId, Vec3, f32)> {
             yaw,
         ));
     }
-    // A barrel, for the rope of the boat.
+    // A barrel with sculpted iron-hoop ribs, for the rope of the boat.
     let mut barrel = Parts::new();
     barrel.turned(
         &[
             (0.001, 0.0),
             (0.22, 0.0),
-            (0.27, 0.2),
+            (0.238, 0.06),
+            (0.246, 0.07),
+            (0.246, 0.10),
+            (0.244, 0.11),
+            (0.27, 0.22),
+            (0.283, 0.25),
+            (0.283, 0.28),
+            (0.278, 0.29),
             (0.29, 0.4),
-            (0.27, 0.6),
+            (0.278, 0.51),
+            (0.283, 0.52),
+            (0.283, 0.55),
+            (0.27, 0.58),
+            (0.244, 0.69),
+            (0.246, 0.70),
+            (0.246, 0.73),
+            (0.238, 0.74),
             (0.22, 0.8),
             (0.2, 0.8),
             (0.2, 0.77),
