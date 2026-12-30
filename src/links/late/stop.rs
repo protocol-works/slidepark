@@ -120,8 +120,10 @@ impl Stop {
         for x in [6.6, 7.74, 9.42] {
             brass.cone(along(x), along(x + 0.12), 0.535, 0.535, 24);
         }
-        brass.cone(along(9.54), along(9.50), 0.535, 0.44, 24);
-        // The finder beside it.
+        // Flared brass dew-shield lip and lens retaining bezel.
+        brass.cone(along(9.50), along(9.60), 0.520, 0.545, 24);
+        brass.cone(along(9.60), along(9.52), 0.545, 0.44, 24);
+        // The finder beside it, with brass mounting rings and eyepiece collar.
         paint.rod(
             Vec3::new(6.4, 0.62, 0.0),
             Vec3::new(8.6, 0.62, 0.0),
@@ -130,16 +132,31 @@ impl Stop {
         );
         for x in [6.8, 8.2] {
             brass.rod(Vec3::new(x, 0.4, 0.0), Vec3::new(x, 0.62, 0.0), 0.03, 8);
+            brass.cone(
+                Vec3::new(x - 0.04, 0.62, 0.0),
+                Vec3::new(x + 0.04, 0.62, 0.0),
+                0.11,
+                0.11,
+                14,
+            );
         }
+        brass.cone(
+            Vec3::new(8.56, 0.62, 0.0),
+            Vec3::new(8.68, 0.62, 0.0),
+            0.108,
+            0.108,
+            14,
+        );
         let mut glass = Batch::new();
         glass.cone(along(9.47), along(9.475), 0.44, 0.0, 24);
         let ivory = ctx
             .material(scene, "tram_paint", 1.4)?
             .with_color_hex(0xd8ceb0);
         let gilt = ctx.material(scene, "tram_brass", 1.0)?.with_metallic(1.0);
-        let lens = StandardMaterial::from_hex(0x3a3d66)
-            .with_roughness(0.05)
-            .with_metallic(0.6);
+        let lens = StandardMaterial::from_hex(0x28365e)
+            .with_roughness(0.04)
+            .with_metallic(0.75)
+            .with_clearcoat(1.0, 0.03);
         for (batch, look) in [(paint, ivory), (brass, gilt), (glass, lens)] {
             for mesh in batch.finish() {
                 scene.add_mesh_to(
@@ -219,6 +236,13 @@ impl Stop {
             );
         }
         let post = (HALF.x - 0.35, -1.5);
+        iron.cone(
+            place(post.0, 0.0, post.1),
+            place(post.0, 0.14, post.1),
+            0.085,
+            0.042,
+            12,
+        );
         iron.rod(
             place(post.0, 0.0, post.1),
             place(post.0, 2.5, post.1),
@@ -235,18 +259,47 @@ impl Stop {
         }
         paint.cuboid(sign, Vec3::new(0.03, 0.085, 0.52), turn);
         let lamp = (HALF.x - 0.3, 2.9);
+        iron.cone(
+            place(lamp.0, 0.0, lamp.1),
+            place(lamp.0, 0.16, lamp.1),
+            0.085,
+            0.038,
+            12,
+        );
         iron.rod(
             place(lamp.0, 0.0, lamp.1),
-            place(lamp.0, 2.45, lamp.1),
+            place(lamp.0, 2.47, lamp.1),
             0.03,
             12,
         );
+        // Gallery collar bridging post to globe and cap finial seating the shade onto the globe.
         iron.cone(
-            place(lamp.0, 2.72, lamp.1),
+            place(lamp.0, 2.43, lamp.1),
+            place(lamp.0, 2.49, lamp.1),
+            0.042,
+            0.072,
+            14,
+        );
+        iron.cone(
+            place(lamp.0, 2.69, lamp.1),
+            place(lamp.0, 2.74, lamp.1),
+            0.068,
+            0.048,
+            14,
+        );
+        iron.cone(
+            place(lamp.0, 2.71, lamp.1),
             place(lamp.0, 2.84, lamp.1),
-            0.20,
-            0.03,
+            0.21,
+            0.035,
             16,
+        );
+        iron.cone(
+            place(lamp.0, 2.84, lamp.1),
+            place(lamp.0, 2.93, lamp.1),
+            0.025,
+            0.008,
+            10,
         );
         let timber = ctx.material(scene, "hill_sleeper", 2.2)?;
         let mut dark = ctx.material(scene, "rust_steel", 1.0)?.with_metallic(0.3);

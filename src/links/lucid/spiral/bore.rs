@@ -40,20 +40,24 @@ fn tiles() -> (Texture2D, Texture2D) {
             let (u, v) = (x as f32 / SIZE as f32 * 8.0, y as f32 / SIZE as f32 * 4.0);
             let row = u.floor();
             let v = v + 0.5 * (row % 2.0);
-            let own = hash2(row as i32, v.rem_euclid(4.0).floor() as i32, 77);
+            let col = v.rem_euclid(4.0).floor() as i32;
+            let own = hash2(row as i32, col, 77);
+            let warmth = hash2(row as i32, col, 131);
             let edge = (0.5 - (u.fract() - 0.5).abs()) * 0.15;
             let edge = edge.min((0.5 - (v.fract() - 0.5).abs()) * 0.30);
-            let high = smooth(0.003, 0.010, edge);
-            let glaze = Vec3::new(0.93, 0.95, 0.94) * (0.92 + 0.08 * own);
-            let color = Vec3::new(0.60, 0.63, 0.62).lerp(glaze, smooth(0.003, 0.006, edge));
+            // Gently pillowed ceramic glaze profile for richer specular catchlights along the bore.
+            let pillow = smooth(0.003, 0.012, edge) * (0.86 + 0.14 * smooth(0.012, 0.055, edge));
+            let glaze_tint = Vec3::new(0.92 + 0.03 * warmth, 0.95, 0.95 - 0.02 * warmth);
+            let glaze = glaze_tint * (0.90 + 0.10 * own) * (0.97 + 0.03 * smooth(0.008, 0.045, edge));
+            let color = Vec3::new(0.56, 0.60, 0.59).lerp(glaze, smooth(0.003, 0.006, edge));
             for c in color.to_array() {
                 colors.push((c.clamp(0.0, 1.0) * 255.0) as u8);
             }
             colors.push(255);
             heights.extend([
-                (high * 255.0) as u8,
-                (high * 255.0) as u8,
-                (high * 255.0) as u8,
+                (pillow * 255.0) as u8,
+                (pillow * 255.0) as u8,
+                (pillow * 255.0) as u8,
                 255,
             ]);
         }
@@ -277,9 +281,13 @@ pub fn build(scene: &mut Scene, rail: &Rail) {
     }
     for (s, a) in legs() {
         let (_, right, up) = rail.level_frame(s);
-        let foot = on_wall(rail, s, a, 0.0).0;
+        let (foot, inwards) = on_wall(rail, s, a, 0.0);
         let head = rail.position(s) + (-right * a.sin() - up * a.cos()) * GUTTER.1;
+        let along = (head - foot).normalize_or(Vec3::Y);
         metal.rod(foot, head, 0.035, 8);
+        // Flanged brass wall footplate and upper cradle saddle collar.
+        metal.ring(foot + inwards * 0.015, inwards, 0.068, 0.022);
+        metal.ring(head - along * 0.022, along, 0.052, 0.018);
     }
     add(scene, metal, brass, "spiral-brass");
     let glow = plain(0xe6f1fb, 0.4, 0.0)

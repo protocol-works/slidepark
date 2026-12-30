@@ -198,8 +198,11 @@ fn leaf() -> Texture2D {
                 + (u * 51.0 - v * 13.0 + 1.3 * (v * 37.0 + pot).sin()).sin() * 0.2;
             let lamp = 0.40 + 0.60 * (-(u * u * 1.6 + (v - 0.45).powi(2) * 3.4)).exp();
             let speck = (x * 193 + y * 389 + (x * y) % 71) % 509;
-            let bubble = if speck == 0 { 1.4 } else { 1.0 };
-            let light = open * lamp * (0.52 + 0.48 * roll(1.0)) * (0.80 + 0.32 * streak) * bubble;
+            let bubble = if speck == 0 { 1.45 } else { 1.0 };
+            // Subtle bevelled-glass catchlight right beside each lead rib.
+            let bevel = smooth(0.016, 0.032, lead) * (1.0 - smooth(0.032, 0.068, lead)) * 0.24;
+            let light =
+                open * lamp * (0.50 + 0.50 * roll(1.0)) * (0.80 + 0.34 * streak) * bubble + bevel;
             // Thin glass lets the lamp behind it through, thick glass has its colour.
             let pale = 0.55 * roll(2.0);
             for k in 0..3 {
@@ -243,7 +246,7 @@ impl Lights {
 
         let funnel = {
             let mut neon = Neon::default();
-            let bloom = Bloom::funnel(20.0, 30.0, 26, 0.32, (0.50, 1.18));
+            let bloom = Bloom::funnel(20.0, 30.0, 20, 0.32, (0.50, 1.18));
             let look = (0.075, 1, 1.25);
             let (node, leading) = bloom.raise(
                 scene,
@@ -258,7 +261,7 @@ impl Lights {
         };
         let web = {
             let mut neon = Neon::default();
-            let (shape, rope, drops) = cobweb(19.0, 17, 9);
+            let (shape, rope, drops) = cobweb(19.0, 15, 8);
             let node = neon.hang(scene, &shape, 0.05, face(web), spins(web.turns));
             for mesh in rope.finish() {
                 let mesh = Mesh::new(Geometry::custom(mesh), stuff.iron)
@@ -271,7 +274,7 @@ impl Lights {
             let glass = StandardMaterial::new([0.75, 0.62, 1.0], 0.0, 0.08)
                 .with_emissive(0.0)
                 .with_clearcoat(1.0, 0.04);
-            let mesh = InstancedMesh::from_matrices(SphereGeometry::new(1.0, 8), glass, drops)
+            let mesh = InstancedMesh::from_matrices(SphereGeometry::new(1.0, 6), glass, drops)
                 .with_name("late-web")
                 .with_cast_shadow(false)
                 .with_pickable(false);

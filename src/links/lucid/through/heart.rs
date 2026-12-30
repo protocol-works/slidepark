@@ -132,12 +132,17 @@ impl Heart {
                 cage.bead(0.07, *end, Quat::IDENTITY);
             }
         }
-        for (v, thick) in [(0.30, 0.040), (0.66, 0.034)] {
+        for (v, thick) in [(0.11, 0.036), (0.30, 0.040), (0.66, 0.034)] {
             let ring: Vec<Vec3> = (0..=48)
                 .map(|j| own(outside(j as f32 / 48.0, v, 0.15)))
                 .collect();
             cage.bent(&ring, thick, 8);
         }
+        // Finial drop beneath the tip of the heart cage.
+        let tip = own(outside(0.0, 0.99, 0.12));
+        cage.bead(0.11, tip, Quat::IDENTITY);
+        cage.rod(tip, tip - Vec3::Y * 0.24, 0.032, 8);
+        cage.bead(0.065, tip - Vec3::Y * 0.26, Quat::IDENTITY);
         // The great vessels, up to her spine, where they grow fast to it.
         for (k, (along, aside)) in [
             (-0.075, 0.5),
@@ -178,7 +183,14 @@ impl Heart {
                 0.014,
                 8,
             );
-            ropes.bead(0.035, Vec3::new(0.0, -ROPES + 0.03, side), Quat::IDENTITY);
+            ropes.bead(0.038, Vec3::new(0.0, -ROPES + 0.03, side), Quat::IDENTITY);
+            ropes.bead(0.032, Vec3::new(0.0, -ROPES - 0.05, side), Quat::IDENTITY);
+            ropes.rod(
+                Vec3::new(0.0, -ROPES + 0.05, side),
+                Vec3::new(0.0, -ROPES + 0.14, side),
+                0.022,
+                8,
+            );
         }
         ropes.block(
             Vec3::new(0.24, 0.035, 0.66),

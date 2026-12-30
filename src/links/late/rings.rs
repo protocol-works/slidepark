@@ -126,11 +126,19 @@ pub(super) fn strung() -> [Batch; 2] {
         }
         let eye = Vec3::new(x, y, z(k));
         eyes.rod(eye, eye + Vec3::Y * 0.26, 0.004, 6);
+        // Flanged ceiling rosette and turned eyelet collar.
+        eyes.cone(
+            eye + Vec3::Y * 0.235,
+            eye + Vec3::Y * 0.26,
+            0.009,
+            0.022,
+            10,
+        );
         eyes.cone(
             eye - Vec3::Z * 0.012,
             eye + Vec3::Z * 0.012,
-            0.014,
-            0.014,
+            0.015,
+            0.015,
             10,
         );
     }
@@ -157,6 +165,10 @@ impl Rope {
         hang.cone(Vec3::NEG_Y * 0.38, Vec3::NEG_Y * 0.47, 0.019, 0.017, 10);
         hang.cone(Vec3::NEG_Y * 0.47, Vec3::NEG_Y * 0.485, 0.017, 0.010, 10);
         hang.cone(Vec3::NEG_Y * 0.485, Vec3::NEG_Y * 0.56, 0.010, 0.020, 10);
+        let pull = scene.add_group_to(body, "bell-pull", Transform::from_translation(PULL));
+        let mut ferrule = Batch::new();
+        ferrule.cone(Vec3::NEG_Y * 0.34, Vec3::NEG_Y * 0.37, 0.010, 0.017, 10);
+        ferrule.cone(Vec3::NEG_Y * 0.465, Vec3::NEG_Y * 0.492, 0.018, 0.014, 10);
         let mut hangs = |parent: NodeId, batch: Batch, look: StandardMaterial, name: &str| {
             for mesh in batch.finish() {
                 let mesh = Mesh::new(Geometry::custom(mesh), look)
@@ -167,13 +179,8 @@ impl Rope {
         };
         hangs(body, rope, cloth, "bell-cord");
         hangs(body, eyes, brass, "bell-cord-eyes");
-        let pull = scene.add_group_to(body, "bell-pull", Transform::from_translation(PULL));
-        for mesh in hang.finish() {
-            let mesh = Mesh::new(Geometry::custom(mesh), cloth)
-                .with_name("bell-pull")
-                .with_cast_shadow(false);
-            scene.add_mesh_to(pull, mesh);
-        }
+        hangs(pull, hang, cloth, "bell-pull");
+        hangs(pull, ferrule, brass, "bell-pull-ferrule");
         let light = scene.add_point_light(PointLight::new(Vec3::ZERO, 0xffffff, 0.0, 3.4));
         Self { pull, light }
     }

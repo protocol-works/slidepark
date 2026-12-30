@@ -163,7 +163,8 @@ impl Gates {
             let look = look.clone().with_uniform(0, [k as f32, last, 1.0, 0.0]);
             scene.add(unseen(strip.clone(), look, "film-gate"))
         });
-        // Two brackets, one on either side of the trough, and what they are clamped to the film with.
+        // Two brackets, one on either side of the trough, with raised edge lips, diagonal struts,
+        // stanchion collars, and grab rails clamped to the film.
         let mut step = Batch::new();
         for side in [-1.0, 1.0] {
             let x = side * (HALF.x - 0.46);
@@ -172,12 +173,36 @@ impl Gates {
                 Vec3::new(0.46, 0.022, 0.22),
                 Quat::IDENTITY,
             );
+            // Front toe-kick lip and rear clamp bar.
+            step.cuboid(
+                Vec3::new(x, -HALF.y - 0.002, 0.375),
+                Vec3::new(0.46, 0.018, 0.012),
+                Quat::IDENTITY,
+            );
+            step.cuboid(
+                Vec3::new(x, -HALF.y - 0.055, -0.02),
+                Vec3::new(0.46, 0.045, 0.025),
+                Quat::IDENTITY,
+            );
             for off in [-0.36, 0.36] {
                 let from = Vec3::new(x + off, -HALF.y - 0.05, 0.34);
-                step.rod(from, Vec3::new(x + off, -HALF.y - 0.42, 0.0), 0.014, 8);
+                let foot = Vec3::new(x + off, -HALF.y - 0.42, 0.0);
+                step.rod(from, foot, 0.016, 8);
+                step.cuboid(
+                    foot + Vec3::new(0.0, 0.02, 0.01),
+                    Vec3::new(0.045, 0.045, 0.018),
+                    Quat::IDENTITY,
+                );
             }
-            // Something to hold on to.
+            // Something to hold on to, with a flanged base collar and mid-rail tie.
             let post = side * (HALF.x - 0.05);
+            step.cone(
+                Vec3::new(post, -HALF.y - 0.01, 0.30),
+                Vec3::new(post, -HALF.y + 0.07, 0.30),
+                0.042,
+                0.022,
+                10,
+            );
             step.rod(
                 Vec3::new(post, -HALF.y, 0.30),
                 Vec3::new(post, -HALF.y + 1.05, 0.30),
@@ -188,6 +213,12 @@ impl Gates {
                 Vec3::new(post, -HALF.y + 1.05, 0.30),
                 Vec3::new(post, -HALF.y + 1.05, -0.12),
                 0.018,
+                8,
+            );
+            step.rod(
+                Vec3::new(post, -HALF.y + 0.54, 0.30),
+                Vec3::new(post, -HALF.y + 0.54, -0.06),
+                0.013,
                 8,
             );
         }
