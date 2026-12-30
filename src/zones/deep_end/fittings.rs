@@ -85,6 +85,17 @@ fn rails(baths: &mut Baths<'_, '_>) {
         ];
         for p in [at(-0.36, 0.0), at(end, floor)] {
             steel.turned(&flange, 28, p, Quat::IDENTITY);
+            // Four anchor bolt heads securing the flange to the tiles.
+            for j in 0..4 {
+                let ang = (j as f32 + 0.5) * FRAC_PI_2;
+                let bolt_at = p + Vec3::new(ang.cos() * 0.039, 0.005, ang.sin() * 0.039);
+                steel.turned(
+                    &[(0.0065, 0.0), (0.0065, 0.005), (0.0, 0.0065)],
+                    6,
+                    bolt_at,
+                    Quat::IDENTITY,
+                );
+            }
         }
     };
     rail(&LONG_STEPS, -1.08);

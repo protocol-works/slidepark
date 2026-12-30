@@ -209,10 +209,31 @@ fn iron(baths: &mut Baths<'_, '_>) {
         };
         let at = p.with_z((z0 + z1) * 0.5);
         along.block(size, 0.008, at, turn);
-        // A gusset with four bolts where a rib crosses.
+        // A gusset with four bolts where a rib crosses, or a kerb shoe bracket at the vault edges.
         for j in 0..=bays {
             let z = z0 + (z1 - z0) * j as f32 / bays as f32;
-            if edge || j == 0 || j == bays {
+            if j == 0 || j == bays {
+                continue;
+            }
+            if edge {
+                // Cast-iron shoe bracket anchoring each arched rib to the tiled kerb.
+                let side = if k == 0 { -1.0_f32 } else { 1.0 };
+                let shoe = Vec3::new(side * (VAULT.0 - 0.055), SPRING - 0.065, z);
+                along.cuboid(Vec3::new(0.11, 0.15, 0.13), shoe, Quat::IDENTITY);
+                along.cuboid(
+                    Vec3::new(0.15, 0.022, 0.18),
+                    Vec3::new(side * (VAULT.0 - 0.075), SPRING - 0.145, z),
+                    Quat::IDENTITY,
+                );
+                let bolt_turn = Quat::from_rotation_z(side * FRAC_PI_2);
+                for dz in [-0.052_f32, 0.052] {
+                    along.turned(
+                        &[(0.011, 0.0), (0.011, 0.009), (0.0, 0.011)],
+                        6,
+                        Vec3::new(side * (VAULT.0 - 0.11), SPRING - 0.075, z + dz),
+                        bolt_turn,
+                    );
+                }
                 continue;
             }
             let at = p.with_z(z) - out * 0.085;

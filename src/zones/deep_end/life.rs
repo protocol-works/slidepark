@@ -16,7 +16,7 @@ use super::pools::{Basin, LONG, PLUNGE, SPLASH};
 use super::surface::{self, AWAY, MOST_RINGS, Outline, TOLLS};
 use super::whirl::{self, Moment, Whirl};
 use super::{DRAIN, WATER_Y, pool_floor, sun_dir};
-use super::{plant, prints, skin};
+use super::{prints, skin};
 use crate::zone::Animator;
 
 /// How fast something must move to leave rings, metres per frame, and the seconds between them.
@@ -323,8 +323,9 @@ pub(super) fn animate(mut life: Life) -> Animator {
             }
         }
         if let Some(keeper) = watched.as_mut().and_then(|w| w.keeper.as_mut()) {
-            // With nobody about, as in the named shots, the room is lit all the same.
-            keeper.pose(scene, eye.unwrap_or(plant::STAND), passed, today, surface);
+            // With nobody about, as in the named shots, the room is lit all the same,
+            // while keeping the upstairs bath hall visible for upstairs shots.
+            keeper.pose(scene, eye, passed, today, surface);
         }
         if let Some(watched) = &watched {
             if let Some(leak) = &watched.leak {
