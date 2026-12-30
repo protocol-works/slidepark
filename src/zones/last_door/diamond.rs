@@ -50,9 +50,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     let one = 0.5 + 0.5 * cos(6.2831853 * (turn + vec3<f32>(0.0, 0.33, 0.67)));
     let catches = pow(hash(cell + 6.6), 3.2) * smoothstep(-0.2, 0.9, dot(back, normalize(vec3<f32>(sun.x, 0.5, sun.z))));
     // The few that catch most are white with only an edge of it.
-    c += mix(one * one, vec3<f32>(0.85, 0.92, 1.0), 0.75 * smoothstep(0.35, 0.8, catches)) * catches * mix(5.0, 6.5, night);
+    c += mix(one * one, vec3<f32>(0.88, 0.94, 1.0), 0.72 * smoothstep(0.35, 0.8, catches)) * catches * mix(5.8, 7.0, night);
     let glare = max(dot(back, sun), 0.0);
-    c += (0.35 + 0.65 * one) * (pow(glare, 60.0) * 9.0 + pow(glare, 9.0) * 1.6) * (1.0 - 0.6 * night);
+    c += (0.32 + 0.68 * one) * (pow(glare, 70.0) * 11.0 + pow(glare, 10.0) * 1.8) * (1.0 - 0.6 * night);
     return vec4<f32>(mix(c, vec3<f32>(5.5, 6.4, 7.0), star), 1.0);
 }
 ";

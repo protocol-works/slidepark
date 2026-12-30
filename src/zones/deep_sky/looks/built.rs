@@ -375,7 +375,7 @@ fn tower(pile: &mut Pile, colliders: &mut Vec<Collider>) {
             .rod(p - Vec3::X * 0.27, p + Vec3::X * 0.27, 0.014, 7);
     }
     let (lies, turn) = (
-        Vec3::new(x + 1.5, foot + 0.05, deck.z + 2.3),
+        Vec3::new(x + 1.5, foot + 0.021, deck.z + 2.3),
         Quat::from_rotation_y(0.7),
     );
     let on = |sx: f32, z: f32| lies + turn * Vec3::new(sx, 0.0, z);

@@ -73,6 +73,10 @@ fn sky_at_dawn(way: vec3<f32>, sun: vec3<f32>, time: f32) -> vec3<f32> {
     let streak = cloud(vec2<f32>(way.x, way.z) / (up + 0.09) * vec2<f32>(0.35, 1.3) + time * 0.004);
     let veil = smoothstep(0.5, 0.78, streak) * smoothstep(0.015, 0.12, up) * (1.0 - smoothstep(0.3, 0.9, up));
     dawn = mix(dawn, dawn * 0.9 + vec3<f32>(0.24, 0.13, 0.10) * (0.35 + pow(to_sun, 5.0)), veil * 0.6);
+    // High wispy cirrus catching the rose-gold dawn sun.
+    let cirrus = cloud(vec2<f32>(way.x, way.z) / (up + 0.16) * vec2<f32>(0.9, 0.28) - vec2<f32>(time * 0.002, 1.7));
+    let wisp = smoothstep(0.56, 0.84, cirrus) * smoothstep(0.06, 0.22, up) * (1.0 - smoothstep(0.45, 0.92, up));
+    dawn += vec3<f32>(0.28, 0.17, 0.13) * (0.28 + 0.72 * pow(to_sun, 3.5)) * wisp * 0.34;
     // The haze takes the edge off the sun.
     dawn += vec3<f32>(1.0, 0.70, 0.42) * pow(to_sun, 1400.0) * 1.7;
     let disc = smoothstep(0.99955, 0.99993, dot(way, sun));

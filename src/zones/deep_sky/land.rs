@@ -173,7 +173,7 @@ pub fn ground(island: &Island, seed: u32, hole: Option<Hole>) -> Ground {
             let p = core(column) + round(column) * (ROLLS * (1.0 - over.sin()) + sags);
             let y = y - ROLLS * (1.0 - over.cos()) - (HOLDS - ROLLS) * ((t - 0.55) / 0.45).max(0.0);
             // The sand goes on down it as on a pipe: out from the middle by what it falls.
-            let on = p - round(column) * (y * 0.7);
+            let on = p - round(column) * y;
             return (Vec3::new(p.x, y, p.y), on.to_array());
         }
         (Vec3::new(p.x, y, p.y), [p.x, p.y])

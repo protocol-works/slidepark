@@ -32,7 +32,7 @@ const WHEEL: (f32, f32, f32) = (1.42, 0.52, 0.8);
 /// The shares of the picture's height below which something large is made with fewer pieces, and the same for medallions
 /// and wheels, which have more to them.
 const SMALL: [f32; 2] = [0.8, 0.3];
-const SMALL_ROSE: [f32; 2] = [0.3, 0.09];
+const SMALL_ROSE: [f32; 2] = [0.42, 0.14];
 /// And for drops.
 const SMALL_DROP: [f32; 2] = [0.03, 0.01];
 
