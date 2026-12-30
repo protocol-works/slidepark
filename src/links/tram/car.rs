@@ -307,7 +307,7 @@ fn overhead(b: &mut Batches, far: f32) {
 }
 
 /// Builds the car in `scene`, lit for `hour`. Without its trolley pole `tied` down it has none: whoever
-/// wants it up adds one. With a `blind` it says over the doorways, or once said, where it goes.
+/// wants it up adds one. With a `blind` there is the box of one over the doorways.
 pub(super) fn add_car(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,

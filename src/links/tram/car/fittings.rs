@@ -360,7 +360,8 @@ pub(super) fn controls(b: &mut Batches) {
     }
 }
 
-/// A roller-blind box with brass winding bosses above the doorway in each bulkhead.
+/// A roller-blind box with brass winding bosses above the doorway in each bulkhead. The blind is wound up:
+/// an empty one looks like a sign that has lost its words.
 pub(super) fn blinds(b: &mut Batches) {
     for end in [-1.0_f32, 1.0] {
         let bz = end * (BULKHEAD - 0.07);
@@ -369,11 +370,6 @@ pub(super) fn blinds(b: &mut Batches) {
             Vec3::new(0.0, HEAD + 0.13, bz),
             Vec3::new(0.46, 0.085, 0.045),
             0,
-        );
-        b.cream.cuboid(
-            Vec3::new(0.0, HEAD + 0.13, bz - end * 0.048),
-            Vec3::new(0.39, 0.052, 0.006),
-            Quat::IDENTITY,
         );
         for sx in [-0.42_f32, 0.42] {
             b.poles.rod(

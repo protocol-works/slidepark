@@ -916,7 +916,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Depot: the light in the foreman's office comes from the lamp on the desk again, bright under it and darker towards the
   ceiling, instead of from nowhere.
 - The late tram: no empty destination blind hangs between the car and the driver, and none hangs across the way through
-  the long car over the cloud.
+  the long car over the cloud. On the first laps it is wound up in its box.
 - The late tram: whoever starts after the first lap, with `--reels` or by a jump in the VR menu, no longer finds the
   first lap's gate shut across its door.
 - Terminus: nobody can climb from the bench onto the guest who sits there.
