@@ -9,7 +9,7 @@ Everything here was made for this project. Sets are three files: `_albedo`, `_he
 | `boards_*` | new pine floorboards | the same |
 | `oldboards_*` | the same floor after fifty years | the same |
 | `plaster_*` | flaking whitewash | the same |
-| `sheet_*` | cotton dust sheet | the same |
+| `sheet_*` | cotton dust sheet | picture generated with an image model, made to tile and split into its maps, then upgraded to 1024px woven linen micro-detail by `tools/enhance_sheet.py` |
 | `sponge_*` | dyed sponge, for the trees | the same |
 | `sky.jpg` | the painted sky behind the set | picture generated with an image model, contrast evened out |
 | `curtain.jpg`, `curtain_glow.jpg` | the curtain that turns into clouds, and how much it glows | painted by `tools/cloths.py` |

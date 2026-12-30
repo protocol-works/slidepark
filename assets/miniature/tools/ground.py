@@ -66,25 +66,43 @@ sand = np.array([0.66, 0.58, 0.44])[None, None] * (1 + 0.05 * cloud(H, W, 90) + 
 x = x * (1 - 0.9 * mask) + sand * 0.9 * mask
 Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).save(os.path.join(HERE, "ground.jpg"), quality=88)
 
-# Slates: eight courses of six, each with its own tone, the joints of a course over the middles below.
-S = 512; rows, cols = 8, 6
+# Slates: eight courses of six at 1024px, each with cleft grain, chipped course lips, and tonal variation.
+S = 1024; rows, cols = 8, 6
 tone = np.zeros((S, S, 3)); high = np.zeros((S, S)); rough = np.zeros((S, S))
 yy, xx = np.mgrid[0:S, 0:S]
-grain, broad = cloud(S, S, 70), cloud(S, S, 7)
+grain, cleft, broad = cloud(S, S, 140), cloud(S, S, 320), cloud(S, S, 10)
+fine_v = np.fft.irfft2(
+    np.fft.rfft2(rng.standard_normal((S, S)))
+    * np.exp(-((np.fft.fftfreq(S)[:, None] * S / 24) ** 2 + (np.fft.rfftfreq(S)[None] * S / 220) ** 2)),
+    s=(S, S),
+)
+fine_v = fine_v / fine_v.std()
 for row in range(rows):
     shift = (row % 2) * 0.5 + 0.08 * rng.standard_normal()
     for col in range(cols):
         h0, h1 = row * S // rows, (row + 1) * S // rows
         u = (xx / S * cols - col - shift) % cols
         inside = (yy >= h0) & (yy < h1) & (u < 1)
-        joint = np.minimum(u, 1 - u) * S / cols < 1.6
-        lip = (h1 - yy) < 2.5
-        base = np.array([0.33, 0.37, 0.41]) * (1 + 0.13 * rng.standard_normal()) + 0.008 * rng.standard_normal(3)
-        t = base[None, None] * (1 + 0.07 * grain + 0.06 * broad)[..., None]
-        t = np.where((joint | lip)[..., None], t * 0.42, t)
+        dist_side = np.minimum(u, 1 - u) * S / cols
+        joint = dist_side < 2.6
+        bevel = np.clip(1.0 - dist_side / 6.0, 0, 1)
+        lip_dist = (h1 - yy) + 1.4 * grain
+        lip = lip_dist < 4.5
+        shadow_band = np.exp(-np.maximum(yy - h0, 0) / 5.5)
+        base = np.array([0.33, 0.37, 0.42]) * (1 + 0.14 * rng.standard_normal()) + 0.009 * rng.standard_normal(3)
+        t = base[None, None] * (1 + 0.08 * grain + 0.05 * cleft + 0.06 * fine_v + 0.06 * broad)[..., None]
+        # Slight weathered pale edge along the lower exposed lip, dark shadow directly under overlap.
+        edge_hi = np.exp(-((lip_dist - 6.0) / 3.0) ** 2)
+        t = t * (1 + 0.10 * edge_hi - 0.36 * shadow_band - 0.14 * bevel)[..., None]
+        t = np.where((joint | lip)[..., None], t * 0.38, t)
         tone[inside] = t[inside]
-        up = 0.35 + 0.5 * (yy - h0) / (h1 - h0) + 0.03 * grain + 0.03 * rng.standard_normal()
-        high[inside] = np.where(joint, 0.1, up)[inside]
-        rough[inside] = np.clip(0.55 + 0.05 * grain + 0.1 * rng.standard_normal(), 0.3, 0.9)[inside]
-for name, data in [("slates_albedo.jpg", tone), ("slates_height.jpg", high), ("slates_roughness.jpg", rough)]:
-    Image.fromarray((np.clip(data, 0, 1) * 255).astype(np.uint8)).save(os.path.join(HERE, name), quality=88)
+        up = 0.34 + 0.52 * (yy - h0) / (h1 - h0) + 0.035 * grain + 0.025 * fine_v + 0.03 * rng.standard_normal() - 0.10 * bevel
+        high[inside] = np.where(joint, 0.08, np.where(lip, 0.18, up))[inside]
+        r_tile = 0.52 + 0.07 * grain + 0.05 * cleft + 0.10 * rng.standard_normal() + 0.18 * shadow_band
+        rough[inside] = np.clip(r_tile, 0.26, 0.92)[inside]
+for name, data, q in [
+    ("slates_albedo.jpg", tone, 90),
+    ("slates_height.jpg", high, 88),
+    ("slates_roughness.jpg", rough, 86),
+]:
+    Image.fromarray((np.clip(data, 0, 1) * 255).astype(np.uint8)).save(os.path.join(HERE, name), quality=q)

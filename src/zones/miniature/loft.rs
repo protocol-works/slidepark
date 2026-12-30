@@ -51,6 +51,8 @@ pub struct Shell {
     pub frame: Small,
     /// The back wall and the closet, which the other two lofts do not have.
     pub back: Small,
+    /// Trim on the back wall (picture rail), omitted from the open-back tiny and giant lofts.
+    pub back_frame: Small,
     /// Boards, plaster, beams, lining and frame that the way out goes through here, and that only
     /// the other two lofts have.
     pub cut: [Small; 5],
@@ -107,6 +109,7 @@ pub fn build() -> Shell {
         beams: Small::new(),
         frame: Small::new(),
         back: Small::new(),
+        back_frame: Small::new(),
         cut: Default::default(),
         colliders: Vec::new(),
     };
@@ -382,7 +385,7 @@ fn back(shell: &mut Shell) {
     });
     // A picture rail along it, where the plasterers stopped for the day.
     let long = 2.0 * LOFT_X * (RIDGE - 2.05) / (RIDGE - KNEE);
-    shell.frame.block(
+    shell.back_frame.block(
         Vec3::new(long, 0.05, 0.03),
         0.006,
         Vec3::new(0.0, 2.05, LOFT_BACK - 0.012),

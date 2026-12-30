@@ -113,6 +113,13 @@ pub(super) fn build(
         }
         batten(1.1, 0.07, -1.25, SPARE.1 - 0.5, 0.75);
         batten(1.1, 0.07, 1.25, SPARE.1 - 0.5, -0.75);
+        // Cast-iron stage weight grounding the back of each spare flat.
+        models.parts(Kind::Black, long).block(
+            Vec3::new(0.42, 0.14, 0.24),
+            0.012,
+            foot + turn * Vec3::new(0.0, 0.07, 0.22),
+            turn,
+        );
     }
     lamp(&mut models, sun, (to, across), floor);
     legs(&mut models, made, (edge, side), (top, floor));

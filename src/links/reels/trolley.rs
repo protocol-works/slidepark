@@ -53,8 +53,8 @@ impl Trolley {
         let origin = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
         for (parts, material, name) in [
             (boards(), stuff.timber(0x8a6844), "trolley-boards"),
-            (frame(), stuff.metal(0x4d4842, 0.42), "trolley-iron"),
-            (handle(), stuff.metal(0xa8874e, 0.30), "trolley-handle"),
+            (frame(), stuff.metal(0x4d4842, 0.38), "trolley-iron"),
+            (handle(), stuff.metal(0xc6a25e, 0.22), "trolley-handle"),
             (tyres(), stuff.matt(0x1c1a18), "trolley-tyres"),
         ] {
             let mesh = parts.mesh();
@@ -147,10 +147,23 @@ fn handle() -> Parts {
     for side in [-1.0_f32, 1.0] {
         parts.cone(
             Vec3::new(x, DECK, side * z),
-            Vec3::new(x, DECK + 0.03, side * z),
-            0.026,
+            Vec3::new(x, DECK + 0.038, side * z),
+            0.028,
             0.018,
             14,
+        );
+        // Turned brass ferrule collars along the uprights and top bar.
+        parts.ring(
+            Vec3::new(x, DECK + 0.042, side * z),
+            Vec3::Y,
+            0.017,
+            0.0045,
+        );
+        parts.ring(
+            Vec3::new(x + 0.02, top, side * (z - 0.12)),
+            Vec3::Z,
+            0.0155,
+            0.004,
         );
     }
     parts

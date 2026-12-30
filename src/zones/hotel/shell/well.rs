@@ -103,6 +103,17 @@ pub(super) fn well(set: &mut Set) {
                 }
             }
         });
+        // Art Deco brass inlay molding strips along the lobby marble dado cap.
+        place.of(Skin::Brass, |parts| {
+            for y in [1.145_f32, 4.46] {
+                parts.slab(
+                    Vec3::new(0.018, 0.024, SOUTH - FRONT),
+                    0.004,
+                    Vec3::new(side * (WIDE - 0.072), y, (SOUTH + FRONT) * 0.5),
+                    Quat::IDENTITY,
+                );
+            }
+        });
     }
     // The wall behind the arrival, round the lip of the slide.
     let (r, y) = (1.02, LIP.y);
@@ -336,6 +347,15 @@ pub(super) fn gallery(set: &mut Set) {
                 );
         }
     });
+    place.of(Skin::Brass, |parts| {
+        // Art Deco brass inlay band along the gallery fascia.
+        parts.slab(
+            Vec3::new(2.0 * WIDE, 0.028, 0.022),
+            0.005,
+            Vec3::new(0.0, GALLERY - 0.14, EDGE - 0.006),
+            Quat::IDENTITY,
+        );
+    });
     for x in [-6.55_f32, -2.75, 2.75, 6.55] {
         let foot = Vec3::new(x, 0.0, EDGE + 0.42);
         set.solid.push(Collider::cylinder(foot, 0.3, 4.65));
@@ -447,6 +467,15 @@ pub fn stairs(set: &mut Set) {
                     Vec3::new(0.0, (n + 0.5) * y, front + 0.035),
                     Quat::IDENTITY,
                 );
+        });
+        place.of(Skin::Brass, |parts| {
+            // Classic 1930s hotel stair carpet rod with finial knobs in the riser-tread crease.
+            let ry = n * y + 0.014;
+            let rz = front + 0.044;
+            parts
+                .rod(Vec3::new(-0.78, ry, rz), Vec3::new(0.78, ry, rz), 0.011, 10)
+                .egg(Vec3::splat(0.02), Vec3::new(-0.80, ry, rz), Quat::IDENTITY)
+                .egg(Vec3::splat(0.02), Vec3::new(0.80, ry, rz), Quat::IDENTITY);
         });
         place.solid(
             Vec3::new(-1.35, 0.0, 0.0),

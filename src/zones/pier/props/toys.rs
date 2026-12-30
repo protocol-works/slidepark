@@ -47,8 +47,15 @@ pub fn wind(set: &mut Set<'_>) -> NodeId {
             );
         }
         frame.cuboid(v(0.06, 0.07, 0.78), v(x, 0.28, WIND.z), Quat::IDENTITY);
+        // Top axle pillow-block cap and diagonal foot gussets.
+        frame.cuboid(v(0.09, 0.08, 0.16), v(x, WIND.y + 0.01, WIND.z), Quat::IDENTITY);
+        for z in [-0.30_f32, 0.30] {
+            frame.cuboid(v(0.085, 0.03, 0.12), v(x, 0.015, WIND.z + z * 1.4), Quat::IDENTITY);
+        }
     }
     frame.cuboid(v(1.24, 0.06, 0.06), v(WIND.x, 0.28, WIND.z), Quat::IDENTITY);
+    // Wooden anchor bar at the back of the trestle where the howling canvas is tacked.
+    frame.cuboid(v(1.24, 0.05, 0.05), v(WIND.x, WIND.y - 0.36, WIND.z - 0.38), Quat::IDENTITY);
     set.trim(frame, set.skins.timber, "wind-frame");
     let mut drum = Parts::new();
     for k in 0..14_u8 {
@@ -72,7 +79,7 @@ pub fn wind(set: &mut Set<'_>) -> NodeId {
     let mut cloth = Parts::new();
     cloth.sheet(6, 26, |a, b| {
         let turn = -1.35 + b * 3.9;
-        let r = 0.415 + 0.012 * (a * 9.0 + b * 5.0).sin();
+        let r = 0.432 + 0.008 * (a * 9.0 + b * 5.0).sin();
         let hang = (b - 0.82).max(0.0) * 1.6;
         let x = (a - 0.5) * 0.92;
         let turn = turn.min(1.85);
@@ -81,6 +88,16 @@ pub fn wind(set: &mut Set<'_>) -> NodeId {
             [x, b * 1.7],
         )
     });
+    // Weighted hem rod along the bottom of the hanging canvas tail.
+    let end_turn = 1.85_f32;
+    let end_y = end_turn.cos() * 0.432 - 0.18 * 1.6;
+    let end_z = end_turn.sin() * 0.432;
+    cloth.rod(
+        WIND + v(-0.47, end_y, end_z),
+        WIND + v(0.47, end_y, end_z),
+        0.015,
+        8,
+    );
     set.trim(
         cloth,
         set.skins.canvas.with_double_sided(true),
@@ -104,6 +121,13 @@ pub fn thunder(set: &mut Set<'_>, steel: StandardMaterial) -> [NodeId; 2] {
             let (a, b) = (v(x, 0.08, SHEET.z + z * 0.4), v(x, 0.62, SHEET.z));
             frame.rod(a, b, 0.025, 6);
         }
+        // Top corner knee-brace into the header beam.
+        frame.rod(
+            v(x, 2.08, SHEET.z),
+            v(x - side * 0.34, 2.42, SHEET.z),
+            0.024,
+            6,
+        );
     }
     frame.cuboid(v(1.5, 0.1, 0.09), v(SHEET.x, 2.45, SHEET.z), Quat::IDENTITY);
     set.trim(frame, set.skins.timber, "thunder-frame");
@@ -127,7 +151,12 @@ pub fn thunder(set: &mut Set<'_>, steel: StandardMaterial) -> [NodeId; 2] {
             let at = v(x, y, bend + knocks + bent + side * -0.001);
             (at, [0.5 - x * side, b])
         });
-        sheet.rod(v(side * 0.4, 0.0, 0.0), v(side * 0.4, -0.25, 0.0), 0.008, 6);
+        sheet
+            .rod(v(side * 0.4, 0.0, 0.0), v(side * 0.4, -0.25, 0.0), 0.008, 6)
+            .ring(v(side * 0.4, -0.02, 0.0), Vec3::Z, 0.022, 0.006)
+            .ring(v(side * 0.4, -0.24, 0.0), Vec3::Z, 0.022, 0.006);
+        // Grommet ring where each handle rope loop passes through the sheet.
+        sheet.ring(v(side * 0.25, -1.29, 0.02), Vec3::Z, 0.018, 0.005);
     }
     let hangs = v(SHEET.x, 2.4, SHEET.z);
     let node = sheet.spawn(set.scene, steel, "thunder-sheet", at(hangs));
@@ -138,17 +167,17 @@ pub fn thunder(set: &mut Set<'_>, steel: StandardMaterial) -> [NodeId; 2] {
     for x in [-0.25_f32, 0.25] {
         handle.bent(
             &[
-                v(x, y + 0.09, 0.02),
+                v(x, y + 0.07, 0.015),
                 v(x, y + 0.04, 0.12),
                 v(x, y - 0.025, 0.145),
                 v(x, y - 0.02, 0.10),
-                v(x, y + 0.05, 0.03),
+                v(x, y + 0.05, 0.02),
             ],
             0.009,
             6,
         );
     }
-    let handle = handle.spawn(set.scene, set.skins.jetty, "thunder-sheet", at(hangs));
+    let handle = handle.spawn(set.scene, set.skins.timber, "thunder-sheet", at(hangs));
     set.loose.extend([node, handle]);
     set.colliders
         .push(Collider::cuboid(SHEET.with_y(1.2), v(1.5, 2.4, 0.25)));

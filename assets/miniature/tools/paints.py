@@ -27,22 +27,26 @@ albedo = np.zeros((4 * CELL, 4 * CELL, 3)); rough = np.zeros((4 * CELL, 4 * CELL
 for k, (hexed, patchy, r) in enumerate(SWATCHES):
     y, x = (k // 4) * CELL, (k % 4) * CELL
     base = np.array([hexed >> 16, hexed >> 8 & 255, hexed & 255]) / 255
-    broad, brush, grain = cloud(CELL, (6, 5)), cloud(CELL, (5, 90)), cloud(CELL, (170, 170))
-    tone = 1 + patchy * (0.42 * broad + 0.45 * brush + 0.25 * grain)
-    chips = np.clip((cloud(CELL, (60, 60)) - 3.0) * 2.5, 0, 1)
+    broad = cloud(CELL, (6, 5))
+    brush = 0.65 * cloud(CELL, (5, 110)) + 0.35 * cloud(CELL, (18, 220))
+    grain = cloud(CELL, (190, 190))
+    tooth = cloud(CELL, (40, 240))
+    tone = 1 + patchy * (0.40 * broad + 0.48 * brush + 0.24 * grain + 0.12 * tooth)
+    chips = np.clip((cloud(CELL, (64, 64)) - 2.9) * 2.6, 0, 1)
     shade = base[None, None] * tone[..., None]
     grey = shade.mean(2, keepdims=True)
     shade = shade + (grey - shade) * 0.10 * np.clip(broad, 0, 2)[..., None]
     shade = shade * (1 - 0.45 * chips[..., None])
     albedo[y:y + CELL, x:x + CELL] = shade
-    rough[y:y + CELL, x:x + CELL] = np.clip(r + 0.07 * broad + 0.05 * grain + 0.2 * chips, 0.08, 1)
-    high[y:y + CELL, x:x + CELL] = np.clip(0.55 + 0.018 * brush + 0.012 * grain - 0.12 * chips, 0, 1)
+    rough[y:y + CELL, x:x + CELL] = np.clip(r + 0.08 * broad + 0.05 * brush + 0.04 * grain + 0.22 * chips, 0.08, 1)
+    high[y:y + CELL, x:x + CELL] = np.clip(0.55 + 0.028 * brush + 0.016 * grain + 0.010 * tooth - 0.14 * chips, 0, 1)
 
-def save(x, name, **options):
-    # On the table nobody comes near enough for more than this.
-    im = Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS)
+def save(x, name, size=None, **options):
+    im = Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8))
+    if size is not None:
+        im = im.resize(size, Image.LANCZOS)
     im.save(os.path.join(HERE, name), **options)
 
-save(albedo, "paints_albedo.jpg", quality=92)
-save(rough, "paints_roughness.jpg", quality=88)
+save(albedo, "paints_albedo.jpg", quality=90)
+save(rough, "paints_roughness.jpg", size=(1024, 1024), quality=86)
 save(high, "paints_height.jpg", quality=88)

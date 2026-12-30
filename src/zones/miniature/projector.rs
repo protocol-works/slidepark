@@ -286,6 +286,11 @@ fn machine() -> [Small; 2] {
         0.009,
         10,
     );
+    // Brass lens focus knurl collar, film-gate latch, and lamp-house toggle switch.
+    brass.ring(Vec3::new(0.0, LENS.y, -0.28), Vec3::Z, 0.048, 0.0045);
+    brass.ring(Vec3::new(0.0, 0.80, 0.0), Vec3::Y, 0.068, 0.006);
+    brass.block(Vec3::new(0.016, 0.028, 0.014), 0.002, Vec3::new(-0.088, 1.15, -0.02), LEVEL);
+    brass.rod(Vec3::new(0.108, 0.90, 0.24), Vec3::new(0.132, 0.92, 0.24), 0.004, 6);
     [body, brass]
 }
 
@@ -295,7 +300,7 @@ pub fn build(scene: &mut Scene, paints: &Paints) -> Picture {
     let [body, brass] = machine();
     body.spawn(
         scene,
-        plain(0x6c766c, 0.42, 0.2).with_clearcoat(0.3, 0.3),
+        plain(0x6c766c, 0.34, 0.32).with_clearcoat(0.45, 0.22),
         "projector",
         at,
     );

@@ -79,6 +79,12 @@ pub fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
         0.004,
         6,
     );
+    // Brush resting across the rim of the tin: bristles dipped inside, ferrule on the rim, handle out.
+    let tilt = Quat::from_rotation_z(0.28);
+    let along = tilt * Vec3::X;
+    let pivot = base + v(0.06, 0.218, 0.015);
+    // Metal ferrule merged into the tin mesh so it shares metallic roughness.
+    tin.cuboid(v(0.036, 0.016, 0.052), pivot + along * 0.015, tilt);
     let tin = tin.spawn(set.scene, stuff.metal(0xa9a59b, 0.45), "film-pot", at(home));
     let mut paint = Parts::new();
     paint.turned(
@@ -98,21 +104,12 @@ pub fn pot(set: &mut Set<'_>, stuff: &Stuff) -> [(NodeId, Vec3, f32); 3] {
             Quat::IDENTITY,
         );
     }
-    let brush = base + v(0.05, 0.2, 0.02);
-    paint.cuboid(
-        v(0.05, 0.05, 0.015),
-        brush + v(0.08, 0.07, 0.0),
-        Quat::from_rotation_z(-0.7),
-    );
+    paint.cuboid(v(0.062, 0.014, 0.050), pivot - along * 0.032, tilt);
     let grey = plain(0x777773, 0.34, 0.0).with_clearcoat(0.25, 0.3);
     let paint = paint.spawn(set.scene, grey, "film-pot-paint", at(home));
     unshadowed(set.scene, paint);
     let mut handle = Parts::new();
-    handle.cuboid(
-        v(0.18, 0.025, 0.012),
-        brush + v(0.17, 0.145, 0.0),
-        Quat::from_rotation_z(0.68),
-    );
+    handle.cuboid(v(0.17, 0.013, 0.028), pivot + along * 0.115, tilt);
     let handle = handle.spawn(set.scene, stuff.timber(0x8a8885), "film-pot", at(home));
     set.colliders.push(Collider::cylinder(home, 0.12, 0.2));
     dried(set, stuff);

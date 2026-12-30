@@ -314,6 +314,35 @@ fn doorway() -> MeshData {
         up,
     );
     put(wall, 1.0);
+    // Brass canopy, stem bracket and finial holding the over-door lamp to the wall.
+    let mut trim = Parts::new();
+    trim.block(
+        v(0.03, 0.09, 0.22),
+        0.006,
+        v(DOORWAY - 0.04, over + 0.22, 0.0),
+        up,
+    );
+    trim.rod(
+        v(DOORWAY - 0.04, over + 0.22, 0.0),
+        v(DOORWAY - 0.14, over + 0.22, 0.0),
+        0.012,
+        10,
+    );
+    trim.ring(
+        v(DOORWAY - 0.14, over + 0.21, 0.0),
+        Vec3::X,
+        0.060,
+        0.008,
+    );
+    for side in [-1.0_f32, 1.0] {
+        trim.block(
+            v(0.018, 0.024, 0.08),
+            0.004,
+            v(DOORWAY - 0.13, over + 0.065, side * (half + 0.05)),
+            up,
+        );
+    }
+    put(trim, 2.0);
     // Light comes round the frame from behind, and over it hangs a lamp.
     let mut glow = Parts::new();
     for side in [-1.0_f32, 1.0] {

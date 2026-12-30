@@ -17,8 +17,9 @@ const SLATS: u8 = 23;
 /// How far the shutter hangs in front of the wall, and the radius of its roll.
 const HANGS: f32 = 0.075;
 const ROLL: f32 = 0.085;
-/// Half the length of the hood, and its foot.
+/// Half the length of the hood on the drum side (+Z) and on the pilaster side (-Z), and its foot.
 const HOOD: f32 = OPENING.0 + 0.13;
+const HOOD_NEG: f32 = OPENING.0 - 0.02;
 const FOOT: f32 = TOP + 0.03;
 /// The hood from the wall over the top to its lower lip, out from the wall and up.
 const BENT: [Vec2; 5] = [
@@ -163,16 +164,35 @@ pub fn build(
         Vec3::Y * 0.035,
         none,
     )
-    .bent(
-        &[
-            Vec3::new(0.02, 0.05, -0.07),
-            Vec3::new(0.06, 0.055, -0.06),
-            Vec3::new(0.06, 0.055, 0.06),
-            Vec3::new(0.02, 0.05, 0.07),
-        ],
-        0.008,
-        8,
+    .block(
+        Vec3::new(0.058, 0.018, half * 2.0 + 0.026),
+        0.004,
+        Vec3::Y * 0.068,
+        none,
     );
+    // Twin forged lift handles and a central lock-hasp plate on the bottom bar.
+    for z in [-0.42_f32, 0.42] {
+        foot.bent(
+            &[
+                Vec3::new(0.02, 0.042, z - 0.065),
+                Vec3::new(0.064, 0.046, z - 0.055),
+                Vec3::new(0.064, 0.046, z + 0.055),
+                Vec3::new(0.02, 0.042, z + 0.065),
+            ],
+            0.0075,
+            8,
+        );
+        for dz in [-0.065_f32, 0.065] {
+            foot.bead(0.011, Vec3::new(0.024, 0.042, z + dz), none);
+        }
+    }
+    foot.block(
+        Vec3::new(0.012, 0.048, 0.055),
+        0.003,
+        Vec3::new(0.027, 0.036, 0.0),
+        none,
+    )
+    .ring(Vec3::new(0.038, 0.026, 0.0), Vec3::Z, 0.012, 0.0035);
     let foot = foot.spawn(
         scene,
         iron,
@@ -184,17 +204,24 @@ pub fn build(
     let mut hood = Parts::new();
     let mut rivets = Parts::new();
     let out = |p: Vec2, z: f32| Vec3::new(DOOR.x + p.x, p.y, z);
+    let hood_span = HOOD + HOOD_NEG;
+    let hood_mid = (HOOD - HOOD_NEG) * 0.5;
     for pair in BENT.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let long = a.distance(b);
         hood.sheet(3, 1, |u, v| {
-            let z = DOOR.z + HOOD * (1.0 - 2.0 * u);
-            (out(a.lerp(b, 1.0 - v), z), [u * HOOD * 2.0, a.x + long * v])
+            let z = DOOR.z + HOOD - hood_span * u;
+            (out(a.lerp(b, 1.0 - v), z), [u * hood_span, a.x + long * v])
         });
         // Straps, on every facet but the flat one on top.
         let normal = Vec3::new(a.y - b.y, b.x - a.x, 0.0).normalize_or(Vec3::X);
         let lean = Quat::from_rotation_arc(Vec3::X, normal);
-        for z in [-HOOD + 0.035, -HOOD / 3.0, HOOD / 3.0, HOOD - 0.035] {
+        for z in [
+            -HOOD_NEG + 0.035,
+            hood_mid - hood_span / 6.0,
+            hood_mid + hood_span / 6.0,
+            HOOD - 0.035,
+        ] {
             let middle = out(a.lerp(b, 0.5), DOOR.z + z);
             hood.cuboid(
                 Vec3::new(0.008, long + 0.003, 0.07),
@@ -212,20 +239,20 @@ pub fn build(
         }
     }
     // An angle iron along the lower lip.
-    let lip = out(BENT[4], DOOR.z);
+    let lip = out(BENT[4], DOOR.z + hood_mid);
     hood.block(
-        Vec3::new(0.022, 0.03, HOOD * 2.0),
+        Vec3::new(0.022, 0.03, hood_span),
         0.004,
         lip + Vec3::new(0.0, 0.004, 0.0),
         none,
     );
-    for side in [-1.0_f32, 1.0] {
+    for (side, end) in [(-1.0_f32, HOOD_NEG), (1.0, HOOD)] {
         hood.add(
-            &cheek(DOOR.z + side * (HOOD + 0.006), 0.012),
+            &cheek(DOOR.z + side * (end + 0.006), 0.012),
             Mat4::IDENTITY,
         );
         // A bearing on either cheek.
-        let bearing = Vec3::new(DRUM.x, DRUM.y, DOOR.z + side * (HOOD + 0.012));
+        let bearing = Vec3::new(DRUM.x, DRUM.y, DOOR.z + side * (end + 0.012));
         let axis = Quat::from_rotation_x(side * FRAC_PI_2);
         hood.turned(
             &[

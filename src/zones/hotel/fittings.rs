@@ -161,7 +161,13 @@ pub fn gear(scene: &mut Scene, stuff: &Stuff, skins: &Skins) -> Gear {
     let dome = dome.spawn(scene, brass, "desk-bell", at);
 
     let mut cord = Parts::new();
-    cord.rod(Vec3::ZERO, Vec3::Y * 2.9, 0.007, 6);
+    cord.rod(Vec3::ZERO, Vec3::Y * 3.12, 0.007, 6);
+    cord.turned(
+        &[(0.001, 3.07), (0.036, 3.09), (0.038, 3.11), (0.001, 3.11)],
+        16,
+        Vec3::ZERO,
+        FLAT,
+    );
     cord.turned(
         &[
             (0.001, -0.07),

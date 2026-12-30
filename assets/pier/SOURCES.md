@@ -16,3 +16,6 @@ Every file in this folder was made for this project; nothing is third-party.
   the brush letters are no font: the script draws them out of plain shapes and strokes made for this.
 - `thunder` (`_albedo`, `_height`, `_roughness`): dented, rusty sheet steel, computed from noise with a
   script (NumPy, Pillow) and lettered with the same stencil and brush.
+- Wrap-safe PBR micro-detail, height relief, and monochrome roughness separation across `boards`,
+  `canvas`, `jetty`, `ply`, `rock`, `thunder`, `tower`, and `waves` were refined in-house with a
+  deterministic NumPy/Pillow FFT-periodic script.

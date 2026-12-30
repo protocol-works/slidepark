@@ -10,8 +10,10 @@ use crate::interact::kit::{Parts, plain};
 use crate::interact::spec::Pose3;
 use crate::interact::things::Stuff;
 
-/// How it stands.
-const TURN: f32 = -0.5;
+/// How it stands (angled cleanly clear of the wooden stage steps).
+const TURN: f32 = -0.35;
+/// Small offset from `corn::AT` so the left spoked wheel clears the stage steps at x = 4.90.
+const CLEAR: Vec3 = Vec3::new(0.16, 0.0, 0.08);
 /// Half the size of the box, the case and the roof, across and deep.
 const BODY: Vec2 = Vec2::new(0.35, 0.25);
 /// Bottom and top of the box, the glass and the roof.
@@ -95,7 +97,7 @@ fn wheel(tyre: &mut Parts, spokes: &mut Parts, brass: &mut Parts, side: f32) {
 
 /// Builds it. Returns its nodes.
 pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Vec<NodeId> {
-    let origin = Pose3::new(AT, Quat::from_rotation_y(TURN));
+    let origin = Pose3::new(AT + CLEAR, Quat::from_rotation_y(TURN));
     let none = Quat::IDENTITY;
     let cream = stuff.paint(0xe8d9b4).with_clearcoat(0.7, 0.12);
     let mut red = Parts::new();
@@ -180,7 +182,20 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Vec<NodeId> {
             brass
                 .rod(post + Vec3::Y * CASE.0, post + Vec3::Y * CASE.1, 0.0105, 12)
                 .bead(0.017, post + Vec3::Y * (CASE.0 + 0.012), none)
-                .bead(0.017, post + Vec3::Y * (CASE.1 - 0.012), none);
+                .bead(0.017, post + Vec3::Y * (CASE.1 - 0.012), none)
+                // Corner cornice bracket under the top frame.
+                .rod(
+                    post + Vec3::Y * (CASE.1 - 0.055),
+                    post + Vec3::new(-x * 0.048, CASE.1 - 0.012, 0.0),
+                    0.0045,
+                    6,
+                )
+                .rod(
+                    post + Vec3::Y * (CASE.1 - 0.055),
+                    post + Vec3::new(0.0, CASE.1 - 0.012, -z * 0.048),
+                    0.0045,
+                    6,
+                );
         }
         wheel(&mut tyre, &mut red, &mut brass, x);
         let grip = Vec3::new(x * 0.27, 0.72, -BODY.y);
@@ -199,6 +214,32 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Vec<NodeId> {
             0.02,
             12,
         );
+        // Brass foot ferrule on each front support leg.
+        brass.turned(
+            &[
+                (0.001, 0.0),
+                (0.028, 0.0),
+                (0.026, 0.016),
+                (0.023, 0.048),
+                (0.021, 0.055),
+            ],
+            14,
+            Vec3::new(x * 0.3, 0.0, -0.17),
+            none,
+        );
+    }
+    // Axle shaft connecting the two spoked wheels beneath the box.
+    brass.rod(
+        Vec3::new(-0.38, 0.3, 0.1),
+        Vec3::new(0.38, 0.3, 0.1),
+        0.014,
+        10,
+    );
+    // Brass warming-tray rim inside the glass case floor.
+    let tray = corners(Vec2::new(BODY.x - 0.045, BODY.y - 0.045))
+        .map(|p| Vec3::new(p.x, CASE.0 + 0.006, p.y));
+    for k in 0..4 {
+        brass.rod(tray[k], tray[(k + 1) % 4], 0.0055, 8);
     }
     wood.rod(
         Vec3::new(-0.31, 0.82, -BODY.y - 0.2),
@@ -206,6 +247,7 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Vec<NodeId> {
         0.017,
         14,
     );
+    let kettle_tilt = Quat::from_rotation_z(0.16);
     brass
         .turned(
             &[
@@ -222,14 +264,30 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Vec<NodeId> {
             ],
             32,
             Vec3::new(0.05, 1.26, 0.0),
-            Quat::from_rotation_z(0.16),
+            kettle_tilt,
+        )
+        // Hinged domed lid & tilt-dump handle on the kettle.
+        .turned(
+            &[
+                (0.001, 0.132),
+                (0.126, 0.132),
+                (0.112, 0.146),
+                (0.04, 0.156),
+                (0.012, 0.162),
+                (0.018, 0.174),
+                (0.001, 0.18),
+            ],
+            20,
+            Vec3::new(0.05, 1.26, 0.0),
+            kettle_tilt * Quat::from_rotation_x(0.28),
         )
         .rod(
             Vec3::new(-0.09, 1.33, 0.0),
-            Vec3::new(0.19, 1.33, 0.0),
+            Vec3::new(0.26, 1.33, 0.0),
             0.007,
             8,
         )
+        .bead(0.014, Vec3::new(0.265, 1.33, 0.0), none)
         .rod(
             Vec3::new(-0.09, 1.33, 0.0),
             Vec3::new(-0.09, 1.56, 0.0),

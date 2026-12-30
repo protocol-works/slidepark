@@ -32,7 +32,7 @@ pub(super) fn load(
         (body(), stuff.matt(0x6d432a), "trolley-case"),
         (lid(), printed(0.96, 0.0), "trolley-labels"),
         (straps(), stuff.matt(0x3a2418), "trolley-straps"),
-        (brass(), stuff.metal(0xb08d4c, 0.32), "trolley-brass"),
+        (brass(), stuff.metal(0xc6a25e, 0.24), "trolley-brass"),
         (plate(), printed(0.5, 0.15), "trolley-plate"),
     ] {
         scene.add_mesh_to(
@@ -167,18 +167,38 @@ fn brass() -> Parts {
             0.0024,
             6,
         );
-        // The locks, and what holds the grip.
+        // The locks, keyhole hasps, and what holds the grip.
         parts.block(
-            Vec3::new(0.010, 0.036, 0.052),
+            Vec3::new(0.010, 0.038, 0.056),
             0.003,
             on(-half - 0.004, CASE.y * 0.64, side * 0.135),
             turn,
         );
+        parts.block(
+            Vec3::new(0.012, 0.018, 0.022),
+            0.002,
+            on(-half - 0.007, CASE.y * 0.66, side * 0.135),
+            turn,
+        );
         parts.egg(
-            Vec3::new(0.010, 0.013, 0.013),
+            Vec3::new(0.011, 0.014, 0.014),
             on(-half - 0.004, CASE.y * 0.42, side * 0.085),
             turn,
         );
+        // Brass rivets studding the leather corner caps.
+        for x_end in [-1.0_f32, 1.0] {
+            for dy in [0.028, CASE.y - 0.028] {
+                parts.egg(
+                    Vec3::new(0.006, 0.006, 0.006),
+                    on(
+                        x_end * (half + 0.002),
+                        dy,
+                        side * (CASE.z * 0.5 - 0.025),
+                    ),
+                    turn,
+                );
+            }
+        }
         // The hooks the plate hangs by.
         parts.ring(
             Vec3::new(HANGS.0, HANGS.1 + 0.043, side * 0.062),

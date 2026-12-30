@@ -109,21 +109,29 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Rig {
     // The dish on its stand, worn to a ring by something round.
     let foot = Vec3::new(DISH.x, 0.0, DISH.z);
     let mut stand = Parts::new();
-    stand.turned(
-        &[
-            (0.001, 0.0),
-            (0.2, 0.0),
-            (0.2, 0.03),
-            (0.06, 0.08),
-            (0.035, 0.2),
-            (0.035, 0.51),
-            (0.07, 0.59),
-            (0.05, 0.63),
-        ],
-        24,
-        foot,
-        Quat::IDENTITY,
-    );
+    stand
+        .turned(
+            &[
+                (0.001, 0.0),
+                (0.215, 0.0),
+                (0.215, 0.016),
+                (0.195, 0.032),
+                (0.135, 0.052),
+                (0.062, 0.085),
+                (0.044, 0.14),
+                (0.035, 0.2),
+                (0.035, 0.49),
+                (0.048, 0.52),
+                (0.038, 0.545),
+                (0.072, 0.595),
+                (0.052, 0.635),
+            ],
+            24,
+            foot,
+            Quat::IDENTITY,
+        )
+        // Classic 1930s dark-rimmed rolled edge around the enamel basin.
+        .ring(foot + Vec3::Y * 0.824, Vec3::Y, 0.258, 0.0085);
     stand.spawn(scene, iron, "dish-stand", at(Vec3::ZERO));
     let mut dish = Parts::new();
     dish.turned(
@@ -211,17 +219,30 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Rig {
 
     // The hook and the bags. One of them has a stain that never went grey.
     let mut hook = Parts::new();
-    hook.ring(Vec3::Y * 0.03, Vec3::Z, 0.035, 0.009).bent(
-        &[
+    hook.ring(Vec3::Y * 0.03, Vec3::Z, 0.035, 0.009)
+        .turned(
+            &[
+                (0.001, 0.06),
+                (0.018, 0.06),
+                (0.022, 0.075),
+                (0.016, 0.095),
+                (0.001, 0.098),
+            ],
+            14,
             Vec3::ZERO,
-            Vec3::new(0.0, -0.07, 0.0),
-            Vec3::new(0.05, -0.12, 0.0),
-            Vec3::new(0.0, -0.17, 0.0),
-            Vec3::new(-0.05, -0.12, 0.0),
-        ],
-        0.011,
-        10,
-    );
+            Quat::IDENTITY,
+        )
+        .bent(
+            &[
+                Vec3::ZERO,
+                Vec3::new(0.0, -0.07, 0.0),
+                Vec3::new(0.05, -0.12, 0.0),
+                Vec3::new(0.0, -0.17, 0.0),
+                Vec3::new(-0.05, -0.12, 0.0),
+            ],
+            0.011,
+            10,
+        );
     let hook = hook.spawn(scene, iron, "hook", at(BAGS));
     nodes.push(hook);
     let bags = [0_u32, 1, 2].map(|index| {
@@ -277,14 +298,32 @@ pub fn build(scene: &mut Scene, stuff: &Stuff, looks: &Looks) -> Rig {
     let light = light.spawn(scene, looks.paint, "painted-light", at(Vec3::ZERO));
     nodes.push(light);
     let handles = [-1.0_f32, 1.0].map(|side| {
-        // A plate and a knob, where the painter has set them down in two strokes.
+        // A stepped Art Deco escutcheon plate with mounting rivets, keyhole collar, and turned knob.
         let mut handle = Parts::new();
         handle
             .block(
-                Vec3::new(0.012, 0.25, 0.07),
-                0.005,
+                Vec3::new(0.012, 0.25, 0.066),
+                0.004,
                 Vec3::new(0.004, -0.045, side * 0.002),
                 Quat::IDENTITY,
+            )
+            .block(
+                Vec3::new(0.014, 0.276, 0.044),
+                0.003,
+                Vec3::new(0.003, -0.045, side * 0.002),
+                Quat::IDENTITY,
+            )
+            .bead(0.0055, Vec3::new(0.011, 0.068, side * 0.002), Quat::IDENTITY)
+            .bead(
+                0.0055,
+                Vec3::new(0.011, -0.158, side * 0.002),
+                Quat::IDENTITY,
+            )
+            .ring(
+                Vec3::new(0.011, -0.095, side * 0.002),
+                Vec3::X,
+                0.011,
+                0.003,
             )
             .turned(
                 &[
@@ -376,7 +415,8 @@ impl Rig {
             let hinge = DOOR + Vec3::new(-0.06, -DOOR.y, side * half) + along;
             put(self.leaves[index], hinge, swing, there);
             let knob = Vec3::new(0.014, 0.91, -side * (half - 0.066));
-            let turn = swing * Quat::from_rotation_x(side * 0.42 * shake.max(0.0));
+            // Keep the bolted escutcheon plate vertical on the leaf so the two plates never cross.
+            let turn = swing * Quat::from_rotation_x(side * 0.015 * shake);
             // Paint until there is colour, then brass.
             let solid = if house.real > 0.03 {
                 Vec3::new(house.real, 1.0, 1.0)

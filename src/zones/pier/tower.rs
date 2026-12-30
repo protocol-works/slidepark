@@ -123,6 +123,7 @@ fn jetty(set: &mut Set<'_>) {
             Quat::IDENTITY,
         );
     }
+    let mut iron = Parts::new();
     let mut z = EDGE - 0.6;
     let mut k = 0_u32;
     while z > end {
@@ -133,38 +134,62 @@ fn jetty(set: &mut Set<'_>) {
             let top = if k.is_multiple_of(2) { high } else { -0.05 };
             let long = top - FLOOR;
             post(&mut under, v(side, FLOOR, z), lean, long, (0.085, 0.078));
+            if k.is_multiple_of(2) {
+                // Cast-iron piling hoop near the head of each tall bollard post.
+                let band = v(side, FLOOR, z) + lean * v(0.0, long - 0.11, 0.0);
+                iron.ring(band, lean * Vec3::Y, 0.080, 0.011);
+                // Horned mooring cleat on the boat-side tall posts.
+                if side > (x0 + x1) * 0.5 && z < 6.0 {
+                    let cleat = v(side, FLOOR, z) + lean * v(0.095, long - 0.28, 0.0);
+                    iron.cuboid(v(0.04, 0.05, 0.06), cleat, lean)
+                        .rod(
+                            cleat + lean * v(0.03, 0.0, -0.14),
+                            cleat + lean * v(0.03, 0.0, 0.14),
+                            0.014,
+                            8,
+                        );
+                }
+            }
         }
         under.cuboid(
             v(x1 - x0, 0.14, 0.1),
             v((x0 + x1) * 0.5, -0.3, z),
             Quat::IDENTITY,
         );
+        // Diagonal timber cross-brace under each jetty bent down to the tank floor.
+        let (a, b) = (v(x0 + 0.12, -0.32, z), v(x1 - 0.12, FLOOR + 0.14, z));
+        under.rod(a, b, 0.038, 6);
         z -= 1.55;
         k += 1;
     }
-    // Slats down to the bottom: nothing rolls under it.
+    // Slats down to the tank floor (no floating gap), with a horizontal ledger rail.
+    let slat_h = -FLOOR - 0.16;
+    let slat_y = FLOOR + slat_h * 0.5;
     for side in [x0 + 0.06, x1 - 0.06] {
+        under.cuboid(
+            v(0.05, 0.07, EDGE - end - 1.7),
+            v(side, FLOOR + 0.22, (EDGE - 1.7 + end) * 0.5),
+            Quat::IDENTITY,
+        );
         let mut z = EDGE - 1.8;
         while z > end {
-            under.cuboid(
-                v(0.03, -FLOOR - 0.2, 0.12),
-                v(side, (FLOOR - 0.1) * 0.5, z),
-                Quat::IDENTITY,
-            );
+            under.cuboid(v(0.03, slat_h, 0.12), v(side, slat_y, z), Quat::IDENTITY);
             z -= 0.27;
         }
     }
     let mut x = x0 + 0.2;
     while x < x1 {
         under.cuboid(
-            v(0.12, -FLOOR - 0.2, 0.03),
-            v(x, (FLOOR - 0.1) * 0.5, end + 0.08),
+            v(0.12, slat_h, 0.03),
+            v(x, slat_y, end + 0.08),
             Quat::IDENTITY,
         );
         x += 0.27;
     }
     let timber = set.skins.timber;
     set.trim(under, timber, "jetty-posts");
+    let metal = set.skins.iron;
+    set.trim(iron, metal, "jetty-iron");
     set.colliders
         .push(Collider::aabb(v(x0, FLOOR, end), v(x1, 0.0, EDGE + 0.1)));
 }
@@ -479,16 +504,32 @@ fn bridge(set: &mut Set<'_>) {
             Quat::IDENTITY,
         );
         for z in [-hz + 0.06, hz - 0.06] {
-            iron.rod(
-                BRIDGE + v(x, -0.1, z),
-                v(BRIDGE.x + x, 8.5, BRIDGE.z + z * 0.4),
-                0.014,
-                6,
-            );
+            let bot = BRIDGE + v(x, -0.1, z);
+            let top = v(BRIDGE.x + x, 8.5, BRIDGE.z + z * 0.4);
+            iron.rod(bot, top, 0.014, 6);
+            // Iron corner stanchion post & rigging turnbuckle sleeve.
+            iron.rod(bot, BRIDGE + v(x, 1.04, z), 0.020, 8);
+            let tb = bot.lerp(top, 0.34);
+            iron.rod(tb - Vec3::Y * 0.14, tb + Vec3::Y * 0.14, 0.028, 8);
         }
         for y in [0.5, 1.0] {
             iron.rod(BRIDGE + v(x, y, -hz), BRIDGE + v(x, y, hz), 0.016, 6);
         }
+        // Diagonal side sway-brace between stanchions.
+        iron.rod(
+            BRIDGE + v(x, 0.02, -hz + 0.06),
+            BRIDGE + v(x, 0.98, hz - 0.06),
+            0.011,
+            6,
+        );
+    }
+    // Under-deck transverse iron tie-straps.
+    for z in [-hz + 0.08, hz - 0.08] {
+        iron.cuboid(
+            v(BRIDGE_SIZE.x - 0.12, 0.05, 0.06),
+            BRIDGE + v(0.0, -0.11, z),
+            Quat::IDENTITY,
+        );
     }
     let metal = set.skins.iron;
     set.trim(iron, metal, "bridge-iron");

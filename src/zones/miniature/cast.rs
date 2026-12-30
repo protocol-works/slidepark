@@ -131,7 +131,10 @@ impl Cast {
             let hang = Transform::from_translation(LAMP + Vec3::Y * FLEX);
             let group = scene.add_group_to(root, "lamp", hang);
             put(scene, group, &lamp[0], stuff.metal(0x3a3936, 0.5), "flex");
-            let enamel = stuff.paint(0x2f5a4a).with_double_sided(true);
+            let enamel = stuff
+                .paint(0x2d5e4c)
+                .with_clearcoat(0.65, 0.15)
+                .with_double_sided(true);
             let shade = put(scene, group, &lamp[1], enamel, "shade");
             if let Some(mesh) = scene.mesh_mut(shade) {
                 mesh.cast_shadow = false;
@@ -409,6 +412,7 @@ pub fn raise(scene: &mut Scene, paints: &Paints, shell: Shell) -> Lofts {
         beams,
         frame,
         back,
+        back_frame,
         cut: [cut_boards, cut_plaster, cut_beams, cut_lining, cut_frame],
         ..
     } = shell;
@@ -460,8 +464,15 @@ pub fn raise(scene: &mut Scene, paints: &Paints, shell: Shell) -> Lofts {
     }
     kept.push((Geometry::custom(slates.mesh()), paints.slates));
     back.spawn(scene, paints.plaster_old, "shell-plaster", HERE);
+    back_frame.spawn(scene, paints.frame_old, "shell-frame", HERE);
     joinery::trestle().spawn(scene, paints.beams_old, "shell-beams", HERE);
     joinery::bench().spawn(scene, paints.beams_old, "shell-beams", HERE);
+    joinery::hardware().spawn(
+        scene,
+        paints.stuff.metal(0xc29848, 0.26),
+        "shell-hardware",
+        HERE,
+    );
     tubes::raise(scene, paints);
     Lofts(kept)
 }

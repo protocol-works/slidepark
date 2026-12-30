@@ -62,15 +62,23 @@ pub fn tower(set: &mut Set<'_>) {
     );
     for k in 0..16_u8 {
         let a = f32::from(k) / 16.0 * TAU;
-        let p = base + v(a.cos() * 1.36, 0.0, a.sin() * 1.36);
+        let (s, c) = a.sin_cos();
+        let p = base + v(c * 1.36, 0.0, s * 1.36);
         iron.rod(p, p + Vec3::Y * 0.62, 0.014, 6);
+        // Cast-iron gallery corbel bracket supporting the deck overhang.
+        iron.bent(
+            &[
+                base + v(c * 1.00, -0.46, s * 1.00),
+                base + v(c * 1.12, -0.26, s * 1.12),
+                base + v(c * 1.36, -0.05, s * 1.36),
+            ],
+            0.018,
+            6,
+        );
     }
-    iron.ring(base + Vec3::Y * 0.62, Vec3::Y, 1.36, 0.02).ring(
-        base + Vec3::Y * 0.33,
-        Vec3::Y,
-        1.36,
-        0.011,
-    );
+    iron.ring(base + Vec3::Y * 0.62, Vec3::Y, 1.36, 0.02)
+        .ring(base + Vec3::Y * 0.33, Vec3::Y, 1.36, 0.011)
+        .ring(base + Vec3::Y * 0.04, Vec3::Y, 1.40, 0.016);
     for k in 0..8_u8 {
         let a = (f32::from(k) + 0.5) / 8.0 * TAU;
         let p = base + v(a.cos() * 0.72, 0.03, a.sin() * 0.72);
@@ -80,16 +88,24 @@ pub fn tower(set: &mut Set<'_>) {
             Quat::from_rotation_y(-a),
         );
     }
+    // Horizontal lantern-room glazing astragal rings & cornice bead.
+    for y in [0.46_f32, 0.98, 1.42] {
+        iron.ring(base + Vec3::Y * y, Vec3::Y, 0.72, 0.013);
+    }
     iron.turned(
         &[
             (0.001, 1.44),
             (0.84, 1.44),
-            (0.86, 1.5),
+            (0.88, 1.48),
+            (0.86, 1.52),
             (0.62, 1.68),
             (0.3, 1.95),
-            (0.1, 2.1),
-            (0.12, 2.2),
-            (0.001, 2.32),
+            (0.11, 2.08),
+            (0.14, 2.18),
+            (0.11, 2.28),
+            (0.035, 2.34),
+            (0.014, 2.66),
+            (0.001, 2.72),
         ],
         40,
         base,
@@ -149,13 +165,33 @@ pub fn tower(set: &mut Set<'_>) {
             turn,
         )
         .cuboid(v(0.03, 0.4, 0.03), LANTERN + turn * v(0.13, 0.0, 0.0), turn)
+        // Cross-mullions on the cut-out lantern pane & diagonal scroll brace to the tower.
+        .cuboid(v(0.26, 0.018, 0.022), LANTERN - Vec3::Y * 0.02, turn)
+        .cuboid(v(0.018, 0.38, 0.022), LANTERN - Vec3::Y * 0.02, turn)
         .ring(LANTERN + Vec3::Y * 0.35, out, 0.05, 0.01)
         .rod(
             LANTERN - out * 0.3 + Vec3::Y * 0.4,
             LANTERN + Vec3::Y * 0.4,
             0.013,
             8,
+        )
+        .bent(
+            &[
+                LANTERN - out * 0.3 + Vec3::Y * 0.12,
+                LANTERN - out * 0.14 + Vec3::Y * 0.26,
+                LANTERN - out * 0.03 + Vec3::Y * 0.4,
+            ],
+            0.011,
+            6,
         );
+    // Iron strap hinges and ring handle on the painted lighthouse door.
+    for y in [0.48_f32, 1.38] {
+        let a0 = face(side + 0.90, y, 0.022);
+        let a1 = face(side + 0.54, y, 0.022);
+        lantern.rod(a0, a1, 0.014, 6);
+    }
+    let handle = face(side + 0.42, 0.96, 0.03);
+    lantern.ring(handle, (handle - TOWER).with_y(0.0).normalize_or(Vec3::X), 0.045, 0.009);
     let mut pane = Parts::new();
     pane.cuboid(v(0.24, 0.36, 0.012), LANTERN - Vec3::Y * 0.02, turn);
     let glass = set.skins.tower.with_color_hex(0xf2cf74);

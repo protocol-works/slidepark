@@ -312,24 +312,42 @@ fn roof(set: &mut Set<'_>) {
         .with_double_sided(true);
     let node = set.trim(above, bright, "today-heaven");
     unshadowed(set.scene, node);
-    // What is left of the boards at the edges of the hole.
+    // What is left of the boards at the edges of the hole: irregular splintered widths & exposed purlins.
     let mut broken = Parts::new();
-    for k in 0..26_u8 {
+    let roof_tilt = Quat::from_rotation_z(-(RIDGE - EAVES).atan2(HALL));
+    let at_slope = |k: f32, z: f32| v(HALL * (1.0 - k), EAVES + (RIDGE - EAVES) * k + 0.05, z);
+    // Two weathered purlins still spanning the breach.
+    for k in [0.48_f32, 0.76] {
+        let mid = at_slope(k, (a + b) * 0.5) - Vec3::Y * 0.09;
+        broken.cuboid(v(0.11, 0.13, b - a + 0.2), mid, roof_tilt);
+    }
+    for k in 0..22_u8 {
         let n = f32::from(k);
-        let z = a + (b - a) * (n + 0.5) / 26.0;
-        let long = 0.25 + 0.75 * ((n * 2.7).sin() * 0.5 + 0.5) * ((n * 0.9).cos() * 0.4 + 0.6);
-        let (from, to) = if k % 2 == 0 {
-            (0.22, 0.22 + long * 0.22)
+        let z = a + (b - a) * (n + 0.5) / 22.0 + 0.05 * (n * 4.1).sin();
+        let h1 = (n * 2.7 + 0.4).sin() * 0.5 + 0.5;
+        let h2 = (n * 5.3 + 1.1).cos() * 0.5 + 0.5;
+        let long = 0.08 + 0.26 * h1 * (0.45 + 0.55 * h2);
+        let wide = 0.14 + 0.16 * h2;
+        let lower = (n * 1.9).sin() > -0.1;
+        let (from, to) = if lower {
+            (0.21, 0.21 + long)
         } else {
-            (1.0 - long * 0.2, 1.0)
+            (1.0 - long * 0.85, 1.0)
         };
-        let at = |k: f32| v(HALL * (1.0 - k), EAVES + (RIDGE - EAVES) * k + 0.05, z);
-        let (p, q) = (at(from), at(to));
+        let (p, q) = (at_slope(from, z), at_slope(to, z));
+        let sag = -0.05 * h1;
+        let twist = roof_tilt
+            * Quat::from_rotation_y(0.08 * (n * 3.7).sin())
+            * Quat::from_rotation_x(0.07 * (n * 2.9).cos());
+        broken.cuboid(v((q - p).length(), 0.028, wide), (p + q) * 0.5 + Vec3::Y * sag, twist);
+        // Narrow splintered tongue extending past the main snap line.
+        let tip = if lower { q } else { p };
+        let dir = if lower { (q - p).normalize_or(Vec3::NEG_X) } else { (p - q).normalize_or(Vec3::X) };
+        let spl = 0.18 + 0.34 * h2;
         broken.cuboid(
-            v((q - p).length(), 0.03, 0.29),
-            (p + q) * 0.5 + Vec3::Y * (0.03 * (n * 1.9).sin()),
-            Quat::from_rotation_z(-(RIDGE - EAVES).atan2(HALL))
-                * Quat::from_rotation_x(0.06 * (n * 3.1).sin()),
+            v(spl, 0.022, wide * 0.42),
+            tip + dir * (spl * 0.4) + Vec3::Y * (sag - 0.02),
+            twist * Quat::from_rotation_z(if lower { -0.09 * h1 } else { 0.09 * h1 }),
         );
     }
     set.trim(broken, skins.boards, "today-broken-roof");
@@ -337,6 +355,7 @@ fn roof(set: &mut Set<'_>) {
         .push(Collider::aabb(v(-HALL, RIDGE, BACK), v(HALL, 14.0, FRONT)));
 
     let mut truss = Parts::new();
+    let mut truss_iron = Parts::new();
     for k in 0..7_u8 {
         let z = -14.25 + 4.75 * f32::from(k);
         if z < CLOTH {
@@ -358,8 +377,15 @@ fn roof(set: &mut Set<'_>) {
             );
             beam(v(side * 4.6, chord, z), v(side * 8.2, 9.05, z), 0.12);
             beam(v(side * HALL, 6.7, z), v(side * 7.9, chord, z), 0.17);
+            // Iron gusset strap at chord/strut node.
+            truss_iron.cuboid(v(0.32, 0.32, 0.23), v(side * 4.6, chord, z), Quat::IDENTITY);
         }
         beam(v(0.0, chord, z), v(0.0, RIDGE - 0.2, z), 0.15);
+        // King-post iron stirrup & apex gusset plate.
+        truss_iron
+            .cuboid(v(0.28, 0.34, 0.24), v(0.0, chord, z), Quat::IDENTITY)
+            .cuboid(v(0.42, 0.30, 0.24), v(0.0, RIDGE - 0.24, z), Quat::IDENTITY);
     }
     set.trim(truss, skins.timber, "truss");
+    set.trim(truss_iron, skins.iron, "truss-iron");
 }

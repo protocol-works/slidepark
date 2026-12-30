@@ -161,6 +161,16 @@ fn machine() -> (Parts, Parts, Parts, Parts) {
     let mut iron = Parts::new();
     for x in [PLACES[0] + 0.32, PLACES[1] - 0.62] {
         iron.ring(shaft(x), Vec3::X, 0.07, 0.018);
+        // Pillow-block bearing cap and tie bolts on the A-frame.
+        iron.block(
+            v(0.06, 0.05, 0.24),
+            0.005,
+            shaft(x) - v(0.0, 0.07, 0.0),
+            up,
+        );
+        for dz in [-0.085_f32, 0.085] {
+            iron.egg(v(0.016, 0.014, 0.016), shaft(x) + v(0.0, -0.04, dz), up);
+        }
     }
     let mut roller = Parts::new();
     let (a, b) = (PLACES[0] - 0.02, PLACES[1] - 0.38);
@@ -171,6 +181,15 @@ fn machine() -> (Parts, Parts, Parts, Parts) {
         0.115,
         20,
     );
+    // Wooden end-flange cheeks and ratchet spokes on the drum.
+    for x in [PLACES[0] + 0.62, PLACES[1] - 0.92] {
+        roller.ring(v(x, 0.0, 0.0), Vec3::X, 0.165, 0.022);
+        for k in 0..4_u8 {
+            let ang = f32::from(k) * std::f32::consts::FRAC_PI_4;
+            let dir = v(0.0, ang.sin(), ang.cos()) * 0.16;
+            roller.rod(v(x, 0.0, 0.0) - dir, v(x, 0.0, 0.0) + dir, 0.015, 6);
+        }
+    }
     for (i, x) in PLACES.into_iter().enumerate() {
         let handle = crank(0.0, i);
         let inner = if i == 0 { a } else { b };

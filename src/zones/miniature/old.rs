@@ -27,12 +27,16 @@ pub const GHOST: Vec3 = Vec3::new(2.6, STAGE + 1.95, -15.0);
 
 /// How far to the right the sheet still covers the model at `z`.
 fn hem(z: f32) -> f32 {
-    0.60 + 0.09 * (z * 5.0).sin() - 0.34 * ((z - 0.1) / 0.65).clamp(0.0, 1.0).powi(2)
+    0.60 + 0.09 * (z * 5.0).sin() - 0.50 * ((z - 0.1) / 0.65).clamp(0.0, 1.0).powi(2)
 }
 
 /// The top of what is under the sheet.
 fn under(at: Vec2, ways: &[Vec3]) -> f32 {
     let mut y = ground::height(at.x, at.y);
+    // Account for the proud front table lip so the edge board never pokes through the cloth.
+    if at.y > TABLE_MAX.y - 0.035 && at.x < 0.08 {
+        y += 0.048;
+    }
     let d = at.distance(DOME);
     if d < 0.155 {
         y = y.max(on(DOME).y + 0.13 + (0.155_f32.powi(2) - d * d).sqrt() * 0.95);

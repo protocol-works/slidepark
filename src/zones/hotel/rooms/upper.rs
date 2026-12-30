@@ -5,7 +5,8 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::super::furniture::{
-    armchair, books, chair, chest, clock, curtains, lamp, parlour_palm, picture, sconce, window,
+    armchair, books, chair, chest, clock, curtains, lamp, parlour_palm, picture, radiator, sconce,
+    window,
 };
 use super::super::kit::{Kind, Set, Skin, When, hash, room, step};
 use super::super::plan::{Cell, GALLERY, SOUTH, WIDE};
@@ -259,6 +260,7 @@ pub(super) fn bedroom(set: &mut Set) {
     lamp(&mut place, v(1.18, 0.86, -2.8), 0.36);
     picture(&mut place, v(1.1, 2.1, WALL), 0.42, 0.55, Skin::Leather);
     picture(&mut place, v(-1.05, 2.0, WALL), 0.5, 0.65, Skin::Leather);
+    radiator(&mut place.moved(step(0.05, 0.0, WALL + 0.14, 0.0)), 7);
     // Slippers.
     place.fine().of(Skin::Velvet, |p| {
         for x in [1.05_f32, 1.18] {
@@ -282,6 +284,7 @@ pub(super) fn ballroom(set: &mut Set) {
         chair(&mut place.moved(step(x, 0.0, -2.95, yaw)));
     }
     parlour_palm(&mut place.moved(step(-1.95, 0.0, -0.75, 0.0)), 1.7, 500);
+    radiator(&mut place.moved(step(1.15, 0.0, WALL + 0.14, 0.0)), 8);
     sconce(&mut place, v(0.0, 1.9, WALL));
 }
 
@@ -336,6 +339,7 @@ pub(super) fn loft(set: &mut Set) {
         700,
     );
     window(&mut place, v(-0.9, 1.75, WALL), 0.9, 1.1);
+    radiator(&mut place.moved(step(-0.78, 0.0, WALL + 0.14, 0.0)), 7);
     armchair(
         &mut place.moved(step(1.75, 0.0, -1.1, -1.1)),
         1,
@@ -364,12 +368,12 @@ pub(super) fn gallery(set: &mut Set) {
             }
         });
         place.of(Skin::Brass, |p| {
-            p.knob(Vec3::splat(0.032), v(x + 0.4, 1.02, 0.1), FLAT).rod(
-                v(x + 0.4, 1.02, 0.04),
-                v(x + 0.4, 1.02, 0.1),
-                0.012,
-                10,
-            );
+            // Knob, escutcheon plate, room-number plaque, and stepped Art Deco lintel bar.
+            p.knob(Vec3::splat(0.032), v(x + 0.4, 1.02, 0.1), FLAT)
+                .rod(v(x + 0.4, 1.02, 0.04), v(x + 0.4, 1.02, 0.1), 0.012, 10)
+                .slab(v(0.055, 0.17, 0.012), 0.004, v(x + 0.4, 0.99, 0.048), FLAT)
+                .slab(v(0.18, 0.095, 0.014), 0.004, v(x, 1.72, 0.062), FLAT)
+                .slab(v(1.18, 0.024, 0.022), 0.005, v(x, 2.39, 0.095), FLAT);
         });
     }
     for x in [-6.2_f32, -3.1, 0.0, 3.1, 6.2] {

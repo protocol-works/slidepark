@@ -45,7 +45,25 @@ pub fn trestle() -> Small {
             Vec3::new(mid.x, y - 0.05, z),
             LEVEL,
         );
+        // Diagonal timber knee braces under the long rails.
+        for (x, dir) in [(a.x + 0.25, 1.0_f32), (b.x - 0.25, -1.0)] {
+            let p0 = Vec3::new(x, y - 0.24, z);
+            let p1 = Vec3::new(x + dir * 0.24, y - 0.05, z);
+            timber.block(
+                Vec3::new(p0.distance(p1), 0.045, 0.045),
+                0.004,
+                (p0 + p1) * 0.5,
+                Quat::from_rotation_arc(Vec3::X, (p1 - p0).normalize()),
+            );
+        }
     }
+    // Central lower stretcher bar tying the two end frames together.
+    timber.block(
+        Vec3::new(b.x - a.x - 0.5, 0.055, 0.065),
+        0.005,
+        Vec3::new(mid.x, 0.14, mid.y),
+        LEVEL,
+    );
     timber
 }
 
@@ -123,5 +141,115 @@ pub fn bench() -> Small {
             );
         }
     }
+    // Apron rails under the benchtop for authentic joinery.
+    for x in [-1.0, 1.0] {
+        timber.block(
+            Vec3::new(0.028, 0.075, size.z - 0.16),
+            0.004,
+            Vec3::new(at.x + x * (size.x * 0.5 - 0.065), top - 0.085, at.z),
+            LEVEL,
+        );
+    }
+    for z in [-1.0, 1.0] {
+        timber.block(
+            Vec3::new(size.x - 0.16, 0.075, 0.028),
+            0.004,
+            Vec3::new(at.x, top - 0.085, at.z + z * (size.z * 0.5 - 0.065)),
+            LEVEL,
+        );
+    }
+    // Grounded wooden T-square resting flat on the benchtop (clear of jug & globe).
+    let sq_y = top + 0.004;
+    let sq_rot = Quat::from_rotation_y(0.16);
+    let sq_at = Vec3::new(at.x - 0.05, sq_y, at.z - 0.04);
+    timber.block(Vec3::new(0.042, 0.008, 0.42), 0.002, sq_at, sq_rot);
+    timber.block(
+        Vec3::new(0.19, 0.014, 0.042),
+        0.002,
+        sq_at + sq_rot * Vec3::new(0.0, 0.003, -0.20),
+        sq_rot,
+    );
     timber
+}
+
+/// Brass corner brackets on the model trestle, plus a grounded bench vise and modelmaker's brass
+/// scale tools on the workshop bench — merged into one static mesh for zero draw-call bloat.
+pub fn hardware() -> Small {
+    let mut brass = Small::new();
+    let (a, b) = (TABLE_MIN, TABLE_MAX);
+    let y = 0.46;
+    // Brass L-brackets with rivets at the four trestle corners.
+    for (x, sx) in [(a.x + 0.25, 1.0_f32), (b.x - 0.25, -1.0)] {
+        for (z, sz) in [(a.y + 0.2, 1.0_f32), (b.y - 0.2, -1.0)] {
+            brass.block(
+                Vec3::new(0.12, 0.11, 0.012),
+                0.002,
+                Vec3::new(x + sx * 0.02, y - 0.05, z - sz * 0.046),
+                LEVEL,
+            );
+            brass.block(
+                Vec3::new(0.012, 0.11, 0.12),
+                0.002,
+                Vec3::new(x - sx * 0.046, y - 0.05, z + sz * 0.02),
+                LEVEL,
+            );
+            for dy in [-0.028, 0.028] {
+                brass.egg(
+                    Vec3::splat(0.006),
+                    Vec3::new(x + sx * 0.052, y - 0.05 + dy, z - sz * 0.052),
+                    LEVEL,
+                );
+                brass.egg(
+                    Vec3::splat(0.006),
+                    Vec3::new(x - sx * 0.052, y - 0.05 + dy, z + sz * 0.052),
+                    LEVEL,
+                );
+            }
+        }
+    }
+    // Bench vise mounted on the front (-X) edge of the workshop bench, plus brass ruler & calipers.
+    let (at, size) = BENCH;
+    let top = at.y + size.y * 0.5;
+    let vx = at.x - size.x * 0.5;
+    let vz = at.z - 0.56;
+    // Fixed jaw, sliding jaw, screw spindle, and tommy bar.
+    brass.block(
+        Vec3::new(0.04, 0.09, 0.12),
+        0.004,
+        Vec3::new(vx - 0.015, top - 0.015, vz),
+        LEVEL,
+    );
+    brass.block(
+        Vec3::new(0.032, 0.085, 0.12),
+        0.004,
+        Vec3::new(vx - 0.085, top - 0.015, vz),
+        LEVEL,
+    );
+    brass.rod(
+        Vec3::new(vx + 0.04, top - 0.035, vz),
+        Vec3::new(vx - 0.13, top - 0.035, vz),
+        0.011,
+        10,
+    );
+    brass.rod(
+        Vec3::new(vx - 0.125, top - 0.035, vz - 0.075),
+        Vec3::new(vx - 0.125, top - 0.035, vz + 0.075),
+        0.006,
+        8,
+    );
+    // Brass scale ruler and calipers resting flat on the benchtop between jug and globe.
+    let r_rot = Quat::from_rotation_y(-0.22);
+    brass.block(
+        Vec3::new(0.032, 0.004, 0.32),
+        0.001,
+        Vec3::new(at.x + 0.08, top + 0.002, at.z - 0.06),
+        r_rot,
+    );
+    let cal = Vec3::new(at.x + 0.06, top + 0.005, at.z + 0.50);
+    brass.egg(Vec3::new(0.012, 0.005, 0.012), cal, LEVEL);
+    for a in [-0.28_f32, 0.24] {
+        let dir = Vec3::new(a.sin(), 0.0, -a.cos());
+        brass.rod(cal, cal + dir * 0.12, 0.0035, 6);
+    }
+    brass
 }

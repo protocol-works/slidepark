@@ -20,8 +20,9 @@ fn fs_main(in: VertOut) -> @location(0) vec4<f32> {
     // The rim: colours, then the black edge of the mount, which is as round as the glass.
     c += vec3<f32>(0.50, 0.14, 0.02) * smoothstep(0.78, 0.90, r) - vec3<f32>(0.0, 0.10, 0.25) * smoothstep(0.84, 0.92, r);
     c *= 1.0 - 0.95 * smoothstep(0.900, 0.912 + px, r);
-    // A thin line of light on its bevel.
-    c += vec3<f32>(0.30, 0.19, 0.08) * smoothstep(0.014 + px, 0.004, abs(r - 0.955)) * (0.35 + 0.65 * smoothstep(-0.4, 0.9, dot(normalize(q + 1e-4), vec2<f32>(0.4, 0.9))));
+    // A thin line of light on its bevel, plus a subtle optical doublet ring inside the glass.
+    c += vec3<f32>(0.36, 0.24, 0.10) * smoothstep(0.015 + px, 0.004, abs(r - 0.955)) * (0.35 + 0.65 * smoothstep(-0.4, 0.9, dot(normalize(q + 1e-4), vec2<f32>(0.4, 0.9))));
+    c += vec3<f32>(0.24, 0.28, 0.34) * smoothstep(0.025 + px, 0.0, abs(r - 0.76)) * 0.18 * (1.0 - run);
     // Once the film has burnt, so has this: a brown bloom, and a crack across it.
     let burn = run * smoothstep(0.75, 0.15, length(q - vec2<f32>(0.42, 0.38)) + (fbm2(q * 4.0) - 0.5) * 0.7);
     c *= mix(vec3<f32>(1.0), vec3<f32>(0.42, 0.22, 0.10), burn * 0.9);
