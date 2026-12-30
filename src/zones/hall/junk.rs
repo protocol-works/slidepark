@@ -8,14 +8,11 @@ use relic::prelude::*;
 use super::fittings::{self, BOARD};
 use super::geo::{Point, Sheets, hash};
 use super::paint::Paint;
-use super::{NEAR, lost};
+use super::{NEAR, lost, perch};
 use crate::interact::kit::Parts;
 use crate::interact::spec::Pose3;
 use crate::interact::things::Stuff;
 use crate::zone::Collider;
-
-/// Where the guard's high chair stands.
-const PERCH: Vec3 = Vec3::new(8.2, 0.0, 6.85);
 
 /// The props of one material each, merged.
 #[derive(Default)]
@@ -243,78 +240,6 @@ fn drums(piles: &mut Piles, solid: &mut Vec<Collider>) {
         .blue
         .add(&lying.mesh(), Mat4::from_rotation_translation(over, at));
     solid.push(Collider::cuboid_yaw(at, Vec3::new(0.88, 0.56, 0.56), 0.55));
-}
-
-/// The guard's chair: painted timber, four splayed legs, rungs, a seat at shoulder height.
-fn perch(piles: &mut Piles, solid: &mut Vec<Collider>) {
-    let white = &mut piles.white;
-    let (seat, foot, top) = (1.28, 0.44, 0.3);
-    let leg = |sx: f32, sz: f32, y: f32| {
-        let w = foot + (top - foot) * (y / seat);
-        PERCH + Vec3::new(sx * w, y, sz * w)
-    };
-    let beam = |parts: &mut Parts, a: Vec3, b: Vec3, size: Vec2| {
-        let long = (b - a).length();
-        let along = Quat::from_rotation_arc(Vec3::Y, (b - a) / long);
-        parts.block(Vec3::new(size.x, long, size.y), 0.007, (a + b) * 0.5, along);
-    };
-    for sx in [-1.0, 1.0] {
-        for sz in [-1.0, 1.0] {
-            let up = if sz > 0.0 { 2.05 } else { 1.56 };
-            let head = leg(sx, sz, seat);
-            beam(white, leg(sx, sz, 0.0), head, Vec2::splat(0.06));
-            beam(white, head, head + Vec3::Y * (up - seat), Vec2::splat(0.06));
-        }
-        beam(
-            white,
-            leg(sx, -1.0, 0.95),
-            leg(sx, 1.0, 0.95),
-            Vec2::new(0.03, 0.06),
-        );
-        beam(
-            white,
-            leg(sx, -1.0, 0.1),
-            leg(sx, 1.0, 0.95),
-            Vec2::new(0.025, 0.05),
-        );
-        let arm = PERCH + Vec3::new(sx * top, 1.58, 0.0);
-        white.block(Vec3::new(0.09, 0.028, 0.74), 0.01, arm, Quat::IDENTITY);
-    }
-    for y in [0.28, 0.56, 0.84] {
-        beam(
-            white,
-            leg(-1.0, -1.0, y),
-            leg(1.0, -1.0, y),
-            Vec2::new(0.06, 0.035),
-        );
-        beam(
-            white,
-            leg(-1.0, 1.0, y),
-            leg(1.0, 1.0, y),
-            Vec2::new(0.06, 0.025),
-        );
-    }
-    for k in 0..5 {
-        let z = -0.26 + k as f32 * 0.13;
-        white.block(
-            Vec3::new(0.66, 0.022, 0.11),
-            0.006,
-            PERCH + Vec3::new(0.0, seat + 0.012, z),
-            Quat::IDENTITY,
-        );
-    }
-    for k in 0..4 {
-        let at = PERCH + Vec3::new(0.0, 1.58 + k as f32 * 0.135, 0.27);
-        white.block(Vec3::new(0.62, 0.1, 0.02), 0.006, at, Quat::IDENTITY);
-    }
-    solid.push(Collider::cuboid(
-        PERCH + Vec3::Y * 0.8,
-        Vec3::new(0.94, 1.6, 0.94),
-    ));
-    solid.push(Collider::cuboid(
-        PERCH + Vec3::new(0.0, 1.8, 0.3),
-        Vec3::new(0.7, 0.5, 0.08),
-    ));
 }
 
 /// The bench under the board, the ladder, the stacked chairs, the rack of kickboards.
@@ -575,23 +500,30 @@ pub(super) fn build(
     spares(scene, paint, &mut piles, solid);
     shelves(&mut piles, solid);
     drums(&mut piles, solid);
-    perch(&mut piles, solid);
+    perch::build(&mut piles, solid);
     furniture(&mut piles, solid);
     fittings::door(&mut piles);
+    fittings::infrastructure(&mut piles);
     fittings::standpipe(&mut piles, paint, scene, solid);
     fittings::notices(&mut piles);
     fittings::work_lamp(&mut piles, solid);
     litter(&mut piles);
     lost::build(scene, paint, &mut piles, solid);
     mat(&mut piles, solid);
+    // Lend painted/molded props subtle surface micro-relief without adding draw calls.
+    let coat = |mut m: StandardMaterial, base: StandardMaterial| {
+        m.normal_map = base.normal_map;
+        m.roughness_map = base.roughness_map;
+        m.with_normal_scale(0.14)
+    };
     let still = Pose3::new(Vec3::ZERO, Quat::IDENTITY);
     for (parts, material, name) in [
         (piles.steel, paint.steel, "junk-steel"),
         (piles.rust, paint.rust.with_color_hex(0xa59c90), "junk-rust"),
         (piles.wood, paint.wood, "junk-wood"),
-        (piles.white, stuff.paint(0xd9d6c8), "junk-white"),
-        (piles.blue, stuff.plastic(0x2f6a94), "junk-blue"),
-        (piles.orange, stuff.plastic(0xc8642c), "junk-orange"),
+        (piles.white, coat(stuff.paint(0xd9d6c8), paint.dado), "junk-white"),
+        (piles.blue, coat(stuff.plastic(0x2f6a94), paint.gel), "junk-blue"),
+        (piles.orange, coat(stuff.plastic(0xc8642c), paint.gel), "junk-orange"),
         (piles.rubber, paint.rubber, "junk-rubber"),
         (piles.card, stuff.matt(0xa98a62), "junk-card"),
     ] {

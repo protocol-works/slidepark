@@ -416,12 +416,12 @@ pub(super) fn august(
         effects.extend(kit::only(scene, name, state));
     }
     // The missing tiles are back. The bake never saw them, so they bring their share of light, and
-    // it has to show their bars: as bright as it was all over, it left a pale patch without any.
-    let mut back = fresh.ceiling.with_emissive(0.094);
+    // it has to show their bars: kept low so they blend cleanly into the lightmapped ceiling.
+    let mut back = fresh.ceiling.with_emissive(0.018);
     back.emissive_map = fresh.ceiling.albedo_map;
     for node in kit::find(scene, "hall-ceiling-then") {
         if let Some(material) = scene.material_mut(node) {
-            *material = back.with_color_hex(0xeff8e8);
+            *material = back.with_color_hex(0xb8c4c0);
         }
     }
     // The tenth slide was to open the year after.

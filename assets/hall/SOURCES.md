@@ -35,3 +35,9 @@ Every file in this folder was made for this project; nothing is third-party.
 - `cloth.jpg`: the bands of a swimming ring and four towels, procedural.
 - `pooltile_*.jpg`, `rust_*.jpg`, `wood_*.jpg`: downsized copies of the project's own textures in
   `assets/greenhouse/`, `assets/depot/` and `assets/cinema/`.
+- PBR fidelity pass (procedural, seeded deterministic numpy/PIL): `shutter_*`, `slab_*`,
+  `paintwall_*`, `casing_albedo.jpg` (1024 px), `trough_*` (1536×768 px), `pooltile_*` (1024 px),
+  `floorthen_*` (1024 px), `lime_*` (1024 px), `fibre_albedo.jpg` (1024 px), `rust_*` (1024 px),
+  `wood_*` (1024 px), `litter_*` (1024 px), `cloth.jpg` (PVC/terrycloth micro-weave), and
+  `ceiling_height.jpg` enhanced with seamless periodic micro-relief, high-pass detail, and
+  roughness dynamic range.

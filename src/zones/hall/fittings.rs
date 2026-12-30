@@ -61,7 +61,49 @@ pub(super) fn door(piles: &mut Piles) {
         piles
             .rust
             .block(jamb, 0.008, face(z * 0.945, 1.08, 0.035), Quat::IDENTITY);
+        // Three stainless butt hinges per door leaf.
+        for hy in [0.32, 1.06, 1.82] {
+            piles.steel.rod(
+                face(z * 0.905, hy - 0.045, 0.062),
+                face(z * 0.905, hy + 0.045, 0.062),
+                0.009,
+                8,
+            );
+        }
+        // Narrow wired-glass vision panel frame in the upper half of each leaf.
+        piles.rubber.cuboid(
+            Vec3::new(0.008, 0.56, 0.2),
+            face(z * 0.26, 1.56, 0.054),
+            Quat::IDENTITY,
+        );
+        for (dy, dz, h, w) in [
+            (0.285, 0.0, 0.022, 0.23),
+            (-0.285, 0.0, 0.022, 0.23),
+            (0.0, -0.105, 0.56, 0.022),
+            (0.0, 0.105, 0.56, 0.022),
+        ] {
+            piles.steel.cuboid(
+                Vec3::new(0.014, h, w),
+                face(z * 0.26 + dz, 1.56 + dy, 0.057),
+                Quat::IDENTITY,
+            );
+        }
     }
+    // Overhead hydraulic door closer on the right leaf.
+    piles.steel.cuboid(
+        Vec3::new(0.05, 0.062, 0.24),
+        face(0.68, 1.98, 0.075),
+        Quat::IDENTITY,
+    );
+    piles.steel.bent(
+        &[
+            face(0.58, 2.0, 0.095),
+            face(0.48, 2.05, 0.16),
+            face(0.54, 2.1, 0.07),
+        ],
+        0.007,
+        6,
+    );
     let head = Vec3::new(0.1, 0.07, 1.96);
     piles
         .rust
@@ -78,6 +120,58 @@ pub(super) fn door(piles: &mut Piles) {
     piles
         .signs
         .picture(sign, face(0.0, 2.36, 0.012), Vec3::X, Vec2::new(0.96, 0.24));
+}
+
+/// Basement electrical conduit runs, junction boxes, and east-wall breaker cabinet.
+pub(super) fn infrastructure(piles: &mut Piles) {
+    let wall = HALF_X - 0.024;
+    // High horizontal galvanized conduit along the east wall feeding the EXIT sign and pump box.
+    piles
+        .steel
+        .rod(Vec3::new(wall, 2.74, -8.4), Vec3::new(wall, 2.74, 7.6), 0.013, 8)
+        .rod(Vec3::new(wall, 2.66, -8.4), Vec3::new(wall, 2.66, 7.6), 0.01, 8);
+    for z in [-7.0, -4.0, -1.0, 0.9, 2.8, 4.6, 6.4] {
+        // Saddle clips holding the paired conduits to the concrete.
+        piles.steel.cuboid(
+            Vec3::new(0.034, 0.13, 0.022),
+            Vec3::new(HALF_X - 0.018, 2.7, z),
+            Quat::IDENTITY,
+        );
+    }
+    // Junction boxes & vertical feeder drops into the EXIT sign and electrical cabinet.
+    for z in [0.9, 4.6] {
+        piles.steel.cuboid(
+            Vec3::new(0.05, 0.11, 0.11),
+            Vec3::new(HALF_X - 0.026, 2.74, z),
+            Quat::IDENTITY,
+        );
+    }
+    piles
+        .steel
+        .rod(Vec3::new(wall, 2.74, 0.9), Vec3::new(wall, 2.58, 0.9), 0.01, 8)
+        .rod(Vec3::new(wall, 2.74, 4.6), Vec3::new(wall, 1.88, 4.6), 0.013, 8)
+        .rod(Vec3::new(wall, 2.66, 4.74), Vec3::new(wall, 1.88, 4.74), 0.01, 8);
+    // Wall-mounted painted steel pool-pump / electrical breaker cabinet on the east wall.
+    let box_at = Vec3::new(HALF_X - 0.075, 1.54, 4.67);
+    piles
+        .white
+        .cuboid(Vec3::new(0.15, 0.68, 0.52), box_at, Quat::IDENTITY);
+    piles.steel.cuboid(
+        Vec3::new(0.016, 0.62, 0.46),
+        box_at - Vec3::X * 0.072,
+        Quat::IDENTITY,
+    );
+    // Rotary disconnect handle & status indicator bezel.
+    piles.rubber.cuboid(
+        Vec3::new(0.035, 0.12, 0.045),
+        box_at + Vec3::new(-0.088, 0.06, -0.15),
+        Quat::IDENTITY,
+    );
+    piles.orange.cuboid(
+        Vec3::new(0.024, 0.06, 0.11),
+        box_at + Vec3::new(-0.084, 0.22, 0.0),
+        Quat::IDENTITY,
+    );
 }
 
 /// The standpipe over its sink, and the hose on the wall beside it.

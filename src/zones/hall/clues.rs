@@ -294,9 +294,8 @@ fn chains(set: &mut Set<'_>, paint: &Paint, stuff: &Stuff) {
     );
     for k in 0..15 {
         let x = -0.7 + k as f32 * 0.1;
-        mat.block(
+        mat.cuboid(
             Vec3::new(0.05, 0.01, 1.62),
-            0.004,
             Vec3::new(x, 0.018, -1.12),
             Quat::IDENTITY,
         );

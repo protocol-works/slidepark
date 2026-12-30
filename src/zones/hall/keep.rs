@@ -252,8 +252,8 @@ pub(super) fn build(scene: &mut Scene, paint: &Paint, stuff: &Stuff) -> Vec<Node
 
     let pose = |at: Vec3, turn: Quat| Pose3::new(at, turn);
     let bucket = Vec3::new(mouth(0).x + 0.47, STEP_TOP + 0.131, -2.94);
-    // On its back against the side of the bore, its legs in the air.
-    let chair = Vec3::new(mouth(3).x - 0.33, 0.79, BACK + 0.86);
+    // On its back against the side of the bore, its legs in the air, resting on the trough wall.
+    let chair = Vec3::new(mouth(3).x - 0.38, 0.74, BACK + 0.96);
     let head_first =
         Quat::from_rotation_y(0.22) * Quat::from_rotation_z(-0.6) * Quat::from_rotation_x(-1.36);
     let duck = Vec3::new(mouth(OPENED).x - 0.36, 0.068, -5.42);
