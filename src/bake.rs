@@ -33,6 +33,8 @@
 
 mod cache;
 mod film;
+#[cfg(test)]
+mod fits;
 mod mirror;
 mod model;
 mod record;
@@ -217,17 +219,7 @@ pub(crate) fn light_scene_with_predecoded(
     }
 
     let (mut settings, spacing) = quality.settings(spec);
-    let receivers: Vec<NodeId> = scene
-        .meshes()
-        .iter()
-        .filter(|m| {
-            !spec.probe_lit.contains(&m.node)
-                && !m.material.is_transparent()
-                && !m.material.is_transmissive()
-        })
-        .map(|m| m.node)
-        .collect();
-    settings = settings.with_receivers(receivers);
+    settings = settings.with_receivers(receivers(scene, spec));
     let (volume_min, volume_max) = spec.volume.unwrap_or_else(|| default_volume(scene));
     let counts = probe_counts(volume_min, volume_max, spacing);
 
@@ -292,6 +284,18 @@ pub(crate) fn light_scene_with_predecoded(
         seconds: started.seconds() as f32,
     };
     Ok((report, second))
+}
+
+/// The meshes that get a lightmap.
+fn receivers(scene: &Scene, spec: &BakeSpec) -> Vec<NodeId> {
+    let gets_one = |m: &&MeshEntry| {
+        !spec.probe_lit.contains(&m.node)
+            && !m.material.is_transparent()
+            && !m.material.is_transmissive()
+    };
+    (scene.meshes().iter().filter(gets_one))
+        .map(|m| m.node)
+        .collect()
 }
 
 /// The box of the scene's meshes, pulled in a little so probes stay off the walls.
