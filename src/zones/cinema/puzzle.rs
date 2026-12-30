@@ -402,7 +402,7 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
         Vec3::Y * -(DOOR.1 - 0.085),
         Quat::IDENTITY,
     );
-    let shutter = slats.spawn(
+    slats.spawn(
         scene,
         rust,
         "exit-shutter",
@@ -411,18 +411,28 @@ fn build(scene: &mut Scene, projector: Projector) -> Gameplay {
     let mut roll = Parts::new();
     roll.rod(head.with_z(z0), head.with_z(z1), 0.07, 14);
     roll.spawn(scene, rust, "exit-shutter-roll", origin);
-    effects.push(
-        Effect::new(
-            Trigger::Solved,
-            2.6,
-            EffectKind::Scale {
-                node: shutter,
-                from: Vec3::ONE,
-                to: Vec3::new(1.0, 0.05, 1.0),
-            },
-        )
-        .after(lit + 0.6),
-    );
+    // In 1988 it had its paint, and it goes up in either year.
+    for name in ["exit-shutter", "exit-shutter-roll"] {
+        let change = (Trigger::Now, Trigger::Then);
+        effects.extend(kit::swap(scene, name, change, |own| StandardMaterial {
+            normal_scale: 0.2,
+            ..kit::repainted(own, 0x8b9c90, 0.45)
+        }));
+    }
+    for node in kit::find(scene, "exit-shutter") {
+        effects.push(
+            Effect::new(
+                Trigger::Solved,
+                2.6,
+                EffectKind::Scale {
+                    node,
+                    from: Vec3::ONE,
+                    to: Vec3::new(1.0, 0.05, 1.0),
+                },
+            )
+            .after(lit + 0.6),
+        );
+    }
 
     // --- Things to carry about. -----------------------------------------------------------
     let mut items = vec![Item {
