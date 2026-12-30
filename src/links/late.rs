@@ -353,7 +353,8 @@ pub(super) fn build(ctx: &mut BuildCtx<'_>) -> BuildResult<Link> {
     let whale = whale::Whale::new(&mut scene, ctx)?;
 
     let first = scene.point_lights().len();
-    let (carriage, mut sway) = tram::add_moving_car(&mut scene, ctx, &GOLDEN, true)?;
+    // It has no blind: the board one hangs up says where it goes, and [`sign`] shows that.
+    let (carriage, mut sway) = tram::add_moving_car(&mut scene, ctx, &GOLDEN, (true, false))?;
     let lights = first..scene.point_lights().len();
     let body = (scene.meshes().iter())
         .rev()

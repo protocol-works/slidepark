@@ -307,12 +307,12 @@ fn overhead(b: &mut Batches, far: f32) {
 }
 
 /// Builds the car in `scene`, lit for `hour`. Without its trolley pole `tied` down it has none: whoever
-/// wants it up adds one.
+/// wants it up adds one. With a `blind` it says over the doorways, or once said, where it goes.
 pub(super) fn add_car(
     scene: &mut Scene,
     ctx: &mut BuildCtx<'_>,
     hour: &Hour,
-    tied: bool,
+    (tied, blind): (bool, bool),
 ) -> BuildResult<Car> {
     let carriage = scene.add_group("tram-car", Transform::default());
     let node = scene.add_group_to(carriage, "tram-body", Transform::from_xyz(-SEAT, 0.0, 0.0));
@@ -321,6 +321,9 @@ pub(super) fn add_car(
     fittings::benches(&mut b);
     fittings::brass(&mut b);
     fittings::controls(&mut b);
+    if blind {
+        fittings::blinds(&mut b);
+    }
     outside::add(&mut b, tied);
 
     let tinted = |mut m: StandardMaterial, hex: u32, gain: f32| {

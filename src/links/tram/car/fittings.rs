@@ -357,7 +357,12 @@ pub(super) fn controls(b: &mut Batches) {
                 b.poles.rod(hub, at(i), 0.008, 6);
             }
         }
-        // Destination roller-blind box above each bulkhead doorway with brass winding bosses.
+    }
+}
+
+/// A roller-blind box with brass winding bosses above the doorway in each bulkhead.
+pub(super) fn blinds(b: &mut Batches) {
+    for end in [-1.0_f32, 1.0] {
         let bz = end * (BULKHEAD - 0.07);
         board(
             &mut b.varnish,
