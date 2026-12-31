@@ -356,7 +356,9 @@ a finger (`Cx::touch_controls`), so a desktop is unchanged.
 Sound watches the game rather than being driven by it. Once per drawn frame `audio::observe`
 reads public game state into a plain snapshot, the `Director` turns successive snapshots into a
 mix (one-shot cues plus the levels of the ambience beds and loops), and `audio::out` sends it to
-the device through `kira`. The director and the sound math (distance attenuation, panning, bed
+the device through `kira`. What has a place in the room goes through `audio/space.rs` first: the
+engine's mixer on the audio thread gives it a direction for both ears, the echo of the room (`audio/zones.rs`)
+and the walls in between, which are the colliders the player bumps into. The director and the sound math (distance attenuation, panning, bed
 crossfades, footstep cadence) are pure and tested without a device. What a room sounds like is in
 plain tables: its beds, loops and solved puzzle in `audio/zones.rs`, and what answers a hit or a use,
 step by step in time with the animation, in `audio/answers.rs`. What goes by on a slide under the hill

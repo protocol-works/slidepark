@@ -30,6 +30,7 @@ mod step;
 mod story_tests;
 mod view;
 mod vr;
+mod wade;
 
 pub use ending::{CUE, EBB, Ending};
 pub use eye::Eye;
@@ -105,6 +106,8 @@ pub struct Game {
     flashlight_on: bool,
     flashlight_override: Option<FlashlightOverride>,
     frame: u32,
+    /// The rings their feet make in the water, and when they were last looked at.
+    wade: (wade::Wade, f32),
     /// Carrying, puzzles and the HUD state.
     play: Play,
     /// The start moment, until it is over.
@@ -166,6 +169,7 @@ impl Game {
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
+            wade: Default::default(),
             cuts: 0,
             ending: Ending::default(),
             narrator: Narrator::default(),
@@ -235,6 +239,7 @@ impl Game {
             flashlight_on: false,
             flashlight_override: None,
             frame: 0,
+            wade: Default::default(),
             cuts: 0,
             ending: Ending::default(),
             narrator: Narrator::default(),

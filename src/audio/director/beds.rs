@@ -48,6 +48,20 @@ impl Air {
     }
 }
 
+/// How the place round the player of `snap` echoes.
+fn room(snap: &Snapshot) -> zones::Room {
+    match snap.place {
+        // Under water nothing does, and the rides to the open air have their own walls.
+        Where::Nowhere => zones::Room::OPEN,
+        _ if snap.swims || snap.flooded() => zones::Room::OPEN,
+        Where::Title { .. } | Where::Walk { .. } | Where::Enter { .. } => {
+            zones::room(film::air(snap))
+        }
+        Where::Ride(ride) if ride.tram => zones::Room::CAR,
+        Where::Ride(_) => zones::Room::TUBE,
+    }
+}
+
 /// The air round the player of `snap`.
 fn air(snap: &Snapshot) -> Air {
     match snap.place {
@@ -93,6 +107,7 @@ impl Director {
     /// The ambience: the zone's bed, or the hillside while riding, crossfaded.
     pub(super) fn beds(&mut self, snap: &Snapshot, dt: f32) {
         let air = air(snap);
+        self.mix.room = room(snap);
         let came_home = self.prev.is_some_and(|prev| {
             prev.zone_name == "last-door" && matches!(prev.place, Where::Walk { .. })
         }) && snap.zone_name == "observatory";

@@ -4,6 +4,7 @@
 use relic::prelude::Vec3;
 
 pub use super::sound::Sound;
+use super::zones::Room;
 
 /// The ambience beds, in the order of [`Mix::beds`].
 pub const BEDS: [Sound; 14] = [
@@ -168,6 +169,8 @@ pub struct Listener {
     pub eye: Vec3,
     /// Unit view direction.
     pub forward: Vec3,
+    /// Which way the head is up.
+    pub up: Vec3,
 }
 
 impl Default for Listener {
@@ -175,6 +178,7 @@ impl Default for Listener {
         Self {
             eye: Vec3::ZERO,
             forward: Vec3::NEG_Z,
+            up: Vec3::Y,
         }
     }
 }
@@ -191,6 +195,8 @@ pub struct Mix {
     pub loops: [LoopLevel; LOOPS.len()],
     /// The listener.
     pub listener: Listener,
+    /// How the place the listener is in echoes.
+    pub room: Room,
 }
 
 impl Default for Mix {
@@ -205,6 +211,7 @@ impl Default for Mix {
                 size: 1.0,
             }; LOOPS.len()],
             listener: Listener::default(),
+            room: Room::OPEN,
         }
     }
 }

@@ -710,6 +710,18 @@ mod tests {
         assert_ne!(key(&detailed, &baked), before);
     }
 
+    /// A key that changes with the engine throws away the light of every room. When this fails after
+    /// an update and the baker reads nothing new, the new fields belong in `cache::text`.
+    #[test]
+    fn an_update_of_the_engine_leaves_the_key_alone() {
+        let (mut scene, baked) = room();
+        scene.add_point_light(baked.points[0]);
+        scene.add_spot_light(SpotLight::new(Vec3::ONE, Vec3::NEG_Y, 0xffffff, 2.0, 5.0, 0.4));
+        let settings = BakeSettings::default();
+        let key = cache::bake_key(&scene, &baked, &settings, Vec3::ZERO, Vec3::ONE, [2, 2, 2]);
+        assert_eq!(key, 0x0cc1_dbe3_d0ae_40db, "{key:#018x}");
+    }
+
     #[test]
     fn runtime_lights_keep_their_direct_light_out_of_the_lightmap() {
         let dir = scratch("direct");

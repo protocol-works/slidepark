@@ -303,6 +303,14 @@ impl Game {
         }
     }
 
+    /// What is solid in the room the player is in. Nothing on a ride.
+    pub fn walls(&self) -> Option<&relic::physics::PhysicsWorld> {
+        match self.stage() {
+            Stage::Zone(zone) => self.world.zone(zone).map(|z| &z.physics),
+            Stage::Link(_) => None,
+        }
+    }
+
     /// The scene, camera and post-processing to draw now.
     pub fn view(&self, aspect: f32) -> Option<FrameView<'_>> {
         self.view_of(self.stage(), aspect)

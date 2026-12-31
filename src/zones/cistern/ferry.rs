@@ -6,6 +6,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::boat::{self, Boat};
+use super::swell::Lie;
 use super::{HIGH, PITCH, lantern};
 use crate::interact::kit;
 use crate::interact::spec::Pose3;
@@ -121,7 +122,7 @@ impl Ferry {
         self.boat.at = at;
         // Turned over, its bow is still at `+Z`.
         self.boat.yaw = way.x.atan2(way.y);
-        boat::place(scene, &self.boat, level, time, 0.0);
+        boat::place(scene, &self.boat, level, time, 0.0, Lie::default());
         // The lantern stands in the bow, on what is the floor to it.
         let stand = Vec3::new(
             at.x + way.x * 0.55,

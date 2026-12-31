@@ -3,6 +3,7 @@
 //! keyed by the zone's registry name and the puzzle's prompt verbs, so a zone that changes
 //! its puzzle falls back to generic sounds rather than breaking.
 
+use relic::audio::ReverbPreset;
 use relic::prelude::Vec3;
 
 use super::cue::{BATH_BED, DEEP_BED, HALL_BED, HIGH_BED, HILLSIDE_BED, SHALLOWS_BED, Sound};
@@ -131,6 +132,54 @@ pub fn bed(zone: &str) -> usize {
         // The inside of a reel, as large as an auditorium.
         "cutting" => 2,
         _ => HILLSIDE_BED,
+    }
+}
+
+/// How a place echoes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    /// What it is like.
+    pub preset: ReverbPreset,
+    /// How much of it is heard, as a part of what the engine means by that; `0.0` in the open.
+    pub wet: f32,
+}
+
+impl Room {
+    /// Out of doors.
+    pub const OPEN: Self = Self::new(ReverbPreset::Room, 0.0);
+    /// Inside a slide.
+    pub const TUBE: Self = Self::new(ReverbPreset::Tunnel, 0.8);
+    /// Inside the tram.
+    pub const CAR: Self = Self::new(ReverbPreset::Room, 0.7);
+
+    const fn new(preset: ReverbPreset, wet: f32) -> Self {
+        Self { preset, wet }
+    }
+}
+
+/// How `zone` echoes.
+pub fn room(zone: &str) -> Room {
+    use ReverbPreset::{Cathedral, Hall, Room as Chamber, Tunnel};
+    match zone {
+        // A dome of sheet metal; plush and carpet; brick with its windows out.
+        "observatory" => Room::new(Hall, 0.9),
+        "cinema" => Room::new(Hall, 0.5),
+        "depot" => Room::new(Hall, 1.0),
+        // Glass, but full of leaves.
+        "greenhouse" => Room::new(Hall, 0.45),
+        // Low and of concrete.
+        "hall" => Room::new(Tunnel, 0.6),
+        "whale" => Room::new(Cathedral, 0.6),
+        "cistern" => Room::new(Cathedral, 1.0),
+        // Tiles and water.
+        "deep-end" => Room::new(Cathedral, 0.7),
+        "yous" => Room::new(Tunnel, 0.9),
+        "house" => Room::new(Hall, 0.5),
+        "pier" => Room::new(Hall, 0.7),
+        "hotel" => Room::new(Hall, 0.6),
+        "miniature" => Room::new(Chamber, 1.0),
+        "cutting" => Room::new(Hall, 0.6),
+        _ => Room::OPEN,
     }
 }
 

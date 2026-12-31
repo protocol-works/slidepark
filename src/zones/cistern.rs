@@ -27,6 +27,7 @@ mod rust;
 mod signs;
 mod splash;
 mod streams;
+mod swell;
 #[cfg(test)]
 mod tests;
 mod then;

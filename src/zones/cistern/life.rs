@@ -17,6 +17,7 @@ use super::pail::spill::Spill;
 use super::pail::{self, Pail};
 use super::penstock::{GATE, GATE_RISE, Gear};
 use super::streams::Stream;
+use super::swell::Swell;
 use super::toll::{self, Toll};
 use super::valves::{self, Valve};
 use super::wet::{self, LAMP};
@@ -151,6 +152,8 @@ pub(super) struct Life {
     /// How far down the water was drawn a frame ago, `0.0..=1.0` in time.
     run: f32,
     stir: f32,
+    /// The waves the boats lie on.
+    swell: Swell,
     /// Seconds since the bell was struck, and its signal a frame ago.
     rung: (f32, f32),
     /// Where something heavy went through last, and how many seconds ago.
@@ -192,6 +195,7 @@ impl Life {
         let lit = (parts.bulbs.iter())
             .map(|b| [b.at.x, b.at.y, b.at.z, 0.0])
             .collect();
+        let swell = Swell::new(&parts.boats);
         Self {
             water: parts.water,
             boats: parts.boats,
@@ -216,6 +220,7 @@ impl Life {
             level: HIGH,
             run: 0.0,
             stir: 0.0,
+            swell,
             rung: (1e3, 0.0),
             sunk: (Vec2::ZERO, 1e3),
             films: Vec::new(),
@@ -272,8 +277,9 @@ impl Life {
         self.stir += (to - self.stir) * (1.0 - (-dt * quick).exp());
         let down = (HIGH - level) / (HIGH - LOW);
 
-        for boat in &self.boats {
-            boat::place(scene, boat, level, time, self.stir);
+        self.swell.step(dt.min(0.1));
+        for (k, boat) in self.boats.iter().enumerate() {
+            boat::place(scene, boat, level, time, self.stir, self.swell.lie(k));
         }
         if let Some(ferry) = &mut self.added.ferry {
             ferry.row(scene, level, time, then > 0.5);
@@ -475,6 +481,7 @@ impl Life {
     }
 
     fn splash(&mut self, scene: &mut Scene, at: Vec2, hard: f32, age: f32) {
+        self.swell.struck(at, hard);
         scene.push_water_ripple(WaterRippleImpulse::new(
             at.to_array(),
             0.35 + 0.3 * hard,
@@ -532,6 +539,7 @@ impl Life {
             // The toll goes into the water too.
             let at = Vec2::new(BELL.x, BELL.z);
             scene.push_water_ripple(WaterRippleImpulse::new(at.to_array(), 0.7, 2.2));
+            self.swell.struck(at, 1.0);
         }
         self.rung = (since, struck);
         if let Some(toll) = &self.added.toll {

@@ -15,9 +15,9 @@ streaming = []
 [dependencies]
 # Pinned to a commit on relic's main branch; bump the rev to pick up engine changes.
 # The graphics layer comes from the engine: `relic::wgpu` is Rune's `rune-gpu` under wgpu's names.
-relic = { git = "https://github.com/protocol-works/relic", rev = "3f4612091b4dd6d6dc8b9b024d5102bf865acdbb", features = ["image", "webp", "compute", "ktx2", "foliage-wind", "water-caustics", "water-ripples", "lens-flare", "postfx-cinematic", "wide-lines"] }
+relic = { git = "https://github.com/protocol-works/relic", rev = "029cefe63b3afb397fa8e5bbae59bc17c51250b4", features = ["image", "webp", "compute", "ktx2", "foliage-wind", "water-caustics", "water-ripples", "lens-flare", "postfx-cinematic", "wide-lines", "audio"] }
 # The bridge that hosts Relic viewports inside Rune layouts. Same repository and rev as `relic`.
-relic-rune = { git = "https://github.com/protocol-works/relic", rev = "3f4612091b4dd6d6dc8b9b024d5102bf865acdbb", features = ["tooling", "postfx-cinematic", "wide-lines"] }
+relic-rune = { git = "https://github.com/protocol-works/relic", rev = "029cefe63b3afb397fa8e5bbae59bc17c51250b4", features = ["tooling", "postfx-cinematic", "wide-lines"] }
 # The HUD is written in Rune. This rev must be the one `relic` and `relic-rune` pin: the game, the
 # engine and the HUD share one graphics layer. Keep optional Rune features (SVG, Hunspell,
 # media/video, embedded fonts, image codecs) off so the wasm32 bundle stays lean; `tooling`

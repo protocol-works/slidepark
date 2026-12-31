@@ -224,7 +224,7 @@ impl Batch {
 }
 
 /// Keeps of every set of equal vertices only the first. Quads laid side by side have two or four of
-/// each; what is drawn stays the same to the last bit.
+/// each; what is drawn stays the same to the last bit. The memory of the others is given back.
 fn weld(mesh: &mut MeshData) {
     let bits = |v: &Vertex| {
         (
@@ -246,7 +246,9 @@ fn weld(mesh: &mut MeshData) {
     for index in &mut mesh.indices {
         *index = place[usize::from(*index)];
     }
+    kept.shrink_to_fit();
     mesh.vertices = kept;
+    mesh.indices.shrink_to_fit();
 }
 
 /// A flat ring around a tube's axis at `center`: radii `radii.0..radii.1`, `half` thick either way
