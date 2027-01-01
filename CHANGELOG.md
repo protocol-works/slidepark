@@ -696,6 +696,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Sounds that have a place are heard from there, best with headphones: the ear that is turned away hears them later, softer
+  and duller. Walls dampen them, and every room has its own echo: longest in the cistern, softer
+  among the plush of the cinema and the leaves of the greenhouse, close and hollow in a slide. Music, ambience and the narrator are as they were.
+- The cistern's boats float on waves: they rock when something falls into the ceiling, the bell is struck or the bucket
+  is emptied, and lie still again within some ten seconds.
+- Whoever wades stirs the water with every step, and what it mirrors sways (not on a headset, whose water has no
+  ripples of its own).
+- On a Quest 3 the rooms are drawn faster: the hall with the whale at 38 frames a second where it had 27, the greenhouse
+  at its full 40 where it had 37, and the depot and the cistern in 19 % and 9 % less of the headset's time.
+- The slides over the hill and the tram up it are drawn in a fifth to a third less time on a Mac. No room looks
+  different, and light that is already baked stays valid.
 - The game draws with the newest Relic, which has a graphics layer of its own. The pictures are the same, a room takes
   about 40 % less memory while it is played, and the letters of the display run a little wider than before.
 - The crates, benches and boards of August 1988 have bevelled edges in place of round ones, and the chains of the tram's

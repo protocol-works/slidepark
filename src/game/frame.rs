@@ -209,10 +209,12 @@ impl Game {
         self.recall();
         self.frame = self.frame.wrapping_add(1);
         let time = self.time;
+        let since = time - std::mem::replace(&mut self.wade.1, time);
         self.dress();
         // Both scenes of a change of scene keep the same clock, so that water which is in
         // both does not jump.
-        for stage in [Some(self.stage()), self.other_side()]
+        let here = self.stage();
+        for stage in [Some(here), self.other_side()]
             .into_iter()
             .flatten()
         {
@@ -233,6 +235,10 @@ impl Game {
                     }
                     if let Some(animate) = &mut loaded.zone.animate {
                         animate(&mut loaded.zone.scene, time);
+                    }
+                    if walking && stage == here {
+                        let feet = self.player.feet;
+                        self.wade.0.step(&mut loaded.zone.scene, feet, since);
                     }
                     for portal in &loaded.zone.portals {
                         portal.look(&mut loaded.zone.scene, eye, dir);

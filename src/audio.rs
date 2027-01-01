@@ -4,7 +4,8 @@
 //! [`observe::snapshot`] reads public game state (mode, player, HUD, item positions) into
 //! plain data, the [`director::Director`] turns successive snapshots into a [`cue::Mix`]
 //! (one-shot cues plus the levels of the beds and loops), and [`out::Output`] sends that to
-//! the audio device. Game logic knows nothing of sound.
+//! the audio device. What has a place in the room goes through [`space`], the engine's mixer,
+//! which gives it a direction, walls and the room's echo. Game logic knows nothing of sound.
 //!
 //! Every file is decoded at start-up; nothing is read or decoded during play. Only the
 //! windowed game opens a device: headless runs and tests never construct [`Audio`].
@@ -18,6 +19,7 @@ pub mod out;
 pub mod passing;
 pub mod reels;
 pub mod sound;
+pub mod space;
 pub mod speech;
 pub mod voices;
 pub mod winding;
@@ -25,6 +27,8 @@ pub mod zones;
 
 #[cfg(test)]
 mod route_test;
+#[cfg(test)]
+mod space_tests;
 #[cfg(test)]
 mod tape;
 
@@ -46,6 +50,8 @@ pub struct Audio {
     /// Whether the player wants to hear the narrator, and the line that was heard last.
     voice: bool,
     line: Option<&'static str>,
+    /// Game time of the last frame.
+    time: f32,
 }
 
 impl Audio {
@@ -58,6 +64,7 @@ impl Audio {
             output,
             voice: true,
             line: None,
+            time: 0.0,
         })
     }
 
@@ -85,8 +92,10 @@ impl Audio {
     /// Follows `game` for one drawn frame. Call after the game has stepped.
     pub fn update(&mut self, game: &Game) {
         let snapshot = observe::snapshot(game);
+        let dt = (snapshot.time - self.time).clamp(0.0, 0.1);
+        self.time = snapshot.time;
         let mix = self.director.step(&snapshot);
-        self.output.apply(mix);
+        self.output.apply(mix, game.walls(), dt);
         self.speak(game.hud());
         self.output.listen();
     }

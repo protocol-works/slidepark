@@ -6,6 +6,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use relic::prelude::*;
 
 use super::geo::{self, Plain};
+use super::swell::Lie;
 use super::{HIGH, Set};
 use crate::interact::kit::Parts;
 use crate::zone::BuildResult;
@@ -479,7 +480,7 @@ pub(super) fn build(set: &mut Set<'_, '_>) -> BuildResult<Vec<Boat>> {
             yaw: livery.yaw,
             phase: n as f32 * 2.1,
         };
-        place(&mut set.scene, &boat, HIGH, 0.0, 0.0);
+        place(&mut set.scene, &boat, HIGH, 0.0, 0.0, Lie::default());
         boats.push(boat);
     }
     Ok(boats)
@@ -492,21 +493,28 @@ fn fresh(gloss: StandardMaterial, hex: u32) -> StandardMaterial {
     paint
 }
 
-/// Puts a boat on the water at `level`, rocking a little, and
-/// more while the water is `stir`red.
-pub(super) fn place(scene: &mut Scene, boat: &Boat, level: f32, time: f32, stir: f32) {
+/// Puts a boat on the water at `level`, rocking a little, and more while the water is `stir`red;
+/// `lie` is what the waves do to it besides.
+pub(super) fn place(
+    scene: &mut Scene,
+    boat: &Boat,
+    level: f32,
+    time: f32,
+    stir: f32,
+    lie: Lie,
+) {
     let w = time + boat.phase * 3.0;
     let more = 1.0 + 0.8 * stir;
     let heave = 0.006 * more * (w * 0.7).sin();
     let roll = 0.017 * more * (w * 0.83 + 0.5).sin();
     let pitch = 0.006 * more * (w * 0.57).sin();
-    let yaw = boat.yaw + 0.02 * (w * 0.11).sin();
+    let yaw = boat.yaw + 0.02 * (w * 0.11).sin() + lie.yaw;
     let turn = Quat::from_rotation_y(yaw)
-        * Quat::from_rotation_z(PI + roll)
-        * Quat::from_rotation_x(pitch);
+        * Quat::from_rotation_z(PI + roll + lie.roll)
+        * Quat::from_rotation_x(pitch + lie.pitch);
     for node in &boat.parts {
         if let Some(transform) = scene.transform_mut(*node) {
-            transform.position = Vec3::new(boat.at.x, level + heave, boat.at.y);
+            transform.position = Vec3::new(boat.at.x, level + heave, boat.at.y) + lie.off;
             transform.rotation = turn;
         }
     }

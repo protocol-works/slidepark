@@ -209,6 +209,7 @@ pub fn snapshot(game: &Game) -> Snapshot {
         snap.listener = Listener {
             eye: view.camera.eye,
             forward,
+            up: view.camera.up,
         };
     }
     let hud = game.hud();

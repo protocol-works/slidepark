@@ -16,7 +16,7 @@ whale 259.9s barrier_creak:4 chain_swing:3 drip:3 gate_slide:1 glass_clink:1 gog
 slide-whale-hall 21.5s chain_swing:2 ride_splash:1 step_wood:6 | amb_hall:0.40 amb_whale:0.40 ride_flume:0.65 ride_tube:0.44
 hall 49.3s barrier_creak:1 drip:3 impact_plastic:1 pickup:1 slosh:2 splash_small:2 step_water:40 throw:1 tube_catch:4 water_cough:1 | amb_hall:1.00 loop_water:0.35
 slide-hall-cistern 25.4s pipe_knock:1 ride_splash:1 wash_past:1 | amb_cistern:0.40 amb_hall:0.40 ride_flume:0.69 ride_tube:0.46 tram_clatter:0.26
-cistern 147.4s barrier_creak:1 bell_ring:1 bucket_tip:20 goggles_off:2 goggles_on:2 impact_ceramic:2 impact_metal:3 impact_plastic:1 impact_wood:1 iron_groan:1 knife_switch:1 pickup:6 pipe_knock:6 pool_drain:2 slosh:20 socket_clunk:1 splash_small:12 step_stone:116 throw:5 toy_click:30 tube_catch:5 water_start:1 wet_slap:20 | amb_cistern:1.00 amb_hall:0.70 loop_static:0.22 loop_water:0.70 valve_squeal:0.80
+cistern 147.4s barrier_creak:1 bell_ring:1 bucket_tip:20 goggles_off:2 goggles_on:2 impact_ceramic:1 impact_metal:3 impact_plastic:1 impact_wood:1 iron_groan:1 knife_switch:1 pickup:6 pipe_knock:6 pool_drain:2 slosh:20 socket_clunk:1 splash_small:11 step_stone:116 throw:5 toy_click:30 tube_catch:5 water_start:1 wet_slap:20 | amb_cistern:1.00 amb_hall:0.70 loop_static:0.22 loop_water:0.70 valve_squeal:0.80
 slide-cistern-hall 17.9s drip:8 ride_splash:1 toy_click:5 water_start:1 | amb_cistern:0.40 amb_hall:0.40 ride_flume:0.66 ride_tube:0.45
 hall 36.9s goggles_off:2 goggles_on:2 impact_plastic:4 impact_soft:2 pickup:1 splash_small:6 step_stone:30 tube_catch:3 | amb_hall:1.00 loop_static:0.22 loop_water:0.35
 slide-hall-deep-end 27.2s ride_splash:1 slosh:8 | amb_deep_end:0.40 amb_hall:0.40 ride_flume:0.76 ride_tube:0.49

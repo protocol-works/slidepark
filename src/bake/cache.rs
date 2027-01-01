@@ -40,9 +40,9 @@ impl Fnv {
         }
     }
 
-    /// Hashes a value through its `Debug` text, which prints every field.
+    /// Hashes a value through its `Debug` text, which prints every field ([`text`]).
     fn debug(&mut self, value: &impl Debug) {
-        self.bytes(format!("{value:?}").as_bytes());
+        self.bytes(text(value).as_bytes());
     }
 }
 
@@ -100,7 +100,7 @@ pub(super) fn bake_key(
             }
             parametric => hash.debug(parametric),
         }
-        hash.bytes(material_text(&mesh.material).as_bytes());
+        hash.debug(&baked_material(&mesh.material));
         texture(&mut hash, mesh.material.albedo_map);
         texture(&mut hash, mesh.material.emissive_map);
         hash.u32(u32::from(mesh.cast_shadow) | u32::from(mesh.shader.is_some()) << 1);
@@ -128,17 +128,25 @@ pub(super) fn on_top(lamps: u64, day: &BakedLight, share: f32) -> u64 {
     hash.0
 }
 
-/// The text of a material that goes into the key. The engine has gained weathering since the
-/// first bakes were made: the baker does not read it, so its name stays out and those keep their
-/// keys.
-fn material_text(material: &StandardMaterial) -> String {
-    format!("{:?}", baked_material(material)).replace(", weathering: None", "")
+/// The text of `value` that goes into the key. The engine has gained fields since the first bakes
+/// were made: the baker reads none of them, so their names stay out and those bakes keep their keys.
+fn text(value: &impl Debug) -> String {
+    const GAINED: [&str; 5] = [
+        ", weathering: None",
+        ", layer: None",
+        ", marschner_hair: None",
+        ", eye: None",
+        ", world_origin: WorldOrigin(DVec3(0.0, 0.0, 0.0))",
+    ];
+    let text = format!("{value:?}");
+    (GAINED.iter()).fold(text, |text, gained| text.replace(gained, ""))
 }
 
 /// The part of `material` the baker reads, for the key. The baker samples only the albedo map,
 /// whose texels are hashed by content beside it, so every texture slot is cleared: their ids
 /// shift whenever a zone registers one more texture. The normal, roughness and occlusion maps,
-/// the detail map, parallax and weathering shade the surface at runtime and leave the bake alone.
+/// the detail map, parallax, weathering, a layer, hair and eyes shade the surface at runtime and
+/// leave the bake alone.
 pub(super) fn baked_material(material: &StandardMaterial) -> StandardMaterial {
     StandardMaterial {
         albedo_map: None,
@@ -149,6 +157,9 @@ pub(super) fn baked_material(material: &StandardMaterial) -> StandardMaterial {
         detail_map: None,
         parallax: None,
         weathering: None,
+        layer: None,
+        marschner_hair: None,
+        eye: None,
         ..*material
     }
 }

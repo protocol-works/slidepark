@@ -15,16 +15,16 @@ streaming = []
 [dependencies]
 # Pinned to a commit on relic's main branch; bump the rev to pick up engine changes.
 # The graphics layer comes from the engine: `relic::wgpu` is Rune's `rune-gpu` under wgpu's names.
-relic = { git = "https://github.com/protocol-works/relic", rev = "037498094163a79040884786e8bd1a94a0b226a4", features = ["image", "webp", "compute", "ktx2", "foliage-wind", "water-caustics", "water-ripples", "lens-flare", "postfx-cinematic", "wide-lines"] }
+relic = { git = "https://github.com/protocol-works/relic", rev = "029cefe63b3afb397fa8e5bbae59bc17c51250b4", features = ["image", "webp", "compute", "ktx2", "foliage-wind", "water-caustics", "water-ripples", "lens-flare", "postfx-cinematic", "wide-lines", "audio"] }
 # The bridge that hosts Relic viewports inside Rune layouts. Same repository and rev as `relic`.
-relic-rune = { git = "https://github.com/protocol-works/relic", rev = "037498094163a79040884786e8bd1a94a0b226a4", features = ["tooling", "postfx-cinematic", "wide-lines"] }
+relic-rune = { git = "https://github.com/protocol-works/relic", rev = "029cefe63b3afb397fa8e5bbae59bc17c51250b4", features = ["tooling", "postfx-cinematic", "wide-lines"] }
 # The HUD is written in Rune. This rev must be the one `relic` and `relic-rune` pin: the game, the
 # engine and the HUD share one graphics layer. Keep optional Rune features (SVG, Hunspell,
 # media/video, embedded fonts, image codecs) off so the wasm32 bundle stays lean; `tooling`
 # keeps Rune's headless snapshot flags in release builds. What Rune leaves out it leaves out in
 # silence: `layer-effects` blurs what lies behind the HUD's plates, and `partial-damage` and
 # `retained-paint` repaint only what changes.
-rune = { git = "https://github.com/anomalyco/rune", rev = "7bc69618bff491f039cac3c5cf192943996d7526", default-features = false, features = ["tooling", "layer-effects", "partial-damage", "retained-paint"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "a8adf10fc24ec0cec4586598bafffa6cbf0d5dd6", default-features = false, features = ["tooling", "layer-effects", "partial-damage", "retained-paint"] }
 png = "0.18"
 
 # Sound: decoded once at start-up, mixed on its own thread (cpal backend).
@@ -34,7 +34,7 @@ gilrs = "0.11.2"
 
 # Native desktop windowing, hinted lettering & headless PNG snapshots for Rune (not on wasm32).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "7bc69618bff491f039cac3c5cf192943996d7526", default-features = false, features = ["metal-backend", "png", "autohint", "tt-hinting", "macos-standard-menus", "x11", "wayland-csd-title"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "a8adf10fc24ec0cec4586598bafffa6cbf0d5dd6", default-features = false, features = ["metal-backend", "png", "autohint", "tt-hinting", "macos-standard-menus", "x11", "wayland-csd-title"] }
 
 # The browser build: the page hands the downloaded files and the download's progress to the
 # game through JavaScript values, and the page's clock stands in for `std::time::Instant`.
@@ -42,11 +42,11 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "7bc69618bff491f039cac
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 # Lettering: without `web-browser` Rune has no text in a page.
-rune = { git = "https://github.com/anomalyco/rune", rev = "7bc69618bff491f039cac3c5cf192943996d7526", default-features = false, features = ["web-browser"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "a8adf10fc24ec0cec4586598bafffa6cbf0d5dd6", default-features = false, features = ["web-browser"] }
 
 # The tests check every shader with the compiler that Rune's graphics layer uses.
 [dev-dependencies]
-rune-wgsl = { git = "https://github.com/anomalyco/rune", rev = "7bc69618bff491f039cac3c5cf192943996d7526", default-features = false }
+rune-wgsl = { git = "https://github.com/anomalyco/rune", rev = "a8adf10fc24ec0cec4586598bafffa6cbf0d5dd6", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

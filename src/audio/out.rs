@@ -1,6 +1,7 @@
 //! The audio device: every sound decoded into memory at start-up, the beds and loops started
 //! once and left running at their levels, and one-shots started as the director cues them.
-//! This is the only file that knows the audio library.
+//! This file and [`super::space`], which plays what has a place, are the only ones that know the
+//! audio library.
 
 use std::io::Cursor;
 use std::time::Duration;
@@ -9,10 +10,13 @@ use kira::effect::compressor::CompressorBuilder;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::track::{MainTrackBuilder, TrackBuilder, TrackHandle};
 use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Easing, Panning, Tween};
+use relic::audio::AudioClip;
+use relic::physics::PhysicsWorld;
 
 use super::ASSET_DIR;
 use super::cue::{BEDS, Cue, LOOPS, LoopLevel, Mix, Sound};
 use super::mix::placed;
+use super::space::Space;
 use super::speech::{Recording, Saying};
 use crate::files::Files;
 use crate::narrator;
@@ -83,10 +87,29 @@ impl Running {
     }
 }
 
+/// A recording, by who plays it.
+enum Take {
+    /// In stereo: the beds, the rides, the title. It has a width of its own and is played as it is.
+    Wide(Box<StaticSoundData>),
+    /// The same in both ears: a thing in the room, which [`Space`] puts in its place.
+    Placed(AudioClip),
+}
+
+impl Take {
+    fn new(data: StaticSoundData) -> Self {
+        if data.frames.iter().all(|f| f.left == f.right) {
+            let samples: Vec<f32> = data.frames.iter().map(|f| f.left).collect();
+            Self::Placed(AudioClip::new(samples, data.sample_rate))
+        } else {
+            Self::Wide(Box::new(data))
+        }
+    }
+}
+
 /// Every sound, decoded.
 pub struct Bank {
     /// By [`Sound::index`], one entry per variant.
-    sounds: Vec<Vec<StaticSoundData>>,
+    sounds: Vec<Vec<Take>>,
     /// What the narrator says, in the order of [`narrator::lines`], as far as it is recorded.
     voice: Vec<Option<Recording>>,
 }
@@ -94,7 +117,7 @@ pub struct Bank {
 /// Decodes [`Sound::ALL`] and the narrator's recordings a few files at a time so the browser's loading screen stays
 /// responsive while tuning the sound.
 pub struct BankLoader {
-    decoded: Vec<Vec<StaticSoundData>>,
+    decoded: Vec<Vec<Take>>,
     voice: Vec<Option<Recording>>,
 }
 
@@ -176,7 +199,10 @@ pub struct Output {
     world: TrackHandle,
     bank: Bank,
     beds: Vec<Running>,
-    loops: Vec<Running>,
+    /// Those of [`LOOPS`] that are [`Take::Wide`].
+    loops: Vec<Option<Running>>,
+    /// All that has a place.
+    space: Space,
     muted: bool,
     volume: f32,
     /// The line that is being said.
@@ -205,30 +231,38 @@ impl Output {
             ..AudioManagerSettings::default()
         })
         .map_err(|e| format!("cannot open the audio device: {e}"))?;
+        let placed: Vec<_> = (LOOPS.iter())
+            .map(|sound| match bank.sounds.get(sound.index())?.first()? {
+                Take::Placed(clip) => Some(clip.clone()),
+                Take::Wide(_) => None,
+            })
+            .collect();
+        let (space, mixer) = Space::new(&placed);
         let mut world = manager
-            .add_sub_track(TrackBuilder::new())
+            .add_sub_track(TrackBuilder::new().with_effect(mixer))
             .map_err(|e| format!("cannot set up the mixer: {e}"))?;
-        let mut start = |sound: Sound| -> Result<Running, String> {
-            let data = (bank.sounds)
+        let mut start = |sound: Sound| -> Result<Option<Running>, String> {
+            let take = (bank.sounds)
                 .get(sound.index())
                 .and_then(|v| v.first())
-                .ok_or_else(|| format!("{sound:?} is not loaded"))?
-                .loop_region(..)
-                .volume(Decibels::SILENCE);
+                .ok_or_else(|| format!("{sound:?} is not loaded"))?;
+            let Take::Wide(data) = take else {
+                return Ok(None);
+            };
+            let data = data.loop_region(..).volume(Decibels::SILENCE);
             let handle = world
                 .play(data)
                 .map_err(|e| format!("cannot play {sound:?}: {e}"))?;
-            Ok(Running {
+            Ok(Some(Running {
                 handle,
                 db: Decibels::SILENCE.0,
                 pan: 0.0,
                 rate: 1.0,
-                begins: matches!(sound, Sound::SummerSong | Sound::SummerThin),
-            })
+                begins: begins(sound),
+            }))
         };
-        let beds = BEDS
-            .iter()
-            .map(|s| start(*s))
+        let beds = (BEDS.iter())
+            .map(|s| start(*s)?.ok_or_else(|| format!("{s:?} must be in stereo")))
             .collect::<Result<Vec<_>, _>>()?;
         let loops = LOOPS
             .iter()
@@ -240,6 +274,7 @@ impl Output {
             bank,
             beds,
             loops,
+            space,
             muted,
             volume: 1.0,
             saying: None,
@@ -284,21 +319,50 @@ impl Output {
         }
     }
 
-    /// Sends one frame of `mix` to the mixer.
-    pub fn apply(&mut self, mix: &Mix) {
+    /// Sends one frame of `mix` to the mixer, `dt` seconds after the last. `walls` are
+    /// those of the room the player is in.
+    pub fn apply(&mut self, mix: &Mix, walls: Option<&PhysicsWorld>, dt: f32) {
+        self.space.follow(mix, walls, dt);
         for (running, gain) in self.beds.iter_mut().zip(mix.beds) {
             running.set(db(gain), 0.0, 1.0);
         }
-        for (running, level) in self.loops.iter_mut().zip(&mix.loops) {
-            let (pan, gain) = place(mix, level);
-            running.set(db(gain), pan, level.rate);
+        for (index, (running, level)) in self.loops.iter_mut().zip(&mix.loops).enumerate() {
+            let sound = LOOPS[index];
+            if let Some(running) = running {
+                let (pan, gain) = place(mix, level);
+                running.set(db(gain), pan, level.rate);
+            } else if let Some(Take::Placed(clip)) =
+                (self.bank.sounds.get(sound.index())).and_then(|takes| takes.first())
+            {
+                self.space.set(mix, index, level, clip, begins(sound));
+            }
         }
         for cue in &mix.cues {
-            self.play(mix, cue);
+            self.play(mix, walls, cue);
         }
     }
 
-    fn play(&mut self, mix: &Mix, cue: &Cue) {
+    fn play(&mut self, mix: &Mix, walls: Option<&PhysicsWorld>, cue: &Cue) {
+        let Some(variants) = self.bank.sounds.get(cue.sound.index()) else {
+            return;
+        };
+        let count = variants.len().max(1) as u32;
+        let Some(take) = variants.get((cue.variant % count) as usize) else {
+            return;
+        };
+        let data = match take {
+            Take::Wide(data) => data,
+            Take::Placed(clip) => {
+                let shot = LoopLevel {
+                    gain: cue.gain,
+                    rate: cue.rate,
+                    at: cue.at,
+                    size: cue.size,
+                };
+                self.space.play(mix, walls, clip, shot);
+                return;
+            }
+        };
         let (pan, distance_gain) = match cue.at {
             Some(at) => placed(&mix.listener, at, cue.size),
             None => (0.0, 1.0),
@@ -307,13 +371,6 @@ impl Output {
         if gain <= 0.001 {
             return;
         }
-        let Some(variants) = self.bank.sounds.get(cue.sound.index()) else {
-            return;
-        };
-        let count = variants.len().max(1) as u32;
-        let Some(data) = variants.get((cue.variant % count) as usize) else {
-            return;
-        };
         let data = data
             .volume(db(gain))
             .panning(Panning(pan))
@@ -350,6 +407,11 @@ impl Output {
     }
 }
 
+/// Whether loop `sound` begins at its beginning when it is heard again: a tune does.
+fn begins(sound: Sound) -> bool {
+    matches!(sound, Sound::SummerSong | Sound::SummerThin)
+}
+
 /// Pan and gain of a loop for this frame's listener.
 fn place(mix: &Mix, level: &LoopLevel) -> (f32, f32) {
     match level.at {
@@ -362,7 +424,7 @@ fn place(mix: &Mix, level: &LoopLevel) -> (f32, f32) {
 }
 
 /// Decodes every variant of `sound` from `audio/` in `files`.
-fn load(files: &Files, sound: Sound) -> Result<Vec<StaticSoundData>, String> {
+fn load(files: &Files, sound: Sound) -> Result<Vec<Take>, String> {
     let (stem, variants) = sound.file();
     // FLAC throughout: sample-exact loop points, and short files stay small.
     let names: Vec<String> = if variants == 0 {
@@ -377,6 +439,7 @@ fn load(files: &Files, sound: Sound) -> Result<Vec<StaticSoundData>, String> {
         .map(|name| {
             let bytes = files.read(name).map_err(|e| e.to_string())?;
             StaticSoundData::from_cursor(Cursor::new(bytes))
+                .map(Take::new)
                 .map_err(|e| format!("{}: {e}", files.describe(name)))
         })
         .collect()

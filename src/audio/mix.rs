@@ -192,7 +192,7 @@ mod tests {
     fn sources_pan_to_their_side_and_behind_is_quieter() {
         let listener = Listener {
             eye: Vec3::ZERO,
-            forward: Vec3::NEG_Z,
+            ..Listener::default()
         };
         let (right, _) = placement(&listener, Vec3::new(5.0, 0.0, 0.0));
         let (left, _) = placement(&listener, Vec3::new(-5.0, 0.0, 0.0));
